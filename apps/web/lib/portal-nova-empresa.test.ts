@@ -11,15 +11,23 @@ import {
   codigoDaUf,
   codigoLivre,
   corpoDaNovaEmpresa,
+  criarEstadoInicialAssistente,
   criarTravaDeEnvio,
   erroDoAdminNaApi,
+  erroDoSubdominio,
+  errosDaEtapa1,
   errosDaNovaEmpresa,
   errosDoAdmin,
   executarCriacaoEmpresaComPlano,
   guardarEmpresaCriada,
+  montarEmailCorporativoFdv,
+  montarFichaDoAssistente,
+  normalizarSubdominio,
+  normalizarUsuarioCorporativo,
   problemasDoPlano,
   retirarEmpresaCriada,
   semChaves,
+  sugerirSubdominio,
   TEXTOS_ADMIN,
   TEXTOS_ASSISTENTE_EMPRESA,
   TEXTOS_NOVA_EMPRESA,
@@ -109,9 +117,9 @@ describe('corpo da Nova empresa (§4, §11.3)', () => {
       razao_social: 'Informe a razão social, de 2 a 200 caracteres.',
       plano: 'Escolha o plano.',
       'adicional-promotor': 'Informe a quantidade.',
-      'admin.nome': 'Informe o nome.',
-      'admin.email': 'Informe o e-mail.',
-      'admin.senha': 'Informe a senha inicial.',
+      'admin.nome': TEXTOS_ADMIN.nomeVazio,
+      'admin.email': TEXTOS_ADMIN.emailVazio,
+      'admin.senha': TEXTOS_ADMIN.senhaVazia,
     });
   });
   it('administrador: RN-CORE-32 pela regra do Core; nome curto e e-mail inválido em pt-BR', () => {
@@ -142,6 +150,161 @@ describe('corpo da Nova empresa (§4, §11.3)', () => {
     guardarEmpresaCriada('t1', 'am4821');
     expect(retirarEmpresaCriada('t1')).toBe('am4821');
     expect(retirarEmpresaCriada('t1')).toBeNull();
+  });
+});
+
+describe('T-0252: subdomínio, ficha cadastral completa, modos de início e e-mail corporativo', () => {
+  it('sugerirSubdominio, normalizarSubdominio e erroDoSubdominio respeitam reservados do SDK', () => {
+    expect(sugerirSubdominio('Auto Peças Amazônia S/A')).toBe('auto-pecas-amazonia-s-a');
+    for (const res of ['erp', 'mail', 'macuxi', 'referencia', 'plataforma']) {
+      expect(sugerirSubdominio(res)).toBe('');
+      expect(erroDoSubdominio(res)).toBe(TEXTOS_ASSISTENTE_EMPRESA.subdominioReservado);
+    }
+    expect(normalizarSubdominio('Norte--Peças 2026!')).toBe('norte-pecas2026');
+    expect(erroDoSubdominio('')).toBeNull();
+    expect(erroDoSubdominio('a')).toBe(TEXTOS_ASSISTENTE_EMPRESA.subdominioInvalido);
+    expect(erroDoSubdominio('-norte')).toBe(TEXTOS_ASSISTENTE_EMPRESA.subdominioInvalido);
+    expect(erroDoSubdominio('norte-')).toBe(TEXTOS_ASSISTENTE_EMPRESA.subdominioInvalido);
+    expect(erroDoSubdominio('norte-pecas')).toBeNull();
+  });
+
+  it('errosDaEtapa1 valida CEP, IBGE, IE não isenta, e-mail fiscal, telefone e subdomínio reservado', () => {
+    const base = {
+      cnpj: '11.222.333/0001-81',
+      estadoCnpj: 'encontrado' as const,
+      situacao: 'ativa' as const,
+      razao_social: 'Distribuidora Norte Ltda',
+      uf: 'AM',
+      fuso: 'America/Manaus',
+    };
+    expect(
+      errosDaEtapa1({
+        ...base,
+        slug_subdominio: 'macuxi',
+        cep: '69050',
+        municipio_ibge: '13026',
+        ie_isento: false,
+        inscricao_estadual: '1',
+        email: 'invalido',
+        telefone: '123',
+      }),
+    ).toMatchObject({
+      slug_subdominio: TEXTOS_ASSISTENTE_EMPRESA.subdominioReservado,
+      cep: 'CEP deve ter 8 dígitos.',
+      municipio_ibge: 'Código IBGE deve ter 7 dígitos.',
+      inscricao_estadual: expect.stringContaining('Inscrição estadual inválida'),
+      email: 'Informe um e-mail fiscal válido.',
+      telefone: expect.stringContaining('telefone válido'),
+    });
+
+    expect(
+      errosDaEtapa1({
+        ...base,
+        slug_subdominio: 'norte-pecas',
+        cep: '69050-001',
+        municipio_ibge: '1302603',
+        ie_isento: true,
+        inscricao_estadual: 'ISENTO',
+        email: 'fiscal@norte.invalid',
+        telefone: '(92) 99123-4567',
+      }),
+    ).toEqual({});
+  });
+
+  it('montarFichaDoAssistente mapeia IE ISENTO, IE numérica, vazia, CEP, IBGE, IM, porte, regime e CNAE', () => {
+    const base = criarEstadoInicialAssistente('9a0c1e52-5c1e-4c4e-9a43-0000000000bb', {
+      campos: {
+        razao_social: 'Distribuidora Norte Ltda',
+        nome_fantasia: 'Norte Peças',
+        endereco: 'Av. Antiga',
+        municipio: 'Manaus',
+        uf: 'AM',
+        telefone: '(92) 3234-5678',
+        email: 'fiscal@norte.invalid',
+      },
+      ie_isento: true,
+      inscricao_estadual: 'ISENTO',
+      inscricao_municipal: '654321',
+      cep: '69050-001',
+      logradouro: 'Av. Constantino Nery',
+      numero: '1500',
+      complemento: 'Galpão 2',
+      bairro: 'Chapada',
+      municipio_ibge: '1302603',
+      porte: 'EPP',
+      regime_tributario: 'simples',
+      cnaeCodigo: '4530-7/01',
+      cnaeDescricao: 'Comércio por atacado de peças',
+      situacao: 'ativa',
+    });
+    expect(montarFichaDoAssistente(base)).toEqual({
+      nome_fantasia: 'Norte Peças',
+      logradouro: 'Av. Constantino Nery',
+      numero: '1500',
+      complemento: 'Galpão 2',
+      bairro: 'Chapada',
+      municipio: 'Manaus',
+      municipio_ibge: '1302603',
+      uf: 'AM',
+      cep: '69050001',
+      telefone: '(92) 3234-5678',
+      email: 'fiscal@norte.invalid',
+      inscricao_estadual: 'ISENTO',
+      inscricao_municipal: '654321',
+      porte: 'EPP',
+      regime_tributario: 'simples',
+      cnae_principal: '4530-7/01',
+      cnae_principal_descricao: 'Comércio por atacado de peças',
+      situacao_cadastral: 'ativa',
+    });
+
+    expect(montarFichaDoAssistente({ ...base, ie_isento: false, inscricao_estadual: '041234567' }).inscricao_estadual).toBe('041234567');
+    expect(montarFichaDoAssistente({ ...base, ie_isento: false, inscricao_estadual: '   ' }).inscricao_estadual).toBeNull();
+  });
+
+  it('corpoDaNovaEmpresa envia slug_subdominio, ficha, modo_inicio (ativa/teste_14_dias/piloto + bloqueio não-Master) e opções do admin válidos no SDK', () => {
+    const ficha = montarFichaDoAssistente(
+      criarEstadoInicialAssistente('9a0c1e52-5c1e-4c4e-9a43-0000000000bb', {
+        ie_isento: true,
+        cep: '69050-001',
+        municipio_ibge: '1302603',
+        inscricao_municipal: '12345',
+      }),
+    );
+    const formCompleto: FormNovaEmpresa = {
+      ...form,
+      slug_subdominio: 'norte-pecas',
+      ficha,
+      escolha: { ...form.escolha, modo_inicio: 'teste_14_dias', teste: true },
+      admin: { nome: 'Ana Souza', email: 'ana.souza', senha: 'Norte#2026', deve_trocar_senha: true, ativar_email_corporativo: true },
+    };
+    const parsedTeste = CriarEmpresaComPlanoSchema.parse(corpoDaNovaEmpresa(formCompleto, 'am4821', false, { podeUsarPiloto: true }));
+    expect(parsedTeste).toMatchObject({
+      slug_subdominio: 'norte-pecas',
+      ficha: { inscricao_estadual: 'ISENTO', cep: '69050001', municipio_ibge: '1302603', inscricao_municipal: '12345' },
+      assinatura: { modo_inicio: 'teste_14_dias', com_teste: true },
+      admin: { email: 'ana.souza@norte-pecas.macuxifdv.com.br', deve_trocar_senha: true, ativar_email_corporativo: true },
+    });
+
+    const formPiloto: FormNovaEmpresa = { ...formCompleto, escolha: { ...form.escolha, modo_inicio: 'piloto', teste: false } };
+    const parsedPilotoMaster = CriarEmpresaComPlanoSchema.parse(corpoDaNovaEmpresa(formPiloto, 'am4821', false, { podeUsarPiloto: true }));
+    expect(parsedPilotoMaster.assinatura).toMatchObject({ modo_inicio: 'piloto', com_teste: false });
+
+    const parsedPilotoSemPerm = CriarEmpresaComPlanoSchema.parse(corpoDaNovaEmpresa(formPiloto, 'am4821', false, { podeUsarPiloto: false }));
+    expect(parsedPilotoSemPerm.assinatura).toMatchObject({ modo_inicio: 'ativa', com_teste: false });
+  });
+
+  it('montarEmailCorporativoFdv, normalizarUsuarioCorporativo e errosDoAdmin cobrem todas as regras da senha global (8+, letra, especial)', () => {
+    expect(normalizarUsuarioCorporativo('Ana.Souza@outra.com')).toBe('ana.souza');
+    expect(montarEmailCorporativoFdv('ana.souza', 'norte-pecas')).toBe('ana.souza@norte-pecas.macuxifdv.com.br');
+    expect(montarEmailCorporativoFdv('ana@externo.com', 'norte-pecas')).toBe('ana@externo.com');
+    expect(montarEmailCorporativoFdv('ana.souza', '')).toBe('ana.souza@macuxifdv.com.br');
+
+    expect(errosDoAdmin({ nome: 'Ana Souza', email: 'ana.souza', senha: 'Ab#1' }, 'norte-pecas')['admin.senha']).toContain('8 caracteres');
+    expect(errosDoAdmin({ nome: 'Ana Souza', email: 'ana.souza', senha: '1234567#' }, 'norte-pecas')['admin.senha']).toContain('letra');
+    expect(errosDoAdmin({ nome: 'Ana Souza', email: 'ana.souza', senha: 'Abcdef12' }, 'norte-pecas')['admin.senha']).toContain('especial');
+    expect(errosDoAdmin({ nome: 'Ana Souza', email: '.invalido', senha: 'Norte#2026' }, 'norte-pecas')['admin.email']).toBe(TEXTOS_ADMIN.emailInvalido);
+    expect(errosDoAdmin({ nome: 'Ana Souza', email: 'ana.souza', senha: 'Norte#2026' }, 'norte-pecas')).toEqual({});
   });
 });
 

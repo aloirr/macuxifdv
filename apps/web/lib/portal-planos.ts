@@ -17,6 +17,7 @@ import {
   type EscolhaNaCriacao,
   type FichaAssinatura,
   type ItemContado,
+  type ModoInicioAssinatura,
   type Plano,
   type TipoLicenca,
   type TrocarPlano,
@@ -78,12 +79,12 @@ export function precoDoPlanoEmPartes(plano: Plano, ciclo: Ciclo): { valor: strin
 const PLURAL: Readonly<Record<TipoLicenca, readonly [string, string]>> = {
   vendedor: ['vendedor', 'vendedores'],
   gestor: ['gestor', 'gestores'],
-  bko: ['BKO', 'BKO'],
+  bko: ['retaguarda', 'retaguarda'],
   promotor: ['promotor', 'promotores'],
 };
 const TIPOS_NA_LINHA: readonly TipoLicenca[] = ['vendedor', 'gestor', 'bko', 'promotor'];
 
-/** Licenças do plano por tipo: "20 vendedores", "2 gestores", "3 BKO"; `null` = "vendedores sem limite"; tipo com 0 não aparece. */
+/** Licenças do plano por tipo: "20 vendedores", "2 gestores", "3 retaguarda"; `null` = "vendedores sem limite"; tipo com 0 não aparece. */
 export function partesDasLicencas(plano: Plano): string[] {
   return TIPOS_NA_LINHA.flatMap((t) => {
     const n = plano.licencas[t];
@@ -93,10 +94,10 @@ export function partesDasLicencas(plano: Plano): string[] {
   });
 }
 
-/** "20 vendedores · 2 gestores · 3 BKO" (cartão do Criar empresa, §11.3). */
+/** "20 vendedores · 2 gestores · 3 retaguarda" (cartão do Criar empresa, §11.3). */
 export const licencasDoPlano = (plano: Plano): string => partesDasLicencas(plano).join(' · ');
 
-/** As licenças em duas linhas (diálogo "Trocar de plano", §11.4): "30 vendedores" / "3 gestores · 5 BKO". */
+/** As licenças em duas linhas (diálogo "Trocar de plano", §11.4): "30 vendedores" / "3 gestores · 5 retaguarda". */
 export function licencasDoPlanoEmDuasLinhas(plano: Plano): [string, string] {
   const [primeira = '', ...resto] = partesDasLicencas(plano);
   return [primeira, resto.join(' · ')];
@@ -130,17 +131,31 @@ export function precoDoAdicional(plano: Plano, adicional: Adicional, ciclo: Cicl
   return `${formatBRL(um)} por ${adicional === 'promotor' ? 'licença' : 'usuário'}${sufixo(ciclo)}`;
 }
 
-/** Escolha da tela: plano (código), ciclo, adicionais marcados com a quantidade digitada, teste. */
+export const OPCOES_MODO_INICIO_PORTAL: readonly { valor: ModoInicioAssinatura; rotulo: string }[] = Object.freeze([
+  { valor: 'ativa', rotulo: 'Assinatura ativa' },
+  { valor: 'teste_14_dias', rotulo: '14 dias de teste' },
+  { valor: 'piloto', rotulo: 'Piloto interno — sem cobrança' },
+]);
+
+/** Escolha da tela: plano (código), ciclo, adicionais marcados com a quantidade digitada, teste e modo de início. */
 export interface EscolhaDaTela {
   plano: string | null;
   ciclo: Ciclo;
   /** Adicional marcado → quantidade digitada (texto do campo). */
   adicionais: Partial<Record<Adicional, string>>;
-  /** Decidido em 14/11: começa desmarcada. */
+  /** Decidido em 14/11: começa desmarcada (equivalente a `modo_inicio: 'teste_14_dias'`). */
   teste: boolean;
+  /** T-0252 (Paridade ERP): modo de início (`ativa`, `teste_14_dias`, `piloto`). */
+  modo_inicio?: ModoInicioAssinatura;
 }
 
-export const ESCOLHA_VAZIA: Readonly<EscolhaDaTela> = Object.freeze({ plano: null, ciclo: 'mensal', adicionais: {}, teste: false });
+export const ESCOLHA_VAZIA: Readonly<EscolhaDaTela> = Object.freeze({ plano: null, ciclo: 'mensal', adicionais: {}, teste: false, modo_inicio: 'ativa' });
+
+/** Resolve o modo de início efetivo da escolha mantendo retrocompatibilidade com `teste: true`. */
+export function modoInicioDaEscolha(e: Pick<EscolhaDaTela, 'teste' | 'modo_inicio'>): ModoInicioAssinatura {
+  if (e.modo_inicio) return e.modo_inicio;
+  return e.teste ? 'teste_14_dias' : 'ativa';
+}
 
 /** Marca (quantidade padrão 1), muda a quantidade ou desmarca (`undefined`) um adicional. */
 export function comAdicional(escolha: EscolhaDaTela, a: Adicional, quantidade: string | undefined): EscolhaDaTela {
@@ -181,20 +196,24 @@ export function errosDaEscolha(e: EscolhaDaTela): Record<string, string> {
 /** Valor por ciclo da escolha, em centavos (`valorDaAssinatura`); `null` sem plano. */
 export function valorDaEscolha(planos: readonly Plano[], e: EscolhaDaTela): number | null {
   const plano = planos.find((p) => p.codigo === e.plano);
-  return plano ? valorDaAssinatura(plano, adicionaisDaEscolha(e), e.ciclo).por_ciclo_centavos : null;
+  if (!plano) return null;
+  if (modoInicioDaEscolha(e) === 'piloto') return 0;
+  return valorDaAssinatura(plano, adicionaisDaEscolha(e), e.ciclo).por_ciclo_centavos;
 }
 
-/** "Total: R$ 1.537,00/mês" da escolha (§11.3, item 4); some sem plano (`null`). */
+/** "Total: R$ 1.537,00/mês" da escolha (§11.3, item 4) ou "Sem cobrança" em piloto; some sem plano (`null`). */
 export function totalDaEscolha(planos: readonly Plano[], e: EscolhaDaTela): string | null {
   const v = valorDaEscolha(planos, e);
-  return v === null ? null : TEXTOS_PLANO.total(valorPorCiclo(v, e.ciclo));
+  if (v === null) return null;
+  if (modoInicioDaEscolha(e) === 'piloto') return 'Sem cobrança';
+  return TEXTOS_PLANO.total(valorPorCiclo(v, e.ciclo));
 }
 
-/** Nome do item no bloco de licenças (§11.8): "Vendedor", "Gestor", "BKO"; os adicionais pelo nome do portal ("Promotor Avulso"). */
+/** Nome do item no bloco de licenças (§11.8): "Vendedor", "Gestor", "Retaguarda"; os adicionais pelo nome do portal ("Promotor Avulso"). */
 export function rotuloDoItem(item: ItemContado): string {
   if (item === 'vendedor') return 'Vendedor';
   if (item === 'gestor') return 'Gestor';
-  if (item === 'bko') return 'BKO';
+  if (item === 'bko') return 'Retaguarda';
   return nomeDoAdicionalNoPortal(item);
 }
 

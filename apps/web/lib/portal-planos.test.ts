@@ -24,6 +24,7 @@ import {
   licencasDoPlano,
   licencasDoPlanoEmDuasLinhas,
   mensagensDosProblemas,
+  modoInicioDaEscolha,
   mudouDaFicha,
   planosVisiveis,
   precoDoAdicional,
@@ -43,12 +44,12 @@ describe('cartões do plano (§11.3)', () => {
     expect(PLANOS_EXEMPLO.map((p) => precoDoPlano(p, 'mensal'))).toEqual(['R$ 610,00/mês', 'R$ 1.197,00/mês', 'R$ 1.719,00/mês', 'R$ 2.592,50/mês']);
     expect(PLANOS_EXEMPLO.map((p) => precoDoPlano(p, 'anual'))).toEqual(['R$ 6.100,00/ano', 'R$ 11.970,00/ano', 'R$ 17.190,00/ano', 'R$ 25.925,00/ano']);
   });
-  it('licenças: singular com 1, "BKO" invariável, tipo com 0 fora, `null` = sem limite', () => {
-    expect(licencasDoPlano(planoExemplo('light'))).toBe('10 vendedores · 1 gestor · 1 BKO');
-    expect(licencasDoPlano(planoExemplo('corporate'))).toBe('50 vendedores · 5 gestores · 5 BKO');
-    expect(licencasDoPlanoEmDuasLinhas(planoExemplo('enterprise'))).toEqual(['30 vendedores', '3 gestores · 5 BKO']);
+  it('licenças: singular com 1, retaguarda sem jargão BKO, tipo com 0 fora, `null` = sem limite', () => {
+    expect(licencasDoPlano(planoExemplo('light'))).toBe('10 vendedores · 1 gestor · 1 retaguarda');
+    expect(licencasDoPlano(planoExemplo('corporate'))).toBe('50 vendedores · 5 gestores · 5 retaguarda');
+    expect(licencasDoPlanoEmDuasLinhas(planoExemplo('enterprise'))).toEqual(['30 vendedores', '3 gestores · 5 retaguarda']);
     const semLimite = { ...planoExemplo('pme'), licencas: { vendedor: null, gestor: 2, bko: 3, promotor: 0 } };
-    expect(licencasDoPlano(semLimite)).toBe('vendedores sem limite · 2 gestores · 3 BKO');
+    expect(licencasDoPlano(semLimite)).toBe('vendedores sem limite · 2 gestores · 3 retaguarda');
   });
   it('só os ativos, na ordem do catálogo; o atual fica mesmo fora de venda', () => {
     const inativo = { ...planoExemplo('light'), ativo: false };
@@ -81,24 +82,28 @@ describe('escolha do Criar empresa (§11.3)', () => {
     expect(errosDaEscolha(e)).toEqual({ 'adicional-promotor': TEXTOS_PLANO.informeQuantidade });
     expect(adicionaisDaEscolha(e)).toEqual([]);
   });
-  it('total da simulação: PME + 3 Promotor + 10 Pesquisa = R$ 1.537,00/mês ou R$ 15.370,00/ano', () => {
+  it('total da simulação: PME + 3 Promotor + 10 Pesquisa = R$ 1.537,00/mês, R$ 15.370,00/ano ou Sem cobrança em piloto', () => {
     let e = comAdicional({ ...ESCOLHA_VAZIA, plano: 'pme' }, 'promotor', '3');
     e = comAdicional(e, 'pesquisa', '10');
     expect(totalDaEscolha(PLANOS_EXEMPLO, e)).toBe('Total: R$ 1.537,00/mês');
     expect(totalDaEscolha(PLANOS_EXEMPLO, { ...e, ciclo: 'anual' })).toBe('Total: R$ 15.370,00/ano');
+    expect(totalDaEscolha(PLANOS_EXEMPLO, { ...e, modo_inicio: 'piloto' })).toBe('Sem cobrança');
+    expect(modoInicioDaEscolha({ teste: false })).toBe('ativa');
+    expect(modoInicioDaEscolha({ teste: true })).toBe('teste_14_dias');
+    expect(modoInicioDaEscolha({ teste: false, modo_inicio: 'piloto' })).toBe('piloto');
     expect(comAdicional(e, 'pesquisa', undefined).adicionais).toEqual({ promotor: '3' });
   });
 });
 
 describe('aba Empresa: cartão "Plano {nome}" (§11.4)', () => {
   const ficha = fichaExemplo({ tenant_id: TENANT });
-  it('blocos: Vendedor, Gestor e BKO sempre; adicionais só contratados; "no limite" quando em uso = contratadas', () => {
+  it('blocos: Vendedor, Gestor e Retaguarda sempre; adicionais só contratados; "no limite" quando em uso = contratadas', () => {
     const b = blocosDaFicha(ficha);
     expect(b.map((x) => x.item)).toEqual(['vendedor', 'gestor', 'bko', 'promotor', 'pesquisa']);
     expect(b.map((x) => `${x.rotulo} ${x.emUso} ${x.complemento}${x.limite === 'no' ? ' no limite' : ''}`)).toEqual([
       'Vendedor 14 de 20',
       'Gestor 2 de 2 no limite',
-      'BKO 1 de 3',
+      'Retaguarda 1 de 3',
       'Promotor Avulso 3 de 3 no limite',
       'Pesquisa 6 de 10',
     ]);
@@ -113,10 +118,10 @@ describe('aba Empresa: cartão "Plano {nome}" (§11.4)', () => {
     ]);
     expect(TEXTOS_PLANO.acimaDoContratado).toBe('acima do contratado');
   });
-  it('contratadas `null` = "· sem limite"; rótulos pelo mapa único', () => {
+  it('contratadas `null` = "· sem limite"; rótulos pelo mapa único sem jargão BKO', () => {
     const f = { licencas: [{ item: 'vendedor' as const, contratadas: null, em_uso: 7 }] };
     expect(blocosDaFicha(f)[0]).toMatchObject({ complemento: '· sem limite', limite: null });
-    expect(['vendedor', 'gestor', 'bko', 'treinamento'].map((i) => rotuloDoItem(i as 'vendedor'))).toEqual(['Vendedor', 'Gestor', 'BKO', 'Treinamento']);
+    expect(['vendedor', 'gestor', 'bko', 'treinamento'].map((i) => rotuloDoItem(i as 'vendedor'))).toEqual(['Vendedor', 'Gestor', 'Retaguarda', 'Treinamento']);
   });
   it('valor e teste: "/mês" já diz o ciclo; teste só sem pagamento', () => {
     expect(valorPorCiclo(ficha.valor.por_ciclo_centavos, ficha.valor.ciclo)).toBe('R$ 1.537,00/mês');

@@ -10,7 +10,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { CICLOS, ListaPlanosSchema, type Adicional, type Ciclo, type Plano } from '@macuxi/platform-sdk';
-import { Badge, cx, iconeDoAdicional, Panel } from '@macuxi/ui/web';
+import { Badge, cx, IconChevronDown, iconeDoAdicional, Panel } from '@macuxi/ui/web';
 
 import { chamarPortal } from '@/lib/portal-api';
 
@@ -19,7 +19,9 @@ import {
   comAdicional,
   licencasDoPlano,
   licencasDoPlanoEmDuasLinhas,
+  modoInicioDaEscolha,
   nomeDoAdicionalNoPortal,
+  OPCOES_MODO_INICIO_PORTAL,
   planosVisiveis,
   precoDoAdicional,
   precoDoPlanoEmPartes,
@@ -39,7 +41,7 @@ export function usePlanos() {
 export const caixaCss = 'h-[18px] w-[18px] shrink-0 accent-accent';
 
 const qtdCss =
-  'h-9 w-[88px] rounded-xl border border-field bg-surface px-3 text-[15px] text-ink tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-[invalid=true]:border-danger';
+  'h-9 w-[88px] rounded-xl border border-field bg-surface px-3 text-[15px] text-ink tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-[invalid=true]:border-danger max-sm:h-11';
 
 type Erros = Readonly<Record<string, string | undefined>>;
 
@@ -60,7 +62,7 @@ function PrecoDoPlano({ plano, ciclo }: { plano: Plano; ciclo: Ciclo }) {
  */
 export function EscolhaDoPlano({ planos, escolha, aoMudar, erro, atual }: { planos: readonly Plano[]; escolha: EscolhaDaTela; aoMudar: (e: EscolhaDaTela) => void; erro?: string; atual?: string }) {
   return (
-    <div role="radiogroup" aria-label={TEXTOS_PLANO.plano} aria-invalid={erro ? true : undefined} className="grid grid-cols-2 gap-3 md:grid-cols-4">
+    <div role="radiogroup" aria-label={TEXTOS_PLANO.plano} aria-invalid={erro ? true : undefined} className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
       {planosVisiveis(planos, atual).map((p) => {
         const on = escolha.plano === p.codigo;
         const [linha1, linha2] = licencasDoPlanoEmDuasLinhas(p);
@@ -97,7 +99,7 @@ export function EscolhaDoPlano({ planos, escolha, aoMudar, erro, atual }: { plan
 /** Alternador Mensal / Anual com o selo "2 meses grátis" (o mesmo no Criar empresa e no diálogo, MC-0038 e MC-0050). */
 export function AlternadorCiclo({ ciclo, mesesGratis, aoMudar }: { ciclo: Ciclo; mesesGratis: number; aoMudar: (c: Ciclo) => void }) {
   return (
-    <div role="radiogroup" aria-label={TEXTOS_PLANO.ciclo} className="inline-flex self-start overflow-hidden rounded-xl border border-field">
+    <div role="radiogroup" aria-label={TEXTOS_PLANO.ciclo} className="flex w-full overflow-hidden rounded-xl border border-field">
       {CICLOS.map((c) => {
         const on = ciclo === c;
         return (
@@ -105,7 +107,7 @@ export function AlternadorCiclo({ ciclo, mesesGratis, aoMudar }: { ciclo: Ciclo;
             key={c}
             data-testid={`empresa.ciclo-${c}`}
             className={cx(
-              'flex h-11 cursor-pointer items-center gap-2 px-4 text-[15px] font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-[-2px] has-[:focus-visible]:outline-accent',
+              'flex h-11 flex-1 cursor-pointer items-center justify-center gap-2 px-4 text-[15px] font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-[-2px] has-[:focus-visible]:outline-accent',
               on ? 'bg-accent text-white' : 'bg-surface text-ink hover:bg-ground',
             )}
           >
@@ -190,14 +192,32 @@ export function AdicionaisEmLinhas({ plano, escolha, aoMudar, erros }: { plano: 
   );
 }
 
-/** Criar empresa (§11.3): cartões "Plano", "Adicionais" (caixas) e "Ciclo" (com a caixa do teste, desmarcada por padrão). */
-export function SeletorPlano({ planos, escolha, aoMudar, erros }: { planos: readonly Plano[]; escolha: EscolhaDaTela; aoMudar: (e: EscolhaDaTela) => void; erros: Erros }) {
+/** Criar empresa (§11.3 + T-0252): cartões "Plano", "Adicionais" (caixas), "Ciclo" e "Modo de início". */
+export function SeletorPlano({
+  planos,
+  escolha,
+  aoMudar,
+  erros,
+  podeUsarPiloto = false,
+}: {
+  planos: readonly Plano[];
+  escolha: EscolhaDaTela;
+  aoMudar: (e: EscolhaDaTela) => void;
+  erros: Erros;
+  podeUsarPiloto?: boolean;
+}) {
   const ativos = planosVisiveis(planos);
   // antes da escolha, os adicionais e o ciclo seguem o primeiro plano (o preço dos adicionais é o mesmo em todos, §11.3)
   const plano = ativos.find((p) => p.codigo === escolha.plano) ?? ativos[0] ?? null;
   const mesesGratis = plano?.meses_gratis_anual ?? 0;
   const diasTeste = plano?.dias_teste ?? 0;
   const vendidos = plano ? adicionaisAVenda(plano) : [];
+  const modoAtual = modoInicioDaEscolha(escolha);
+  const opcoesModo = OPCOES_MODO_INICIO_PORTAL.filter((op) => {
+    if (op.valor === 'piloto' && !podeUsarPiloto) return false;
+    if (op.valor === 'teste_14_dias' && diasTeste === 0) return false;
+    return true;
+  });
 
   return (
     <>
@@ -212,7 +232,7 @@ export function SeletorPlano({ planos, escolha, aoMudar, erros }: { planos: read
 
       {plano && vendidos.length > 0 && (
         <Panel title={TEXTOS_PLANO.adicionais}>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className={cx('grid grid-cols-1 gap-3', vendidos.length === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2')}>
             {vendidos.map((a) => {
               const q = escolha.adicionais[a];
               const marcado = q !== undefined;
@@ -242,14 +262,31 @@ export function SeletorPlano({ planos, escolha, aoMudar, erros }: { planos: read
       )}
 
       <Panel title={TEXTOS_PLANO.ciclo}>
-        <div className="flex flex-wrap items-center gap-4">
-          <AlternadorCiclo ciclo={escolha.ciclo} mesesGratis={mesesGratis} aoMudar={(ciclo) => aoMudar({ ...escolha, ciclo })} />
-          {diasTeste > 0 && (
-            <label className="flex cursor-pointer items-center gap-2.5 text-[15px] font-semibold text-ink">
-              <input type="checkbox" data-testid="empresa.teste" className={caixaCss} checked={escolha.teste} onChange={(e) => aoMudar({ ...escolha, teste: e.target.checked })} />
-              {TEXTOS_PLANO.comTeste(diasTeste)}
-            </label>
-          )}
+        <div className="grid grid-cols-12 items-end gap-4">
+          <div className="col-span-12 md:col-span-6">
+            <AlternadorCiclo ciclo={escolha.ciclo} mesesGratis={mesesGratis} aoMudar={(ciclo) => aoMudar({ ...escolha, ciclo })} />
+          </div>
+          <label className="col-span-12 flex flex-col gap-1 md:col-span-6">
+            <span className="text-[13px] font-semibold text-ink">Modo de início</span>
+            <span className="relative">
+              <select
+                data-testid="empresa.modo-inicio"
+                value={modoAtual}
+                onChange={(e) => {
+                  const modo = e.target.value as 'ativa' | 'teste_14_dias' | 'piloto';
+                  aoMudar({ ...escolha, modo_inicio: modo, teste: modo === 'teste_14_dias' });
+                }}
+                className="h-11 w-full appearance-none rounded-xl border border-field bg-surface px-3 pr-9 text-[15px] text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+              >
+                {opcoesModo.map((op) => (
+                  <option key={op.valor} value={op.valor}>
+                    {op.rotulo}
+                  </option>
+                ))}
+              </select>
+              <IconChevronDown size={18} aria-hidden="true" className="pointer-events-none absolute top-[13px] right-3 text-ink-2" />
+            </span>
+          </label>
         </div>
       </Panel>
     </>
