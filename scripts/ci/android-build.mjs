@@ -26,7 +26,7 @@ const nomes = await import('../../apps/mobile/src/lib/nome-build.ts');
 
 export const VARIANTES = ['campo', 'gestao'];
 /** Perfis do eas.json que o workflow aceita (o sufixo de `<variante>-<perfil>`), com o canal do nome do build. */
-export const PERFIS = { producao: 'producao' };
+export const PERFIS = { producao: 'producao', homologacao: 'homologacao' };
 export const VERSION_CODE_MAX = 2_100_000_000;
 const NOME_VAR = /^[A-Z_][A-Z0-9_]*$/;
 
