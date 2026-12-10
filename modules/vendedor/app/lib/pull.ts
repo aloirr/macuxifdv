@@ -422,8 +422,34 @@ export function detalheDoPedido(l: LinhasVendedor, id: string, perfil: string, p
   const limite = politicaDosParametros({ ...parametros }).seller_pct;
   const nivel = p.nivel_aprovacao ?? null;
   const q = nivel ? quemDecide(perfil, nivel) : null;
+  const ordem = ordemDoPedido(p, itens, parametros, l.tabelasPreco);
+  const notasFat = Array.isArray(p.faturamento_notas) ? p.faturamento_notas : [];
+  const devolucoesFat = Array.isArray(p.faturamento_devolucoes) ? p.faturamento_devolucoes : [];
+  const faturamento =
+    notasFat.length > 0 || devolucoesFat.length > 0
+      ? {
+          faturado_cents: ordem.faturado_cents ?? p.faturado_cents ?? 0,
+          devolvido_cents: ordem.devolvido_cents ?? p.devolvido_cents ?? 0,
+          devolucao: ordem.devolucao ?? 'nenhuma',
+          notas: notasFat.map((n) => ({
+            numero: n.numero ?? null,
+            serie: n.serie ?? null,
+            faturado_em: n.faturado_em,
+            parcial: Boolean(n.parcial),
+            total_cents: n.total_cents ?? null,
+            unidades: Number(n.unidades ?? 0),
+            ...(n.chave_acesso ? { chave_acesso: n.chave_acesso } : {}),
+          })),
+          devolucoes: devolucoesFat.map((d) => ({
+            numero: d.numero,
+            serie: d.serie ?? null,
+            emitida_em: d.emitida_em,
+            total_cents: d.total_cents,
+          })),
+        }
+      : undefined;
   return {
-    ...ordemDoPedido(p, itens, parametros, l.tabelasPreco),
+    ...ordem,
     items: itens.map(itemDoPedido),
     history: eventos.map((e) => ({
       at: e.ocorrido_em,
@@ -454,6 +480,7 @@ export function detalheDoPedido(l: LinhasVendedor, id: string, perfil: string, p
             acima_do_nivel: q.acima_do_nivel,
           }
         : null,
+    ...(faturamento ? { faturamento } : {}),
   };
 }
 

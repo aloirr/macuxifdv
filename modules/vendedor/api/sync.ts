@@ -58,14 +58,32 @@ const COLUNAS_PEDIDO = `p.id, ${ts('updated_at', 'p.')}, ${ts('deleted_at', 'p.'
 export const COLUNA_DEVOLVIDO = DEVOLUCAO_LIGADA
   ? `, (select coalesce(sum(d.total_cents), 0) from vendedor.pedido_devolucao d where d.tenant_id = p.tenant_id and d.pedido_id = p.id and d.deleted_at is null)::float8 as devolvido_cents`
   : '';
+const COLUNA_DEVOLUCOES_PULL = DEVOLUCAO_LIGADA
+  ? `, (select coalesce(json_agg(json_build_object('numero', d.nota_numero, 'serie', d.nota_serie, 'emitida_em', to_char(d.emitida_em at time zone 'UTC', ${UTC}), 'total_cents', d.total_cents::float8) order by d.emitida_em, d.created_at), '[]'::json) from vendedor.pedido_devolucao d where d.tenant_id = p.tenant_id and d.pedido_id = p.id and d.deleted_at is null) as faturamento_devolucoes`
+  : '';
 const COLUNAS_PEDIDO_FATURAMENTO = `${COLUNA_DEVOLVIDO}, p.total_faturado_cents::float8 as faturado_cents, fat.notas as notas_faturamento, fat.ultima as ultima_nota_numero,
+  fat.faturamento_notas${COLUNA_DEVOLUCOES_PULL},
   ${ts('faturado_em', 'p.')},
   p.acrescimo_pct::float8 as acrescimo_pct, p.desconto_efetivo_pct::float8 as desconto_efetivo_pct, p.frete_modalidade, p.transportadora_id,
   p.transportadora_digitada, p.transportadora_nome, p.transportadora_documento, p.transportadora_telefone, p.endereco_entrega_id, p.endereco_entrega, p.filial_id, p.filial`;
 const COLUNAS_ITEM_FATURAMENTO = ', i.quantidade_faturada, i.quantidade_base, i.fator, i.acrescimo_pct::float8 as acrescimo_pct, i.preco_minimo_cents::float8 as preco_minimo_cents';
-/** T-0054: quantas notas de faturamento e a última NF (pedido_faturamento da 0013), por pedido. */
+/** T-0054: quantas notas de faturamento e a última NF (usada na listagem/detalhe em pedidos.ts sem agregar JSON à toa). */
 export const JUNCAO_FATURAMENTO = `left join lateral (select count(*)::int as notas,
     (array_agg(f.nota_numero order by f.faturado_em desc, f.created_at desc))[1] as ultima
+    from vendedor.pedido_faturamento f where f.tenant_id = p.tenant_id and f.pedido_id = p.id and f.deleted_at is null) fat on true`;
+
+/** T-0054 (pull offline-first): inclui lista completa das notas (nº, série, chave 44 dígitos, valor, unidades) por pedido. */
+const JUNCAO_FATURAMENTO_PULL = `left join lateral (select count(*)::int as notas,
+    (array_agg(f.nota_numero order by f.faturado_em desc, f.created_at desc))[1] as ultima,
+    coalesce(json_agg(json_build_object(
+      'numero', f.nota_numero,
+      'serie', f.nota_serie,
+      'chave_acesso', f.nota_chave_acesso,
+      'faturado_em', to_char(f.faturado_em at time zone 'UTC', ${UTC}),
+      'parcial', f.parcial,
+      'total_cents', f.nota_total_cents::float8,
+      'unidades', coalesce((select sum((x->>'quantidade')::numeric) from jsonb_array_elements(f.itens) x), 0)::float8
+    ) order by f.faturado_em, f.created_at), '[]'::json) as faturamento_notas
     from vendedor.pedido_faturamento f where f.tenant_id = p.tenant_id and f.pedido_id = p.id and f.deleted_at is null) fat on true`;
 
 
@@ -132,7 +150,7 @@ export function valores(pedido: PedidoPull, e: EscopoPedido, fuso?: string): unk
 
 export function sqlPedido(pedido: PedidoPull, e: EscopoPedido, comFaturamento = FATURAMENTO_LIGADO, fuso = 'UTC', semFracao = false): { sql: string; valores: unknown[] } {
   const sql = `select ${COLUNAS_PEDIDO}${comFaturamento ? COLUNAS_PEDIDO_FATURAMENTO : ''}
-    from vendedor.pedido p ${comFaturamento ? JUNCAO_FATURAMENTO : ''}
+    from vendedor.pedido p ${comFaturamento ? JUNCAO_FATURAMENTO_PULL : ''}
    where p.updated_at < $1::timestamptz
      and ($2::timestamptz is null or (p.updated_at, p.id) > ($2::timestamptz, $3::uuid))
      ${FILTROS_PEDIDO}

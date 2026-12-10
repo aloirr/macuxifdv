@@ -98,7 +98,53 @@ describe('telas sobre o pull (T-0029 §8)', () => {
       const d = detalheDoPedido(l, U(14), perfil, {})!;
       expect(d.items.map((i) => i.quantity_invoiced)).toEqual([1, 0]);
       expect(d.situacao_faturamento).toHaveLength(2);
+      expect(d.faturamento).toBeUndefined();
     }
+  });
+
+  it('RF-VEN-05: pedido faturado com faturamento_notas no pull popula detail.faturamento com NF-e, série, valor e chave de 44 dígitos (offline)', () => {
+    const chave44 = '13261211222333000181550010000000021396547167';
+    const p = pedido({
+      id: U(19),
+      status: 'invoiced',
+      numero_erp: '2',
+      faturado_cents: 30_730,
+      devolvido_cents: 0,
+      notas_faturamento: 1,
+      ultima_nota_numero: '2',
+      faturado_em: '2026-12-10T03:53:52.314000Z',
+      faturamento_notas: [
+        {
+          numero: '2',
+          serie: '1',
+          chave_acesso: chave44,
+          faturado_em: '2026-12-10T03:53:52.314000Z',
+          parcial: false,
+          total_cents: 30_730,
+          unidades: 5,
+        },
+      ],
+      faturamento_devolucoes: [],
+    });
+    const l = linhas({ pedidos: [p], itens: [item(1, U(19), 1, 2, 8_990), item(2, U(19), 2, 3, 4_250)] });
+    const d = detalheDoPedido(l, U(19), 'vendedor', {})!;
+    expect(d.faturamento).toEqual({
+      faturado_cents: 30_730,
+      devolvido_cents: 0,
+      devolucao: 'nenhuma',
+      notas: [
+        {
+          numero: '2',
+          serie: '1',
+          faturado_em: '2026-12-10T03:53:52.314000Z',
+          parcial: false,
+          total_cents: 30_730,
+          unidades: 5,
+          chave_acesso: chave44,
+        },
+      ],
+      devolucoes: [],
+    });
   });
 
   it('RN-VEN-31 (T-0138): a marca erp_aceita_cancelamento do pull chega ao pedido do aparelho; sem ela o pedido não a tem', () => {

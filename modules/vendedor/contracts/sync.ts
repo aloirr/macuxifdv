@@ -18,6 +18,25 @@ const Base = {
   external_id: z.string().nullable(),
 };
 
+export const NotaFaturamentoSyncSchema = z.object({
+  numero: z.string().nullable(),
+  serie: z.string().nullable(),
+  chave_acesso: z.string().nullable().optional(),
+  faturado_em: z.string(),
+  parcial: z.boolean(),
+  total_cents: z.number().int().nonnegative().nullable(),
+  unidades: QuantidadeNaoNeg,
+});
+export type NotaFaturamentoSync = z.infer<typeof NotaFaturamentoSyncSchema>;
+
+export const DevolucaoFaturamentoSyncSchema = z.object({
+  numero: z.string(),
+  serie: z.string().nullable(),
+  emitida_em: z.string(),
+  total_cents: z.number().int().nonnegative(),
+});
+export type DevolucaoFaturamentoSync = z.infer<typeof DevolucaoFaturamentoSyncSchema>;
+
 export const PedidoSyncSchema = z
   .object({
     ...Base,
@@ -59,6 +78,9 @@ export const PedidoSyncSchema = z
     notas_faturamento: z.number().int().nonnegative().nullable().optional(),
     ultima_nota_numero: z.string().nullable().optional(),
     faturado_em: z.string().nullable().optional(),
+    /** Notas fiscais e devoluções do pedido no pull (aditivo, offline-first: nº, série, valor e chave de acesso de 44 dígitos). */
+    faturamento_notas: z.array(NotaFaturamentoSyncSchema).nullable().optional(),
+    faturamento_devolucoes: z.array(DevolucaoFaturamentoSyncSchema).nullable().optional(),
     // --- T-0053 (migração 0013, pedida ao banco-dados): pré-venda; opcionais, compatíveis com linhas e APKs anteriores ---
     /** RF-VEN-03: ausente/nulo = pedido */
     tipo: z.enum(TIPOS_DOCUMENTO).nullable().optional(),

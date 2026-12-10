@@ -263,20 +263,47 @@ export function useVendedor() {
     }
   }, [v1, motor, repo, recarregar, tz, ambiente]);
 
-  /** Detalhe do pedido: decisão recém-tomada, senão as linhas do aparelho (v1) ou o cache da demonstração. */
+  /** Detalhe do pedido: decisão recém-tomada, senão as linhas do aparelho (v1) com eventual complemento online de faturamento, ou o cache da demonstração. */
+  const [faturamentosOnline, setFaturamentosOnline] = useState<Record<string, NonNullable<OrderDetail['faturamento']>>>({});
   const detalhe = useCallback(
     (id: string): OrderDetail | null => {
       if (!v1) return dadosRef.current.detalhes[id] ?? null;
-      return decididos[id] ?? detalheDoPedido(linhasRef.current, id, perfil, parametrosRef.current);
+      const base = decididos[id] ?? detalheDoPedido(linhasRef.current, id, perfil, parametrosRef.current);
+      if (!base) return null;
+      if (base.faturamento?.notas?.length || base.faturamento?.devolucoes?.length) return base;
+      const fatOnline = faturamentosOnline[id];
+      return fatOnline ? { ...base, faturamento: fatOnline } : base;
     },
-    [v1, decididos, perfil, linhas],
+    [v1, decididos, faturamentosOnline, perfil, linhas],
   );
 
   const carregarPedido = useCallback(
     async (id: string) => {
       if (v1) {
-        // API v1: o detalhe vem das linhas do aparelho (RN-CORE-23: sem consulta própria; o estado novo chega no sync)
+        // API v1: relê o aparelho primeiro (offline-first); se online e o pedido já foi faturado mas o pull local ainda não
+        // trouxe as notas/chave de acesso (ex.: servidor ou cache anterior), complementa pelo detalhe online sem travar offline.
         await recarregar();
+        if (!ambiente.online()) return;
+        const atual = detalheDoPedido(linhasRef.current, id, perfil, parametrosRef.current);
+        const jaTemNotas = Boolean(atual?.faturamento?.notas?.length || atual?.faturamento?.devolucoes?.length);
+        const precisaNotas =
+          !jaTemNotas &&
+          Boolean(
+            atual &&
+              (atual.status === 'invoiced' ||
+                atual.status === 'invoiced_partial' ||
+                (atual.faturado_cents ?? 0) > 0 ||
+                Boolean(atual.ultima_nota)),
+          );
+        if (!precisaNotas) return;
+        try {
+          const d = await ambiente.http.requisitar<OrderDetail>('GET', `/vendedor/pedidos/${encodeURIComponent(id)}`);
+          if (d?.faturamento && (d.faturamento.notas.length > 0 || d.faturamento.devolucoes.length > 0)) {
+            setFaturamentosOnline((prev) => ({ ...prev, [id]: d.faturamento! }));
+          }
+        } catch {
+          // sem rede ou servidor indisponível: segue com os dados locais do aparelho
+        }
         return;
       }
       if (!ambiente.online() || !repo) return;
@@ -288,7 +315,7 @@ export function useVendedor() {
         // sem rede: continua com o cache
       }
     },
-    [v1, repo, recarregar, ambiente],
+    [v1, repo, recarregar, ambiente, perfil],
   );
 
   /**
