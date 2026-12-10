@@ -148,7 +148,7 @@ export function CabecalhoDoDialog({
   title: ReactNode;
   subtitle?: ReactNode;
   rola: boolean;
-  fechar?: { aoFechar: () => void; rotulo?: string };
+  fechar?: { aoFechar: () => void; rotulo?: string; rotuloVoltar?: string };
   variante?: VarianteDoCabecalho;
   marca?: ReactNode;
 }) {
@@ -176,30 +176,50 @@ export function CabecalhoDoDialog({
       </div>
     );
   const titulo = (
-    <div className="flex min-w-0 flex-col gap-0.5">
+    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
       {h2}
       {variante === 'navegacao' ? marca : sub}
     </div>
   );
+  const botaoX = (
+    <button
+      type="button"
+      data-fechar
+      data-salvar="false"
+      onClick={fechar.aoFechar}
+      aria-label={fechar.rotulo ?? 'Fechar'}
+      className={cx(
+        'flex shrink-0 items-center justify-center rounded-[10px] border',
+        variante === 'navegacao'
+          ? 'h-11 w-11 border-faixa-texto bg-transparent text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-light'
+          : `h-10 w-10 border-field bg-surface text-ink hover:bg-ground ${FOCO_VISIVEL} max-sm:h-11 max-sm:w-11`,
+        janela && 'max-sm:hidden',
+      )}
+    >
+      <IconX size={18} />
+    </button>
+  );
+  if (janela) {
+    return (
+      <div className={cx('flex shrink-0 items-start justify-between gap-3 max-sm:items-center', caixa)}>
+        <button
+          type="button"
+          data-fechar-voltar
+          data-salvar="false"
+          onClick={fechar.aoFechar}
+          className="hidden shrink-0 items-center justify-center rounded-[10px] border border-faixa-texto bg-transparent px-3 text-[13px] font-semibold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-light max-sm:inline-flex max-sm:min-h-[44px]"
+        >
+          {fechar.rotuloVoltar ?? '← Voltar'}
+        </button>
+        {titulo}
+        {botaoX}
+      </div>
+    );
+  }
   return (
     <div className={cx('flex shrink-0 justify-between gap-3', variante === 'navegacao' ? 'items-center' : 'items-start', caixa)}>
       {titulo}
-      <button
-        type="button"
-        data-fechar
-        data-salvar="false"
-        onClick={fechar.aoFechar}
-        aria-label={fechar.rotulo ?? 'Fechar'}
-        className={cx(
-          'flex shrink-0 items-center justify-center rounded-[10px] border',
-          variante === 'navegacao'
-            ? 'h-11 w-11 border-faixa-texto bg-transparent text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-light'
-            : `h-10 w-10 border-field bg-surface text-ink hover:bg-ground ${FOCO_VISIVEL} max-sm:h-11 max-sm:w-11`,
-          janela && 'max-sm:border-faixa-texto max-sm:bg-transparent max-sm:text-white max-sm:hover:bg-white/10 max-sm:focus-visible:outline-accent-light',
-        )}
-      >
-        <IconX size={18} />
-      </button>
+      {botaoX}
     </div>
   );
 }
