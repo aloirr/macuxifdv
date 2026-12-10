@@ -180,6 +180,44 @@ describe.skipIf(semBanco())('Vendedor: pull de pedido e pedido_item × Postgres 
     expect(resto.map((x) => x.id)).toEqual(todas.slice(2).map((x) => x.id));
   });
 
+  it('RF-VEN-05: pull de pedido faturado inclui faturamento_notas com número, série, valor, unidades e chave de 44 dígitos', async () => {
+    const chave44 = '13261211222333000181550010000000021396547167';
+    const fatId = '0e200000-0000-4000-8000-000000000777';
+    const eventoId = '0e200000-0000-4000-8000-000000000778';
+    const faturadoEm = new Date(Date.now() - 10_000);
+    await comTenant(pool, A.tenantId, async (tx) => {
+      await tx.query(
+        `insert into vendedor.pedido_faturamento (id, tenant_id, pedido_id, evento_id, nota_numero, nota_serie, nota_chave_acesso, faturado_em, parcial, nota_total_cents, itens)
+         values ($1, $2, $3, $4, '2', '1', $5, $6, false, 30730, '[{"sequencia":1,"quantidade":2},{"sequencia":2,"quantidade":3}]'::jsonb)
+         on conflict (id) do update set deleted_at = null, faturado_em = excluded.faturado_em`,
+        [fatId, A.tenantId, A.pedidos.p1, eventoId, chave44, faturadoEm],
+      );
+    });
+    try {
+      const c = ctx(vendedor1, new Set([A.usuarios.vendedor1]), new Set());
+      const peds = await puxar(provedorPedido, c);
+      const p1 = PedidoSyncSchema.parse(peds.find((l) => l.id === A.pedidos.p1));
+      expect(p1.notas_faturamento).toBe(1);
+      expect(p1.ultima_nota_numero).toBe('2');
+      expect(p1.faturamento_notas).toEqual([
+        {
+          numero: '2',
+          serie: '1',
+          chave_acesso: chave44,
+          faturado_em: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/),
+          parcial: false,
+          total_cents: 30730,
+          unidades: 5,
+        },
+      ]);
+      expect(p1.faturamento_devolucoes).toEqual([]);
+    } finally {
+      await comTenant(pool, A.tenantId, async (tx) => {
+        await tx.query('update vendedor.pedido_faturamento set deleted_at = now() where id = $1', [fatId]);
+      });
+    }
+  });
+
   it('RN-PRO-01: o promotor não envia pedido nem pedido_item (rejeitado antes de chegar ao módulo)', () => {
     const registro = criarRegistroSync([manifest]);
     for (const p of provedoresSyncVendedor) registro.registrar(p.entidade);
