@@ -18,6 +18,23 @@ describe('RN-INT-02: hash canônico estável', () => {
     expect(hashRegistro({ a: 1, b: undefined })).toBe(hashRegistro({ a: 1 }));
   });
 
+  it.each(['cliente', 'cliente_endereco'] as const)('T-0253: %s distingue remoção do par de um conector legado e deduplica o replay', (entidade) => {
+    const base = {
+      external_id: 'teste-geo',
+      alterado_em: '2026-12-01T12:00:00Z',
+      ...(entidade === 'cliente' ? { razao_social: 'Cliente teste' } : { cliente_external_id: 'teste', logradouro: 'Rua teste', cidade: 'Manaus', uf: 'AM' }),
+    };
+    const linha = (dados: object) => validarLinhas(entidade, [{ ...base, ...dados }]).validas[0]!;
+    const comPosicao = linha({ latitude: -3.1, longitude: -60 });
+    const legado = linha({});
+    const remocao = linha({ latitude: null, longitude: null });
+    expect(comPosicao.hash).toBe(hashRegistro(comPosicao.registro));
+    expect(legado.hash).toBe(hashRegistro(legado.registro));
+    expect(new Set([comPosicao.hash, legado.hash, remocao.hash]).size).toBe(3);
+    expect(linha({ longitude: null, latitude: null, alterado_em: '2026-12-02T12:00:00Z' }).hash).toBe(remocao.hash);
+    expect(linha(entidade === 'cliente' ? { telefone: null } : { complemento: null }).hash).toBe(legado.hash);
+  });
+
   it('RN-INT-02: alterado_em não entra no hash (rowversion que mudou sem mudar conteúdo não gera evento)', () => {
     expect(hashRegistro({ a: 1, alterado_em: '2026-10-31T10:00:00Z' })).toBe(hashRegistro({ a: 1, alterado_em: '2026-11-01T10:00:00Z' }));
     expect(hashRegistro({ a: 1, alterado_em: 'x' }, { ignorar: [] })).not.toBe(hashRegistro({ a: 1, alterado_em: 'y' }, { ignorar: [] }));
