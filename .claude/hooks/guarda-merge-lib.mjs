@@ -8,12 +8,12 @@
 //  b) o comando é exatamente `gh pr merge <N> -R aloirr/macuxifdv --squash --match-head-commit <sha>`
 //     (+ opcionais --body/--subject), sem prefixo (env, sudo, VAR=...), sem $VAR/$(...)/glob, um
 //     merge por comando; --admin, --auto, --merge, --rebase e qualquer outra opção são bloqueados;
-//  c) o hook consulta `gh pr view N -R aloirr/macuxifdv --json files,headRefOid,changedFiles`:
+//  c) o hook consulta o PR, seus arquivos e os check-runs do head e do main pela API REST:
 //     PR com arquivo em CAMINHOS_DE_GOVERNANCA (scripts/coord-lib.mjs) exige um recado do Alexandre
 //     em .coord/recados/gerente-projetos (nome R-...-alexandre.md e `de: alexandre`) com o texto
 //     "autorizo o merge do PR #N no commit <sha>", SHA compatível com o --match-head-commit e com o
 //     headRefOid atual;
-//  d) PR sem caminho de governança passa com a), b) e o headRefOid igual ao --match-head-commit.
+//  d) todo PR precisa estar aberto, com head compatível com --match-head-commit e CI verde no PR e no main.
 //  gh fora do ar, sem login, resposta inválida ou lista de arquivos incompleta → BLOQUEADO
 //  (falha fechada).
 // Também bloqueia o merge "escondido": `gh pr merge` dentro de bash -c/eval/xargs/source/here-doc/
@@ -463,7 +463,7 @@ export function autorizacoesDoAlexandre(recados) {
 
 /**
  * Decide o merge (função pura, regras c e d) a partir da resposta do gh e das autorizações.
- * @param {{pr: number, sha: string, consulta: {ok: boolean, erro?: string, headRefOid?: string, arquivos?: string[], total?: number}, autorizacoes: {pr: number, sha: string, id: string}[]}} p
+ * @param {{pr: number, sha: string, consulta: ReturnType<typeof consultarPrRest>, autorizacoes: {pr: number, sha: string, id: string}[]}} p
  * @returns {{ok: boolean, erros: string[], governanca: string[], autorizacao?: string}}
  */
 export function decidirMerge({ pr, sha, consulta, autorizacoes }) {
@@ -475,6 +475,9 @@ export function decidirMerge({ pr, sha, consulta, autorizacoes }) {
   if (!/^[0-9a-f]{40}$/.test(head)) return { ok: false, governanca: [], erros: [`o gh não devolveu o headRefOid do PR #${pr} (falha fechada)`] };
   if (typeof consulta.total === 'number' && consulta.total > arquivos.length)
     return { ok: false, governanca: [], erros: [`o gh devolveu ${arquivos.length} de ${consulta.total} arquivos do PR #${pr}: sem a lista completa não dá para descartar caminho de governança (falha fechada). Peça o merge ao Alexandre`] };
+  if (consulta.mesclado || consulta.estado !== 'open') erros.push(`o PR #${pr} não está aberto (estado: ${consulta.mesclado ? 'já mesclado' : consulta.estado || 'desconhecido'})`);
+  if (!consulta.ciPr?.verde) erros.push(`o CI do PR #${pr} (head ${head.slice(0, 12)}) não está verde: ${consulta.ciPr?.detalhe || 'sem resposta'}. Espere o CI ficar verde`);
+  if (!consulta.ciMain?.verde) erros.push(`o CI do main não está verde: ${consulta.ciMain?.detalhe || 'sem resposta'}. Main vermelho = nenhum merge (doc 07); o PR espera com "[PRONTO PARA MERGE]"`);
   if (!shaCompativel(sha, head))
     erros.push(`o head do PR #${pr} é ${head} e o --match-head-commit é ${sha}: o PR mudou depois da conferência. Confira de novo (CI do PR e do main) antes do merge`);
   const governanca = mudancasDeGovernanca(arquivos.map((caminho) => ({ status: 'M', caminho }))).map((m) => m.caminho);
@@ -533,36 +536,6 @@ export function localizarGh({ env = process.env, plataforma = process.platform, 
   return candidatos.find((c) => { try { return existe(c); } catch { return false; } }) || null;
 }
 export const ONDE_PROCURA_GH = 'PATH; no Windows também %ProgramFiles%\\GitHub CLI\\gh.exe e %LOCALAPPDATA%\\Programs\\GitHub CLI\\gh.exe';
-
-/**
- * `gh pr view N -R aloirr/macuxifdv --json files,headRefOid,changedFiles` (timeout de 20 s).
- * MACUXI_GH_SIMULADO=<arquivo.mjs>: roda esse script no lugar do gh (só nos testes; a variável é do
- * processo do Claude Code, que o agente não altera).
- */
-export function consultarPrGh(pr, { env = process.env, timeout = 20000, plataforma = process.platform, existe } = {}) {
-  const simulado = String(env.MACUXI_GH_SIMULADO || '').trim();
-  const gh = simulado ? null : localizarGh({ env, plataforma, ...(existe ? { existe } : {}) });
-  if (!simulado && !gh) return { ok: false, erro: `gh não encontrado (${ONDE_PROCURA_GH})` };
-  const args = ['pr', 'view', String(pr), '-R', REPO_OFICIAL, '--json', 'files,headRefOid,changedFiles'];
-  let saida;
-  try {
-    saida = simulado
-      ? execFileSync(process.execPath, [simulado, ...args], { encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env })
-      : execFileSync(gh, args, { encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-  } catch (e) {
-    const msg = String(e?.stderr || e?.message || e).trim().split(/\r?\n/)[0].slice(0, 200);
-    return { ok: false, erro: e?.code === 'ENOENT' ? 'gh não encontrado' : e?.code === 'ETIMEDOUT' || e?.signal === 'SIGTERM' ? `gh não respondeu em ${Math.round(timeout / 1000)} s` : `gh falhou: ${msg}` };
-  }
-  try {
-    const j = JSON.parse(saida);
-    if (!j || !Array.isArray(j.files)) return { ok: false, erro: 'resposta do gh sem a lista de arquivos' };
-    return {
-      ok: true, headRefOid: String(j.headRefOid || ''),
-      arquivos: j.files.map((f) => barras(f?.path || '')).filter(Boolean),
-      total: typeof j.changedFiles === 'number' ? j.changedFiles : undefined,
-    };
-  } catch { return { ok: false, erro: 'resposta do gh não é JSON' }; }
-}
 
 /**
  * Recados da caixa do gerente (nome + texto); pasta ilegível = nenhum. Com os recados no GitHub (T-0143, ADR 0039),
@@ -1302,11 +1275,6 @@ export function conferirMergeMcp({ ferramenta, entrada, agente, origem = '', sub
       const d = decidirMerge({ pr: v.pr, sha: v.sha, consulta, autorizacoes: autorizacoesDoAlexandre(recados) });
       governanca = d.governanca;
       autorizacao = d.autorizacao;
-      if (consulta?.ok) {
-        if (consulta.mesclado || consulta.estado !== 'open') erros.push(`o PR #${v.pr} não está aberto (estado: ${consulta.mesclado ? 'já mesclado' : consulta.estado || 'desconhecido'})`);
-        if (!consulta.ciPr?.verde) erros.push(`o CI do PR #${v.pr} (head ${String(consulta.headRefOid).slice(0, 12)}) não está verde: ${consulta.ciPr?.detalhe || 'sem resposta'}. Espere o CI ficar verde`);
-        if (!consulta.ciMain?.verde) erros.push(`o CI do main não está verde: ${consulta.ciMain?.detalhe || 'sem resposta'}. Main vermelho = nenhum merge (doc 07); o PR espera com "[PRONTO PARA MERGE]"`);
-      }
       if (governanca.length) {
         const lista = `${governanca.slice(0, 5).join(', ')}${governanca.length > 5 ? ', ...' : ''}`;
         const gerenteConfiavel = agente === AGENTE_DO_MERGE && ORIGENS_CONFIAVEIS.includes(origem);
