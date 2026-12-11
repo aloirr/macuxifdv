@@ -52,7 +52,7 @@ export function ModalConexaoErpFdv({
 
   const webhookUrlCompleta = montarUrlCompletaWebhookFdv(conexaoInicial?.webhook_url ?? webhookUrlCaminho);
   const mudouOrigem = conexaoInicial !== null && (
-    urlBase.trim().replace(/\/+$/, '') !== conexaoInicial.url_base || conectorId !== conexaoInicial.conector_id
+    urlBase.trim().replace(/\/+$/, '') !== conexaoInicial.url_base || conectorId.trim() !== conexaoInicial.conector_id
   );
   const manterChave = edicao && !mudouOrigem;
 

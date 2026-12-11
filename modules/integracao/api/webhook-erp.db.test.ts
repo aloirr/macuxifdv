@@ -283,8 +283,9 @@ describe.skipIf(semBanco())('T-0227 Fase 3: Receptor e Processador de Webhooks M
     // Enfileira também um webhook cujo fetch vai falhar (500) para validar transição -> `falhou`
     await comTenant(pool, A.tenantId, async (db) => {
       await db.query(
-        `insert into integracao.webhook_recebido (tenant_id, webhook_id, evento_nome, timestamp_s, status, payload, recebido_em)
-         values ($1, $2, 'cadastros.produto.alterado@v1', $3, 'recebido', $4::jsonb, $5::timestamptz)`,
+        `insert into integracao.webhook_recebido (tenant_id, conexao_id, webhook_id, evento_nome, timestamp_s, status, payload, recebido_em)
+         select $1, id, $2, 'cadastros.produto.alterado@v1', $3, 'recebido', $4::jsonb, $5::timestamptz
+           from integracao.conexao_erp_rest where tenant_id = $1 and ativo and deleted_at is null`,
         [A.tenantId, `${P}-wh-falha`, AGORA_S, JSON.stringify({ dados: { id: 'erro-500' } }), AGORA.toISOString()],
       );
     });
