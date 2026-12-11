@@ -137,6 +137,14 @@ describe('Regra 12: botões na barra fixa do pé, principal à esquerda (docs/de
     expect(html).toContain('max-w-[400px]');
     expect(html).toContain('pb-[72px]');
   });
+  it('recupera a senha no cartão público com as ações agrupadas', () => {
+    const html = renderToStaticMarkup(<EsqueciSenha noCartaoDeLogin email="" onPedir={async () => undefined} onVoltarAoLogin={() => undefined} />);
+    expect(html).toContain('Recuperar a senha');
+    expect(html).toContain('Enviar senha temporária');
+    expect(html).toContain('Voltar para entrar');
+    expect(html).not.toContain('data-barra-fixa');
+    expect(barra(html)).toEqual(['esqueci.enviar', 'esqueci.voltar']);
+  });
   it('Esqueci no portal: a barra segue a coluna de 440 px e a reserva fica na página, fora do cartão', () => {
     const html = renderToStaticMarkup(
       <EsqueciSenha

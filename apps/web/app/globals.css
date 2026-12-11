@@ -265,3 +265,38 @@
 html:has([data-testid='cabecalho-bko']) {
   scroll-padding-top: 4rem;
 }
+
+/* O cartão público acompanha o ERP e conserva o download dos apps no rodapé do FDV. */
+.cartao-de-acesso {
+  width: 100%;
+  max-width: 420px;
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+.cartao-de-acesso > header {
+  display: flex;
+  align-items: center;
+  min-height: 148px;
+  padding: 24px 32px;
+  background: var(--color-faixa);
+}
+.miolo-de-acesso { padding: 24px 32px 32px; }
+.miolo-de-acesso form { gap: 16px; }
+.miolo-de-acesso h1 { font-size: var(--text-2xl); font-weight: 700; color: var(--color-accent); }
+.miolo-de-acesso label > span:first-child { font-size: var(--text-sm); font-weight: 600; }
+.miolo-de-acesso input { height: 44px; font-size: var(--text-base); }
+.acoes-do-login, .acoes-recuperacao > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.acoes-recuperacao { margin: 0; padding: 0; border: 0; }
+.acoes-do-login button, .acoes-recuperacao button {
+  min-width: 0; flex: none; min-height: 44px; font-size: var(--text-base);
+}
+.acoes-do-login .acao-de-voltar, .acoes-recuperacao [data-papel="secundaria"] {
+  padding: 0 4px; border: none; background: transparent; font-weight: 500;
+  color: var(--color-accent); text-decoration: underline; text-underline-offset: 3px;
+}
+.acesso-publico footer button { min-height: 44px; font-size: var(--text-base); font-weight: 500; }
+@media (max-width: 640px) {
+  .acesso-publico footer a { display: inline-flex; min-height: 44px; align-items: center; }
+}
