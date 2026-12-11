@@ -13,7 +13,7 @@ import type { InputHTMLAttributes } from 'react';
 
 import { rotuloDoOlhoDaSenha, type FinalidadeSenha } from '../comum/senha';
 import { IconEye, IconEyeOff } from './icons';
-import { CLASSE_CAMPO, CLASSE_CAMPO_ACESSO, cx } from './ui';
+import { AsteriscoObrigatorio, CLASSE_CAMPO, CLASSE_CAMPO_ACESSO, cx } from './ui';
 
 /** Botão do olho: 44 × 44 px, colado à direita do campo. */
 export const OLHO_SENHA_CSS =
@@ -58,10 +58,12 @@ export function CampoSenha({
   const idErro = `${id}-erro`;
   const ligados = [descrito, erro ? idErro : null].filter(Boolean).join(' ') || undefined;
   const tamanhoIcone = compacto ? 16 : 18;
+  const obrigatorio = Boolean(rest.required);
   return (
     <div className={cx('flex min-w-0 flex-col gap-1', className)}>
       <label htmlFor={id} className={compacto ? 'text-[12px] font-semibold text-accent-ink' : 'text-[13px] font-semibold text-ink'}>
         {rotulo}
+        {obrigatorio && <AsteriscoObrigatorio />}
       </label>
       <div className="relative">
         <input
@@ -75,7 +77,11 @@ export function CampoSenha({
           autoCorrect="off"
           aria-invalid={erro ? true : undefined}
           aria-describedby={ligados}
-          className={cx(compacto ? CLASSE_CAMPO : CLASSE_CAMPO_ACESSO, onAlternar && (compacto ? 'pr-9' : 'pr-12'))}
+          className={cx(
+            compacto ? CLASSE_CAMPO : CLASSE_CAMPO_ACESSO,
+            obrigatorio && !rest.disabled && !erro && 'bg-[#FFF8EB] border-[#A47838]',
+            onAlternar && (compacto ? 'pr-9' : 'pr-12'),
+          )}
         />
         {onAlternar && (
           <button

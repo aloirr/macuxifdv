@@ -39,6 +39,8 @@ describe('marca v1 (T-0172): paleta e contraste do manual §3', () => {
       claroNaFaixa: '#C9CED5',
       campo: '#7A8593',
       linhaAlternada: '#FBFAF8',
+      campoObrigatorioFundo: '#FFF8EB',
+      campoObrigatorioBorda: '#A47838',
       azulClaro: '#9AA3B0',
     });
   });
@@ -64,6 +66,12 @@ describe('marca v1 (T-0172): paleta e contraste do manual §3', () => {
 
   it('borda dos campos (Campo #7A8593) atinge 3:1 no branco, no Pérola e na Névoa', () => {
     expect([MARCA.branco, MARCA.perola, MARCA.nevoa].map((bg) => razaoTexto(MARCA.campo, bg))).toEqual(['3,75:1', '3,47:1', '3,22:1']);
+  });
+
+  it('campo obrigatório (T-0254): fundo #FFF8EB (≥ 4,5:1) e borda #A47838 (≥ 3:1 no branco e no Pérola)', () => {
+    expect(atingeContraste({ uso: 'grafite no campo obrigatório', fg: MARCA.grafite, bg: MARCA.campoObrigatorioFundo, tipo: 'texto' })).toBe(true);
+    expect(atingeContraste({ uso: 'borda obrigatória no branco', fg: MARCA.campoObrigatorioBorda, bg: MARCA.branco, tipo: 'grafico' })).toBe(true);
+    expect(atingeContraste({ uso: 'borda obrigatória no Pérola', fg: MARCA.campoObrigatorioBorda, bg: MARCA.perola, tipo: 'grafico' })).toBe(true);
   });
 
   it('mínimos do WCAG AA: 4,5 texto, 3 texto grande e gráfico', () => {
