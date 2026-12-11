@@ -2,7 +2,7 @@ import { initials } from '@macuxi/ui/mobile/puro';
 import { describe, expect, it } from 'vitest';
 
 import type { CustomerSummary, RouteDay } from '../../contracts';
-import { effectiveRoute, projectPoints, whatsappUrl } from './route';
+import { effectiveRoute, mapsUrl, projectPoints, whatsappUrl } from './route';
 
 function customer(over: Partial<CustomerSummary>): CustomerSummary {
   return {
@@ -101,11 +101,22 @@ describe('rota', () => {
     expect(pts[0]!.x).toBeLessThan(pts[1]!.x);
     expect(Math.hypot(pts[1]!.x - pts[2]!.x, pts[1]!.y - pts[2]!.y)).toBeGreaterThanOrEqual(29.9);
     for (const p of pts) {
-      expect(p.x).toBeGreaterThanOrEqual(0);
-      expect(p.x).toBeLessThanOrEqual(350);
-      expect(p.y).toBeGreaterThanOrEqual(0);
-      expect(p.y).toBeLessThanOrEqual(200);
+      expect(p!.x).toBeGreaterThanOrEqual(0);
+      expect(p!.x).toBeLessThanOrEqual(350);
+      expect(p!.y).toBeGreaterThanOrEqual(0);
+      expect(p!.y).toBeLessThanOrEqual(200);
     }
+  });
+  it('bloqueia mapas e marcadores quando o par não é geográfico', () => {
+    for (const [lat, lng] of [[null, 0], [0, null], [NaN, 0], [0, Infinity], [-91, 0], [0, 181]] as const) {
+      expect(mapsUrl(lat, lng)).toBeNull();
+      expect(projectPoints([{ lat, lng }], 200, 150)).toEqual([null]);
+    }
+    expect(mapsUrl(' ', '0')).toBeNull();
+    expect(mapsUrl('0', 'texto')).toBeNull();
+    expect(mapsUrl(0, -180)).toBe('https://www.google.com/maps/dir/?api=1&destination=0,-180');
+    const pontos = projectPoints([{ lat: null, lng: 0 }, { lat: 10, lng: 10 }], 200, 150);
+    expect(pontos).toEqual([null, { x: 100, y: 75 }]);
   });
   it('links de WhatsApp e iniciais', () => {
     expect(whatsappUrl('(92) 98237-3437')).toBe('https://wa.me/5592982373437');

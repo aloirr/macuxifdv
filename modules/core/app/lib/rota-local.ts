@@ -7,6 +7,7 @@ import type { ItemSobreposicao } from '@macuxi/platform-sdk';
 
 import type {
   ClienteContatoSync,
+  ClienteEnderecoSync,
   ClienteFinanceiroSync,
   ClienteSync,
   CustomerSummary,
@@ -21,10 +22,11 @@ import type {
   VisitaSync,
 } from '../../contracts';
 import { aplicarPendentesVisita, compraMediaMesCents, haversineKm, mesNaJanela12, statusDasParadas, type PendenteVisita, type StatusDaParada } from '../../domain';
-import type { LocalVisit } from './route';
+import { coordenadasDaParada, type LocalVisit } from './route';
 
 export interface LinhasRota {
   clientes: readonly ClienteSync[];
+  enderecos?: readonly ClienteEnderecoSync[];
   financeiros: readonly ClienteFinanceiroSync[];
   titulos: readonly TituloSync[];
   historico: readonly HistoricoCompraSync[];
@@ -43,6 +45,17 @@ const num = (v: string | number | null | undefined): number | null => {
 
 const diasEntre = (de: string, ate: string): number => Math.round((Date.parse(`${ate}T12:00:00Z`) - Date.parse(`${de}T12:00:00Z`)) / 86_400_000);
 
+/** A visita vai ao endereço de entrega. Um legado sem endereço separado usa o cadastro do cliente. */
+function localDaVisita(c: ClienteSync, enderecos: readonly ClienteEnderecoSync[]) {
+  const elegiveis = enderecos.filter((e) => e.ativo && !e.deleted_at && e.tipo !== 'cobranca');
+  if (elegiveis.length === 0) return c;
+  const entregas = elegiveis.filter((e) => e.tipo === 'entrega');
+  const candidatos = entregas.length ? entregas : elegiveis;
+  if (candidatos.length === 1) return candidatos[0]!;
+  const padroes = candidatos.filter((e) => e.principal);
+  return padroes.length === 1 ? padroes[0]! : null;
+}
+
 /** Resumo do cliente para as telas de rota e check-in, calculado das linhas locais (campos sem fonte no Sprint 1 ficam neutros). */
 export function resumoDoCliente(
   c: ClienteSync,
@@ -50,12 +63,15 @@ export function resumoDoCliente(
   titulos: readonly TituloSync[],
   historico: readonly HistoricoCompraSync[],
   hoje: string,
+  enderecos: readonly ClienteEnderecoSync[] = [],
 ): CustomerSummary {
   const abertos = titulos.filter((t) => t.situacao === 'aberto');
   const vencidos = abertos.filter((t) => t.vencimento < hoje);
   const ultima = historico.filter((h) => mesNaJanela12(h.ano_mes, hoje)).map((h) => h.ultima_compra_em).filter((d): d is string => Boolean(d)).sort().at(-1) ?? null;
   const mesAtual = hoje.slice(0, 7);
-  const endereco = [c.logradouro, c.numero].filter(Boolean).join(', ');
+  const local = localDaVisita(c, enderecos);
+  const posicao = coordenadasDaParada(local?.latitude, local?.longitude);
+  const endereco = [local?.logradouro, local?.numero].filter(Boolean).join(', ');
   return {
     id: c.id,
     erp_code: c.documento ?? '',
@@ -65,10 +81,10 @@ export function resumoDoCliente(
     segment: c.segmento ?? '',
     abc_curve: 'C',
     address: endereco,
-    city: c.cidade ?? '',
-    district: c.bairro ?? '',
-    lat: num(c.latitude),
-    lng: num(c.longitude),
+    city: local?.cidade ?? '',
+    district: local?.bairro ?? '',
+    lat: posicao?.lat ?? null,
+    lng: posicao?.lng ?? null,
     phone: c.telefone ?? '',
     email: c.email ?? '',
     seller_id: '',
@@ -188,7 +204,8 @@ export function montarEstadoLocal(l: LinhasRota, fila: readonly ItemSobreposicao
   const tit = por(l.titulos);
   const his = por(l.historico);
   const fin = new Map(l.financeiros.map((f) => [f.cliente_id, f]));
-  const clientes = l.clientes.filter((c) => c.ativo !== false).map((c) => resumoDoCliente(c, fin.get(c.id) ?? null, tit.get(c.id) ?? [], his.get(c.id) ?? [], o.hoje));
+  const enderecos = por(l.enderecos ?? []);
+  const clientes = l.clientes.filter((c) => c.ativo !== false).map((c) => resumoDoCliente(c, fin.get(c.id) ?? null, tit.get(c.id) ?? [], his.get(c.id) ?? [], o.hoje, enderecos.get(c.id)));
   const nomes = new Map(clientes.map((c) => [c.id, c.trade_name]));
   const porId = new Map(clientes.map((c) => [c.id, c]));
   const motivos = new Map(l.motivos.map((m) => [m.id, m]));

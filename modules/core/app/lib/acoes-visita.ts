@@ -5,12 +5,12 @@
  * aqui e de novo na API; um atendimento aberto por vez vem do domínio (`checkCheckin`). A foto da fachada
  * (RN-CORE-14) vai pela fila de arquivos, depois do comando que a referencia (ADR 0010).
  */
-import type { MotorSync } from '@macuxi/platform-sdk';
+import type { LinhaSync, MotorSync } from '@macuxi/platform-sdk';
 
-import type { CustomerSummary } from '../../contracts';
+import type { ClienteSync, CustomerSummary } from '../../contracts';
 import { checkCheckin, RAIO_CHECKIN_PADRAO_M } from '../../domain';
 import type { ArmazemCore } from './estado';
-import type { LocalVisit } from './route';
+import { coordenadasDaParada, type LocalVisit } from './route';
 import { montarCheckin, montarCheckout, type EntradaCheckoutVisita, type PosicaoGps } from './visita-payload';
 
 /**
@@ -49,6 +49,10 @@ export async function fazerCheckin(c: ContextoAcao, customer: CustomerSummary, r
   if (check.existing) return { kind: 'existing', visit: check.existing };
   // RN-CORE-13: o GPS é lido uma vez, neste momento (nunca rastro); sem GPS o atendimento segue, marcado
   const posicao = op.posicao !== undefined ? op.posicao : await c.motor.ambiente.posicaoAgora();
+  // RN-CORE-10 usa o ponto do cadastro, como visita-push. A entrega tem um destino independente no mapa.
+  const [cadastro] = await c.motor.linhasPorIds<ClienteSync & LinhaSync>('cliente', [customer.id]);
+  if (!cadastro) throw new Error('Cliente indisponível no aparelho.');
+  const referencia = coordenadasDaParada(cadastro.latitude, cadastro.longitude);
   // a localização pode demorar: confere de novo antes de gravar
   const again = checkCheckin(c.armazem.obter().visitas, c.vendedorId, customer.id, new Date(), c.tz);
   if (!again.ok) return { kind: 'blocked', open: again.open };
@@ -56,7 +60,7 @@ export async function fazerCheckin(c: ContextoAcao, customer: CustomerSummary, r
   const id = c.motor.ambiente.novoId();
   const feito = montarCheckin({
     id,
-    cliente: { id: customer.id, lat: customer.lat, lng: customer.lng },
+    cliente: { id: customer.id, lat: referencia?.lat ?? null, lng: referencia?.lng ?? null },
     rota_parada_id: routeStopId,
     agora: new Date(),
     posicao,

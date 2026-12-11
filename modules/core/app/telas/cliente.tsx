@@ -89,6 +89,7 @@ export function TelaCliente() {
       }
     : undefined;
   const customer = estado.clientes.find((c) => c.id === id) ?? null;
+  const destino = customer && mapsUrl(customer.lat, customer.lng);
   const stop = rota?.stops.find((s) => s.customer.id === id) ?? null;
   const localVisit = latestVisitFor(estado.visitas, id);
   const visit = localVisit ?? stop?.visit ?? null;
@@ -274,7 +275,7 @@ export function TelaCliente() {
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <Action icon="phone" label="Ligar" onPress={() => void Linking.openURL(telUrl(customer.phone))} />
                 <Action icon="chat" label="WhatsApp" onPress={() => void Linking.openURL(whatsappUrl(customer.phone))} />
-                <Action icon="navigate" label="Mapa" onPress={() => void Linking.openURL(mapsUrl(customer.lat, customer.lng, customer.address))} />
+                <Action icon="navigate" label={destino ? 'Mapa' : 'Localização pendente'} onPress={destino ? () => void Linking.openURL(destino) : undefined} />
               </View>
             </>
           ) : null
@@ -370,9 +371,9 @@ export function TelaCliente() {
   );
 }
 
-function Action({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+function Action({ icon, label, onPress }: { icon: IconName; label: string; onPress?: () => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.action, pressed && { opacity: 0.7 }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !onPress }} disabled={!onPress} onPress={onPress} style={({ pressed }) => [styles.action, (!onPress || pressed) && { opacity: 0.7 }]}>
       <Icon name={icon} size={16} color={colors.ink} strokeWidth={1.9} />
       <Text style={styles.actionText}>{label}</Text>
     </Pressable>

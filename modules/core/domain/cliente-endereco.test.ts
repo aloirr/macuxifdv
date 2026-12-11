@@ -61,6 +61,7 @@ describe('RN-VEN-17: endereço de entrega do cliente vindo do ERP (integracao.cl
   });
 
   it('RN-VEN-17: coordenada fora da faixa entra nula, sem derrubar o endereço', () => {
+    expect(planejarEnderecoDoErp(ev({ latitude: -3, longitude: undefined }))).toMatchObject({ linha: { latitude: null, longitude: null } });
     expect(planejarEnderecoDoErp(ev({ latitude: 95, longitude: -200 }))).toMatchObject({ linha: { latitude: null, longitude: null } });
     expect(planejarEnderecoDoErp(ev({ latitude: null, longitude: undefined }))).toMatchObject({ linha: { latitude: null, longitude: null } });
   });

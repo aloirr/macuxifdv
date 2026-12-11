@@ -9,6 +9,8 @@
  * As regras de leitura (padrão, ordem, resumo) são públicas e moram em `contracts/enderecos.ts` (o Vendedor só importa
  * `contracts`); aqui são reexportadas.
  */
+import { posicaoDoRegistroErp } from './cliente-erp';
+
 export { enderecoPadrao, enderecosDeEntrega, formatarCep, listarEnderecosDoCliente, resumoDoEndereco, type EnderecoDoCliente, type EnderecoLinha } from '../contracts/enderecos';
 
 /** Subconjunto estrutural de `integracao.cliente_endereco.atualizado@1` (`ClienteEnderecoPayload` do Hub). */
@@ -62,7 +64,6 @@ export type PlanoEndereco =
   | { tipo: 'ignorar'; motivo: 'sem_registro' | 'endereco_incompleto' };
 
 const nulo = (v: string | null | undefined): string | null => (v === undefined || v === null || v.trim() === '' ? null : v.trim());
-const faixa = (v: number | null | undefined, min: number, max: number): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : null);
 
 /** Decide o que fazer com o evento. Pura: o consumidor só executa o plano. */
 export function planejarEnderecoDoErp(evento: EventoEnderecoAtualizado): PlanoEndereco {
@@ -91,8 +92,7 @@ export function planejarEnderecoDoErp(evento: EventoEnderecoAtualizado): PlanoEn
       cidade,
       uf,
       cep: cep.length === 8 ? cep : null,
-      latitude: faixa(r.latitude, -90, 90),
-      longitude: faixa(r.longitude, -180, 180),
+      ...posicaoDoRegistroErp(r.latitude, r.longitude),
       principal,
       ativo,
     },

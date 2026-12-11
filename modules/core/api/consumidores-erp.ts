@@ -39,7 +39,7 @@ const COLUNAS_GRAVADAS = [
 
 /**
  * RN-CORE-77 (T-0191): a coordenada do ERP vale quando ele a manda (origem 'erp', sem precisão). Sem coordenada no payload, a que o cliente
- * já tem por check-in aprovado, digitação ou geração pelo endereço fica; a que veio do ERP (ou de origem desconhecida) segue o ERP.
+ * já tem fica. Com retirada explícita (null/null), só a posição de origem ERP ou desconhecida é retirada.
  */
 const PROPRIAS = "('geocodificacao', 'checkin', 'manual')";
 const coordenadaDoErp = (c: 'latitude' | 'longitude') =>
@@ -99,10 +99,14 @@ export const consumidorClienteDoErp: ConsumidorEvento = definirConsumidor({
     const colunas = todas.join(', ');
     const marcas = todas.map((_, i) => `$${i + 2}`).join(', ');
     const iLat = COLUNAS_GRAVADAS.indexOf('latitude') + 2;
-    const atualizar = todas.map((c) => (c === 'latitude' || c === 'longitude' ? coordenadaDoErp(c) : `${c} = excluded.${c}`)).join(', ');
+    // Produtor legado pode omitir o par por completo: nesse caso não modifica posição nem origem.
+    const parInformado = evento.registro?.latitude !== undefined || evento.registro?.longitude !== undefined;
+    const atribuicoes = todas.filter((c) => c !== 'latitude' && c !== 'longitude').map((c) => `${c} = excluded.${c}`);
+    if (parInformado) atribuicoes.push(coordenadaDoErp('latitude'), coordenadaDoErp('longitude'), ORIGEM_DO_ERP);
+    const atualizar = atribuicoes.join(', ');
     const r = await ctx.db.query<{ id: string }>(
       `insert into core.cliente (tenant_id, external_id, ${colunas}, coordenada_origem) values (plataforma.tenant_atual(), $1, ${marcas}, case when $${iLat}::numeric is not null then 'erp' end)
-         on conflict (tenant_id, external_id) where external_id is not null and deleted_at is null do update set ${atualizar}, ${ORIGEM_DO_ERP}
+         on conflict (tenant_id, external_id) where external_id is not null and deleted_at is null do update set ${atualizar}
        returning id`,
       valores,
     );

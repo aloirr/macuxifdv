@@ -94,7 +94,7 @@ export interface Point {
  * Projeta lat/lng num retângulo (norte para cima). Por padrão normaliza cada eixo para ocupar
  * todo o "mapa" (é um esquema, não um mapa em escala) e afasta marcadores que se sobrepõem.
  * `keepAspect` mantém a proporção real (perto do equador 1° lat ≈ 1° lng).
- * Pontos sem coordenada ficam no centro.
+ * Uma parada sem posição válida mantém seu índice com projeção nula.
  */
 export function projectPoints(
   coords: Array<{ lat: number | null; lng: number | null }>,
@@ -102,9 +102,10 @@ export function projectPoints(
   height: number,
   padding = 28,
   opts: { keepAspect?: boolean; minDist?: number } = {},
-): Point[] {
-  const valid = coords.filter((c): c is { lat: number; lng: number } => c.lat !== null && c.lng !== null);
-  if (valid.length === 0) return coords.map(() => ({ x: width / 2, y: height / 2 }));
+): Array<Point | null> {
+  const positions = coords.map((c) => coordenadasDaParada(c.lat, c.lng));
+  const valid = positions.filter((p) => p !== null);
+  if (valid.length === 0) return positions.map(() => null);
   const minLat = Math.min(...valid.map((c) => c.lat));
   const maxLat = Math.max(...valid.map((c) => c.lat));
   const minLng = Math.min(...valid.map((c) => c.lng));
@@ -125,12 +126,12 @@ export function projectPoints(
   }
   const offX = padding + (innerW - spanLng * sx) / 2;
   const offY = padding + (innerH - spanLat * sy) / 2;
-  const pts = coords.map((c) => {
-    if (c.lat === null || c.lng === null) return { x: width / 2, y: height / 2 };
+  const pts = positions.map((c) => {
+    if (!c) return null;
     return { x: offX + (c.lng - minLng) * sx, y: offY + (maxLat - c.lat) * sy };
   });
-  if (opts.minDist && opts.minDist > 0) separate(pts, opts.minDist, width, height, padding / 2);
-  return pts.map((p) => ({ x: round1(p.x), y: round1(p.y) }));
+  if (opts.minDist && opts.minDist > 0) separate(pts.filter((p) => p !== null), opts.minDist, width, height, padding / 2);
+  return pts.map((p) => p && ({ x: round1(p.x), y: round1(p.y) }));
 }
 
 /** Empurra pares de pontos mais próximos que `minDist` (relaxação simples, determinística). */
@@ -172,10 +173,24 @@ function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
-/** Link do Google Maps com rota até o ponto. */
-export function mapsUrl(lat: number | null, lng: number | null, label?: string): string {
-  if (lat !== null && lng !== null) return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(label ?? '')}`;
+type ValorCoordenada = number | string | null | undefined;
+
+function graus(v: ValorCoordenada, limite: number): number | null {
+  if (typeof v !== 'number' && (typeof v !== 'string' || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(v.trim()))) return null;
+  const n = Number(v);
+  return Number.isFinite(n) && Math.abs(n) <= limite ? n : null;
+}
+
+export function coordenadasDaParada(latitude: ValorCoordenada, longitude: ValorCoordenada) {
+  const lat = graus(latitude, 90);
+  const lng = graus(longitude, 180);
+  return lat !== null && lng !== null ? { lat, lng } : null;
+}
+
+/** O navegador externo só recebe o par geográfico da parada. */
+export function mapsUrl(lat: ValorCoordenada, lng: ValorCoordenada): string | null {
+  const pos = coordenadasDaParada(lat, lng);
+  return pos && `https://www.google.com/maps/dir/?api=1&destination=${pos.lat},${pos.lng}`;
 }
 
 /** WhatsApp a partir de "(92) 98237-3437" → https://wa.me/5592982373437 */
