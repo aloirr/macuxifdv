@@ -129,18 +129,35 @@ export function CampoBusca({ rotulo, className, ...rest }: Omit<InputHTMLAttribu
   );
 }
 
+/** Asterisco oficial de campo obrigatório ao lado do rótulo (T-0254 / T-0242, 11/12/2026). */
+export function AsteriscoObrigatorio() {
+  return (
+    <span className="ml-0.5 font-bold text-danger" aria-hidden="true">
+      *
+    </span>
+  );
+}
+
 /**
- * Campo de formulário (revisão do BKO §P8): rótulo em cima, "(opcional)" só no que não é obrigatório, erro embaixo, em
- * vermelho e com o ícone (cor nunca sozinha). Substitui os `Campo` locais das telas. O controle (`input`, `select`,
- * `textarea`) vem como filho, com a classe `CLASSE_CAMPO`.
+ * Campo de formulário (revisão do BKO §P8 + T-0254): rótulo em cima com asterisco vermelho `*` no obrigatório
+ * (ou "(opcional)" só quando opcional), fundo `#FFF8EB` + borda `#A47838` automáticos no controle obrigatório,
+ * e erro embaixo em vermelho com ícone.
  */
 export function CampoFormulario({ rotulo, opcional, erro, children, className }: { rotulo: string; opcional?: boolean; erro?: string; children: ReactNode; className?: string }) {
   return (
-    // As marcas `data-*` deixam a gaveta (`Drawer`) achar obrigatório vazio com erro e mostrar o aviso do rodapé (R-20261124-092046).
-    <label className={cx('flex min-w-0 flex-col gap-1 text-[12px] font-semibold text-accent-ink', className)} {...(opcional ? {} : { [ATRIBUTO_CAMPO_OBRIGATORIO]: '' })}>
+    // As marcas `data-*` deixam a gaveta (`Drawer`) achar obrigatório vazio com erro e aplicar o destaque de campo obrigatório (T-0254).
+    <label
+      className={cx(
+        'flex min-w-0 flex-col gap-1 text-[12px] font-semibold text-accent-ink',
+        !opcional &&
+          '[&_input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not(:disabled):not([readonly]):not([aria-invalid=true])]:bg-[#FFF8EB] [&_input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not(:disabled):not([readonly]):not([aria-invalid=true])]:border-[#A47838] [&_select:not(:disabled):not([aria-invalid=true])]:bg-[#FFF8EB] [&_select:not(:disabled):not([aria-invalid=true])]:border-[#A47838] [&_textarea:not(:disabled):not([readonly]):not([aria-invalid=true])]:bg-[#FFF8EB] [&_textarea:not(:disabled):not([readonly]):not([aria-invalid=true])]:border-[#A47838]',
+        className,
+      )}
+      {...(opcional ? {} : { [ATRIBUTO_CAMPO_OBRIGATORIO]: '' })}
+    >
       <span>
         {rotulo}
-        {opcional && <span className="font-normal text-ink-2"> (opcional)</span>}
+        {opcional ? <span className="font-normal text-ink-2"> (opcional)</span> : <AsteriscoObrigatorio />}
       </span>
       {children}
       {erro && (

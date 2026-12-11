@@ -65,8 +65,19 @@ export const MARCA = {
   campo: '#7A8593',
   /** fundo alternado (zebra) das linhas pares das tabelas (padrão ERP) */
   linhaAlternada: '#FBFAF8',
+  /** fundo de todo campo obrigatório em todos os cadastros (T-0254 / T-0242, 11/12/2026; 15,60:1 com grafite) */
+  campoObrigatorioFundo: '#FFF8EB',
+  /** borda de todo campo obrigatório em todos os cadastros (T-0254 / T-0242, 11/12/2026; 3,79:1 no branco, 3,52:1 no Pérola) */
+  campoObrigatorioBorda: '#A47838',
   /** azul sobre o grafite (menu do BKO) */
   azulClaro: '#9AA3B0',
+} as const;
+
+/** Destaque visual oficial de campo obrigatório (T-0254 / T-0242, 11/12/2026). */
+export const CAMPO_OBRIGATORIO = {
+  fundo: MARCA.campoObrigatorioFundo,
+  borda: MARCA.campoObrigatorioBorda,
+  asterisco: '#A8261B',
 } as const;
 
 /**
