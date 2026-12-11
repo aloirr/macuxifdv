@@ -17,7 +17,7 @@ vi.mock('next/link', () => ({
 }));
 
 import { formatarCidadeUfPerfil, formatarCnpjPerfil, MAX_UPLOAD_FOTO_BYTES, validarArquivoFotoPerfil } from '@/lib/perfil-eu';
-import { normalizarVersaoRodape } from '@/lib/versao-rodape';
+import { normalizarVersaoRodape, versaoInicialDoRodape } from '@/lib/versao-rodape';
 import { ConteudoMeuPerfil } from './perfil-page';
 
 const DADOS: MeuPerfilResposta = {
@@ -136,6 +136,17 @@ describe('helpers de Meu perfil e versão do rodapé', () => {
     expect(formatarCnpjPerfil(null)).toBe('—');
     expect(formatarCidadeUfPerfil({ cidade: 'Manaus', uf: 'AM' })).toBe('Manaus / AM');
     expect(formatarCidadeUfPerfil({ cidade: null, uf: null })).toBe('—');
+  });
+
+  it('só mostra uma versão inicial quando ela foi declarada no build', () => {
+    try {
+      vi.stubEnv('NEXT_PUBLIC_VERSAO', '');
+      expect(versaoInicialDoRodape()).toBeUndefined();
+      vi.stubEnv('NEXT_PUBLIC_VERSAO', 'v2.3.4');
+      expect(versaoInicialDoRodape()).toBe('2.3.4');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('normalizarVersaoRodape: retira o prefixo v e ignora valores inválidos', () => {

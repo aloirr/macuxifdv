@@ -17,7 +17,7 @@ export function RodapeLegalDasPaginas({
   className?: string;
 } = {}) {
   const [appsAberto, setAppsAberto] = useState(false);
-  const [versao, setVersao] = useState<string>(versaoInicialDoRodape);
+  const [versao, setVersao] = useState(versaoInicialDoRodape);
 
   useEffect(() => {
     let ativo = true;
@@ -51,7 +51,7 @@ export function RodapeLegalDasPaginas({
       <RodapeLegal
         variante="faixa"
         produto="Macuxi FDV"
-        versao={versao}
+        {...(versao ? { versao } : {})}
         termosUrl={ROTA_TERMOS}
         privacidadeUrl={ROTA_PRIVACIDADE}
         onBaixarApp={comBaixarApp ? () => setAppsAberto(true) : undefined}
