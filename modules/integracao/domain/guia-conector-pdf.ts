@@ -278,6 +278,7 @@ export function gerarPdfGuiaConector(opcoes: OpcoesGuiaConectorPdf = {}): Uint8A
   const notas = [
     '• Pedidos aprovados: o envio de pedidos aprovados ao ERP é ativado automaticamente no Conector quando nenhuma outra integração estiver configurada para recebê-los.',
     '• Bases sincronizadas: para ajustar quais bases vêm pelo Conector, clique em "Ações" na linha do Conector e escolha "Bases".',
+    '• Padrão de external_id: envie sempre a chave natural limpa do ERP (sem prefixo de empresa nem de tabela), usando hífen em chaves compostas (ex.: filial 0101001, cliente 000001-01, produto CXD13062, tabela AM1, preço 0101001-AM1-CXD13062-UN).',
     '• Chave e segurança: clique sobre o identificador na tabela Conectores para copiar a chave (mediante confirmação de senha), gerar uma nova chave ou desativar o Conector.',
   ];
   for (const nota of notas) {

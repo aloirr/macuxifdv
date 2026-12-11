@@ -13,6 +13,7 @@ describe('gerarPdfGuiaConector', () => {
     expect(texto).toContain('Instale o Conector no servidor do ERP');
     expect(texto).toContain('Cole o identificador e a chave na configura');
     expect(texto).toContain('Inicie o servi');
+    expect(texto).toContain('chave natural limpa do ERP');
     expect(texto).not.toContain('/Subtype /Link');
   });
 
