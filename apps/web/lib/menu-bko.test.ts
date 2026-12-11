@@ -518,7 +518,7 @@ describe('FDV-2D: grupo Plataforma na casca unificada (super_admin × BKO comum)
       ['Comunicados', '/config/comunicados'],
       ['Contas', '/plataforma/contas'],
       ['Diagnósticos', '/config/diagnosticos'],
-      ['E-mail (SMTP)', '/config/smtp'],
+      ['E-mail', '/config/email'],
       ['Empresas', '/config/empresas'],
       ['Frases da carga', '/config/frases-carga'],
       ['Perfis', '/config/perfis'],
@@ -535,10 +535,11 @@ describe('FDV-2D: grupo Plataforma na casca unificada (super_admin × BKO comum)
     expect(hrefAtivo('/config/banco-dados', hrefsNavegaveis(grupos))).toBe('/config/banco-dados');
     expect(hrefAtivo('/config/contas', hrefsNavegaveis(grupos))).toBe('/plataforma/contas');
     expect(hrefAtivo('/plataforma/contas', hrefsNavegaveis(grupos))).toBe('/plataforma/contas');
-    expect(hrefAtivo('/config/smtp', hrefsNavegaveis(grupos))).toBe('/config/smtp');
+    expect(hrefAtivo('/config/email', hrefsNavegaveis(grupos))).toBe('/config/email');
+    expect(hrefAtivo('/config/smtp', hrefsNavegaveis(grupos))).toBe('/config/email');
   });
 
-  it('super_admin não-Master omite Perfis, Banco de Dados e E-mail (SMTP); usuário comum do BKO nunca vê o grupo Plataforma', () => {
+  it('super_admin não-Master omite Perfis, Banco de Dados e E-mail; usuário comum do BKO nunca vê o grupo Plataforma', () => {
     const naoMaster = itensGrupoPlataforma({ ehMaster: false, podeVerUsuarios: true });
     expect(naoMaster.map((i) => i.label)).toEqual([
       'Assistente IA',

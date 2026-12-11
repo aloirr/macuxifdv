@@ -1,9 +1,9 @@
-import type { Metadata } from 'next';
-import { TelaSmtp } from '@/components/portal/tela-smtp';
+import { redirect } from 'next/navigation';
 
-export const metadata: Metadata = { title: 'E-mail (SMTP)' };
-
-/** Painel E-mail transacional (SMTP) no portal Plataforma (exclusivo Master). */
+/**
+ * Rota legada `/config/smtp` (T-0254):
+ * Unificada na aba `Servidor SMTP` de `Plataforma › E-mail` (`/config/email?aba=smtp`).
+ */
 export default function PaginaSmtpPlataforma() {
-  return <TelaSmtp modo="plataforma" />;
+  redirect('/config/email?aba=smtp');
 }

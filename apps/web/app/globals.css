@@ -17,6 +17,8 @@
   --color-line: #dfe2e6;
   --color-line-2: #eceef1;
   --color-field: #7a8593;
+  --color-campo-obrigatorio-fundo: #fff8eb;
+  --color-campo-obrigatorio-borda: #a47838;
   --color-accent: #1e3350;
   --color-accent-light: #f59a52;
   --color-accent-ink: #1e3350;
@@ -76,6 +78,8 @@
     --mx-cor-nevoa: var(--color-neutral-soft);
     --mx-cor-borda-cinza: var(--color-nav-text);
     --mx-cor-borda-campo: var(--color-field);
+    --mx-cor-campo-obrigatorio-fundo: var(--color-campo-obrigatorio-fundo);
+    --mx-cor-campo-obrigatorio-borda: var(--color-campo-obrigatorio-borda);
     --mx-cor-borda-tabela: var(--color-line);
     --mx-cor-verde-sucesso: var(--color-success);
     --mx-cor-grafico-outros: var(--color-disabled);
@@ -195,6 +199,18 @@
     text-align: left;
     min-height: 1.5em;
   }
+}
+
+/* Destaque global de campos obrigatórios (T-0254, Paridade 1:1 com ERP T-0242):
+   fora de @layer base para prevalecer sobre utilitários Tailwind (bg-surface, bg-transparent, border-field).
+   Fundo #FFF8EB + borda #A47838; sai em desabilitado, somente leitura ou erro (aria-invalid). */
+:is(
+  input:not([type='checkbox']):not([type='radio']):not([type='hidden']):not([type='file']):not([type='submit']):not([type='button']):not([type='reset']),
+  select,
+  textarea
+):is([required], [aria-required='true'], [data-campo-obrigatorio='true']):not(:disabled):not([readonly]):not([aria-invalid='true']) {
+  background-color: var(--color-campo-obrigatorio-fundo);
+  border-color: var(--color-campo-obrigatorio-borda);
 }
 
 /* ---------- rodapé fixo da página (T-0213; docs/design/componentes.md §5.7, `RodapeFixo` do kit) ----------

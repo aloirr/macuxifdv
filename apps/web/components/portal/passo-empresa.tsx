@@ -22,7 +22,7 @@ import {
   rotuloPorteEmpresa,
   type RegimeTributario,
 } from '@macuxi/platform-sdk';
-import { Button, CLASSE_CAMPO_ACESSO, cx, IconCheck, IconChevronDown, LoadingBlock, Notice, Panel } from '@macuxi/ui/web';
+import { AsteriscoObrigatorio, Button, CLASSE_CAMPO_ACESSO, cx, IconCheck, IconChevronDown, LoadingBlock, Notice, Panel } from '@macuxi/ui/web';
 
 import { Campo } from '@/components/campo-acesso';
 import { chamarPortal, ehRotaAusente, ErroPortal, mensagemDoErro, TEXTO_INDISPONIVEL } from '@/lib/portal-api';
@@ -82,12 +82,17 @@ function CampoSelecao({
   ...rest
 }: SelectHTMLAttributes<HTMLSelectElement> & { rotulo: string; erro?: string; testId: string }) {
   const idErro = `${testId}-erro`;
+  const obrigatorio = Boolean(rest.required) || rest['aria-required'] === true || rest['aria-required'] === 'true';
   return (
     <label className={cx('flex flex-col gap-1', className)}>
-      <span className="text-[13px] font-semibold text-ink">{rotulo}</span>
+      <span className="text-[13px] font-semibold text-ink">
+        {rotulo}
+        {obrigatorio ? <AsteriscoObrigatorio /> : null}
+      </span>
       <span className="relative">
         <select
           data-testid={testId}
+          aria-required={obrigatorio || undefined}
           aria-invalid={erro ? true : undefined}
           aria-describedby={erro ? idErro : undefined}
           className={cx(CLASSE_CAMPO_ACESSO, 'appearance-none pr-9')}
@@ -531,7 +536,7 @@ function NovaEmpresaComPlano({
           {/* Linha 1: CNPJ (5) + Razão social (4) + Nome fantasia (3) */}
           <div className="col-span-12 flex flex-col gap-1 sm:col-span-5">
             <label htmlFor="empresa-cnpj" className="text-[13px] font-semibold text-ink">
-              CNPJ
+              CNPJ<AsteriscoObrigatorio />
             </label>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
               <div className="relative min-w-0 flex-1">
@@ -540,6 +545,8 @@ function NovaEmpresaComPlano({
                   data-testid="empresa.cnpj"
                   data-estado={s.estadoCnpj}
                   inputMode="numeric"
+                  required
+                  aria-required="true"
                   placeholder="00.000.000/0000-00"
                   value={s.cnpj}
                   readOnly={s.estadoCnpj === 'buscando'}
@@ -580,6 +587,7 @@ function NovaEmpresaComPlano({
               rotulo="Razão social"
               testId="empresa.razao-social"
               maxLength={200}
+              required
               value={s.campos.razao_social}
               erro={s.erros.razao_social}
               onChange={(e) => setCampo('razao_social', e.target.value)}
@@ -723,18 +731,20 @@ function NovaEmpresaComPlano({
 
           <div className="col-span-12 flex flex-col gap-1 sm:col-span-5">
             <label htmlFor="empresa-subdominio" className="text-[13px] font-semibold text-ink">
-              Subdomínio da empresa
+              Subdomínio da empresa<AsteriscoObrigatorio />
             </label>
             <div
               className={cx(
                 'flex min-h-11 flex-col overflow-hidden rounded-xl border bg-surface focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accent sm:flex-row sm:items-stretch',
-                s.erros.slug_subdominio ? 'border-danger' : 'border-field',
+                s.erros.slug_subdominio ? 'border-danger' : 'border-campo-obrigatorio-borda',
               )}
             >
               <input
                 id="empresa-subdominio"
                 data-testid="empresa.subdominio"
                 maxLength={32}
+                required
+                aria-required="true"
                 spellCheck={false}
                 placeholder="minha-empresa"
                 aria-invalid={s.erros.slug_subdominio ? true : undefined}
@@ -843,7 +853,7 @@ function NovaEmpresaComPlano({
           </div>
 
           <div className="col-span-4 sm:col-span-2">
-            <CampoSelecao rotulo="UF" testId="empresa.uf" value={s.campos.uf} erro={s.erros.uf} onChange={(e) => setCampo('uf', e.target.value)}>
+            <CampoSelecao rotulo="UF" testId="empresa.uf" required value={s.campos.uf} erro={s.erros.uf} onChange={(e) => setCampo('uf', e.target.value)}>
               <option value="" disabled />
               {UFS_BRASIL.map((u) => (
                 <option key={u} value={u}>
@@ -872,7 +882,7 @@ function NovaEmpresaComPlano({
           </div>
 
           <div className="col-span-12 sm:col-span-3">
-            <CampoSelecao rotulo="Fuso horário" testId="empresa.fuso" value={s.fuso} erro={s.erros.fuso} onChange={(e) => setFuso(e.target.value)}>
+            <CampoSelecao rotulo="Fuso horário" testId="empresa.fuso" required value={s.fuso} erro={s.erros.fuso} onChange={(e) => setFuso(e.target.value)}>
               {FUSOS_BRASIL.map(([v]) => (
                 <option key={v} value={v}>
                   {rotuloCurtoDoFuso(v)}

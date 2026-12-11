@@ -9,6 +9,7 @@ import {
   type SuporteChamadoEntrada,
   type SuporteChamadoResposta,
 } from '@macuxi/platform-sdk';
+import { AsteriscoObrigatorio } from '@macuxi/ui/web';
 import { enviarChamadoSuporte, ErroBibliotecaApi } from '@/lib/biblioteca-api';
 import { SRC_LOGO_NEGATIVO_HORIZONTAL } from '@/lib/logo-marca';
 import { BotaoAjuda } from '@/components/botao-ajuda';
@@ -231,7 +232,7 @@ export function TelaSuporteFdv({
 
         <div className="col-span-12 flex flex-col gap-1.5">
           <label htmlFor="fdv-sup-assunto" className="text-[13px] font-semibold text-ink">
-            Assunto
+            Assunto<AsteriscoObrigatorio />
           </label>
           <input
             ref={refAssunto}
@@ -239,6 +240,7 @@ export function TelaSuporteFdv({
             type="text"
             maxLength={160}
             required
+            aria-required="true"
             disabled={enviando}
             value={assunto}
             aria-invalid={Boolean(erros.assunto)}
@@ -259,7 +261,7 @@ export function TelaSuporteFdv({
 
         <div className="col-span-12 flex flex-col gap-1.5">
           <label htmlFor="fdv-sup-descricao" className="text-[13px] font-semibold text-ink">
-            Descrição do problema ou dúvida
+            Descrição do problema ou dúvida<AsteriscoObrigatorio />
           </label>
           <textarea
             ref={refDescricao}
@@ -267,6 +269,7 @@ export function TelaSuporteFdv({
             rows={5}
             maxLength={4000}
             required
+            aria-required="true"
             disabled={enviando}
             value={descricao}
             aria-invalid={Boolean(erros.descricao)}

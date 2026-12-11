@@ -16,7 +16,7 @@ import { CAMINHO_CONTAS, CAMINHO_CONTAS_ALIAS } from './portal-contas';
 import { CAMINHO_DIAGNOSTICOS } from './portal-diagnosticos';
 import { CAMINHO_FRASES_CARGA } from './portal-frases-carga';
 import { CAMINHO_PERFIS } from './portal-perfis';
-import { CAMINHO_SMTP } from './portal-smtp';
+import { CAMINHO_EMAIL, CAMINHO_SMTP } from './portal-smtp';
 import { CAMINHO_USUARIOS } from './portal-usuarios';
 import { ehCaminhoDoPortal, ENTRADA_DO_PORTAL, noPortal, ROTA_DO_PORTAL, tipoDoHost } from './portal';
 import { CAMINHO_EMPRESAS, CAMINHO_INICIO, destinoDaSessao, ehTimeMacuxi, type SessaoPortal } from './portal-sessao';
@@ -182,12 +182,14 @@ export const ITEM_MENU_BANCO_DADOS: ItemMenuPlataforma = {
   testId: 'portal.menu.banco-dados',
 };
 
-/** Item E-mail (SMTP) da plataforma: visível apenas para o Master (`perfil_plataforma === 'superadmin'`). */
-export const ITEM_MENU_SMTP: ItemMenuPlataforma = {
-  href: CAMINHO_SMTP,
-  rotulo: 'E-mail (SMTP)',
-  testId: 'portal.menu.smtp',
+/** Item unificado E-mail da plataforma (T-0254, Paridade 1:1 com ERP): visível apenas para o Master (`perfil_plataforma === 'superadmin'`). */
+export const ITEM_MENU_EMAIL: ItemMenuPlataforma = {
+  href: CAMINHO_EMAIL,
+  rotulo: 'E-mail',
+  testId: 'portal.menu.email',
 };
+/** Alias legado mantido para compatibilidade de testes/imports (aponta para o item único E-mail). */
+export const ITEM_MENU_SMTP: ItemMenuPlataforma = ITEM_MENU_EMAIL;
 
 /** Item Perfis da plataforma (P1): visível apenas para o Master (`perfil_plataforma === 'superadmin'`). */
 export const ITEM_MENU_PERFIS_PLATAFORMA: ItemMenuPlataforma = {
@@ -203,7 +205,7 @@ export const ITEM_MENU_USUARIOS_PLATAFORMA: ItemMenuPlataforma = {
   testId: 'portal.menu.usuarios',
 };
 
-/** Menu da sessão: o time Macuxi vê os dois grupos (e Banco de Dados + E-mail (SMTP) + Perfis só quando Master; Usuários quando Master ou autorizado, em ordem alfabética); o admin do cliente vê só Empresa. */
+/** Menu da sessão: o time Macuxi vê os dois grupos (e Banco de Dados + E-mail + Perfis só quando Master; Usuários quando Master ou autorizado, em ordem alfabética); o admin do cliente vê só Empresa. */
 export const menuDaSessao = (
   timeMacuxi: boolean,
   ehMaster = false,
@@ -212,7 +214,7 @@ export const menuDaSessao = (
   if (!timeMacuxi) return MENU_PLATAFORMA.filter((g) => g.id === 'empresa');
   const extras: ItemMenuPlataforma[] = [];
   if (ehMaster) {
-    extras.push(ITEM_MENU_BANCO_DADOS, ITEM_MENU_SMTP, ITEM_MENU_PERFIS_PLATAFORMA, ITEM_MENU_USUARIOS_PLATAFORMA);
+    extras.push(ITEM_MENU_BANCO_DADOS, ITEM_MENU_EMAIL, ITEM_MENU_PERFIS_PLATAFORMA, ITEM_MENU_USUARIOS_PLATAFORMA);
   } else if (podeVerUsuarios) {
     extras.push(ITEM_MENU_USUARIOS_PLATAFORMA);
   }
@@ -252,7 +254,9 @@ export function itemAtivoDaPlataforma(caminho: string | null): string | null {
   ) {
     return CAMINHO_BANCO_DADOS_ALIAS;
   }
-  if (c === CAMINHO_SMTP || c.startsWith(`${CAMINHO_SMTP}/`)) return CAMINHO_SMTP;
+  if (c === CAMINHO_EMAIL || c.startsWith(`${CAMINHO_EMAIL}/`) || c === CAMINHO_SMTP || c.startsWith(`${CAMINHO_SMTP}/`)) {
+    return CAMINHO_EMAIL;
+  }
   if (c === CAMINHO_PERFIS || c.startsWith(`${CAMINHO_PERFIS}/`)) return CAMINHO_PERFIS;
   if (c === CAMINHO_USUARIOS || c.startsWith(`${CAMINHO_USUARIOS}/`)) return CAMINHO_USUARIOS;
   for (const g of MENU_PLATAFORMA) {
@@ -276,8 +280,8 @@ export function trilhaDaPlataforma(
   if (ativo === CAMINHO_BANCO_DADOS || ativo === CAMINHO_BANCO_DADOS_ALIAS) {
     return [{ rotulo: 'Plataforma', href: CAMINHO_EMPRESAS }, { rotulo: ITEM_MENU_BANCO_DADOS.rotulo }];
   }
-  if (ativo === CAMINHO_SMTP) {
-    return [{ rotulo: 'Plataforma', href: CAMINHO_EMPRESAS }, { rotulo: ITEM_MENU_SMTP.rotulo }];
+  if (ativo === CAMINHO_EMAIL || ativo === CAMINHO_SMTP) {
+    return [{ rotulo: 'Plataforma', href: CAMINHO_EMPRESAS }, { rotulo: ITEM_MENU_EMAIL.rotulo }];
   }
   if (ativo === CAMINHO_PERFIS) {
     return [{ rotulo: 'Plataforma', href: CAMINHO_EMPRESAS }, { rotulo: ITEM_MENU_PERFIS_PLATAFORMA.rotulo }];
@@ -328,6 +332,7 @@ export function grupoDaPlataforma(ativo: string | null): GrupoMenuPlataforma['id
     ativo === CAMINHO_USUARIOS ||
     ativo === CAMINHO_BANCO_DADOS ||
     ativo === CAMINHO_BANCO_DADOS_ALIAS ||
+    ativo === CAMINHO_EMAIL ||
     ativo === CAMINHO_SMTP
   ) {
     return 'plataforma';

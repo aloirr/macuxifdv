@@ -396,6 +396,7 @@ export function ConteudoAssistenteIa({
                 <CampoSenha
                   id="ia-chave-api"
                   rotulo="Chave de API"
+                  required={!resumoSel?.chave_prefixo}
                   visivel={verChave}
                   onAlternar={() => setVerChave((v) => !v)}
                   value={formProv.chave_api}
@@ -714,7 +715,8 @@ function SecaoConsumoPesquisas({
     <div className="flex flex-col gap-4">
       {/* Filtros: somente os 4 períodos autorizados + filtro opcional de empresa */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-12" data-testid="ia.consumo.filtros">
-        <CampoFormulario rotulo="Período" className="sm:col-span-4">
+        <label className="flex min-w-0 flex-col gap-1 text-[12px] font-semibold text-accent-ink sm:col-span-4">
+          <span>Período</span>
           <select
             data-testid="ia.filtro.periodo"
             value={periodo}
@@ -727,9 +729,10 @@ function SecaoConsumoPesquisas({
               </option>
             ))}
           </select>
-        </CampoFormulario>
+        </label>
 
-        <CampoFormulario rotulo="Empresa" className="sm:col-span-8">
+        <label className="flex min-w-0 flex-col gap-1 text-[12px] font-semibold text-accent-ink sm:col-span-8">
+          <span>Empresa</span>
           <select
             data-testid="ia.filtro.empresa"
             value={tenantFiltro}
@@ -743,7 +746,7 @@ function SecaoConsumoPesquisas({
               </option>
             ))}
           </select>
-        </CampoFormulario>
+        </label>
       </div>
 
       {/* 6 KPIs em largura total (MENOS É MAIS) */}
@@ -1056,6 +1059,7 @@ export function ModalRevogarChaveIa({
         <CampoSenha
           id="ia-revogar-senha"
           rotulo="Senha atual"
+          required
           visivel={verSenha}
           onAlternar={() => setVerSenha((v) => !v)}
           value={senha}

@@ -10,7 +10,7 @@
 import { useState } from 'react';
 import { faltasNaSenha, mensagemDaSenha, SENHA_MIN_CARACTERES } from '@macuxi/core/contracts';
 import { DOMINIO_BASE_MACUXI } from '@macuxi/platform-sdk';
-import { CampoSenha, CLASSE_CAMPO_ACESSO, cx, Notice, Panel, RegrasDaSenha, SENHA_ATENDE_AS_REGRAS } from '@macuxi/ui/web';
+import { AsteriscoObrigatorio, CampoSenha, CLASSE_CAMPO_ACESSO, cx, Notice, Panel, RegrasDaSenha, SENHA_ATENDE_AS_REGRAS } from '@macuxi/ui/web';
 
 import { Campo } from '@/components/campo-acesso';
 import { normalizarUsuarioCorporativo, TEXTOS_ADMIN, type AdminDoForm } from '@/lib/portal-nova-empresa';
@@ -58,6 +58,7 @@ export function AdminInicial({
         <Campo
           rotulo="Nome completo"
           testId="empresa.admin-nome"
+          required
           autoComplete="off"
           value={admin.nome}
           erro={erros['admin.nome']}
@@ -69,17 +70,19 @@ export function AdminInicial({
         {usarAfixo ? (
           <>
             <label htmlFor="empresa-admin-email" className="text-[13px] font-semibold text-ink">
-              Usuário (login e e-mail)
+              Usuário (login e e-mail)<AsteriscoObrigatorio />
             </label>
             <div
               className={cx(
                 'flex min-h-11 flex-col overflow-hidden rounded-xl border bg-surface focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accent sm:flex-row sm:items-stretch',
-                erros['admin.email'] ? 'border-danger' : 'border-field',
+                erros['admin.email'] ? 'border-danger' : 'border-campo-obrigatorio-borda',
               )}
             >
               <input
                 id="empresa-admin-email"
                 data-testid="empresa.admin-email"
+                required
+                aria-required="true"
                 autoComplete="off"
                 spellCheck={false}
                 placeholder="nome.sobrenome"
@@ -104,6 +107,7 @@ export function AdminInicial({
             rotulo="E-mail"
             testId="empresa.admin-email"
             type="email"
+            required
             autoComplete="off"
             spellCheck={false}
             value={admin.email}
@@ -119,6 +123,7 @@ export function AdminInicial({
           rotulo="Senha inicial"
           testId="empresa.admin-senha"
           finalidade="criacao"
+          required
           visivel={senhaVisivel}
           onAlternar={() => setSenhaVisivel((v) => !v)}
           descrito="empresa-admin-senha-regras"

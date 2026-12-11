@@ -969,7 +969,8 @@ export function PopupAlterarServidor({
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
               {/* Linha 1: 4 + 2 + 4 + 2 = 12 */}
-              <CampoFormulario rotulo="Host / IP privado" className="sm:col-span-4">
+              <label className="flex min-w-0 flex-col gap-1 sm:col-span-4">
+                <span className="text-[13px] font-medium text-ink">Host / IP privado</span>
                 <input
                   data-testid="banco.atual.host"
                   type="text"
@@ -978,9 +979,10 @@ export function PopupAlterarServidor({
                   value={dados.servidor.host}
                   className={cx(CLASSE_CAMPO, 'font-mono')}
                 />
-              </CampoFormulario>
+              </label>
 
-              <CampoFormulario rotulo="Porta" className="sm:col-span-2">
+              <label className="flex min-w-0 flex-col gap-1 sm:col-span-2">
+                <span className="text-[13px] font-medium text-ink">Porta</span>
                 <input
                   data-testid="banco.atual.porta"
                   type="text"
@@ -989,9 +991,10 @@ export function PopupAlterarServidor({
                   value={String(dados.servidor.porta)}
                   className={cx(CLASSE_CAMPO, 'font-mono tabular-nums')}
                 />
-              </CampoFormulario>
+              </label>
 
-              <CampoFormulario rotulo="Banco" className="sm:col-span-4">
+              <label className="flex min-w-0 flex-col gap-1 sm:col-span-4">
+                <span className="text-[13px] font-medium text-ink">Banco</span>
                 <input
                   data-testid="banco.atual.banco"
                   type="text"
@@ -1000,9 +1003,10 @@ export function PopupAlterarServidor({
                   value={dados.servidor.banco}
                   className={cx(CLASSE_CAMPO, 'font-mono')}
                 />
-              </CampoFormulario>
+              </label>
 
-              <CampoFormulario rotulo="Volume (GiB)" className="sm:col-span-2">
+              <label className="flex min-w-0 flex-col gap-1 sm:col-span-2">
+                <span className="text-[13px] font-medium text-ink">Volume (GiB)</span>
                 <input
                   data-testid="banco.atual.volume"
                   type="text"
@@ -1011,10 +1015,11 @@ export function PopupAlterarServidor({
                   value={dados.recursos.volume_gib !== null ? String(dados.recursos.volume_gib) : '—'}
                   className={cx(CLASSE_CAMPO, 'tabular-nums')}
                 />
-              </CampoFormulario>
+              </label>
 
               {/* Linha 2: 3 + 4 + 5 = 12 */}
-              <CampoFormulario rotulo="Usuário admin do PostgreSQL" className="sm:col-span-3">
+              <label className="flex min-w-0 flex-col gap-1 sm:col-span-3">
+                <span className="text-[13px] font-medium text-ink">Usuário admin do PostgreSQL</span>
                 <input
                   data-testid="banco.atual.admin-usuario"
                   type="text"
@@ -1023,9 +1028,10 @@ export function PopupAlterarServidor({
                   value={adminAtual}
                   className={CLASSE_CAMPO}
                 />
-              </CampoFormulario>
+              </label>
 
-              <CampoFormulario rotulo="Senha admin do PostgreSQL" className="sm:col-span-4">
+              <label className="flex min-w-0 flex-col gap-1 sm:col-span-4">
+                <span className="text-[13px] font-medium text-ink">Senha admin do PostgreSQL</span>
                 <input
                   data-testid="banco.atual.admin-senha"
                   type="text"
@@ -1034,9 +1040,10 @@ export function PopupAlterarServidor({
                   value="••••••••••••"
                   className={CLASSE_CAMPO}
                 />
-              </CampoFormulario>
+              </label>
 
-              <CampoFormulario rotulo="Certificado CA PEM" opcional className="sm:col-span-5">
+              <label className="flex min-w-0 flex-col gap-1 sm:col-span-5">
+                <span className="text-[13px] font-medium text-ink">Certificado CA PEM</span>
                 <input
                   data-testid="banco.atual.ca-pem"
                   type="text"
@@ -1045,7 +1052,7 @@ export function PopupAlterarServidor({
                   value={certAtual}
                   className={CLASSE_CAMPO}
                 />
-              </CampoFormulario>
+              </label>
             </div>
           </section>
 
@@ -1144,6 +1151,7 @@ export function PopupAlterarServidor({
                   id="banco-admin-senha"
                   rotulo="Senha admin do PostgreSQL"
                   compacto
+                  required
                   visivel={verSenhaAdmin}
                   onAlternar={onAlternarSenhaAdmin}
                   value={form.admin_senha}
@@ -1186,6 +1194,7 @@ export function PopupAlterarServidor({
                   id="banco-superadmin-senha"
                   rotulo="Senha atual do Superadmin"
                   compacto
+                  required
                   visivel={verSenhaSuperadmin}
                   onAlternar={onAlternarSenhaSuperadmin}
                   value={senhaSuperadmin}
@@ -1588,6 +1597,7 @@ export function ModalConfirmacaoReverter({
           id="banco-reverter-senha"
           rotulo="Senha atual do Superadmin"
           compacto
+          required
           visivel={verSenha}
           onAlternar={() => setVerSenha((v) => !v)}
           value={senha}
@@ -1602,6 +1612,8 @@ export function ModalConfirmacaoReverter({
               type="text"
               inputMode="numeric"
               maxLength={6}
+              required
+              aria-required="true"
               value={totp}
               onChange={(e) => setTotp(e.target.value.replace(/\D/g, '').slice(0, 6))}
               placeholder="000000"

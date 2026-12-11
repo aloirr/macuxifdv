@@ -204,8 +204,8 @@ describe('Tela Primeira configuração — autorização temporária e painel de
     );
     expect(htmlSmtp).toContain('data-testid="setup.secao.smtp"');
     expect(htmlSmtp).toContain('data-testid="smtp.tela"');
-    expect(htmlSmtp).toContain('Testar conexão e autenticação');
-    expect(htmlSmtp).toContain('Enviar e-mail de teste');
+    expect(htmlSmtp).toContain('>Testar conexão</button>');
+    expect(htmlSmtp).toContain('>Enviar teste</button>');
     expect(htmlSmtp).toContain('Voltar ao painel');
 
     const htmlBanco = renderizar(

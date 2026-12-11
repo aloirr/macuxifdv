@@ -611,6 +611,7 @@ export function ConteudoPrimeiraConfiguracao({
                   testId="setup.banco.campo.senha"
                   finalidade="criacao"
                   compacto
+                  required
                   visivel={verSenhaBanco}
                   onAlternar={() => setVerSenhaBanco((v) => !v)}
                   placeholder="Senha administrativa"
@@ -854,6 +855,7 @@ export function ConteudoPrimeiraConfiguracao({
                   testId="setup.superadmin.senha"
                   finalidade="criacao"
                   compacto
+                  required
                   disabled={!superadminLiberado}
                   visivel={verSenhaSuperadmin}
                   onAlternar={() => setVerSenhaSuperadmin((v) => !v)}

@@ -82,29 +82,29 @@ beforeEach(() => {
   sessaoSim.timeMacuxi = true;
 });
 
-describe('Painel E-mail (SMTP) — layout MENOS É MAIS, Regra F12 e zero vazamento', () => {
-  it('renderiza 4 KPIs horizontais, grade 12 colunas e os 4 botões F12 juntos na ordem exata', () => {
-    const html = renderizar(<PainelSmtp modo="plataforma" status={STATUS_SMTP_ATIVO} />);
+describe('Painel Servidor SMTP — layout MENOS É MAIS, Regra F12, campos obrigatórios e zero vazamento (T-0254)', () => {
+  it('renderiza 2 KPIs horizontais enxutos, cartão Parâmetros de envio em 12 colunas e os 4 botões F12 juntos na ordem exata', () => {
+    const html = renderizar(<PainelSmtp modo="plataforma" embutido status={STATUS_SMTP_ATIVO} />);
 
-    // 4 KPIs horizontais (100% da largura)
+    // 2 KPIs horizontais enxutos (sem redundância com os campos do formulário)
     expect(html).toContain('data-testid="smtp.kpis"');
-    expect(html).toContain('lg:grid-cols-4');
+    expect(html).toContain('sm:grid-cols-2');
     expect(html).toContain('Status do envio');
-    expect(html).toContain('Servidor atual');
-    expect(html).toContain('smtp.provedor.invalid:587');
-    expect(html).toContain('Escopo');
-    expect(html).toContain('Somente este produto');
     expect(html).toContain('Último teste');
+    expect(html).not.toContain('Servidor atual');
     expect(html).toContain('07/12 22h10');
     expect(html).toContain('Aceita pelo servidor SMTP');
+    expect(html).toContain('Parâmetros de envio');
 
-    // Formulário 12 colunas
+    // Formulário 12 colunas + campos obrigatórios com destaque e asterisco
     expect(html).toContain('data-testid="smtp.formulario"');
     expect(html).toContain('sm:grid-cols-12');
-    expect(html).toContain('STARTTLS (porta 587)');
-    expect(html).toContain('TLS implícito (porta 465)');
-    expect(html).toContain('Aplicar somente neste produto');
-    expect(html).toContain('Compartilhar entre Macuxi ERP e Macuxi FDV');
+    expect(html).toContain('STARTTLS');
+    expect(html).toContain('TLS implícito');
+    expect(html).toContain('Somente este produto');
+    expect(html).toContain('ERP e FDV');
+    expect(html).toContain('text-danger');
+    expect(html).toContain('bg-[#FFF8EB]');
 
     // Placeholder de preservação de senha quando tem_senha = true, sem vazar senha
     expect(html).toContain('Deixe vazio para manter a senha atual');
@@ -119,10 +119,10 @@ describe('Painel E-mail (SMTP) — layout MENOS É MAIS, Regra F12 e zero vazame
     expect(idxTestar).toBeGreaterThan(idxSalvar);
     expect(idxEnviar).toBeGreaterThan(idxTestar);
     expect(idxPendente).toBeGreaterThan(idxEnviar);
-    expect(html).toContain('Salvar e ativar SMTP');
-    expect(html).toContain('Testar conexão e autenticação');
-    expect(html).toContain('Enviar e-mail de teste');
-    expect(html).toContain('Deixar pendente');
+    expect(html).toContain('>Salvar</button>');
+    expect(html).toContain('>Testar conexão</button>');
+    expect(html).toContain('>Enviar teste</button>');
+    expect(html).toContain('>Deixar pendente</button>');
   });
 
   it('inicia sem presets não autorizados quando status é pendente (campos vazios, apenas placeholders)', () => {
@@ -134,8 +134,7 @@ describe('Painel E-mail (SMTP) — layout MENOS É MAIS, Regra F12 e zero vazame
     expect(FORMULARIO_SMTP_INICIAL.destinatario).toBe('');
 
     const html = renderizar(<PainelSmtp modo="setup" status={STATUS_SMTP_PENDENTE} />);
-    expect(html).toContain('SMTP pendente');
-    expect(html).toContain('Não configurado');
+    expect(html).toContain('Pendente');
     expect(html).toContain('Informe a senha SMTP');
     expect(html).toContain('placeholder="Ex.: smtp.provedor.com"');
     expect(html).toContain('placeholder="587 ou 465"');
@@ -167,7 +166,7 @@ describe('Painel E-mail (SMTP) — layout MENOS É MAIS, Regra F12 e zero vazame
     }
   });
 
-  it('separa Testar conexão e autenticação de Enviar e-mail de teste (exige destinatário preenchido)', () => {
+  it('separa Testar conexão de Enviar teste (exige destinatário preenchido)', () => {
     const formBase = formularioSmtpDeStatus(STATUS_SMTP_ATIVO);
 
     // Testar conexão NÃO exige destinatário
@@ -275,17 +274,20 @@ describe('Painel E-mail (SMTP) — layout MENOS É MAIS, Regra F12 e zero vazame
     expect(htmlSemAcesso).toContain('data-testid="smtp.sem-acesso"');
   });
 
-  it('integra E-mail (SMTP) no menu Plataforma exclusivamente para o Master e gera trilha correta', () => {
+  it('integra E-mail unificado no menu Plataforma exclusivamente para o Master e gera trilha correta inclusive para rota legada /config/smtp', () => {
     const naoMaster = menuDaSessao(true, false).find((g) => g.id === 'plataforma')?.itens.map((i) => i.rotulo) ?? [];
+    expect(naoMaster).not.toContain('E-mail');
     expect(naoMaster).not.toContain('E-mail (SMTP)');
 
     const master = menuDaSessao(true, true).find((g) => g.id === 'plataforma');
     expect(master?.itens).toContainEqual(ITEM_MENU_SMTP);
-    expect(itemAtivoDaPlataforma(CAMINHO_SMTP)).toBe(CAMINHO_SMTP);
+    expect(master?.itens.map((i) => i.rotulo)).not.toContain('E-mail (SMTP)');
+    expect(itemAtivoDaPlataforma(CAMINHO_SMTP)).toBe('/config/email');
+    expect(itemAtivoDaPlataforma('/config/email')).toBe('/config/email');
     expect(grupoDaPlataforma(CAMINHO_SMTP)).toBe('plataforma');
-    expect(trilhaDaPlataforma(CAMINHO_SMTP, CAMINHO_SMTP)).toEqual([
+    expect(trilhaDaPlataforma(CAMINHO_SMTP, '/config/email')).toEqual([
       { rotulo: 'Plataforma', href: '/config/empresas' },
-      { rotulo: 'E-mail (SMTP)' },
+      { rotulo: 'E-mail' },
     ]);
   });
 
