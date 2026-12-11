@@ -8,7 +8,7 @@
  *   (`deleted_at`), ingestão no mesmo pipeline do Hub (`integracao.lote` + `integracao.registro_atual`), pausa em 401/403
  *   e backoff em 503;
  * - Saída FDV -> ERP: `enviarPedidosPendentes` (`POST /v1/pedidos` + `Idempotency-Key`), `enviarPreCadastrosPendentes`
- *   (`POST /v1/pre-cadastros` r1 e `PUT /v1/pre-cadastros/ext:<uuid>` r2), `consultarRetornoPedido`,
+ *   (`POST /v1/pre-cadastros` r1 e r2), `consultarRetornoPedido`,
  *   `consultarRetornoPreCadastro` e `consultarNotasFiscais`.
  *
  * Pula sem Postgres; com MACUXI_PG_EXIGIR=1 falha.
@@ -349,16 +349,16 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
         };
       }
 
-      // Pré-cadastro r1 (POST) e r2 (PUT)
-      if (req.metodo === 'POST' && req.url.endsWith('/v1/pre-cadastros')) {
-        return { status: 201, cabecalhos: {}, corpoTexto: JSON.stringify({ id: 'erp-pre-1', status: 'pendente' }) };
-      }
-      if (req.metodo === 'PUT' && req.url.endsWith(`/v1/pre-cadastros/ext:${CLIENTE_UUID_R2}`)) {
+      // Pré-cadastro r1 (POST) e r2 (POST)
+      if (req.metodo === 'POST' && req.url.endsWith('/v1/pre-cadastros') && req.cabecalhos['idempotency-key']?.endsWith(':r2')) {
         return {
           status: 200,
           cabecalhos: {},
           corpoTexto: JSON.stringify({ id: 'erp-pre-2', status: 'vinculado', cliente_external_id: `${P}-CLI-ERP-2`, revisao: 2, updated_at: AGORA.toISOString() }),
         };
+      }
+      if (req.metodo === 'POST' && req.url.endsWith('/v1/pre-cadastros')) {
+        return { status: 201, cabecalhos: {}, corpoTexto: JSON.stringify({ id: 'erp-pre-1', status: 'pendente' }) };
       }
       if (req.metodo === 'GET' && req.url.endsWith(`/v1/pre-cadastros/ext:${CLIENTE_UUID_R1}`)) {
         return {
@@ -510,11 +510,11 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
     expect(retPed).toEqual({ status: 'aplicado', estadoAtual: 'faturado_total' });
     expect(publicados.some((e) => e.nome === 'integracao.pedido.retorno_erp@1')).toBe(true);
 
-    // 5) Envia pré-cadastros (r1 = POST, r2 = PUT) e consulta retorno do r1
+    // 5) Envia pré-cadastros (r1 = POST, r2 = POST) e consulta retorno do r1
     const envPre = await consumidor.enviarPreCadastrosPendentes(ctxConsumidor());
     expect(envPre).toMatchObject({ enviados: 2, decididosImediatos: 1, rejeitados: 0, pausouConexao: false });
     expect(chamadasHttp.some((c) => c.metodo === 'POST' && c.idempotencyKey === `pre-cadastro:${CLIENTE_UUID_R1}:r1`)).toBe(true);
-    expect(chamadasHttp.some((c) => c.metodo === 'PUT' && c.idempotencyKey === `pre-cadastro:${CLIENTE_UUID_R2}:r2`)).toBe(true);
+    expect(chamadasHttp.some((c) => c.metodo === 'POST' && c.idempotencyKey === `pre-cadastro:${CLIENTE_UUID_R2}:r2`)).toBe(true);
 
     const retPre = await consumidor.consultarRetornoPreCadastro(ctxConsumidor(), { clienteUuid: CLIENTE_UUID_R1 });
     expect(retPre).toEqual({ status: 'aplicado', estadoAtual: 'vinculado' });
@@ -525,6 +525,87 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
     expect(nf.status).toBe('sincronizado');
     expect(nf.itensLidos).toBe(2);
     expect(nf.lotesCriados).toHaveLength(1);
+  });
+
+  it('troca de origem reinicia paginação, cadência e backoff; rotação da chave preserva o progresso', async () => {
+    await limpar();
+    const salvar = criarRotasConexaoErp({ chaves: CHAVES }).find((r) => r.metodo === 'PUT' && r.caminho === 'conexao-erp')!;
+    const configurar = (origem: string, chave: string) => salvar.executar(ctxBko(A.tenantId, {
+      corpo: ConexaoErpRestEntrada.parse({
+        url_base: `https://${origem}.example.test`,
+        conector_id: origem,
+        chave_api: chave,
+        cadencia_delta_min: 15,
+        webhook_ativo: false,
+      }),
+    }));
+    const origem1 = await configurar('erp-original', 'chave-ficticia-original-00000001') as ConexaoErpRestSalvarResposta;
+    await rotaAlterarModo.executar(ctxBko(A.tenantId, {
+      corpo: EmpresaModoAlterarEntrada.parse({ modo: 'em_virada_validacao', motivo: 'Configuração de teste' }),
+    }));
+
+    const consultas: URL[] = [];
+    let responderOriginal: (() => void) | undefined;
+    const consumidor = criarConsumidorErp({
+      chaves: CHAVES,
+      portaHttp: async (req) => {
+        const url = new URL(req.url);
+        consultas.push(url);
+        if (url.hostname === 'erp-original.example.test' && url.searchParams.has('cursor')) {
+          if (responderOriginal === undefined && consultas.length > 2) {
+            await new Promise<void>((resolve) => { responderOriginal = resolve; });
+          }
+          return { status: 503, cabecalhos: {}, corpoTexto: '{}' };
+        }
+        const original = url.hostname === 'erp-original.example.test';
+        return {
+          status: 200,
+          cabecalhos: {},
+          corpoTexto: JSON.stringify({
+            itens: original ? [] : [{
+              id: randomUUID(), external_id: `${P}-SKU-ERP-NOVO`, sku: '123', nome: 'Produto histórico',
+              unidade: 'UN', updated_at: '2026-12-01T00:00:00.000Z',
+            }],
+            tem_mais: original,
+            proximo_cursor: original ? 'pagina-do-erp-original' : null,
+            servidor_em: AGORA.toISOString(),
+          }),
+        };
+      },
+    });
+    const ctx = {
+      tenantId: A.tenantId,
+      agora: () => AGORA,
+      comTenant: <T,>(fn: (db: never, tx: never) => Promise<T>) =>
+        comTenant(pool, A.tenantId, (db) => fn(db as never, { publicar: vi.fn(), auditar: vi.fn() } as never)),
+    };
+    expect(await consumidor.sincronizarRecursoDelta(ctx, 'produtos', { maxPaginas: 1 })).toMatchObject({
+      status: 'sincronizado', cursorFinal: 'pagina-do-erp-original',
+    });
+    const rotacionada = await configurar('erp-original', 'chave-ficticia-original-00000002') as ConexaoErpRestSalvarResposta;
+    expect(rotacionada.conexao.id).toBe(origem1.conexao.id);
+    expect((await consumidor.sincronizarRecursoDelta(ctx, 'produtos')).status).toBe('erro_backoff');
+    expect(consultas[1]!.searchParams.get('cursor')).toBe('pagina-do-erp-original');
+    expect((await consumidor.sincronizarRecursoDelta(ctx, 'produtos')).status).toBe('ignorado_cadencia');
+
+    const chamadaAntiga = consumidor.sincronizarRecursoDelta(ctx, 'produtos', { forcar: true });
+    await vi.waitFor(() => expect(responderOriginal).toBeDefined());
+    try {
+      const nova = await configurar('erp-novo', 'chave-ficticia-erp-novo-00000001') as ConexaoErpRestSalvarResposta;
+      expect(nova.conexao.id).not.toBe(origem1.conexao.id);
+      expect(await consumidor.sincronizarRecursoDelta(ctx, 'produtos')).toMatchObject({ status: 'sincronizado', itensLidos: 1 });
+      expect(consultas[3]!.hostname).toBe('erp-novo.example.test');
+      expect(consultas[3]!.searchParams.has('cursor')).toBe(false);
+      expect(consultas[3]!.searchParams.has('alterado_desde')).toBe(false);
+    } finally {
+      responderOriginal?.();
+      await chamadaAntiga;
+    }
+    const estado = await admin.query(
+      `select tentativas_falha from integracao.erp_cursor where tenant_id = $1 and recurso = 'produtos' and deleted_at is null`,
+      [A.tenantId],
+    );
+    expect(estado.rows).toEqual([{ tentativas_falha: 0 }]);
   });
 
   it('CICLO-02/03 (Item 2A): transporte HTTP 200 com 3 linhas rejeitadas (filial, vendedor, cliente) separa Transporte HTTP vs Aplicação dos dados em GET /v1/integracao/conexao-erp', async () => {

@@ -331,7 +331,7 @@ describe('RN-INT-31: envio ativo FDV -> Macuxi ERP e tradução de retornos', ()
     expect(montarIdempotencyKeyPreCadastroErp(CLIENTE_UUID, 3)).toBe(`pre-cadastro:${CLIENTE_UUID}:r3`);
   });
 
-  it('RN-INT-31: usa POST /v1/pedidos, POST /v1/pre-cadastros (r1) e PUT /v1/pre-cadastros/ext:<uuid> (r>=2)', () => {
+  it('RN-INT-31: usa POST /v1/pedidos, POST /v1/pre-cadastros em todas as revisões', () => {
     const reqPed = montarRequisicaoEnvioPedidoErp(pedidoExemplo);
     expect(reqPed.metodo).toBe('POST');
     expect(reqPed.caminho).toBe('/v1/pedidos');
@@ -344,8 +344,9 @@ describe('RN-INT-31: envio ativo FDV -> Macuxi ERP e tradução de retornos', ()
     expect(reqPre1.idempotencyKey).toBe(`pre-cadastro:${CLIENTE_UUID}:r1`);
 
     const reqPre2 = montarRequisicaoEnvioPreCadastroErp(clienteExemplo, 2);
-    expect(reqPre2.metodo).toBe('PUT');
-    expect(reqPre2.caminho).toBe(`/v1/pre-cadastros/ext:${CLIENTE_UUID}`);
+    expect(reqPre2.metodo).toBe('POST');
+    expect(reqPre2.caminho).toBe('/v1/pre-cadastros');
+    expect(reqPre2.corpo).toMatchObject({ cliente_uuid: CLIENTE_UUID, external_id: `${CLIENTE_UUID}:r2`, revisao: 2 });
     expect(reqPre2.idempotencyKey).toBe(`pre-cadastro:${CLIENTE_UUID}:r2`);
   });
 
