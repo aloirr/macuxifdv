@@ -121,12 +121,15 @@ try {
 }
 
 const juncoes = juncoesDeRecados(RAIZ);
+const subagente = Boolean(String(entrada.agent_id || '').trim());
+const gerenteUnico = !subagente && agente === 'gerente-projetos' && origem === 'variável MACUXI_AGENTE' && String(process.env.MACUXI_GERENTE_UNICO || '').trim() === '1';
+const agenteEscrita = gerenteUnico ? 'alexandre' : agente;
 
 if (evento === 'PreToolUse') {
   const amb = ambienteReal(RAIZ, juncoes);
   const acusados = lerJson(arquivoAcusados(entrada, agente), {});
   const { violacoes, soLeitura, alvos, instala } = analisarComando({
-    comando, agente, cwd: entrada.cwd || process.cwd(), raiz: RAIZ, regras, somenteLeitura,
+    comando, agente: agenteEscrita, cwd: entrada.cwd || process.cwd(), raiz: RAIZ, regras, somenteLeitura,
     permitidos: permitidosDe(acusados), amb, juncoes,
   });
   if (violacoes.length) {
@@ -188,7 +191,7 @@ if (evento === 'PostToolUse' || evento === 'PostToolUseFailure') {
       gravarJson(arqSessao, registro);
     }
   }
-  const violacoes = violacoesDasMudancas({ agente, mudancas, regras });
+  const violacoes = violacoesDasMudancas({ agente: agenteEscrita, mudancas, regras });
   // Foto sem "alvos" (versão antiga do hook): nada é evidente → tudo vira aviso.
   const { bloqueantes, avisos } = separarAcusacoes({ violacoes, alvos: foto.alvos || [] });
   const acusados = atualizarAcusados(antes, bloqueantes, status);
