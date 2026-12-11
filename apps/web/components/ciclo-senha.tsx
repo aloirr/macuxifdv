@@ -178,6 +178,8 @@ export function CrieSuaSenha({ email, motivo, onSalvar, onVoltarAoLogin }: Props
 }
 
 export interface PropsEsqueciSenha {
+  /** Agrupa as ações dentro do cartão do login único. */
+  noCartaoDeLogin?: boolean;
   email: string;
   /** Chama `POST /auth/senha/esqueci`; lança o erro da API ou de rede. */
   onPedir: (c: { email: string }) => Promise<void>;
@@ -199,8 +201,12 @@ export function EsqueciSenha({
   onVoltarAoLogin,
   larguraConteudo = COLUNA_DO_BKO,
   reservaNoConteudo = true,
+  noCartaoDeLogin = false,
 }: PropsEsqueciSenha) {
-  const reserva = reservaNoConteudo && RESERVA_DA_BARRA_WEB;
+  const titulo = noCartaoDeLogin ? 'Recuperar a senha' : TEXTOS_ESQUECI.titulo;
+  const voltarTexto = noCartaoDeLogin ? 'Voltar para entrar' : TEXTOS_ESQUECI.voltar;
+  const enviarTexto = noCartaoDeLogin ? 'Enviar senha temporária' : TEXTOS_ESQUECI.enviar;
+  const reserva = !noCartaoDeLogin && reservaNoConteudo && RESERVA_DA_BARRA_WEB;
   const [email, setEmail] = useState(emailInicial);
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -236,18 +242,20 @@ export function EsqueciSenha({
   if (pedido) {
     return (
       <div data-testid="esqueci.tela" className={cx('flex flex-col gap-4', reserva)}>
-        <h1 className="m-0 text-[24px] font-bold">{TEXTOS_ESQUECI.titulo}</h1>
+        <h1 className="m-0 text-[24px] font-bold">{titulo}</h1>
         <div id="esqueci-confirmacao" data-testid="esqueci.confirmacao" aria-live="polite">
           <Notice tone="destaque">{TEXTOS_ESQUECI.confirmacao}</Notice>
         </div>
         <span className="text-[13px] text-ink-2">{TEXTOS_ESQUECI.naoChegou}</span>
         {/* único botão, no mesmo lugar do passo anterior; o foco vai para ele (a confirmação é lida pela região viva) */}
         <BarraDeAcoes
+          fixa={!noCartaoDeLogin}
+          className={noCartaoDeLogin ? 'acoes-recuperacao' : undefined}
           larguraConteudo={larguraConteudo}
           acoes={[
             {
               id: 'voltar',
-              rotulo: TEXTOS_ESQUECI.voltar,
+              rotulo: voltarTexto,
               papel: 'principal',
               aoAcionar: voltar,
               autoFocus: true,
@@ -262,7 +270,7 @@ export function EsqueciSenha({
 
   return (
     <form data-testid="esqueci.tela" onSubmit={(e) => void enviar(e)} noValidate className={cx('flex flex-col gap-4', reserva)}>
-      <h1 className="m-0 text-[24px] font-bold">{TEXTOS_ESQUECI.titulo}</h1>
+      <h1 className="m-0 text-[24px] font-bold">{titulo}</h1>
       {erro && (
         <div data-testid="esqueci.erro">
           <Notice tone="danger">{erro}</Notice>
@@ -270,17 +278,19 @@ export function EsqueciSenha({
       )}
       <Campo rotulo="E-mail" ref={emailRef} testId="esqueci.email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
       <BarraDeAcoes
+        fixa={!noCartaoDeLogin}
+        className={noCartaoDeLogin ? 'acoes-recuperacao' : undefined}
         larguraConteudo={larguraConteudo}
         acoes={[
           {
             id: 'enviar',
-            rotulo: enviando ? TEXTOS_ESQUECI.enviando : TEXTOS_ESQUECI.enviar,
+            rotulo: enviando ? TEXTOS_ESQUECI.enviando : enviarTexto,
             papel: 'principal',
             tipo: 'submit',
             desabilitada: enviando,
             testId: 'esqueci.enviar',
           },
-          { id: 'voltar', rotulo: TEXTOS_ESQUECI.voltar, papel: 'secundaria', aoAcionar: voltar, testId: 'esqueci.voltar' },
+          { id: 'voltar', rotulo: voltarTexto, papel: 'secundaria', aoAcionar: voltar, testId: 'esqueci.voltar' },
         ]}
       />
     </form>

@@ -139,6 +139,7 @@ function LoginReal() {
     const avisoBko = consumirAvisoDoLogin();
     const avisoPortal = consumirAvisoPortal();
     const a = avisoBko ?? avisoPortal ?? (retorno?.sessaoTerminou ? MENSAGEM_SESSAO_TERMINOU : null);
+    emailRef.current?.focus();
     if (a) setAviso({ texto: a, tom: 'destaque' });
   }, []);
 
@@ -245,14 +246,16 @@ function LoginReal() {
 
   if (etapa === 'esqueci') {
     return (
-      <Moldura>
+      <Moldura rodapeLegal>
         <EsqueciSenha
+          noCartaoDeLogin
           email={campos.email}
           onPedir={pedirSenhaTemporaria}
           onVoltarAoLogin={(c) => {
             setCampos((x) => ({ ...x, email: c.email, senha: '' }));
             setErro(null);
             setEtapa('entrar');
+            requestAnimationFrame(() => document.getElementById('login-recuperar')?.focus());
           }}
         />
       </Moldura>
@@ -262,7 +265,7 @@ function LoginReal() {
   return (
     <Moldura rodapeLegal>
       <form data-testid="login.tela" onSubmit={(e) => void entrar(e)} noValidate className="flex flex-col gap-5">
-        <h1 className="m-0 text-[24px] font-bold">Entrar</h1>
+        <h1 className="m-0 text-[24px] font-bold">Acesse sua conta</h1>
         {aviso && !erro && (
           <div data-testid="login.aviso">
             <Notice tone={aviso.tom}>{aviso.texto}</Notice>
@@ -297,14 +300,15 @@ function LoginReal() {
           erro={erros.senha}
           readOnly={!pronto}
         />
-        <div className="flex flex-col gap-1">
+        <div className="acoes-do-login">
           <Button data-testid="login.entrar" type="submit" variant="primary" disabled={entrando || !pronto}>
             {entrando ? 'Entrando…' : 'Entrar'}
           </Button>
           <Button
+            id="login-recuperar"
             data-testid="login.esqueci"
             variant="link"
-            className="min-h-[44px] self-start text-[15px]"
+            className="acao-de-voltar"
             onClick={() => {
               setErro(null);
               setAviso(null);
@@ -322,9 +326,22 @@ function LoginReal() {
 
 /**
  * Moldura do login (marca + coluna estreita), igual nas três etapas e na "Escolha a sua filial" (T-0176, spec §5).
- * T-0204: `rodapeLegal` só no Entrar; a moldura ocupa a altura da tela e o rodapé fica no pé da moldura.
+ * O cartão de acesso e seu rodapé legal permanecem nas etapas de entrada e recuperação.
  */
 export function Moldura({ children, rodapeLegal = false, area }: { children: ReactNode; rodapeLegal?: boolean; area?: string }) {
+  if (rodapeLegal) {
+    return (
+      <div className="acesso-publico flex min-h-screen flex-col bg-ground">
+        <main className="flex flex-1 items-start justify-center px-4 py-[8vh]">
+          <div className="cartao-de-acesso">
+            <header><MarcaNaFaixa naBarra /></header>
+            <div className="miolo-de-acesso">{children}</div>
+          </div>
+        </main>
+        <RodapeLegalDasPaginas />
+      </div>
+    );
+  }
   return (
     <div className="flex min-h-screen flex-col bg-ground">
       <div className="flex flex-1 flex-col items-center px-4 pt-10 pb-10 sm:pt-16 sm:pb-16">
@@ -333,7 +350,6 @@ export function Moldura({ children, rodapeLegal = false, area }: { children: Rea
           {children}
         </div>
       </div>
-      {rodapeLegal && <RodapeLegalDasPaginas />}
     </div>
   );
 }

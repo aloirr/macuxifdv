@@ -2,9 +2,8 @@
  * T-0228: versão exibida no rodapé legal azul.
  * Em produção, a API já recebe `MACUXI_VERSAO` (ex.: `v1.0.50`) e a devolve em `GET /v1/saude` (`/api-proxy/saude`).
  * Lemos primeiro `NEXT_PUBLIC_VERSAO` (gravada no build, se presente), com atualização em segundo plano pela versão viva
- * de `/api-proxy/saude` (cacheada na memória da aba) e fallback para `VERSAO_WEB` do SDK.
+ * de `/api-proxy/saude` (cacheada na memória da aba). Enquanto nenhuma delas é conhecida, só aparece o produto.
  */
-import { VERSAO_WEB } from '@macuxi/platform-sdk';
 
 /** Retira o prefixo `v` opcional e valida que sobrou um texto de versão útil (ex.: `1.0.50`). */
 export function normalizarVersaoRodape(bruto: unknown): string | null {
@@ -14,8 +13,8 @@ export function normalizarVersaoRodape(bruto: unknown): string | null {
 }
 
 /** Versão inicial usada no SSR e antes da consulta ao `/api-proxy/saude`. */
-export function versaoInicialDoRodape(): string {
-  return normalizarVersaoRodape(process.env.NEXT_PUBLIC_VERSAO) ?? VERSAO_WEB;
+export function versaoInicialDoRodape(): string | undefined {
+  return normalizarVersaoRodape(process.env.NEXT_PUBLIC_VERSAO) ?? undefined;
 }
 
 let versaoVivaCache: string | null | undefined;
@@ -31,7 +30,7 @@ export function consultarVersaoViva(): Promise<string | null> {
       if (!res.ok) return null;
       const corpo = (await res.json()) as { versao?: unknown };
       const v = normalizarVersaoRodape(corpo?.versao);
-      versaoVivaCache = v;
+      if (v) versaoVivaCache = v;
       return v;
     })
     .catch(() => null)
