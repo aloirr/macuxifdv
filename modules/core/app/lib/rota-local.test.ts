@@ -1,11 +1,13 @@
-import { criarArmazenamentoEmMemoria, criarMotorSync, criarRegistroSync, criarServidorSyncSimulado, type LinhaSync } from '@macuxi/platform-sdk';
+import { ambienteIndisponivel, criarArmazenamentoEmMemoria, criarMotorSync, criarRegistroSync, criarServidorSyncSimulado, type LinhaSync } from '@macuxi/platform-sdk';
 import { describe, expect, it } from 'vitest';
-import type { ClienteSync, MotivoSync, RotaParadaSync, RotaSync, VisitaSync } from '../../contracts';
+import type { ClienteEnderecoSync, ClienteSync, MotivoSync, RotaParadaSync, RotaSync, VisitaSync } from '../../contracts';
 import { manifest } from '../../manifest';
 import { checkCheckin } from '../../domain';
 import { entidadesCliente } from './entidades-cliente';
 import { entidadesRota } from './entidades-rota';
 import { montarEstadoLocal, pendentesDaFila, resumoDoCliente } from './rota-local';
+import { ArmazemCore } from './estado';
+import { mapsUrl } from './route';
 import { montarCheckin, montarCheckout } from './visita-payload';
 
 const HOJE = '2026-10-31';
@@ -57,6 +59,27 @@ describe('rota do dia só com as linhas do aparelho (RF-CORE-05)', () => {
     ]);
     expect(e.rota?.region).toBe('Zona Sul');
     expect(e.rota?.stops[2]?.customer.lat).toBeNull();
+  });
+
+  it('atualiza a parada existente quando só muda o par de entrega; remoção e ambiguidade impedem navegação', () => {
+    const entrega: ClienteEnderecoSync = {
+      ...base, id: id(85), cliente_id: id(1), tipo: 'entrega', descricao: null,
+      logradouro: 'Rua B', numero: '22', complemento: null, bairro: null, cidade: 'Manaus', uf: 'AM',
+      cep: null, latitude: '-3.2', longitude: '-60.2', principal: false, ativo: true,
+    };
+    const principal = { ...entrega, tipo: 'principal' as const, principal: true, id: id(86), longitude: '-61' };
+    const cobranca = { ...entrega, tipo: 'cobranca' as const, id: id(87), principal: true, longitude: '-62' };
+    function destino(enderecos: ClienteEnderecoSync[]) {
+      const { rota } = montarEstadoLocal({ ...linhasBase, enderecos: [cobranca, principal, ...enderecos] }, [], o);
+      const s = rota!.stops[0]!;
+      expect(s.id).toBe(id(11));
+      return mapsUrl(s.customer.lat, s.customer.lng);
+    }
+    expect(destino([entrega])).toContain('destination=-3.2,-60.2');
+    expect(destino([{ ...entrega, longitude: '-60.3' }])).toContain('destination=-3.2,-60.3');
+    expect(destino([{ ...entrega, longitude: null }])).toBeNull();
+    expect(destino([{ ...entrega, ativo: false }])).toContain('destination=-3.2,-61');
+    expect(destino([entrega, { ...entrega, id: id(88) }])).toBeNull();
   });
 
   it('rota de outro usuário, de outro dia ou cancelada não aparece', () => {
@@ -118,6 +141,35 @@ describe('modo avião: abrir a rota, check-in e checkout; sincronizar depois sem
     return r;
   };
   const agora = () => new Date('2026-10-31T15:00:00Z');
+
+  it('dois pulls atualizam o destino da mesma parada offline mudando só a localização da entrega', async () => {
+    const reg = registro();
+    const entrega: ClienteEnderecoSync = {
+      ...base, id: id(80), cliente_id: id(1), tipo: 'entrega', descricao: null, logradouro: 'Rua B',
+      numero: '22', complemento: null, bairro: null, cidade: 'Manaus', uf: 'AM', cep: null,
+      latitude: '-3.2', longitude: '-60.2', principal: false, ativo: true,
+    };
+    const servidor = criarServidorSyncSimulado(reg, { modulosAtivos: ['core'], linhas: { ...linhas, cliente_endereco: [entrega] } });
+    const motor = criarMotorSync({
+      registro: reg, armazenamento: criarArmazenamentoEmMemoria(), transporte: servidor, agora,
+      ambiente: { ...ambienteIndisponivel(), online: () => servidor.online, usuario: () => ({ id: U, nome: 'Vendedor de teste', perfil: 'vendedor', fuso: FUSO }) },
+    });
+    await motor.aplicarModulosAtivos(['core']);
+    const armazem = new ArmazemCore(motor);
+    async function sincronizarDestino() {
+      expect(await motor.sincronizar()).toBe(true);
+      const s = (await armazem.rotaDoDia(HOJE))!.stops[0]!;
+      expect(s.id).toBe(id(11));
+      return mapsUrl(s.customer.lat, s.customer.lng);
+    }
+    expect(await sincronizarDestino()).toContain('destination=-3.2,-60.2');
+    const atualizado: ClienteEnderecoSync = { ...entrega, longitude: '-60.3', updated_at: '2026-10-31T11:00:00.000000Z' };
+    servidor.linhas.cliente_endereco = [atualizado];
+    expect(await sincronizarDestino()).toContain('destination=-3.2,-60.3');
+    const removido: ClienteEnderecoSync = { ...atualizado, latitude: null, longitude: null, updated_at: '2026-10-31T12:00:00.000000Z' };
+    servidor.linhas.cliente_endereco = [removido];
+    expect(await sincronizarDestino()).toBeNull();
+  });
 
   it('a rota abre offline; check-in e checkout ficam na fila; a tela mostra a parada feita; ao voltar o sinal, 1 check-in + 1 checkout no servidor, mesmo reenviando', async () => {
     const reg = registro();

@@ -11,6 +11,7 @@ import { DEFAULT_TZ } from '@macuxi/ui/mobile/puro';
 
 import type {
   ClienteContatoSync,
+  ClienteEnderecoSync,
   ClienteFinanceiroSync,
   ClienteSync,
   CustomerSummary,
@@ -169,8 +170,9 @@ export class ArmazemCore {
   /** As linhas do aparelho que montam carteira, rota e visitas (e os parâmetros do tenant). */
   private async lerLinhas() {
     const m = this.motor;
-    const [clientes, financeiros, titulos, historico, contatos, rotas, paradas, visitas, motivos, parametros] = await Promise.all([
+    const [clientes, enderecos, financeiros, titulos, historico, contatos, rotas, paradas, visitas, motivos, parametros] = await Promise.all([
       m.linhas<ClienteSync & LinhaSync>('cliente'),
+      m.linhas<ClienteEnderecoSync & LinhaSync>('cliente_endereco'),
       m.linhas<ClienteFinanceiroSync & LinhaSync>('cliente_financeiro'),
       m.linhas<TituloSync & LinhaSync>('titulo'),
       m.linhas<HistoricoCompraSync & LinhaSync>('historico_compra'),
@@ -181,7 +183,7 @@ export class ArmazemCore {
       m.linhas<MotivoSync & LinhaSync>('motivo'),
       m.linhas<ParametroSync & LinhaSync>('parametro'),
     ]);
-    return { linhas: { clientes, financeiros, titulos, historico, contatos, rotas, paradas, visitas, motivos }, parametros };
+    return { linhas: { clientes, enderecos, financeiros, titulos, historico, contatos, rotas, paradas, visitas, motivos }, parametros };
   }
 
   private async uma(): Promise<void> {

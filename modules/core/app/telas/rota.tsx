@@ -243,6 +243,7 @@ export function TelaRota() {
   // outro dia é só para ver: sem "próxima" parada
   const stops = paradasParaVer(filtrarParadas(route.stops, filtro), ehHoje);
   const next = stops.find((s) => s.status === 'next') ?? null;
+  const destino = next && mapsUrl(next.customer.lat, next.customer.lng);
   const points = projectPoints(
     stops.map((s) => ({ lat: s.customer.lat, lng: s.customer.lng })),
     mapW,
@@ -252,8 +253,6 @@ export function TelaRota() {
   );
   const current = stops.find((s) => s.status === 'in_progress') ?? next;
   const nextIdx = current ? stops.indexOf(current) : stops.length - 1;
-  const solid = points.slice(0, nextIdx + 1);
-  const dashed = points.slice(nextIdx);
   const order = stops.map((s, i) => ({ s, i })).sort((a, b) => rank(a.s) - rank(b.s));
 
   const openCustomer = (s: RouteStop) => abrirCliente(s.customer.id, TITULO_DA_ROTA);
@@ -280,7 +279,7 @@ export function TelaRota() {
         <EstadoVazio testID="rota-filtro-vazio" icone="search" titulo="Nenhuma visita com esses filtros." />
       ) : (
         <>
-          <View
+          {points.some((p) => p !== null) && <View
             style={styles.map}
             onLayout={(e) => {
               const w = Math.round(e.nativeEvent.layout.width) - 2;
@@ -294,10 +293,15 @@ export function TelaRota() {
               <Path d="M150 -10 L170 230" stroke={colors.surface} strokeWidth={5} fill="none" />
             </Svg>
             <Svg width={mapW} height={MAP_H} style={StyleSheet.absoluteFill}>
-              {solid.length > 1 ? <Polyline points={solid.map((p) => `${p.x},${p.y}`).join(' ')} stroke={colors.ink} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" fill="none" /> : null}
-              {dashed.length > 1 ? <Polyline points={dashed.map((p) => `${p.x},${p.y}`).join(' ')} stroke={colors.accent} strokeWidth={3} strokeDasharray="6 6" strokeLinecap="round" strokeLinejoin="round" fill="none" /> : null}
+              {points.map((p, i) => {
+                const anterior = points[i - 1];
+                if (!p || !anterior) return null;
+                const futuro = i > nextIdx;
+                return <Polyline key={stops[i]!.id} points={`${anterior.x},${anterior.y} ${p.x},${p.y}`} stroke={futuro ? colors.accent : colors.ink} strokeWidth={3} strokeDasharray={futuro ? '6 6' : undefined} strokeLinecap="round" strokeLinejoin="round" fill="none" />;
+              })}
               {order.map(({ s, i }) => {
-                const p = points[i]!;
+                const p = points[i];
+                if (!p) return null;
                 if (s.status === 'in_progress') {
                   return (
                     <G key={s.id}>
@@ -329,17 +333,17 @@ export function TelaRota() {
                 );
               })}
             </Svg>
-            {next ? (
+            {next && destino ? (
               <Botao
                 testID="go-next"
                 nivel="secundario"
                 icone="navigate"
                 rotulo={`Ir para a parada ${next.sequence}`}
-                onPress={() => void Linking.openURL(mapsUrl(next.customer.lat, next.customer.lng, next.customer.address))}
+                onPress={() => void Linking.openURL(destino)}
                 style={styles.goBtn}
               />
             ) : null}
-          </View>
+          </View>}
 
           <Cartao preenchimento={0} style={{ overflow: 'hidden' }}>
             {stops.map((s, i) => (
@@ -347,6 +351,7 @@ export function TelaRota() {
                 key={s.id}
                 stop={s}
                 last={i === stops.length - 1}
+                semLocalizacao={!points[i]}
                 tz={tz}
                 // a rota de outro dia é só para ver: check-in e checkout ficam na rota de hoje
                 comAcao={ehHoje}
@@ -367,7 +372,7 @@ function rank(s: RouteStop) {
   return s.status === 'pending' ? 0 : s.status === 'done' ? 1 : s.status === 'next' ? 2 : 3;
 }
 
-function StopRow({ stop, last, tz, comAcao, locked, onPress, onAction }: { stop: RouteStop; last: boolean; tz: string; comAcao: boolean; locked: boolean; onPress: () => void; onAction: () => void }) {
+function StopRow({ stop, last, semLocalizacao, tz, comAcao, locked, onPress, onAction }: { stop: RouteStop; semLocalizacao: boolean; last: boolean; tz: string; comAcao: boolean; locked: boolean; onPress: () => void; onAction: () => void }) {
   const c = stop.customer;
   const done = stop.status === 'done';
   const inProgress = stop.status === 'in_progress';
@@ -411,6 +416,7 @@ function StopRow({ stop, last, tz, comAcao, locked, onPress, onAction }: { stop:
         <Text style={[t.small, inProgress && { color: colors.accentInk }]} numberOfLines={1}>
           {subtitle}
         </Text>
+        {semLocalizacao && <Text style={t.small}>Localização pendente</Text>}
       </Pressable>
       {!done && comAcao ? (
         <Botao
@@ -442,7 +448,7 @@ const styles = StyleSheet.create({
   map: { height: MAP_H, borderRadius: radius.secao, overflow: 'hidden', backgroundColor: colors.mapBg, borderWidth: 1, borderColor: colors.mapBorder },
   goBtn: { position: 'absolute', left: 12, bottom: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, paddingLeft: 14, paddingRight: 12, minHeight: 56 },
-  action: { paddingHorizontal: 12 },
+  action: { minHeight: 44, paddingHorizontal: 12 },
   divider: { borderBottomWidth: 1, borderBottomColor: colors.lineSoft },
   num: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   numText: { ...fonte.semibold, fontSize: 12, color: colors.ink },

@@ -255,6 +255,21 @@ describe.skipIf(semBanco())('Core T-0061 × Postgres: endereços de entrega e un
         });
       });
 
+      it('a posição da entrega acompanha a correção isolada do ERP, preserva o legado e aceita retirada explícita', async () => {
+        await emTransacao(A.tenantId, async (t) => {
+          await preparar(t);
+          const ler = async () => (await t.q("select latitude::float8 as lat, longitude::float8 as lng from core.cliente_endereco where external_id = 'E-T61-GEO'"))[0];
+          await t.entregar(EV_END, end('E-T61-GEO'));
+          expect(await ler()).toEqual({ lat: 2.82, lng: -60.67 });
+          await t.entregar(EV_END, end('E-T61-GEO', { latitude: 0, longitude: -60.71 }));
+          expect(await ler()).toEqual({ lat: 0, lng: -60.71 });
+          await t.entregar(EV_END, end('E-T61-GEO', { latitude: undefined, longitude: undefined }));
+          expect(await ler()).toEqual({ lat: 0, lng: -60.71 });
+          await t.entregar(EV_END, end('E-T61-GEO', { latitude: null, longitude: null }));
+          expect(await ler()).toEqual({ lat: null, lng: null });
+        });
+      });
+
       it('RN-VEN-17: no máximo um principal vivo por cliente — marcar o novo desmarca o anterior na mesma transação', async () => {
         await emTransacao(A.tenantId, async (t) => {
           await preparar(t);
@@ -325,6 +340,28 @@ describe.skipIf(semBanco())('Core T-0061 × Postgres: endereços de entrega e un
       expect(clientesDe(l)).toEqual([C.c1, C.c3].sort());
       expect(l.map((x) => x.id)).not.toContain(E_C2);
       expect(l.map((x) => x.id)).toEqual(expect.arrayContaining([E_C3_PRINCIPAL, E_C3_INATIVO]));
+    });
+
+    it('o pull incremental entrega ao vendedor a nova posição e depois a retirada da mesma parada', async () => {
+      const inicial = (await puxar('cliente_endereco', vendedor1)).find((r) => r.id === E_C3_PRINCIPAL)!;
+      const proxima = async (anterior: LinhaSync) => {
+        const linhas = await provedor('cliente_endereco').puxar!(ctx(vendedor1), {
+          ...pedido(), desde: { id: anterior.id, updated_at: anterior.updated_at },
+        });
+        return ClienteEnderecoSyncSchema.parse(linhas.find((r) => r.id === inicial.id));
+      };
+      const salvar = (lat: number | null, lng: number | null) => comTenant(pool, A.tenantId, (c) =>
+        c.query('update core.cliente_endereco set latitude = $2, longitude = $3 where id = $1', [inicial.id, lat, lng]));
+      try {
+        await salvar(-3.125, -60.375);
+        const alterado = await proxima(inicial);
+        expect(Number(alterado.latitude)).toBe(-3.125);
+        expect(Number(alterado.longitude)).toBe(-60.375);
+        await salvar(null, null);
+        expect(await proxima(alterado)).toMatchObject({ id: inicial.id, latitude: null, longitude: null });
+      } finally {
+        await salvar(null, null);
+      }
     });
 
     it('RN-CORE-04: vendedor-2 (só c2) recebe só o endereço de c2; promotor só o de c1', async () => {

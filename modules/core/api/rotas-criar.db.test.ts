@@ -545,7 +545,7 @@ describe.skipIf(semBanco())('Core T-0191 × Postgres: base, prévia, lote e Gera
     }
     const linha = "select latitude::float8 as lat, longitude::float8 as lng, coordenada_origem, coordenada_precisao from core.cliente where external_id = 'C-T189'";
 
-    it('RN-CORE-77: a coordenada que o ERP manda grava origem erp; sem coordenada no payload, a gerada ou aprovada por check-in fica e a do ERP segue o ERP', async () => {
+    it('RN-CORE-77: a coordenada que o ERP manda grava origem erp; sem coordenada no payload, a posição existente fica; null explícito retira a coordenada do ERP', async () => {
       await entregar({ latitude: -3.5, longitude: -60.5 }, async (q) => {
         expect((await q(linha))[0]).toEqual({ lat: -3.5, lng: -60.5, coordenada_origem: 'erp', coordenada_precisao: null });
       });
@@ -569,9 +569,18 @@ describe.skipIf(semBanco())('Core T-0191 × Postgres: base, prévia, lote e Gera
           await c.query("insert into core.cliente (tenant_id, external_id, razao_social, latitude, longitude, coordenada_origem, coordenada_precisao) values ($1, 'C-T189', 'Mercado T189', -3.7, -60.7, 'geocodificacao', 'rua')", [A.tenantId]);
         },
       );
-      // a coordenada que veio do ERP e sumiu do payload some também (o ERP é a fonte)
+      // O produtor legado omite o par; a posição da carga anterior deve permanecer.
       await entregar(
         {},
+        async (q) => {
+          expect((await q(linha))[0]).toEqual({ lat: -3.5, lng: -60.5, coordenada_origem: 'erp', coordenada_precisao: null });
+        },
+        async (c) => {
+          await c.query("insert into core.cliente (tenant_id, external_id, razao_social, latitude, longitude, coordenada_origem) values ($1, 'C-T189', 'Mercado T189', -3.5, -60.5, 'erp')", [A.tenantId]);
+        },
+      );
+      await entregar(
+        { latitude: null, longitude: null },
         async (q) => {
           expect((await q(linha))[0]).toEqual({ lat: null, lng: null, coordenada_origem: null, coordenada_precisao: null });
         },

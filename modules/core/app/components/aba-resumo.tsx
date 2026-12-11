@@ -16,8 +16,6 @@ import { useCarteiraDoCliente } from '../lib/usar-ficha-online';
 import { mapsUrl } from '../lib/route';
 import { ErroOnline } from './erro-online';
 
-const num = (v: string | number | null): number | null => (v === null || v === '' ? null : Number(v));
-
 export interface ItemCompradoLinha {
   produto_id: string;
   nome: string;
@@ -118,16 +116,19 @@ export function AbaResumo({
               { id: 'endereco', titulo: 'Endereço' },
               { id: 'mapa', titulo: 'Mapa', largura: 48, alinhar: 'centro' },
             ]}
-            linhas={ficha.enderecos.map<LinhaTabela>((e) => ({
-              tipo: 'linha',
-              key: e.id,
-              testID: e.padrao ? 'cliente-endereco-padrao' : 'cliente-endereco',
-              celulas: [
-                <CelulaTexto key="l" principal={e.descricao || (e.tipo === 'cobranca' ? 'Cobrança' : 'Entrega')} segunda={e.padrao ? 'Padrão' : null} />,
-                <CelulaTexto key="e" principal={e.resumo} mudo />,
-                <BotaoCelula key="m" icone="navigate" rotulo={`Abrir no mapa: ${e.resumo}`} onPress={() => void Linking.openURL(mapsUrl(num(e.latitude), num(e.longitude), e.resumo))} />,
-              ],
-            }))}
+            linhas={ficha.enderecos.map<LinhaTabela>((e) => {
+              const destino = mapsUrl(e.latitude, e.longitude);
+              return {
+                tipo: 'linha',
+                key: e.id,
+                testID: e.padrao ? 'cliente-endereco-padrao' : 'cliente-endereco',
+                celulas: [
+                  <CelulaTexto key="l" principal={e.descricao || (e.tipo === 'cobranca' ? 'Cobrança' : 'Entrega')} segunda={e.padrao ? 'Padrão' : null} />,
+                  <CelulaTexto key="e" principal={e.resumo} mudo />,
+                  <BotaoCelula key="m" icone="navigate" rotulo={destino ? `Abrir no mapa: ${e.resumo}` : 'Localização pendente'} desligado={!destino} onPress={destino ? () => void Linking.openURL(destino) : undefined} />,
+                ],
+              };
+            })}
           />
         )}
       </View>

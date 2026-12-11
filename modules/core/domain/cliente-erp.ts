@@ -72,6 +72,14 @@ export type PlanoCliente =
 
 const nulo = (v: string | null | undefined): string | null => (v === undefined || v === null || v.trim() === '' ? null : v.trim());
 
+/** O ERP informa um ponto inteiro; uma coordenada isolada não pode se misturar à posição anterior. */
+export function posicaoDoRegistroErp(latitude: number | null | undefined, longitude: number | null | undefined) {
+  if (typeof latitude === 'number' && Math.abs(latitude) <= 90 && typeof longitude === 'number' && Math.abs(longitude) <= 180) {
+    return { latitude, longitude };
+  }
+  return { latitude: null, longitude: null };
+}
+
 export function planejarClienteDoErp(evento: EventoClienteAtualizado, exigidos: readonly CampoCadastroCliente[], aplicadoAlteradoEm: string | null = null, indicadorAnterior: IndicadorIeDest | null = null): PlanoCliente {
   if (evento.acao === 'inativado') return { tipo: 'inativar', external_id: evento.external_id, alterado_em: evento.registro?.alterado_em ?? null };
   const r = evento.registro;
@@ -98,8 +106,7 @@ export function planejarClienteDoErp(evento: EventoClienteAtualizado, exigidos: 
     uf: uf !== null && /^[A-Z]{2}$/.test(uf) ? uf : null,
     // CEP que não tem 8 dígitos fica nulo: a coluna só guarda dígitos e o cadastro acusa a falta
     cep: cepDigitos.length === 8 ? cepDigitos : null,
-    latitude: r.latitude ?? null,
-    longitude: r.longitude ?? null,
+    ...posicaoDoRegistroErp(r.latitude, r.longitude),
     ativo: r.ativo !== false,
     alterado_em: r.alterado_em,
   };
