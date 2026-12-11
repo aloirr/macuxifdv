@@ -711,27 +711,29 @@ export function montarRequisicaoEnvioPedidoErp(pedido: PedidoParaErp): {
 
 /**
  * Monta a requisição de envio de pré-cadastro ao Macuxi ERP (`RN-INT-31`, ADR 0069):
- * - Revisão 1 → `POST /v1/pre-cadastros`;
- * - Revisão ≥ 2 → `PUT /v1/pre-cadastros/ext:<cliente_uuid>`.
+ * Cada revisão é criada por POST. O ERP reserva um external_id por linha,
+ * e o cliente_uuid continua identificando o mesmo pré-cadastro ao longo do histórico.
  */
+export function externalIdPreCadastroErp(clienteUuid: string, revisao: number): string {
+  return revisao > 1 ? `${clienteUuid}:r${revisao}` : clienteUuid;
+}
+
 export function montarRequisicaoEnvioPreCadastroErp(
   cliente: ClienteParaErp,
   revisao: number,
 ): {
-  readonly metodo: 'POST' | 'PUT';
-  readonly caminho: string;
+  readonly metodo: 'POST';
+  readonly caminho: '/v1/pre-cadastros';
   readonly idempotencyKey: string;
   readonly corpo: Record<string, unknown>;
 } {
   const rev = Math.max(1, Math.trunc(revisao));
-  const metodo = rev === 1 ? 'POST' : 'PUT';
-  const caminho = rev === 1 ? '/v1/pre-cadastros' : `/v1/pre-cadastros/ext:${encodeURIComponent(cliente.cliente_uuid)}`;
   return {
-    metodo,
-    caminho,
+    metodo: 'POST',
+    caminho: '/v1/pre-cadastros',
     idempotencyKey: montarIdempotencyKeyPreCadastroErp(cliente.cliente_uuid, rev),
     corpo: removerIndefinidos({
-      external_id: cliente.cliente_uuid,
+      external_id: externalIdPreCadastroErp(cliente.cliente_uuid, rev),
       cliente_uuid: cliente.cliente_uuid,
       recebido_em: cliente.recebido_em,
       razao_social: cliente.razao_social,

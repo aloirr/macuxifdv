@@ -380,8 +380,10 @@ export function criarRotasConexaoErp(opcoes: OpcoesConexaoErp = {}): RotaModulo[
         await travarConexaoEmpresa(db, tenantId);
         const atual = await lerConexaoAtiva(db, tenantId);
         const webhookUrl = await lerWebhookUrlDoTenant(opcoes, db, tenantId);
+        const mudouOrigem = atual !== null && (atual.url_base !== urlBase || atual.conector_id !== entrada.conector_id);
+        const novaConexao = !atual || mudouOrigem;
 
-        if (!atual && !entrada.chave_api) {
+        if (novaConexao && !entrada.chave_api) {
           throw new ErroRegraNegocio(
             'RN-INT-28',
             'Informe a Chave / Token de API do ERP para criar a conexão.',
@@ -391,14 +393,14 @@ export function criarRotasConexaoErp(opcoes: OpcoesConexaoErp = {}): RotaModulo[
         const precisaCifrarChave = Boolean(entrada.chave_api);
         let segredoWebhookInformado = entrada.webhook_segredo ?? null;
         let webhookSegredoGerado: string | undefined;
-        if (!segredoWebhookInformado && entrada.webhook_ativo && !atual?.webhook_segredo_cifrado) {
+        if (!segredoWebhookInformado && entrada.webhook_ativo && (novaConexao || !atual?.webhook_segredo_cifrado)) {
           webhookSegredoGerado = gerarSegredoWebhookErp();
           segredoWebhookInformado = webhookSegredoGerado;
         }
         const precisaCifrarWebhook = Boolean(segredoWebhookInformado);
 
         const chaves = precisaCifrarChave || precisaCifrarWebhook ? exigirChavesCofre(opcoes, ctx) : null;
-        const conexaoId = atual?.id ?? randomUUID();
+        const conexaoId = novaConexao ? randomUUID() : atual.id;
 
         const chaveCifrada =
           precisaCifrarChave && chaves && entrada.chave_api
@@ -421,7 +423,25 @@ export function criarRotasConexaoErp(opcoes: OpcoesConexaoErp = {}): RotaModulo[
             : null;
 
         let gravada: LinhaConexaoErp;
-        if (!atual) {
+        if (novaConexao) {
+          if (atual) {
+            await db.query(
+              `update integracao.conexao_erp_rest set ativo = false, deleted_at = $3::timestamptz
+                where tenant_id = $1 and id = $2`,
+              [tenantId, atual.id, agoraIso],
+            );
+            await db.query(
+              `update integracao.webhook_recebido
+                  set status = 'falhou', processado_em = $3::timestamptz, erro = 'CONEXAO_SUBSTITUIDA'
+                where tenant_id = $1 and conexao_id = $2 and status in ('recebido', 'processando') and deleted_at is null`,
+              [tenantId, atual.id, agoraIso],
+            );
+          }
+          await db.query(
+            `update integracao.erp_cursor set deleted_at = $2::timestamptz
+              where tenant_id = $1 and deleted_at is null`,
+            [tenantId, agoraIso],
+          );
           const { rows } = await db.query<LinhaConexaoErp>(
             `insert into integracao.conexao_erp_rest
                (id, tenant_id, url_base, conector_id,

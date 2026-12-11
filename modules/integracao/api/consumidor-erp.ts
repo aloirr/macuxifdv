@@ -46,6 +46,7 @@ import {
   calcularBackoffConsumidorErp,
   calcularProximoWatermarkErp,
   classificarErroHttpErp,
+  externalIdPreCadastroErp,
   conteudoCanonicoLote,
   montarIdempotencyKeyCancelarPedidoErp,
   montarRequisicaoEnvioPedidoErp,
@@ -89,6 +90,8 @@ export interface OpcoesConsumidorErp {
 /** Contexto transacional por empresa entregue ao consumidor REST (compatível com API, worker e testes). */
 export interface ContextoConsumidorErp {
   readonly tenantId: string;
+  /** Webhooks só podem consultar a conexão que os recebeu. */
+  readonly conexaoEsperada?: string;
   readonly agora?: () => Date;
   readonly log?: Pick<LogRota, 'info' | 'warn' | 'error'>;
   comTenant<T>(fn: (db: ClienteBanco, tx: TransacaoTenant) => Promise<T>): Promise<T>;
@@ -203,14 +206,25 @@ async function lerCursorRecursoErp(
   db: ClienteBanco,
   tenantId: string,
   recurso: RecursoAlinhadoErp,
+  conexaoId: string,
 ): Promise<LinhaErpCursor | null> {
   const { rows } = await db.query<LinhaErpCursor>(
     `select cursor_opaco, servidor_em, ultimo_sucesso_em, tentativas_falha, proxima_tentativa_em
        from integracao.erp_cursor
-      where tenant_id = $1 and recurso = $2 and deleted_at is null limit 1`,
-    [tenantId, recurso],
+      where tenant_id = $1 and recurso = $2 and conexao_id = $3 and deleted_at is null limit 1`,
+    [tenantId, recurso, conexaoId],
   );
   return rows[0] ?? null;
+}
+
+/** Serializa a aplicação de uma resposta com a substituição da conexão no BKO. */
+async function travarConexaoAtiva(db: ClienteBanco, tenantId: string, conexaoId: string): Promise<boolean> {
+  const { rows } = await db.query(
+    `select id from integracao.conexao_erp_rest
+      where tenant_id = $1 and id = $2 and ativo and deleted_at is null for update`,
+    [tenantId, conexaoId],
+  );
+  return rows.length > 0;
 }
 
 function cursorEmBackoff(cursor: LinhaErpCursor | null, agoraMs: number): boolean {
@@ -423,7 +437,7 @@ export interface ConsumidorErp {
   ): Promise<ResultadoConsultaRetornoPedido>;
   consultarRetornoPreCadastro(
     ctx: ContextoConsumidorErp,
-    entrada: { readonly clienteUuid: string; readonly preCadastroErpId?: string | null },
+    entrada: { readonly clienteUuid?: string | null; readonly preCadastroErpId?: string | null },
   ): Promise<ResultadoConsultaRetornoPreCadastro>;
   consultarNotasFiscais(
     ctx: ContextoConsumidorErp,
@@ -452,8 +466,9 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
       const { rows } = await db.query<LinhaConexaoLeitura>(
         `select id, url_base, conector_id, chave_api_cifrada, chave_api_iv, chave_api_tag, chave_versao, cadencia_delta_min, pausado_em
            from integracao.conexao_erp_rest
-          where tenant_id = $1 and ativo and deleted_at is null limit 1`,
-        [ctx.tenantId],
+          where tenant_id = $1 and ativo and deleted_at is null
+            and ($2::uuid is null or id = $2) limit 1`,
+        [ctx.tenantId, ctx.conexaoEsperada ?? null],
       );
       const linha = rows[0];
       if (!linha || linha.pausado_em !== null || !linha.chave_api_cifrada || !linha.chave_api_iv || !linha.chave_api_tag || !linha.chave_versao) {
@@ -492,6 +507,7 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
     agoraIso: string,
   ): Promise<void> {
     await ctx.comTenant(async (db) => {
+      if (!(await travarConexaoAtiva(db, ctx.tenantId, conexaoId))) return;
       await db.query(
         `update integracao.conexao_erp_rest
             set pausado_em = coalesce(pausado_em, $3::timestamptz),
@@ -531,6 +547,7 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
       jitterUnitario: obterJitter(),
     });
     await ctx.comTenant(async (db) => {
+      if (!(await travarConexaoAtiva(db, ctx.tenantId, conexaoId))) return;
       await db.query(
         `insert into integracao.erp_cursor
            (tenant_id, conexao_id, recurso, ultimo_erro_codigo, tentativas_falha, proxima_tentativa_em)
@@ -552,6 +569,7 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
     recurso: 'pedidos' | 'pre-cadastros',
     agoraIso: string,
   ): Promise<void> {
+    if (!(await travarConexaoAtiva(db, tenantId, conexaoId))) return;
     await db.query(
       `insert into integracao.erp_cursor
          (tenant_id, conexao_id, recurso, ultimo_sucesso_em, ultimo_erro_codigo, tentativas_falha, proxima_tentativa_em)
@@ -584,7 +602,7 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
     const { conexao } = carregada;
 
     // 1) Lê cursor atual e checa elegibilidade de cadência >= 15 min / continuação de paginação / backoff (RN-INT-32)
-    const cursorAtual = await ctx.comTenant((db) => lerCursorRecursoErp(db, ctx.tenantId, recurso));
+    const cursorAtual = await ctx.comTenant((db) => lerCursorRecursoErp(db, ctx.tenantId, recurso, conexao.id));
 
     const elegibilidade = avaliarElegibilidadeDeltaErp({
       recurso,
@@ -735,6 +753,7 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
 
     // Injeta os registros traduzidos no mesmo pipeline interno do Hub e salva cursor atomicamente
     const lotesCriados = await ctx.comTenant(async (db, tx) => {
+      if (!(await travarConexaoAtiva(db, ctx.tenantId, conexao.id))) return null;
       const lotes = await injetarRegistrosNoPipelineHub(db, tx, ctx, {
         agora,
         registrosPorEntidade,
@@ -783,11 +802,11 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
     });
 
     return {
-      status: 'sincronizado',
+      status: lotesCriados === null ? 'ignorado_modo' : 'sincronizado',
       recurso,
       paginas,
       itensLidos,
-      lotesCriados,
+      lotesCriados: lotesCriados ?? [],
       cursorFinal: cursorAtualPaginacao,
       servidorEm: watermarkFinal,
     };
@@ -843,15 +862,18 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
       porEntidade.set(t.entidade, lista);
     }
 
-    const lotesCriados = await ctx.comTenant(async (db, tx) =>
-      injetarRegistrosNoPipelineHub(db, tx, ctx, {
+    const lotesCriados = await ctx.comTenant(async (db, tx) => {
+      if (!(await travarConexaoAtiva(db, ctx.tenantId, conexao.id))) return null;
+      return injetarRegistrosNoPipelineHub(db, tx, ctx, {
         agora,
         registrosPorEntidade: porEntidade,
         chavePrefixo: `erp-wh:${recurso}`,
-      }),
-    );
+      });
+    });
 
-    return { ok: true, lotesCriados };
+    return lotesCriados === null
+      ? { ok: false, lotesCriados: [], codigoErro: 'CONEXAO_SUBSTITUIDA' }
+      : { ok: true, lotesCriados };
   };
 
   const consultarRetornoPedido: ConsumidorErp['consultarRetornoPedido'] = async (ctx, entrada) => {
@@ -889,6 +911,9 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
     if (!retorno) return { status: 'sem_novidade' };
 
     return ctx.comTenant(async (db, tx) => {
+      if (!(await travarConexaoAtiva(db, ctx.tenantId, conexao.id))) {
+        return { status: 'erro', codigoErro: 'CONEXAO_SUBSTITUIDA' };
+      }
       const conector = await garantirConectorConsumidorErp(db, ctx.tenantId);
       return aplicarRetornoPedidoNoMotor(db, tx, ctx, agora, conector.id, retorno);
     });
@@ -901,9 +926,21 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
     if (!carregada.ok) return { status: 'erro', codigoErro: carregada.motivo.toUpperCase() };
     const { conexao } = carregada;
 
-    const caminho = entrada.preCadastroErpId
-      ? `/v1/pre-cadastros/${encodeURIComponent(entrada.preCadastroErpId)}`
-      : `/v1/pre-cadastros/ext:${encodeURIComponent(entrada.clienteUuid)}`;
+    let identificador = entrada.preCadastroErpId ? encodeURIComponent(entrada.preCadastroErpId) : null;
+    if (!identificador && entrada.clienteUuid) {
+      const clienteUuid = entrada.clienteUuid;
+      const revisao = await ctx.comTenant(async (db) => {
+        const { rows } = await db.query<{ revisao: number }>(
+          `select revisao from integracao.cliente_fila_erp
+            where tenant_id = $1 and cliente_uuid = $2 and deleted_at is null`,
+          [ctx.tenantId, clienteUuid],
+        );
+        return rows[0]?.revisao ?? 1;
+      });
+      identificador = `ext:${encodeURIComponent(externalIdPreCadastroErp(clienteUuid, revisao))}`;
+    }
+    if (!identificador) return { status: 'erro', codigoErro: 'IDENTIFICADOR_PRE_CADASTRO_AUSENTE' };
+    const caminho = `/v1/pre-cadastros/${identificador}`;
 
     const res = await chamarApiErp(obterPorta(), {
       urlBase: conexao.urlBase,
@@ -925,16 +962,25 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
       return { status: 'erro', codigoErro: 'FORMATO_RESPOSTA_INVALIDO' };
     }
 
-    const retorno = traduzirRetornoPreCadastroRestParaHub(entrada.clienteUuid, res.json as Record<string, unknown>, agoraIso);
+    const item = res.json as Record<string, unknown>;
+    const clienteUuid = typeof item.cliente_uuid === 'string' ? item.cliente_uuid : entrada.clienteUuid;
+    if (!clienteUuid) return { status: 'erro', codigoErro: 'IDENTIFICADOR_PRE_CADASTRO_AUSENTE' };
+    const retorno = traduzirRetornoPreCadastroRestParaHub(clienteUuid, item, agoraIso);
     if (!retorno) return { status: 'sem_novidade' };
 
     return ctx.comTenant(async (db, tx) => {
+      if (!(await travarConexaoAtiva(db, ctx.tenantId, conexao.id))) {
+        return { status: 'erro', codigoErro: 'CONEXAO_SUBSTITUIDA' };
+      }
       const conector = await garantirConectorConsumidorErp(db, ctx.tenantId);
       return aplicarRetornoPreCadastroNoMotor(db, tx, ctx.tenantId, conector.id, retorno);
     });
   };
 
   const processarWebhooksPendentes: ConsumidorErp['processarWebhooksPendentes'] = async (ctx, opts = {}) => {
+    const carregada = await carregarConexaoAtiva(ctx);
+    if (!carregada.ok) return { processados: 0, concluidos: 0, falharam: 0 };
+    const ctxOrigem = { ...ctx, conexaoEsperada: carregada.conexao.id };
     const agora = ctx.agora ? ctx.agora() : new Date();
     const agoraIso = agora.toISOString();
     const limite = Math.min(100, Math.max(1, Math.trunc(opts.limite ?? 20)));
@@ -944,11 +990,11 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
       const { rows } = await db.query<LinhaWebhookFila>(
         `select id, webhook_id, evento_nome, status, payload, tentativas
            from integracao.webhook_recebido
-          where tenant_id = $1 and status = 'recebido' and deleted_at is null
+          where tenant_id = $1 and status = 'recebido' and deleted_at is null and conexao_id = $3
           order by recebido_em asc, id asc
           limit $2
           for update skip locked`,
-        [ctx.tenantId, limite],
+        [ctx.tenantId, limite, ctxOrigem.conexaoEsperada],
       );
       const reivindicados: LinhaWebhookFila[] = [];
       for (const w of rows) {
@@ -981,20 +1027,20 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
 
           case 'sincronizar_recurso':
             if (acao.thin && (acao.registroId || acao.externalId)) {
-              const r = await sincronizarRegistroUnitario(ctx, acao.recurso, {
+              const r = await sincronizarRegistroUnitario(ctxOrigem, acao.recurso, {
                 id: acao.registroId,
                 externalId: acao.externalId,
               });
               sucesso = r.ok;
               if (!r.ok) erroTexto = sanitizarErroWebhookErp(r.codigoErro ?? 'FALHA_SINCRONIZACAO_UNITARIA');
             } else {
-              const r = await sincronizarRecursoDelta(ctx, acao.recurso, { forcar: true });
+              const r = await sincronizarRecursoDelta(ctxOrigem, acao.recurso, { forcar: true });
               sucesso = r.status === 'sincronizado';
               if (!sucesso) erroTexto = sanitizarErroWebhookErp(r.codigoErro ?? r.status.toUpperCase());
             }
             // RN-INT-31: quando `faturamento.nota.autorizada@v1` informar `pedido_uuid`, consulta também o retorno do pedido
             if (sucesso && acao.pedidoRetorno) {
-              const rPed = await consultarRetornoPedido(ctx, {
+              const rPed = await consultarRetornoPedido(ctxOrigem, {
                 pedidoUuid: acao.pedidoRetorno.pedidoUuid,
                 pedidoErpId: acao.pedidoRetorno.pedidoId,
               });
@@ -1005,7 +1051,7 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
 
           case 'sincronizar_condicoes':
             for (const rec of acao.recursos) {
-              const r = await sincronizarRecursoDelta(ctx, rec, { forcar: true });
+              const r = await sincronizarRecursoDelta(ctxOrigem, rec, { forcar: true });
               if (r.status !== 'sincronizado') {
                 sucesso = false;
                 erroTexto = sanitizarErroWebhookErp(r.codigoErro ?? r.status.toUpperCase());
@@ -1016,7 +1062,7 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
 
           case 'sincronizar_pedido_retorno':
             if (acao.pedidoUuid) {
-              const r = await consultarRetornoPedido(ctx, {
+              const r = await consultarRetornoPedido(ctxOrigem, {
                 pedidoUuid: acao.pedidoUuid,
                 pedidoErpId: acao.pedidoId,
               });
@@ -1028,8 +1074,8 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
             break;
 
           case 'sincronizar_pre_cadastro_retorno':
-            if (acao.clienteUuid) {
-              const r = await consultarRetornoPreCadastro(ctx, {
+            if (acao.clienteUuid || acao.preCadastroId) {
+              const r = await consultarRetornoPreCadastro(ctxOrigem, {
                 clienteUuid: acao.clienteUuid,
                 preCadastroErpId: acao.preCadastroId,
               });
@@ -1083,7 +1129,7 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
       const obtido = await tentarLockReivindicacaoSaida(db, ctx.tenantId, 'pedidos:envio');
       if (!obtido) return { itens: [] as { pedido_uuid: string; payload: PedidoParaErp; tentativas: number }[], tentativasCursor: 0, tinhaBackoff: false };
 
-      const cursorSaida = await lerCursorRecursoErp(db, ctx.tenantId, 'pedidos');
+      const cursorSaida = await lerCursorRecursoErp(db, ctx.tenantId, 'pedidos', conexao.id);
       if (cursorEmBackoff(cursorSaida, agora.getTime())) {
         return { itens: [] as { pedido_uuid: string; payload: PedidoParaErp; tentativas: number }[], tentativasCursor: Number(cursorSaida?.tentativas_falha ?? 0), tinhaBackoff: true };
       }
@@ -1252,7 +1298,7 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
       const obtido = await tentarLockReivindicacaoSaida(db, ctx.tenantId, 'pedidos:cancelamentos');
       if (!obtido) return { itens: [] as { pedido_uuid: string; cancelamento_motivo: string | null }[], tentativasCursor: 0, tinhaBackoff: false };
 
-      const cursorSaida = await lerCursorRecursoErp(db, ctx.tenantId, 'pedidos');
+      const cursorSaida = await lerCursorRecursoErp(db, ctx.tenantId, 'pedidos', conexao.id);
       if (cursorEmBackoff(cursorSaida, agora.getTime())) {
         return { itens: [] as { pedido_uuid: string; cancelamento_motivo: string | null }[], tentativasCursor: Number(cursorSaida?.tentativas_falha ?? 0), tinhaBackoff: true };
       }
@@ -1415,7 +1461,7 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
       const obtido = await tentarLockReivindicacaoSaida(db, ctx.tenantId, 'pre-cadastros:envio');
       if (!obtido) return { itens: [] as { cliente_uuid: string; payload: ClienteParaErp; revisao: number }[], tentativasCursor: 0, tinhaBackoff: false };
 
-      const cursorSaida = await lerCursorRecursoErp(db, ctx.tenantId, 'pre-cadastros');
+      const cursorSaida = await lerCursorRecursoErp(db, ctx.tenantId, 'pre-cadastros', conexao.id);
       if (cursorEmBackoff(cursorSaida, agora.getTime())) {
         return { itens: [] as { cliente_uuid: string; payload: ClienteParaErp; revisao: number }[], tentativasCursor: Number(cursorSaida?.tentativas_falha ?? 0), tinhaBackoff: true };
       }
