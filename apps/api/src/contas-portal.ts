@@ -5,10 +5,10 @@
  */
 import {
   AtualizarContaUnificadaEntrada,
+  ContaUnificadaItem,
   DefinirSubdominioEmpresaEntrada,
   PainelContasUnificadasResposta,
   type AcessoBanco,
-  type ContaUnificadaItem,
   type EmpresaUnificadaResumo,
 } from '@macuxi/platform-sdk';
 import type { FastifyInstance } from 'fastify';
@@ -16,11 +16,19 @@ import { ErroHttp } from './erros';
 import { conferirRetorno, exigirSuperAdmin, traduzirErroSa, type AutenticarPortal } from './portal-comum';
 import { portaIdentidadesErpVazia, type PortaIdentidadesErp } from './identidades-hub';
 
+/** Normaliza e valida o e-mail de uma conta (ignora null, vazio, `@sem-email.invalid` ou formato inválido). */
+export function normalizarEmailConta(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const limpo = raw.trim().toLowerCase();
+  if (!limpo || limpo.endsWith('@sem-email.invalid')) return null;
+  return ContaUnificadaItem.shape.email.safeParse(limpo).success ? limpo : null;
+}
+
 interface ListaFdvRaw {
   contas: Array<{
     usuario_id: string;
     nome: string;
-    email: string;
+    email: string | null;
     tenant_id: string;
     empresa_nome: string;
     slug_subdominio: string | null;
@@ -98,8 +106,9 @@ export function registrarRotasContasPortal(
     const dadosErp = await erp.listarContas();
     const mapa = new Map<string, ContaUnificadaItem>();
 
-    for (const u of dadosFdv.contas) {
-      const chave = u.email.trim().toLowerCase();
+    for (const u of dadosFdv.contas ?? []) {
+      const chave = normalizarEmailConta(u.email);
+      if (!chave) continue;
       mapa.set(chave, {
         email: chave,
         nome: u.nome,
@@ -120,8 +129,9 @@ export function registrarRotasContasPortal(
       });
     }
 
-    for (const u of dadosErp.contas) {
-      const chave = u.email.trim().toLowerCase();
+    for (const u of dadosErp.contas ?? []) {
+      const chave = normalizarEmailConta(u.email);
+      if (!chave) continue;
       const ex = mapa.get(chave);
       if (ex) {
         ex.erp_ativo = Boolean(u.erp_ativo);
@@ -153,7 +163,7 @@ export function registrarRotasContasPortal(
     }
 
     const empMapa = new Map<string, EmpresaUnificadaResumo>();
-    for (const emp of dadosFdv.empresas) {
+    for (const emp of dadosFdv.empresas ?? []) {
       const chave = (emp.slug_subdominio ?? emp.nome).toLowerCase();
       empMapa.set(chave, {
         nome: emp.nome,
@@ -162,7 +172,7 @@ export function registrarRotasContasPortal(
         modulos_fdv: Array.isArray(emp.modulos_fdv) ? emp.modulos_fdv : [],
       });
     }
-    for (const emp of dadosErp.empresas) {
+    for (const emp of dadosErp.empresas ?? []) {
       const chave = (emp.slug_subdominio ?? emp.nome).toLowerCase();
       const ex = empMapa.get(chave);
       if (ex) {
