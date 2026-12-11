@@ -204,7 +204,7 @@ export const ENTIDADE_TEXTO: Record<Entidade, { titulo: string; sobre: string; n
 /** Significado dos campos. Chave `Schema.campo` vale antes de `campo`. */
 export const DESCRICAO_CAMPO: Record<string, string> = {
   // comuns a todo registro
-  external_id: 'Chave do registro no seu ERP. Chave composta vale (`TAB01:P000045`).',
+  external_id: 'Chave natural limpa do registro no seu ERP (sem prefixo de empresa nem de entidade). Em chaves compostas use hífen (`000001-01`, `0101001-AM1-CXD13062-UN`).',
   alterado_em: 'Instante da última alteração no ERP. Só pode crescer: versão mais antiga é ignorada.',
   ativo: 'Falso inativa o registro no Macuxi (nunca apaga). Omitido vale verdadeiro.',
   // envelope
