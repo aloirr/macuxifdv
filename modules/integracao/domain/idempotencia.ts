@@ -10,35 +10,36 @@ import { avisoVendedorSemFilial } from './vendedor-filial';
 import { avisoPrazoMedioDivergente, descricaoPrazoGerada, prazoMedioCalculado } from './pagamento';
 import { sha256Hex } from '@macuxi/platform-sdk/sha256';
 
-/** JSON com chaves ordenadas; por padrão `null`/`undefined` em objeto equivalem a campo ausente (com `preservarNulos: true`, preserva `null` para diferenciar `{ campo: null }` de `{}` em PATCH); `-0` vira `0`. */
-export function jsonCanonico(valor: unknown, opcoes?: { preservarNulos?: boolean }): string {
+/** JSON com chaves ordenadas; por padrão `null`/`undefined` em objeto equivalem a campo ausente (com `preservarNulos: true`, preserva todos os nulos; com uma lista, preserva só as chaves indicadas na raiz); `-0` vira `0`. */
+export function jsonCanonico(valor: unknown, opcoes?: { preservarNulos?: boolean | readonly string[] }): string {
   if (valor === null || valor === undefined) return 'null';
   if (typeof valor === 'number') {
     if (!Number.isFinite(valor)) throw new Error('Número não finito não entra em registro canônico.');
     return JSON.stringify(valor === 0 ? 0 : valor);
   }
   if (typeof valor === 'string' || typeof valor === 'boolean') return JSON.stringify(valor);
-  if (Array.isArray(valor)) return `[${valor.map((item) => jsonCanonico(item, opcoes)).join(',')}]`;
+  const preservarNulos = opcoes?.preservarNulos;
+  const opcoesInternas = Array.isArray(preservarNulos) ? undefined : opcoes;
+  if (Array.isArray(valor)) return `[${valor.map((item) => jsonCanonico(item, opcoesInternas)).join(',')}]`;
   if (typeof valor === 'object') {
     const o = valor as Record<string, unknown>;
-    const preservarNulos = opcoes?.preservarNulos === true;
     const partes = Object.keys(o)
-      .filter((k) => o[k] !== undefined && (preservarNulos || o[k] !== null))
+      .filter((k) => o[k] !== undefined && (o[k] !== null || preservarNulos === true || (Array.isArray(preservarNulos) && preservarNulos.includes(k))))
       .sort()
-      .map((k) => `${JSON.stringify(k)}:${jsonCanonico(o[k], opcoes)}`);
+      .map((k) => `${JSON.stringify(k)}:${jsonCanonico(o[k], opcoesInternas)}`);
     return `{${partes.join(',')}}`;
   }
   throw new Error('Tipo não suportado em registro canônico.');
 }
 
 /** Hash SHA-256 (64 hexadecimais minúsculos) do registro: o formato que o CHECK `registro_atual_hash_formato` exige. Por padrão `alterado_em` não conta (só o conteúdo). */
-export function hashRegistro(registro: unknown, opcoes: { ignorar?: readonly string[] } = {}): string {
+export function hashRegistro(registro: unknown, opcoes: { ignorar?: readonly string[]; nulosNaRaiz?: readonly string[] } = {}): string {
   const ignorar = opcoes.ignorar ?? ['alterado_em'];
   let alvo = registro;
   if (alvo && typeof alvo === 'object' && !Array.isArray(alvo) && ignorar.length > 0) {
     alvo = Object.fromEntries(Object.entries(alvo as Record<string, unknown>).filter(([k]) => !ignorar.includes(k)));
   }
-  return sha256Hex(jsonCanonico(alvo));
+  return sha256Hex(jsonCanonico(alvo, { preservarNulos: opcoes.nulosNaRaiz }));
 }
 
 export interface LinhaBruta {
@@ -124,7 +125,9 @@ export function validarLinhas(entidade: Entidade, registros: readonly unknown[],
         // ADR 0072 (decisão 4): o Hub entrega o registro completo nas duas versões; a v1 sai com média calculada e descrição gerada, antes do hash
         dados = { ...p, prazo_medio_dias: prazoMedioCalculado(p.parcelas_dias), descricao: p.descricao?.trim() || descricaoPrazoGerada(p.parcelas_dias) };
       }
-      validas.push({ indice: l.indice, external_id: (r.data as { external_id: string }).external_id, alterado_em: (r.data as { alterado_em: string }).alterado_em, registro: dados, hash: hashRegistro(dados) });
+      // No cadastro e no endereço, omitir a posição preserva a do destino; null revoga a posição anterior.
+      const nulosNaRaiz = entidade === 'cliente' || entidade === 'cliente_endereco' ? ['latitude', 'longitude'] : undefined;
+      validas.push({ indice: l.indice, external_id: (r.data as { external_id: string }).external_id, alterado_em: (r.data as { alterado_em: string }).alterado_em, registro: dados, hash: hashRegistro(dados, { nulosNaRaiz }) });
     } else {
       erros.push(...classificarErroZod(r.error, { indice: l.indice, external_id: l.external_id }));
     }
