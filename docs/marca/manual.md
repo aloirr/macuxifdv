@@ -62,6 +62,8 @@ O texto do logo está em contorno: os arquivos não dependem de fonte instalada.
 | Névoa | `#ECEEF1` | linha suave, chip neutro, botão desabilitado, avatar, fundo do mapa |
 | Texto claro na faixa | `#C9CED5` | subtítulo dentro do cabeçalho Azul noite, texto e contorno de botão sobre o escuro e caixas do PDF |
 | Campo | `#7A8593` | borda de componente no fundo claro (campo, rádio, caixa de marcar, botão de contorno, chave) |
+| Campo obrigatório (fundo) | `#FFF8EB` | fundo de todo campo obrigatório em todos os cadastros (ERP e FDV; contraste `15,60:1` com `#16202A`; 11/12/2026, `T-0254` / `T-0242`) |
+| Campo obrigatório (borda) | `#A47838` | borda de todo campo obrigatório (`3,79:1` no branco, `3,52:1` no Pérola), sempre acompanhado do asterisco `*` em `#A8261B` ao lado do rótulo (11/12/2026, `T-0254` / `T-0242`) |
 | Azul médio | `#5B7FA6` | só série de gráfico. **Nunca texto nem botão** |
 | Cinza série | `#8B96A3` | série "outros" dos gráficos e desabilitado do BKO |
 | Sucesso, aviso e erro | `#1D6B4F`, `#7A4F00`, `#A8261B` (fundos `#E2F1EA`, `#FFF1D6`, `#FDE8E6`) | só para situação, sempre com texto. Nunca decoração. Exceções sem texto visível: o lápis do item já adicionado no Novo pedido e o ✓ de campo validado (veja abaixo) |
