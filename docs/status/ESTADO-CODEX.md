@@ -1,6 +1,12 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **11/12/2026 12h28 (Manaus, UTC−4)** — **`T-0255` CONCLUÍDA NO `main` (Paridade 1:1 com `T-0243` no ERP e `aloirr/macuxifdv-simulador` PR `#28` `a1f0f2c`): Padronização Global de `external_id` (Chaves Naturais Limpas):**
+Atualizado em **11/12/2026 13h56 (Manaus, UTC−4)** — **`T-0256` CONCLUÍDA NO `main` (Paridade 1:1 com `T-0244` no ERP): Fim de Login em Desktop Compartilhado no Codex (`scripts/ci/guardiao-exec.mjs`) + `v1.0.83` em Produção:**
+- **Operação do Codex na nuvem sem Desktop compartilhado (`T-0256`):**
+  - `engenheiro-software` **PR `#1392`** (`c6c34a00`): `scripts/ci/guardiao-exec.mjs` + `scripts/ci/guardiao-exec.test.mjs` (`5/5` verdes) executando `.claude/hooks/guarda-bash.mjs` (`PreToolUse` → comando → `PostToolUse`/`PostToolUseFailure`) em Node puro no Bash nativo do container (`GH_TOKEN` + AWS OIDC), sem `codex` CLI aninhado e sem login OAuth em Desktop compartilhado (`corretor-redundancias` `LIBERADO`, 0 achados).
+  - `gerente-projetos`: proibição expressa de `codex` CLI aninhado / Desktop compartilhado e uso de `node scripts/ci/guardiao-exec.mjs -- <comando>` em `AGENTS.md`, `CLAUDE.md` e `docs/produto/07-agentes-e-coordenacao.md` (encerra a espera do recado `R-20261211-120804-gerente-projetos`).
+- **Produção ao vivo VM `macuxi`:** Macuxi FDV **`v1.0.83`** publicada via Esteira Turbo (`Issue #1391` aprovada, run `48838671766`, build paralelo dos APKs `v1.0.83` em curso).
+
+## Estado anterior consolidado (`11/12/2026 12h28 Manaus`) — **`T-0255` CONCLUÍDA NO `main` (Paridade 1:1 com `T-0243` no ERP e `aloirr/macuxifdv-simulador` PR `#28` `a1f0f2c`): Padronização Global de `external_id` (Chaves Naturais Limpas):**
 - **Entregas mergeadas (1 PR por dono, CI 100% verde):**
   - `modulo-integracao` **PR `#1389`** (`b0066b62`): convenção oficial de chaves naturais limpas (sem prefixo de empresa/entidade, separador `-`, até 200 caracteres) atualizada em `guia-pdf-textos.ts` (regerado `docs/guia-api-hub.pdf` 62 págs + `.sha256`) e `guia-conector-pdf.ts` + testes (`18/18` verdes, `typecheck`/`lint` limpos, `corretor-redundancias` e `engenheiro-software` `LIBERADO`).
   - `gerente-projetos`: convenção oficial e exemplos atualizados em `docs/produto/06-integracao-erp.md`, `.coord/tarefas/T-0255.md`, `.coord/quadro.md` e `ESTADO-CODEX.md`.
