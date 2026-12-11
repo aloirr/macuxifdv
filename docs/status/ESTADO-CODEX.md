@@ -1,6 +1,12 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **11/12/2026 12h01 (Manaus, UTC−4)** — **`T-0254` CONCLUÍDA NO `main` (Paridade 1:1 com `T-0242` no ERP): Destaque Global de Campos Obrigatórios + Unificação `Plataforma › E-mail`:**
+Atualizado em **11/12/2026 12h28 (Manaus, UTC−4)** — **`T-0255` CONCLUÍDA NO `main` (Paridade 1:1 com `T-0243` no ERP e `aloirr/macuxifdv-simulador` PR `#28` `a1f0f2c`): Padronização Global de `external_id` (Chaves Naturais Limpas):**
+- **Entregas mergeadas (1 PR por dono, CI 100% verde):**
+  - `modulo-integracao` **PR `#1389`** (`b0066b62`): convenção oficial de chaves naturais limpas (sem prefixo de empresa/entidade, separador `-`, até 200 caracteres) atualizada em `guia-pdf-textos.ts` (regerado `docs/guia-api-hub.pdf` 62 págs + `.sha256`) e `guia-conector-pdf.ts` + testes (`18/18` verdes, `typecheck`/`lint` limpos, `corretor-redundancias` e `engenheiro-software` `LIBERADO`).
+  - `gerente-projetos`: convenção oficial e exemplos atualizados em `docs/produto/06-integracao-erp.md`, `.coord/tarefas/T-0255.md`, `.coord/quadro.md` e `ESTADO-CODEX.md`.
+- **Produção ao vivo VM `macuxi` (intacta):** Macuxi FDV **`v1.0.82`** + APKs **`v1.0.82`** (`/v1/saude` `modo: "operacao"`, `banco: "ok"`, `outbox: 0`, `alertas: []`, Biblioteca `HTTP 200`). Pronto para preparar `v1.0.83` na Esteira Turbo (reunindo `T-0254` + `T-0255`) quando autorizado pelo Alexandre.
+
+## Estado anterior consolidado (`11/12/2026 12h01 Manaus`) — **`T-0254` CONCLUÍDA NO `main` (Paridade 1:1 com `T-0242` no ERP): Destaque Global de Campos Obrigatórios + Unificação `Plataforma › E-mail`:**
 - **Entregas mergeadas (1 PR por dono, CI 100% verde):**
   - `design-de-marca` **PR `#1385`** (`9b639ef1`): tokens `#FFF8EB` (fundo), `#A47838` (borda) e `*` em `#A8261B` registrados em `docs/marca/decisoes.md` e `docs/marca/manual.md`.
   - `designer-ux` **PR `#1386`** (`fa6686e0`): `@macuxi/ui` com `MARCA.campoObrigatorioFundo`/`Borda`, `CAMPO_OBRIGATORIO`, `AsteriscoObrigatorio`, `CampoFormulario` e `CampoSenha`.

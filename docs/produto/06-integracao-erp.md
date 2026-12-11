@@ -96,16 +96,38 @@ Voltado a distribuidoras e atacadistas (ex.: TOTVS WinThor) que já possuem o in
 
 ---
 
+## Padrão Oficial de `external_id` — Chaves Naturais Limpas (`T-0255` · Paridade 1:1 com ERP `T-0243`)
+
+> **Decisão aprovada pelo Alexandre (`11/12/2026`, Manaus — `R-20261211-160000-gerente-projetos`):** todos os `external_id` de registros recebidos de ERP externo, Conector, Simulador ou Macuxi ERP adotam exclusivamente a **chave natural limpa do ERP de origem** (até **200 caracteres**), sem prefixo de empresa (`THA-`/`BAP-`) e sem prefixo de tabela/entidade (`FIL-`/`CLI-`/`PRO-`/`VEN-`/`FOR-`/`PRZ-`/`TAB-`/`PRE-`/`EST-`/`PED-`/`NF-`/`TIT-`).
+
+- **Registros nativos:** pré-cadastros e registros nascidos nativamente no Macuxi FDV mantêm `external_id = NULL` (`RN-CORE-59`), e pedidos offline do App FDV continuam usando `pedido_uuid` (UUID v4).
+- **Chaves compostas:** separadas por hífen `-` (amigável a URLs REST `ext:<external_id>` sem *percent-encoding*):
+  - **Filial:** `<codigo>` (ex.: `0101001`)
+  - **Vendedor:** `<codigo_6d>` (ex.: `000001`)
+  - **Forma de pagamento:** `<codigo_forma>` (ex.: `BOLETO`, `PIX`, `DINHEIRO`, `CARTAO_CREDITO`, `CARTAO_DEBITO`)
+  - **Prazo / Condição de pagamento:** `<codigo_condicao>` (ex.: `001`, `016`, `028`)
+  - **Produto (e referências `oferece_junto` / `similares`):** `<sku>` puro (ex.: `CXD13062`)
+  - **Tabela de preço (`tabela_external_id`):** `<codigo_tabela>` puro (ex.: `AM1`, `PA1`)
+  - **Preço (item de tabela):** `<filial>-<tabela>-<sku>-<unidade>` por filial ou `<tabela>-<sku>-<unidade>` geral (ex.: `0101001-AM1-CXD13062-UN`)
+  - **Depósito e Estoque:** depósito `<filial>-<deposito>` (`0101001-01`) e saldo `<filial>-<deposito>-<sku>` (`0101001-01-CXD13062`)
+  - **Cliente:** `<codigo>-<loja>` (ex.: `000001-01`)
+  - **Pedido histórico:** `<filial>-<numero_pedido>` (ex.: `0101002-123456`)
+  - **Nota fiscal histórica:** `<filial>-<serie>-<numero_nf>` (ex.: `0101002-1-45890`)
+  - **Título / Parcela histórica:** `<filial>-<serie>-<numero_nf>-<parcela>` (ex.: `0101002-1-45890-1`)
+
+---
+
 ## Procedimento Operacional — Reimportação/Reenvio Idempotente de Clientes Antigos (`cliente → tabela de preços`)
 
-Aplicável sempre que clientes já sincronizados anteriormente no Macuxi FDV precisarem preencher ou atualizar o vínculo `tabela_preco_external_id` (ex.: `THA-CLI-000001` → `THA-TAB-AM1`):
+Aplicável sempre que clientes já sincronizados anteriormente no Macuxi FDV precisarem preencher ou atualizar o vínculo `tabela_preco_external_id` (ex.: `000001-01` → `AM1`):
 
-1. **Garantir tabelas de preços ativas no ERP/Hub:** certifique-se de que as tabelas de preços (ex.: `THA-TAB-AM1`) já estejam ativas no ERP ou no Hub (`/integracao/v1` / `/v1/tabelas-preco`). No FDV, `planejarVinculoTabelaDoErp` resolve o vínculo por `tabela_preco_external_id` sem alterar `id` interno nem duplicar clientes.
+1. **Garantir tabelas de preços ativas no ERP/Hub:** certifique-se de que as tabelas de preços (ex.: `AM1`) já estejam ativas no ERP ou no Hub (`/integracao/v1` / `/v1/tabelas-preco`). No FDV, `planejarVinculoTabelaDoErp` resolve o vínculo por `tabela_preco_external_id` sem alterar `id` interno nem duplicar clientes.
 2. **Reenviar clientes preservando o mesmo `external_id`:**
    - **Modo Consumidor REST (`consumidor_erp_rest`):** após reimportar os clientes no Macuxi ERP (com o mesmo `external_id` e `tabela_preco_external_id` preenchido), o próximo ciclo delta (`GET /v1/clientes?alterado_desde=...`) ou webhook sincroniza somente os registros alterados e aplica o vínculo via `integracao.cliente.atualizado@1`.
    - **Modo Hub Próprio (`hub_proprio`):** reenvie o lote de `clientes` em modo `delta` (ou reenvio isolado pelo ERP/Conector) com o mesmo `external_id` e `tabela_preco_external_id`. Registros com payload inalterado são contabilizados como `inalteradas`; registros com vínculo novo atualizam a carteira de forma 100% idempotente.
 3. **Conferência pós-execução (aceite operacional):**
    - Validar no Monitor de Integração que não há rejeições de aplicação nem duplicação em `vendedor.cliente` (**0 duplicatas** por `external_id`);
-   - Confirmar no **App Campo offline** (após sincronização) a aplicação dos preços da tabela vinculada (validado no ciclo piloto com **4.466** clientes atualizados sem duplicação e `THA-CLI-000001` → `THA-TAB-AM1`, `AUDSUP1` R$ 102,49 / saldo `78` e `AUDSUP2` R$ 386,12 / saldo `33`).
+   - Confirmar no **App Campo offline** (após sincronização) a aplicação dos preços da tabela vinculada (validado no ciclo piloto com **4.466** clientes atualizados sem duplicação e `000001-01` → `AM1`, `AUDSUP1` R$ 102,49 / saldo `78` e `AUDSUP2` R$ 386,12 / saldo `33`).
+
 
 
