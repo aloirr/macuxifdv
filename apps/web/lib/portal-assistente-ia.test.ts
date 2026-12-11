@@ -55,7 +55,7 @@ describe('ADR 0090: menu PLATAFORMA › Assistente IA, ordem alfabética e trilh
       'Comunicados',
       'Contas',
       'Diagnósticos',
-      'E-mail (SMTP)',
+      'E-mail',
       'Empresas',
       'Frases da carga',
       'Perfis',

@@ -28,7 +28,7 @@ import { CAMINHO_DIAGNOSTICOS } from './portal-diagnosticos';
 import { CAMINHO_FRASES_CARGA } from './portal-frases-carga';
 import { CAMINHO_PERFIS } from './portal-perfis';
 import { CAMINHO_EMPRESAS } from './portal-sessao';
-import { CAMINHO_SMTP } from './portal-smtp';
+import { CAMINHO_EMAIL, CAMINHO_SMTP } from './portal-smtp';
 import { CAMINHO_USUARIOS } from './portal-usuarios';
 
 export interface ItemMenuBko {
@@ -84,7 +84,7 @@ export function itensGrupoPlataforma(
   if (opcoes.ehMaster) {
     itens.push(
       { href: CAMINHO_BANCO_DADOS_ALIAS, label: 'Banco de Dados', testId: 'portal.menu.banco-dados' },
-      { href: CAMINHO_SMTP, label: 'E-mail (SMTP)', testId: 'portal.menu.smtp' },
+      { href: CAMINHO_EMAIL, label: 'E-mail', testId: 'portal.menu.email' },
       { href: CAMINHO_PERFIS, label: 'Perfis', testId: 'portal.menu.perfis' },
       { href: CAMINHO_USUARIOS, label: 'Usuários', testId: 'portal.menu.usuarios' },
     );
@@ -182,6 +182,11 @@ export function hrefAtivo(pathname: string, hrefs: readonly string[]): string | 
     hrefs.includes(CAMINHO_CONTAS_ALIAS)
   ) {
     normalizado = `${CAMINHO_CONTAS_ALIAS}${pathname.slice(CAMINHO_CONTAS.length)}`;
+  } else if (
+    (pathname === CAMINHO_SMTP || pathname.startsWith(`${CAMINHO_SMTP}/`)) &&
+    hrefs.includes(CAMINHO_EMAIL)
+  ) {
+    normalizado = `${CAMINHO_EMAIL}${pathname.slice(CAMINHO_SMTP.length)}`;
   }
   let melhor: string | null = null;
   for (const h of hrefs) {

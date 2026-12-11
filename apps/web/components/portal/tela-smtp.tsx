@@ -15,7 +15,6 @@ import { useEffect, useId, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { StatusSmtp } from '@macuxi/platform-sdk';
 import {
-  Badge,
   Button,
   CampoFormulario,
   CampoSenha,
@@ -44,8 +43,6 @@ import {
   OPCOES_ESCOPO_SMTP,
   OPCOES_TLS_SMTP,
   resumoUltimoTesteSmtp,
-  rotuloEscopoSmtp,
-  rotuloTlsSmtp,
   salvarSmtp,
   testarConexaoSmtp,
   TEXTOS_SMTP as T,
@@ -60,6 +57,8 @@ export const CHAVE_SMTP_STATUS = ['portal', 'smtp', 'status'] as const;
 
 export interface PropsTelaSmtp {
   modo?: ModoPainelSmtp;
+  /** Quando true (embutido na aba Servidor SMTP de Plataforma › E-mail), omite o PageHeader duplicado. */
+  embutido?: boolean;
   tokenSetup?: string | null;
   statusInicial?: StatusSmtp | null;
   onAtualizado?: (status: StatusSmtp) => void;
@@ -68,6 +67,7 @@ export interface PropsTelaSmtp {
 
 export function TelaSmtp({
   modo = 'plataforma',
+  embutido = false,
   tokenSetup = null,
   statusInicial = null,
   onAtualizado,
@@ -110,6 +110,7 @@ export function TelaSmtp({
   return (
     <PainelSmtp
       modo={modo}
+      embutido={embutido}
       status={q.data ?? { status: 'pendente', tem_senha: false, escopo: 'produto' }}
       tokenSetup={tokenSetup}
       onAtualizado={(novo) => {
@@ -123,6 +124,7 @@ export function TelaSmtp({
 
 export interface PropsPainelSmtp {
   modo: ModoPainelSmtp;
+  embutido?: boolean;
   status: StatusSmtp;
   tokenSetup?: string | null;
   onAtualizado?: (status: StatusSmtp) => void;
@@ -136,6 +138,7 @@ export interface PropsPainelSmtp {
 
 export function PainelSmtp({
   modo,
+  embutido = false,
   status,
   tokenSetup = null,
   onAtualizado,
@@ -172,8 +175,6 @@ export function PainelSmtp({
   const ativo = statusAtual.status === 'ativo';
   const temSenha = statusAtual.tem_senha;
   const ultimoTeste = resumoUltimoTesteSmtp(statusAtual.ultimo_teste);
-  const servidorTexto =
-    statusAtual.host && statusAtual.porta ? `${statusAtual.host}:${statusAtual.porta}` : 'Não configurado';
 
   const atualizarCampo = <K extends keyof FormularioSmtp>(campo: K, valor: FormularioSmtp[K]) => {
     setForm((prev) => ({ ...prev, [campo]: valor }));
@@ -262,8 +263,8 @@ export function PainelSmtp({
       propagarStatus(novo);
       setDiagnostico({
         tom: 'ok',
-        titulo: 'Configuração SMTP salva e ativada em API + Worker.',
-        detalhe: 'A senha foi protegida no servidor e não é exibida novamente.',
+        titulo: 'Configuração SMTP salva e ativada.',
+        detalhe: 'Envio transacional ativo.',
       });
     } catch (e) {
       if (erroExigeTotpSmtp(e)) {
@@ -366,64 +367,37 @@ export function PainelSmtp({
 
   return (
     <div data-testid="smtp.tela" className="flex w-full flex-col gap-4">
-      <PageHeader
-        title={T.tituloPagina}
-        subtitle={
-          modo === 'plataforma'
-            ? 'Envio transacional compartilhado entre API e Worker'
-            : 'Configurável antes ou depois do banco de dados'
-        }
-        badge={
-          <Badge tone={ativo ? 'success' : 'warning'} data-testid="smtp.selo.status">
-            {ativo ? 'SMTP ativo · API + Worker' : 'SMTP pendente'}
-          </Badge>
-        }
-      />
+      {!embutido && <PageHeader title={T.tituloPagina} />}
 
-      {/* 4 KPIs horizontais preenchendo 100% da largura (MENOS É MAIS) */}
-      <div data-testid="smtp.kpis" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* 2 KPIs de estado ocupando 100% da largura horizontal (MENOS É MAIS — zero repetição dos campos abaixo) */}
+      <div data-testid="smtp.kpis" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div data-testid="smtp.kpi.status" className="flex flex-col gap-1 rounded-lg border border-line bg-surface p-4">
           <span className="text-[11px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Status do envio</span>
           <span className="text-[16px] font-bold text-ink">{ativo ? 'Ativo' : 'Pendente'}</span>
-          <span className="text-[12px] text-ink-2">
-            {ativo ? 'Envio transacional habilitado' : 'Envio desativado'}
-          </span>
-        </div>
-
-        <div data-testid="smtp.kpi.servidor" className="flex flex-col gap-1 rounded-lg border border-line bg-surface p-4">
-          <span className="text-[11px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Servidor atual</span>
-          <span className="truncate font-mono text-[14px] font-bold text-ink" title={servidorTexto}>
-            {servidorTexto}
-          </span>
-          <span className="text-[12px] text-ink-2">
-            {statusAtual.tls ? `${rotuloTlsSmtp(statusAtual.tls)} · ${temSenha ? 'autenticado' : 'sem senha'}` : 'Sem servidor ativo'}
-          </span>
-        </div>
-
-        <div data-testid="smtp.kpi.escopo" className="flex flex-col gap-1 rounded-lg border border-line bg-surface p-4">
-          <span className="text-[11px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Escopo</span>
-          <span className="text-[16px] font-bold text-ink">{rotuloEscopoSmtp(statusAtual.escopo)}</span>
-          <span className="text-[12px] text-ink-2">Aplicado em API + Worker</span>
         </div>
 
         <div data-testid="smtp.kpi.ultimo-teste" className="flex flex-col gap-1 rounded-lg border border-line bg-surface p-4">
           <span className="text-[11px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Último teste</span>
           <span className="text-[16px] font-bold text-ink tabular-nums">{ultimoTeste.valor}</span>
-          <span className="truncate text-[12px] text-ink-2" title={ultimoTeste.subtitulo}>
-            {ultimoTeste.subtitulo}
-          </span>
+          {statusAtual.ultimo_teste && (
+            <span className="truncate text-[12px] text-ink-2" title={ultimoTeste.subtitulo}>
+              {ultimoTeste.subtitulo}
+            </span>
+          )}
         </div>
       </div>
 
       {/* Formulário em grade de 12 colunas (zero presets não autorizados) */}
-      <Panel>
+      <Panel title="Parâmetros de envio">
         <div data-testid="smtp.formulario" className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-          {/* Linha 1: 6 + 2 + 4 = 12 */}
-          <CampoFormulario rotulo="Servidor SMTP" className="sm:col-span-6">
+          {/* Linha 1: 5 + 2 + 2 + 3 = 12 */}
+          <CampoFormulario rotulo="Servidor" className="sm:col-span-5">
             <input
               id={`${idBase}-host`}
               data-testid="smtp.campo.host"
               type="text"
+              required
+              aria-required="true"
               autoComplete="off"
               placeholder={T.placeholderHost}
               value={form.host}
@@ -438,6 +412,8 @@ export function PainelSmtp({
               data-testid="smtp.campo.porta"
               type="text"
               inputMode="numeric"
+              required
+              aria-required="true"
               autoComplete="off"
               placeholder={T.placeholderPorta}
               value={form.porta}
@@ -446,10 +422,12 @@ export function PainelSmtp({
             />
           </CampoFormulario>
 
-          <CampoFormulario rotulo="Segurança" className="sm:col-span-4">
+          <CampoFormulario rotulo="Segurança" className="sm:col-span-2">
             <select
               id={`${idBase}-tls`}
               data-testid="smtp.campo.tls"
+              required
+              aria-required="true"
               value={form.tls}
               onChange={(e) => atualizarCampo('tls', e.target.value as FormularioSmtp['tls'])}
               className={CLASSE_CAMPO}
@@ -462,8 +440,26 @@ export function PainelSmtp({
             </select>
           </CampoFormulario>
 
+          <CampoFormulario rotulo="Escopo" className="sm:col-span-3">
+            <select
+              id={`${idBase}-escopo`}
+              data-testid="smtp.campo.escopo"
+              required
+              aria-required="true"
+              value={form.escopo}
+              onChange={(e) => atualizarCampo('escopo', e.target.value as FormularioSmtp['escopo'])}
+              className={CLASSE_CAMPO}
+            >
+              {OPCOES_ESCOPO_SMTP.map((o) => (
+                <option key={o.valor} value={o.valor}>
+                  {o.rotulo}
+                </option>
+              ))}
+            </select>
+          </CampoFormulario>
+
           {/* Linha 2: 4 + 4 + 4 = 12 */}
-          <CampoFormulario rotulo="Usuário SMTP" className="sm:col-span-4">
+          <CampoFormulario rotulo="Usuário" opcional className="sm:col-span-4">
             <input
               id={`${idBase}-usuario`}
               data-testid="smtp.campo.usuario"
@@ -479,7 +475,7 @@ export function PainelSmtp({
           <div className="sm:col-span-4">
             <CampoSenha
               id={`${idBase}-senha`}
-              rotulo={temSenha ? 'Senha SMTP (opcional)' : 'Senha SMTP'}
+              rotulo="Senha"
               testId="smtp.campo.senha"
               finalidade="criacao"
               compacto
@@ -491,11 +487,13 @@ export function PainelSmtp({
             />
           </div>
 
-          <CampoFormulario rotulo="Remetente (From)" className="sm:col-span-4">
+          <CampoFormulario rotulo="Remetente" className="sm:col-span-4">
             <input
               id={`${idBase}-remetente`}
               data-testid="smtp.campo.remetente"
               type="text"
+              required
+              aria-required="true"
               autoComplete="off"
               placeholder={T.placeholderRemetente}
               value={form.remetente}
@@ -504,8 +502,8 @@ export function PainelSmtp({
             />
           </CampoFormulario>
 
-          {/* Linha 3: 6 + 6 = 12 */}
-          <CampoFormulario rotulo="Destinatário para e-mail de teste" opcional className="sm:col-span-6">
+          {/* Linha 3: 12 */}
+          <CampoFormulario rotulo="Destinatário para e-mail de teste" opcional className="sm:col-span-12">
             <input
               id={`${idBase}-destinatario`}
               data-testid="smtp.campo.destinatario"
@@ -518,22 +516,6 @@ export function PainelSmtp({
             />
           </CampoFormulario>
 
-          <CampoFormulario rotulo="Aplicação da configuração" className="sm:col-span-6">
-            <select
-              id={`${idBase}-escopo`}
-              data-testid="smtp.campo.escopo"
-              value={form.escopo}
-              onChange={(e) => atualizarCampo('escopo', e.target.value as FormularioSmtp['escopo'])}
-              className={CLASSE_CAMPO}
-            >
-              {OPCOES_ESCOPO_SMTP.map((o) => (
-                <option key={o.valor} value={o.valor}>
-                  {o.rotulo}
-                </option>
-              ))}
-            </select>
-          </CampoFormulario>
-
           {exigirTotp && modo === 'plataforma' && (
             <CampoFormulario rotulo="Código 2FA (6 dígitos)" className="sm:col-span-4">
               <input
@@ -542,6 +524,8 @@ export function PainelSmtp({
                 type="text"
                 inputMode="numeric"
                 maxLength={6}
+                required
+                aria-required="true"
                 autoComplete="one-time-code"
                 placeholder="000000"
                 value={codigoTotp}
@@ -562,30 +546,23 @@ export function PainelSmtp({
         </div>
       )}
 
-      {/* Área de diagnóstico claro */}
-      <div
-        data-testid="smtp.diagnostico"
-        data-categoria={diagnostico?.categoria ?? ''}
-        className={cx(
-          'flex flex-col gap-1 rounded-lg border px-4 py-3 text-[13px]',
-          diagnostico?.tom === 'ok' && 'border-success bg-success-soft text-success',
-          diagnostico?.tom === 'aviso' && 'border-warning bg-warning-soft text-warning',
-          diagnostico?.tom === 'erro' && 'border-danger bg-danger-soft text-danger',
-          (!diagnostico || diagnostico.tom === 'neutro') && 'border-line bg-surface text-ink-2',
-        )}
-      >
-        {diagnostico ? (
-          <>
-            <strong className="font-semibold">{diagnostico.titulo}</strong>
-            <span>{diagnostico.detalhe}</span>
-          </>
-        ) : (
-          <span>
-            Use <strong>Testar conexão e autenticação</strong> para validar rede, TLS e login, ou{' '}
-            <strong>Enviar e-mail de teste</strong> para enviar uma mensagem ao destinatário informado.
-          </span>
-        )}
-      </div>
+      {/* Área de diagnóstico claro (exibida somente quando há retorno real de validação, teste ou salvamento) */}
+      {diagnostico && (
+        <div
+          data-testid="smtp.diagnostico"
+          data-categoria={diagnostico.categoria ?? ''}
+          className={cx(
+            'flex flex-col gap-1 rounded-lg border px-4 py-3 text-[13px]',
+            diagnostico.tom === 'ok' && 'border-success bg-success-soft text-success',
+            diagnostico.tom === 'aviso' && 'border-warning bg-warning-soft text-warning',
+            diagnostico.tom === 'erro' && 'border-danger bg-danger-soft text-danger',
+            diagnostico.tom === 'neutro' && 'border-line bg-surface text-ink-2',
+          )}
+        >
+          <strong className="font-semibold">{diagnostico.titulo}</strong>
+          <span>{diagnostico.detalhe}</span>
+        </div>
+      )}
 
       {/* Barra única no rodapé (Regra F12: todos os botões juntos, ação principal à esquerda e destrutivo à direita) */}
       <RodapeFixo testId="smtp.rodape" posicao={modo === 'plataforma' ? 'fixo' : 'colado'}>

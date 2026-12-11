@@ -35,6 +35,7 @@ import {
   CLASSE_CAMPO,
   cx,
   ErrorBlock,
+  IconAlert,
   LoadingBlock,
   Notice,
   RodapeFixo,
@@ -96,6 +97,31 @@ const CLASSE_CAMPO_ENXUTO = cx(CLASSE_CAMPO, 'rounded-md');
 const CLASSE_ROTULO_LEITURA = 'text-[12px] font-semibold leading-4 text-accent-ink';
 const CLASSE_CAIXA_ISENTO =
   'inline-flex h-[34px] max-sm:min-h-[44px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-field bg-ground px-2.5 text-[13px] font-semibold text-ink select-none whitespace-nowrap';
+
+function CampoOpcional({
+  rotulo,
+  erro,
+  children,
+  className,
+}: {
+  rotulo: string;
+  erro?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <label className={cx('flex min-w-0 flex-col gap-1 text-[12px] font-semibold text-accent-ink', className)}>
+      <span>{rotulo}</span>
+      {children}
+      {erro && (
+        <span className="flex items-start gap-1 text-[12px] font-normal text-danger">
+          <IconAlert size={13} className="mt-[2px] shrink-0" />
+          {erro}
+        </span>
+      )}
+    </label>
+  );
+}
 
 type Aviso = { texto: string; tom: NoticeTone } | null;
 
@@ -403,7 +429,7 @@ export function FormularioDoCadastro({
               </CampoFormulario>
 
               {podeEditarNomeFantasia ? (
-                <CampoFormulario
+                <CampoOpcional
                   rotulo={ROTULOS_CADASTRO.nome_fantasia}
                   erro={erroNome ?? undefined}
                   className="sm:col-span-4"
@@ -420,9 +446,9 @@ export function FormularioDoCadastro({
                       setErroNome(null);
                     }}
                   />
-                </CampoFormulario>
+                </CampoOpcional>
               ) : (
-                <CampoFormulario rotulo={ROTULOS_CADASTRO.nome_fantasia} className="sm:col-span-4">
+                <CampoOpcional rotulo={ROTULOS_CADASTRO.nome_fantasia} className="sm:col-span-4">
                   <input
                     data-testid="empresa-cadastro.campo-nome_fantasia"
                     className={CLASSE_CAMPO_ENXUTO}
@@ -430,7 +456,7 @@ export function FormularioDoCadastro({
                     disabled
                     readOnly
                   />
-                </CampoFormulario>
+                </CampoOpcional>
               )}
 
               <div className="flex min-w-0 flex-col gap-1 sm:col-span-2">
@@ -447,7 +473,7 @@ export function FormularioDoCadastro({
               </div>
 
               <div className="flex min-w-0 items-end gap-2 sm:col-span-4">
-                <CampoFormulario
+                <CampoOpcional
                   rotulo={ROTULOS_CADASTRO.inscricao_estadual}
                   erro={erros.inscricao_estadual}
                   className="min-w-0 flex-1"
@@ -465,7 +491,7 @@ export function FormularioDoCadastro({
                       mudar('inscricao_estadual', e.target.value);
                     }}
                   />
-                </CampoFormulario>
+                </CampoOpcional>
                 <label className={CLASSE_CAIXA_ISENTO}>
                   <input
                     type="checkbox"
@@ -479,7 +505,7 @@ export function FormularioDoCadastro({
                 </label>
               </div>
 
-              <CampoFormulario rotulo={ROTULOS_CADASTRO.porte} erro={erros.porte} className="sm:col-span-4">
+              <CampoOpcional rotulo={ROTULOS_CADASTRO.porte} erro={erros.porte} className="sm:col-span-4">
                 <select
                   data-testid="empresa-cadastro.campo-porte"
                   className={CLASSE_CAMPO_ENXUTO}
@@ -494,9 +520,9 @@ export function FormularioDoCadastro({
                     </option>
                   ))}
                 </select>
-              </CampoFormulario>
+              </CampoOpcional>
 
-              <CampoFormulario
+              <CampoOpcional
                 rotulo={ROTULOS_CADASTRO.regime_tributario}
                 erro={erros.regime_tributario}
                 className="sm:col-span-4"
@@ -515,7 +541,7 @@ export function FormularioDoCadastro({
                     </option>
                   ))}
                 </select>
-              </CampoFormulario>
+              </CampoOpcional>
             </div>
           </div>
         </section>
@@ -528,7 +554,7 @@ export function FormularioDoCadastro({
           <div className={CLASSE_CARTAO_SECAO}>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
               <div className="flex items-end gap-2 sm:col-span-3">
-                <CampoFormulario rotulo={ROTULOS_CADASTRO.cep} erro={erros.cep} className="min-w-0 flex-1">
+                <CampoOpcional rotulo={ROTULOS_CADASTRO.cep} erro={erros.cep} className="min-w-0 flex-1">
                   <input
                     data-testid="empresa-cadastro.campo-cep"
                     className={cx(CLASSE_CAMPO_ENXUTO, 'tabular-nums')}
@@ -544,7 +570,7 @@ export function FormularioDoCadastro({
                       void buscarCep();
                     }}
                   />
-                </CampoFormulario>
+                </CampoOpcional>
                 <Button
                   type="button"
                   data-testid="empresa-cadastro.buscar-cep"
@@ -557,7 +583,7 @@ export function FormularioDoCadastro({
                 </Button>
               </div>
 
-              <CampoFormulario
+              <CampoOpcional
                 rotulo={ROTULOS_CADASTRO.logradouro}
                 erro={erros.logradouro}
                 className="sm:col-span-7"
@@ -571,9 +597,9 @@ export function FormularioDoCadastro({
                   value={form.logradouro}
                   onChange={(e) => mudar('logradouro', e.target.value)}
                 />
-              </CampoFormulario>
+              </CampoOpcional>
 
-              <CampoFormulario rotulo={ROTULOS_CADASTRO.numero} erro={erros.numero} className="sm:col-span-2">
+              <CampoOpcional rotulo={ROTULOS_CADASTRO.numero} erro={erros.numero} className="sm:col-span-2">
                 <input
                   data-testid="empresa-cadastro.campo-numero"
                   className={CLASSE_CAMPO_ENXUTO}
@@ -583,9 +609,9 @@ export function FormularioDoCadastro({
                   value={form.numero}
                   onChange={(e) => mudar('numero', e.target.value)}
                 />
-              </CampoFormulario>
+              </CampoOpcional>
 
-              <CampoFormulario
+              <CampoOpcional
                 rotulo={ROTULOS_CADASTRO.complemento}
                 erro={erros.complemento}
                 className="sm:col-span-3"
@@ -599,9 +625,9 @@ export function FormularioDoCadastro({
                   value={form.complemento}
                   onChange={(e) => mudar('complemento', e.target.value)}
                 />
-              </CampoFormulario>
+              </CampoOpcional>
 
-              <CampoFormulario rotulo={ROTULOS_CADASTRO.bairro} erro={erros.bairro} className="sm:col-span-3">
+              <CampoOpcional rotulo={ROTULOS_CADASTRO.bairro} erro={erros.bairro} className="sm:col-span-3">
                 <input
                   data-testid="empresa-cadastro.campo-bairro"
                   className={CLASSE_CAMPO_ENXUTO}
@@ -611,9 +637,9 @@ export function FormularioDoCadastro({
                   value={form.bairro}
                   onChange={(e) => mudar('bairro', e.target.value)}
                 />
-              </CampoFormulario>
+              </CampoOpcional>
 
-              <CampoFormulario
+              <CampoOpcional
                 rotulo={ROTULOS_CADASTRO.municipio}
                 erro={erros.municipio}
                 className="sm:col-span-3"
@@ -627,9 +653,9 @@ export function FormularioDoCadastro({
                   value={form.municipio}
                   onChange={(e) => mudar('municipio', e.target.value)}
                 />
-              </CampoFormulario>
+              </CampoOpcional>
 
-              <CampoFormulario
+              <CampoOpcional
                 rotulo={ROTULOS_CADASTRO.municipio_ibge}
                 erro={erros.municipio_ibge}
                 className="sm:col-span-2"
@@ -644,9 +670,9 @@ export function FormularioDoCadastro({
                   value={form.municipio_ibge}
                   onChange={(e) => mudar('municipio_ibge', e.target.value)}
                 />
-              </CampoFormulario>
+              </CampoOpcional>
 
-              <CampoFormulario rotulo={ROTULOS_CADASTRO.uf} erro={erros.uf} className="sm:col-span-1">
+              <CampoOpcional rotulo={ROTULOS_CADASTRO.uf} erro={erros.uf} className="sm:col-span-1">
                 <select
                   data-testid="empresa-cadastro.campo-uf"
                   className={CLASSE_CAMPO_ENXUTO}
@@ -662,7 +688,7 @@ export function FormularioDoCadastro({
                     </option>
                   ))}
                 </select>
-              </CampoFormulario>
+              </CampoOpcional>
             </div>
           </div>
         </section>
@@ -677,7 +703,7 @@ export function FormularioDoCadastro({
               Atividades (CNAE)
             </h2>
             <div className={cx(CLASSE_CARTAO_SECAO, 'flex flex-1 flex-col gap-4')}>
-              <CampoFormulario rotulo={ROTULOS_CADASTRO.cnae_principal} erro={erros.cnae_principal}>
+              <CampoOpcional rotulo={ROTULOS_CADASTRO.cnae_principal} erro={erros.cnae_principal}>
                 <input
                   data-testid="empresa-cadastro.campo-cnae_principal"
                   className={cx(CLASSE_CAMPO_ENXUTO, 'tabular-nums')}
@@ -690,9 +716,9 @@ export function FormularioDoCadastro({
                 {cnaeDescricaoVisivel && (
                   <span className="mt-1 text-[12px] leading-4 text-ink-2">{cnaeDescricaoVisivel}</span>
                 )}
-              </CampoFormulario>
+              </CampoOpcional>
 
-              <CampoFormulario rotulo={ROTULOS_CADASTRO.cnae_secundarios} erro={erros.cnae_secundarios}>
+              <CampoOpcional rotulo={ROTULOS_CADASTRO.cnae_secundarios} erro={erros.cnae_secundarios}>
                 <textarea
                   data-testid="empresa-cadastro.campo-cnae_secundarios"
                   rows={3}
@@ -703,7 +729,7 @@ export function FormularioDoCadastro({
                   value={form.cnae_secundarios}
                   onChange={(e) => mudar('cnae_secundarios', e.target.value)}
                 />
-              </CampoFormulario>
+              </CampoOpcional>
             </div>
           </section>
 
@@ -715,7 +741,7 @@ export function FormularioDoCadastro({
               Contato
             </h2>
             <div className={cx(CLASSE_CARTAO_SECAO, 'flex flex-1 flex-col gap-4')}>
-              <CampoFormulario rotulo={ROTULOS_CADASTRO.email} erro={erros.email}>
+              <CampoOpcional rotulo={ROTULOS_CADASTRO.email} erro={erros.email}>
                 <input
                   data-testid="empresa-cadastro.campo-email"
                   className={CLASSE_CAMPO_ENXUTO}
@@ -727,9 +753,9 @@ export function FormularioDoCadastro({
                   value={form.email}
                   onChange={(e) => mudar('email', e.target.value)}
                 />
-              </CampoFormulario>
+              </CampoOpcional>
 
-              <CampoFormulario rotulo={ROTULOS_CADASTRO.telefone} erro={erros.telefone}>
+              <CampoOpcional rotulo={ROTULOS_CADASTRO.telefone} erro={erros.telefone}>
                 <input
                   data-testid="empresa-cadastro.campo-telefone"
                   className={cx(CLASSE_CAMPO_ENXUTO, 'tabular-nums')}
@@ -741,7 +767,7 @@ export function FormularioDoCadastro({
                   value={form.telefone}
                   onChange={(e) => mudar('telefone', e.target.value)}
                 />
-              </CampoFormulario>
+              </CampoOpcional>
             </div>
           </section>
 

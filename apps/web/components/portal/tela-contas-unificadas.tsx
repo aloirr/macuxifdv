@@ -251,7 +251,8 @@ export function ConteudoContasUnificadas({
       {/* Filtros MENOS É MAIS — Grade 12 colunas: Buscar 4, Empresa 3, Sistema 3, Situação 2 */}
       <Panel>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-12" data-testid="contas.filtros">
-          <CampoFormulario rotulo="Buscar" className="sm:col-span-4">
+          <label className="flex min-w-0 flex-col gap-1 text-[12px] font-semibold text-accent-ink sm:col-span-4">
+            <span>Buscar</span>
             <input
               type="search"
               data-testid="contas.filtro.busca"
@@ -260,7 +261,7 @@ export function ConteudoContasUnificadas({
               onChange={(e) => setBusca(e.target.value)}
               className={CLASSE_CAMPO}
             />
-          </CampoFormulario>
+          </label>
 
           <div className="flex flex-col gap-1 sm:col-span-3">
             <SelectField

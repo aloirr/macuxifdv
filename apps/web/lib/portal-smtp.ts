@@ -35,26 +35,30 @@ import { noPortal } from './portal';
 import { chamarPortal, ErroPortal, lerErroDaApi, MENSAGEM_FORMATO, MENSAGEM_SEM_CONEXAO } from './portal-api';
 import { ROTAS_PORTAL, ROTAS_SETUP_PROXY } from './portal-rotas';
 
-/** Caminho oficial da tela E-mail (SMTP) no portal `/config`. */
+/** Caminho oficial da tela unificada `Plataforma › E-mail` no portal `/config` (T-0254). */
+export const CAMINHO_EMAIL = noPortal('/email');
+/** Caminho direto para a aba `Servidor SMTP` dentro de `Plataforma › E-mail`. */
+export const CAMINHO_EMAIL_ABA_SMTP = `${CAMINHO_EMAIL}?aba=smtp`;
+/** Caminho legado `/config/smtp` (mantido com redirect para `/config/email?aba=smtp`). */
 export const CAMINHO_SMTP = noPortal('/smtp');
 
 export type ModoPainelSmtp = 'plataforma' | 'setup';
 
 export const OPCOES_TLS_SMTP: ReadonlyArray<{ valor: TlsSmtpPainel; rotulo: string }> = [
-  { valor: 'starttls', rotulo: 'STARTTLS (porta 587)' },
-  { valor: 'tls', rotulo: 'TLS implícito (porta 465)' },
+  { valor: 'starttls', rotulo: 'STARTTLS' },
+  { valor: 'tls', rotulo: 'TLS implícito' },
 ];
 
 export const OPCOES_ESCOPO_SMTP: ReadonlyArray<{ valor: EscopoSmtp; rotulo: string }> = [
-  { valor: 'produto', rotulo: 'Aplicar somente neste produto' },
-  { valor: 'ambos', rotulo: 'Compartilhar entre Macuxi ERP e Macuxi FDV' },
+  { valor: 'produto', rotulo: 'Somente este produto' },
+  { valor: 'ambos', rotulo: 'ERP e FDV' },
 ];
 
 export const TEXTOS_SMTP = {
-  titulo: 'E-mail (SMTP)',
-  tituloPagina: 'E-mail transacional (SMTP)',
-  carregando: 'Carregando configuração de e-mail (SMTP)…',
-  semAcesso: 'Apenas o perfil Master da plataforma pode gerenciar as configurações de e-mail SMTP.',
+  titulo: 'E-mail',
+  tituloPagina: 'Servidor SMTP',
+  carregando: 'Carregando configuração do servidor SMTP…',
+  semAcesso: 'Apenas o perfil Master da plataforma pode gerenciar as configurações de e-mail.',
   placeholderHost: 'Ex.: smtp.provedor.com',
   placeholderPorta: '587 ou 465',
   placeholderUsuario: 'Usuário ou chave SMTP',
@@ -62,9 +66,9 @@ export const TEXTOS_SMTP = {
   placeholderSenhaObrigatoria: 'Informe a senha SMTP',
   placeholderRemetente: 'Macuxi <nao-responda@seudominio.com.br>',
   placeholderDestinatario: 'destino-teste@seudominio.com.br',
-  btnSalvar: 'Salvar e ativar SMTP',
-  btnTestarConexao: 'Testar conexão e autenticação',
-  btnEnviarTeste: 'Enviar e-mail de teste',
+  btnSalvar: 'Salvar',
+  btnTestarConexao: 'Testar conexão',
+  btnEnviarTeste: 'Enviar teste',
   btnPendente: 'Deixar pendente',
   btnVoltarPainel: 'Voltar ao painel',
 } as const;
@@ -246,16 +250,6 @@ export function resumoUltimoTesteSmtp(ultimoTeste: UltimoTesteSmtp | undefined):
     valor: data,
     subtitulo: ROTULO_CATEGORIA_SMTP[ultimoTeste.categoria] ?? 'Falha no último teste',
   };
-}
-
-export function rotuloEscopoSmtp(escopo: EscopoSmtp | undefined): string {
-  return escopo === 'ambos' ? 'Compartilhado (ERP + FDV)' : 'Somente este produto';
-}
-
-export function rotuloTlsSmtp(tls: TlsSmtpPainel | undefined): string {
-  if (tls === 'tls') return 'TLS implícito';
-  if (tls === 'starttls') return 'STARTTLS';
-  return 'Não definido';
 }
 
 /** Erro indica que a conta Master exige 2FA TOTP para alterar SMTP na Plataforma. */
