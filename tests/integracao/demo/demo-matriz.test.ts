@@ -26,6 +26,7 @@ import { entidadesMeta } from '../../../modules/core/app/lib/entidades-meta';
 import { armazemDe } from '../../../modules/core/app/lib/estado';
 import { entrarComSenha } from '../../../modules/core/app/lib/login';
 import { painelLocal } from '../../../modules/core/app/lib/metas-local';
+import { mapsUrl } from '../../../modules/core/app/lib/route';
 import { contarNaoLidas, montarCaixa } from '../../../modules/core/app/lib/notificacoes';
 import { efetivosPelasDependencias } from '../../../modules/core/domain/licencas';
 import { etapasVendedor } from '../../../modules/vendedor/app/etapas';
@@ -172,6 +173,15 @@ describe.skipIf(semBanco())('T-0028 — matriz da demo (base demo × createApp r
   // ------------------------------------------------------------------------------------------------ app Campo
   describe('App Campo', () => {
     it('D-C02: o Sincronizar termina e a rota de hoje chega com 6 paradas (Lucas), 4 (Camila) e 4 (Joana)', async () => {
+      // O depósito e a sede da demo são endereços distintos. O destino vem do depósito quando ele existe.
+      const { rows } = await api.admin.query<{ cliente_id: string; lat: number | null; lng: number | null }>(
+        `select distinct on (cliente_id) cliente_id, latitude::float8 as lat, longitude::float8 as lng
+           from core.cliente_endereco where ativo and deleted_at is null and tipo in ('entrega', 'principal')
+          order by cliente_id, (tipo = 'entrega') desc`,
+      );
+      const porCliente = new Map(rows.map((e) => [e.cliente_id, e]));
+      let localizadas = 0;
+      let pendentes = 0;
       for (const [k, n] of [['vendedor', 6], ['vendedor2', 4], ['promotor', 4]] as const) {
         const c = await noCampo(k);
         expect(await c.ap.sincronizar(), `${k}: ${c.ap.motor.estado().erro}`).toBe(true);
@@ -179,8 +189,22 @@ describe.skipIf(semBanco())('T-0028 — matriz da demo (base demo × createApp r
         const rota = c.armazem.obter().rota;
         expect(rota, `${k} sem rota de hoje`).not.toBeNull();
         expect(rota!.stops, k).toHaveLength(n);
-        expect(rota!.stops.every((s) => s.customer.lat !== null && s.customer.lng !== null), `${k}: parada sem coordenada`).toBe(true);
+        for (const { customer } of rota!.stops) {
+          const esperado = porCliente.get(customer.id);
+          expect(esperado).toBeDefined();
+          expect([customer.lat, customer.lng]).toEqual([esperado!.lat, esperado!.lng]);
+          const destino = mapsUrl(customer.lat, customer.lng);
+          if (esperado!.lat === null || esperado!.lng === null) {
+            expect(destino).toBeNull();
+            pendentes++;
+          } else {
+            expect(new URL(destino!).searchParams.get('destination')).toBe(`${esperado!.lat},${esperado!.lng}`);
+            localizadas++;
+          }
+        }
       }
+      expect(localizadas).toBeGreaterThan(0);
+      expect(pendentes).toBeGreaterThan(0);
     });
 
     it('D-C03: carteira (Clientes) e Cliente 360 offline: 18 / 12 / 7 clientes; a ficha tem contato com ligar/WhatsApp, títulos e histórico', async () => {
