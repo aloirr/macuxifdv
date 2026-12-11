@@ -1,10 +1,19 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **11/12/2026 13h56 (Manaus, UTC−4)** — **`T-0256` CONCLUÍDA NO `main` (Paridade 1:1 com `T-0244` no ERP): Fim de Login em Desktop Compartilhado no Codex (`scripts/ci/guardiao-exec.mjs`) + `v1.0.83` em Produção:**
+Atualizado em **11/12/2026 15h08 (Manaus, UTC−4)** — **Macuxi FDV `v1.0.83` + APKs Oficiais `v1.0.83` PUBLICADOS EM PRODUÇÃO + Paridade defensiva `Plataforma › Contas` (`PR #1394`) no `main`:**
+- **Produção ao vivo VM `macuxi` (`v1.0.83` + APKs `v1.0.83` via Esteira Turbo 100% OIDC):**
+  - `producao-liberar` (`48827636594`, SHA `d64e8ad4`, reunindo `T-0254` campos obrigatórios + `Plataforma › E-mail` unificado e `T-0255` chaves naturais limpas nos guias) → Issue `#1391` aprovada → `producao-publicar` (`48838671766`, aplicado offline na VM `macuxi` em **`1m24s`** via S3 + Ed25519, 4 provas pós-deploy OK, `https://fdv.macuxifdv.com.br/v1/saude` respondendo **`v1.0.83`**, `https://biblioteca.macuxifdv.com.br/` ativa).
+  - **APKs Android `v1.0.83` publicados no S3 privado via 100% OIDC:** `Campo-Oficial-v1.0.83.apk` (`79.384.938 B`, SHA-256 `2bdc86cd...2123075`) e `Gestao-Oficial-v1.0.83.apk` (`79.398.678 B`, SHA-256 `bfb0b8b2...d1bfed9`). Recado `R-20261211-175633-gerente-projetos`.
+- **Evoluções no `main` após `v1.0.83` (`main@b59b5fff`, prontas para `v1.0.84`):**
+  - `T-0256` (`PR #1392` `engenheiro-software`): `scripts/ci/guardiao-exec.mjs` (operação do Codex na nuvem sem Desktop compartilhado).
+  - **PR `#1394`** (`engenheiro-software`): blindagem defensiva `normalizarEmailConta` em `apps/api/src/contas-portal.ts` (Paridade 1:1 com ERP `PR #1733`, que já está no ar em `v0.3.84` junto com a migração `0152`). Recado `R-20261211-181645-gerente-projetos`.
+- **Simulador Windows:** **`v1.0.22`** (`MacuxiSimulador.zip`) publicado em `aloirr/macuxifdv-simulador`. Zero PRs e zero issues abertas.
+
+## Estado anterior consolidado (`11/12/2026 13h56 Manaus`) — **`T-0256` CONCLUÍDA NO `main` (Paridade 1:1 com `T-0244` no ERP): Fim de Login em Desktop Compartilhado no Codex (`scripts/ci/guardiao-exec.mjs`) + `v1.0.83` em Produção:**
 - **Operação do Codex na nuvem sem Desktop compartilhado (`T-0256`):**
   - `engenheiro-software` **PR `#1392`** (`c6c34a00`): `scripts/ci/guardiao-exec.mjs` + `scripts/ci/guardiao-exec.test.mjs` (`5/5` verdes) executando `.claude/hooks/guarda-bash.mjs` (`PreToolUse` → comando → `PostToolUse`/`PostToolUseFailure`) em Node puro no Bash nativo do container (`GH_TOKEN` + AWS OIDC), sem `codex` CLI aninhado e sem login OAuth em Desktop compartilhado (`corretor-redundancias` `LIBERADO`, 0 achados).
   - `gerente-projetos`: proibição expressa de `codex` CLI aninhado / Desktop compartilhado e uso de `node scripts/ci/guardiao-exec.mjs -- <comando>` em `AGENTS.md`, `CLAUDE.md` e `docs/produto/07-agentes-e-coordenacao.md` (encerra a espera do recado `R-20261211-120804-gerente-projetos`).
-- **Produção ao vivo VM `macuxi`:** Macuxi FDV **`v1.0.83`** publicada via Esteira Turbo (`Issue #1391` aprovada, run `48838671766`, build paralelo dos APKs `v1.0.83` em curso).
+- **Produção ao vivo VM `macuxi` (anterior):** Macuxi FDV **`v1.0.83`** publicada via Esteira Turbo (`Issue #1391` aprovada, run `48838671766`, build paralelo dos APKs `v1.0.83` concluído em seguida).
 
 ## Estado anterior consolidado (`11/12/2026 12h28 Manaus`) — **`T-0255` CONCLUÍDA NO `main` (Paridade 1:1 com `T-0243` no ERP e `aloirr/macuxifdv-simulador` PR `#28` `a1f0f2c`): Padronização Global de `external_id` (Chaves Naturais Limpas):**
 - **Entregas mergeadas (1 PR por dono, CI 100% verde):**
