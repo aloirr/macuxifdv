@@ -51,6 +51,10 @@ export function ModalConexaoErpFdv({
   const [statusCopiaUrl, setStatusCopiaUrl] = useState('');
 
   const webhookUrlCompleta = montarUrlCompletaWebhookFdv(conexaoInicial?.webhook_url ?? webhookUrlCaminho);
+  const mudouOrigem = conexaoInicial !== null && (
+    urlBase.trim().replace(/\/+$/, '') !== conexaoInicial.url_base || conectorId !== conexaoInicial.conector_id
+  );
+  const manterChave = edicao && !mudouOrigem;
 
   const copiarUrlWebhook = async () => {
     if (!webhookUrlCompleta) return;
@@ -70,7 +74,7 @@ export function ModalConexaoErpFdv({
       webhook_segredo: webhookSegredo,
       cadencia_delta_min: cadenciaMin,
       webhook_ativo: webhookAtivo,
-      edicao,
+      edicao: manterChave,
     });
     if (!v.ok) {
       setCampos(v.campos);
@@ -182,7 +186,7 @@ export function ModalConexaoErpFdv({
 
           <label className="campo-rest col-rest-6">
             <span className="rotulo-rest">
-              Chave / Token de API do ERP {edicao ? '(deixe em branco para manter)' : '*'}
+              Chave / Token de API do ERP {manterChave ? '(deixe em branco para manter)' : '*'}
             </span>
             <input
               name="chave_api"
@@ -192,7 +196,7 @@ export function ModalConexaoErpFdv({
               value={chaveApi}
               disabled={enviando}
               placeholder={
-                edicao && conexaoInicial
+                manterChave && conexaoInicial
                   ? `Atual: ${conexaoInicial.chave_api_mascarada}`
                   : 'Cole a chave ou token de API (16 a 512 caracteres)'
               }
@@ -200,6 +204,7 @@ export function ModalConexaoErpFdv({
               aria-invalid={campos.chave_api ? true : undefined}
               onChange={(ev) => setChaveApi(ev.target.value)}
             />
+            {mudouOrigem && <small>A troca de ERP reinicia a sincronização e exige a chave da nova origem.</small>}
             {campos.chave_api && (
               <p className="erro-campo-rest" role="alert">
                 {campos.chave_api}

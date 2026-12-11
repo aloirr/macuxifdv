@@ -546,18 +546,27 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
 
     const consultas: URL[] = [];
     let responderOriginal: (() => void) | undefined;
+    let responderUnitario: (() => void) | undefined;
     const consumidor = criarConsumidorErp({
       chaves: CHAVES,
       portaHttp: async (req) => {
         const url = new URL(req.url);
         consultas.push(url);
-        if (url.hostname === 'erp-original.example.test' && url.searchParams.has('cursor')) {
-          if (responderOriginal === undefined && consultas.length > 2) {
+        const original = url.hostname === 'erp-original.example.test';
+        if (original && url.pathname.endsWith('/ext:produto-antigo')) {
+          await new Promise<void>((resolve) => { responderUnitario = resolve; });
+          return {
+            status: 200,
+            cabecalhos: {},
+            corpoTexto: JSON.stringify({ external_id: 'produto-antigo', sku: '123', nome: 'Produto antigo', unidade: 'UN' }),
+          };
+        }
+        if (original && url.searchParams.has('cursor')) {
+          if (consultas.length > 2) {
             await new Promise<void>((resolve) => { responderOriginal = resolve; });
           }
           return { status: 503, cabecalhos: {}, corpoTexto: '{}' };
         }
-        const original = url.hostname === 'erp-original.example.test';
         return {
           status: 200,
           cabecalhos: {},
@@ -590,17 +599,31 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
 
     const chamadaAntiga = consumidor.sincronizarRecursoDelta(ctx, 'produtos', { forcar: true });
     await vi.waitFor(() => expect(responderOriginal).toBeDefined());
+    const consultaUnitaria = consumidor.sincronizarRegistroUnitario(ctx, 'produtos', { externalId: 'produto-antigo' });
+    await vi.waitFor(() => expect(responderUnitario).toBeDefined());
+    const webhookOriginal = randomUUID();
+    await admin.query(
+      `insert into integracao.webhook_recebido (tenant_id, conexao_id, webhook_id, evento_nome)
+       values ($1, $2, $3, 'plataforma.webhook.teste@v1')`,
+      [A.tenantId, origem1.conexao.id, webhookOriginal],
+    );
     try {
       const nova = await configurar('erp-novo', 'chave-ficticia-erp-novo-00000001') as ConexaoErpRestSalvarResposta;
       expect(nova.conexao.id).not.toBe(origem1.conexao.id);
       expect(await consumidor.sincronizarRecursoDelta(ctx, 'produtos')).toMatchObject({ status: 'sincronizado', itensLidos: 1 });
-      expect(consultas[3]!.hostname).toBe('erp-novo.example.test');
-      expect(consultas[3]!.searchParams.has('cursor')).toBe(false);
-      expect(consultas[3]!.searchParams.has('alterado_desde')).toBe(false);
+      const consultaNova = consultas.at(-1)!;
+      expect(consultaNova.hostname).toBe('erp-novo.example.test');
+      expect(consultaNova.searchParams.has('cursor')).toBe(false);
+      expect(consultaNova.searchParams.has('alterado_desde')).toBe(false);
+      expect((await consumidor.processarWebhooksPendentes(ctx)).processados).toBe(0);
     } finally {
       responderOriginal?.();
+      responderUnitario?.();
       await chamadaAntiga;
     }
+    expect(await consultaUnitaria).toEqual({ ok: false, lotesCriados: [], codigoErro: 'CONEXAO_SUBSTITUIDA' });
+    const webhook = await admin.query('select status, erro from integracao.webhook_recebido where webhook_id = $1', [webhookOriginal]);
+    expect(webhook.rows).toEqual([{ status: 'falhou', erro: 'CONEXAO_SUBSTITUIDA' }]);
     const estado = await admin.query(
       `select tentativas_falha from integracao.erp_cursor where tenant_id = $1 and recurso = 'produtos' and deleted_at is null`,
       [A.tenantId],

@@ -430,6 +430,12 @@ export function criarRotasConexaoErp(opcoes: OpcoesConexaoErp = {}): RotaModulo[
                 where tenant_id = $1 and id = $2`,
               [tenantId, atual.id, agoraIso],
             );
+            await db.query(
+              `update integracao.webhook_recebido
+                  set status = 'falhou', processado_em = $3::timestamptz, erro = 'CONEXAO_SUBSTITUIDA'
+                where tenant_id = $1 and conexao_id = $2 and status in ('recebido', 'processando') and deleted_at is null`,
+              [tenantId, atual.id, agoraIso],
+            );
           }
           await db.query(
             `update integracao.erp_cursor set deleted_at = $2::timestamptz

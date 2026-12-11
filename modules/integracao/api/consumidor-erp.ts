@@ -90,6 +90,8 @@ export interface OpcoesConsumidorErp {
 /** Contexto transacional por empresa entregue ao consumidor REST (compatível com API, worker e testes). */
 export interface ContextoConsumidorErp {
   readonly tenantId: string;
+  /** Webhooks só podem consultar a conexão que os recebeu. */
+  readonly conexaoEsperada?: string;
   readonly agora?: () => Date;
   readonly log?: Pick<LogRota, 'info' | 'warn' | 'error'>;
   comTenant<T>(fn: (db: ClienteBanco, tx: TransacaoTenant) => Promise<T>): Promise<T>;
@@ -464,8 +466,9 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
       const { rows } = await db.query<LinhaConexaoLeitura>(
         `select id, url_base, conector_id, chave_api_cifrada, chave_api_iv, chave_api_tag, chave_versao, cadencia_delta_min, pausado_em
            from integracao.conexao_erp_rest
-          where tenant_id = $1 and ativo and deleted_at is null limit 1`,
-        [ctx.tenantId],
+          where tenant_id = $1 and ativo and deleted_at is null
+            and ($2::uuid is null or id = $2) limit 1`,
+        [ctx.tenantId, ctx.conexaoEsperada ?? null],
       );
       const linha = rows[0];
       if (!linha || linha.pausado_em !== null || !linha.chave_api_cifrada || !linha.chave_api_iv || !linha.chave_api_tag || !linha.chave_versao) {
@@ -859,15 +862,18 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
       porEntidade.set(t.entidade, lista);
     }
 
-    const lotesCriados = await ctx.comTenant(async (db, tx) =>
-      injetarRegistrosNoPipelineHub(db, tx, ctx, {
+    const lotesCriados = await ctx.comTenant(async (db, tx) => {
+      if (!(await travarConexaoAtiva(db, ctx.tenantId, conexao.id))) return null;
+      return injetarRegistrosNoPipelineHub(db, tx, ctx, {
         agora,
         registrosPorEntidade: porEntidade,
         chavePrefixo: `erp-wh:${recurso}`,
-      }),
-    );
+      });
+    });
 
-    return { ok: true, lotesCriados };
+    return lotesCriados === null
+      ? { ok: false, lotesCriados: [], codigoErro: 'CONEXAO_SUBSTITUIDA' }
+      : { ok: true, lotesCriados };
   };
 
   const consultarRetornoPedido: ConsumidorErp['consultarRetornoPedido'] = async (ctx, entrada) => {
@@ -905,6 +911,9 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
     if (!retorno) return { status: 'sem_novidade' };
 
     return ctx.comTenant(async (db, tx) => {
+      if (!(await travarConexaoAtiva(db, ctx.tenantId, conexao.id))) {
+        return { status: 'erro', codigoErro: 'CONEXAO_SUBSTITUIDA' };
+      }
       const conector = await garantirConectorConsumidorErp(db, ctx.tenantId);
       return aplicarRetornoPedidoNoMotor(db, tx, ctx, agora, conector.id, retorno);
     });
@@ -960,12 +969,18 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
     if (!retorno) return { status: 'sem_novidade' };
 
     return ctx.comTenant(async (db, tx) => {
+      if (!(await travarConexaoAtiva(db, ctx.tenantId, conexao.id))) {
+        return { status: 'erro', codigoErro: 'CONEXAO_SUBSTITUIDA' };
+      }
       const conector = await garantirConectorConsumidorErp(db, ctx.tenantId);
       return aplicarRetornoPreCadastroNoMotor(db, tx, ctx.tenantId, conector.id, retorno);
     });
   };
 
   const processarWebhooksPendentes: ConsumidorErp['processarWebhooksPendentes'] = async (ctx, opts = {}) => {
+    const carregada = await carregarConexaoAtiva(ctx);
+    if (!carregada.ok) return { processados: 0, concluidos: 0, falharam: 0 };
+    const ctxOrigem = { ...ctx, conexaoEsperada: carregada.conexao.id };
     const agora = ctx.agora ? ctx.agora() : new Date();
     const agoraIso = agora.toISOString();
     const limite = Math.min(100, Math.max(1, Math.trunc(opts.limite ?? 20)));
@@ -975,11 +990,11 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
       const { rows } = await db.query<LinhaWebhookFila>(
         `select id, webhook_id, evento_nome, status, payload, tentativas
            from integracao.webhook_recebido
-          where tenant_id = $1 and status = 'recebido' and deleted_at is null
+          where tenant_id = $1 and status = 'recebido' and deleted_at is null and conexao_id = $3
           order by recebido_em asc, id asc
           limit $2
           for update skip locked`,
-        [ctx.tenantId, limite],
+        [ctx.tenantId, limite, ctxOrigem.conexaoEsperada],
       );
       const reivindicados: LinhaWebhookFila[] = [];
       for (const w of rows) {
@@ -1012,20 +1027,20 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
 
           case 'sincronizar_recurso':
             if (acao.thin && (acao.registroId || acao.externalId)) {
-              const r = await sincronizarRegistroUnitario(ctx, acao.recurso, {
+              const r = await sincronizarRegistroUnitario(ctxOrigem, acao.recurso, {
                 id: acao.registroId,
                 externalId: acao.externalId,
               });
               sucesso = r.ok;
               if (!r.ok) erroTexto = sanitizarErroWebhookErp(r.codigoErro ?? 'FALHA_SINCRONIZACAO_UNITARIA');
             } else {
-              const r = await sincronizarRecursoDelta(ctx, acao.recurso, { forcar: true });
+              const r = await sincronizarRecursoDelta(ctxOrigem, acao.recurso, { forcar: true });
               sucesso = r.status === 'sincronizado';
               if (!sucesso) erroTexto = sanitizarErroWebhookErp(r.codigoErro ?? r.status.toUpperCase());
             }
             // RN-INT-31: quando `faturamento.nota.autorizada@v1` informar `pedido_uuid`, consulta também o retorno do pedido
             if (sucesso && acao.pedidoRetorno) {
-              const rPed = await consultarRetornoPedido(ctx, {
+              const rPed = await consultarRetornoPedido(ctxOrigem, {
                 pedidoUuid: acao.pedidoRetorno.pedidoUuid,
                 pedidoErpId: acao.pedidoRetorno.pedidoId,
               });
@@ -1036,7 +1051,7 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
 
           case 'sincronizar_condicoes':
             for (const rec of acao.recursos) {
-              const r = await sincronizarRecursoDelta(ctx, rec, { forcar: true });
+              const r = await sincronizarRecursoDelta(ctxOrigem, rec, { forcar: true });
               if (r.status !== 'sincronizado') {
                 sucesso = false;
                 erroTexto = sanitizarErroWebhookErp(r.codigoErro ?? r.status.toUpperCase());
@@ -1047,7 +1062,7 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
 
           case 'sincronizar_pedido_retorno':
             if (acao.pedidoUuid) {
-              const r = await consultarRetornoPedido(ctx, {
+              const r = await consultarRetornoPedido(ctxOrigem, {
                 pedidoUuid: acao.pedidoUuid,
                 pedidoErpId: acao.pedidoId,
               });
@@ -1060,7 +1075,7 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
 
           case 'sincronizar_pre_cadastro_retorno':
             if (acao.clienteUuid || acao.preCadastroId) {
-              const r = await consultarRetornoPreCadastro(ctx, {
+              const r = await consultarRetornoPreCadastro(ctxOrigem, {
                 clienteUuid: acao.clienteUuid,
                 preCadastroErpId: acao.preCadastroId,
               });
