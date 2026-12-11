@@ -1,5 +1,7 @@
 # Quadro — Sprint 0 (Fundação modular)
 
+> **Em andamento — [T-0253](tarefas/T-0253.md).** Localização da parada no Campo e paridade de acesso com o ERP. Integração com ERP T-0241. [Pedido nos recados](https://github.com/aloirr/macuxifdv-recados/commit/f0854d7).
+
 > Dono: gerente-projetos. Status: aberta → em_andamento → em_teste → em_revisao → concluida (ou bloqueada).
 
 > **Macuxi FDV `v1.0.81` PUBLICADO EM PRODUÇÃO na VM `macuxi` (10/12/2026 18h30 Manaus — `T-0252`, Paridade 1:1 com `T-0240` no ERP):** Cadastro completo de Nova Empresa em popup amplo (`960 px` desktop / folha tela cheia `<= 640 px` Azul noite + `← Voltar` `44 px`) em `Plataforma › Empresas › + Novo` publicado via Esteira Turbo (`main@922e7d22`, Issue `#1368`, `producao-liberar` `48636980466`, `producao-publicar` `48662434846` — **1m21s** na VM, 100% offline S3 + Ed25519; build paralelo dos APKs `v1.0.81` Campo e Gestão em andamento para publicação S3 OIDC). Saúde ao vivo: `https://fdv.macuxifdv.com.br/v1/saude` (`versao: "v1.0.81"`, `modo: "operacao"`, `banco: "ok"`, `outbox: 0`, `alertas: []`) e `https://biblioteca.macuxifdv.com.br/` (`HTTP 200`). **PRs mergeados:** `#1361`–`#1367` (5/5 pareceres `LIBERADO`). Recado `R-20261210-223629-gerente-projetos`. Detalhes em [T-0252](tarefas/T-0252.md).
