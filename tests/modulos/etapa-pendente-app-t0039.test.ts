@@ -214,10 +214,24 @@ interface Aparelho {
 }
 
 /** Aparelho sem sinal: motor real, `ArmazemCore` real, armazenamento em memória que lança "disco cheio" quando o teste manda. */
-async function aparelhoOffline(): Promise<Aparelho> {
+async function aparelhoOffline(
+  clientes: Record<string, { latitude: number | null; longitude: number | null }> = {
+    [C1]: { latitude: null, longitude: null },
+    [C2]: { latitude: null, longitude: null },
+  },
+): Promise<Aparelho> {
   const registro = criarRegistroSync([manifestoCore]);
   for (const e of [...entidadesCliente, ...entidadesRota]) if (!registro.entidade(e.nome)) registro.registrar(e);
   const armazenamento = criarArmazenamentoEmMemoria();
+  await armazenamento.gravar(
+    'ent:cliente',
+    Object.fromEntries(
+      Object.entries(clientes).map(([id, pos]) => [
+        id,
+        { id, latitude: pos.latitude, longitude: pos.longitude, updated_at: '2026-12-11T00:00:00.000Z' },
+      ]),
+    ),
+  );
   const disco = { cheio: false };
   const falha = () => new Error('SQLITE_FULL: database or disk is full');
   const comFalha: ArmazenamentoSync = {
@@ -317,7 +331,7 @@ describe('T-0039 — check-in que falha ao gravar no aparelho (tentarCheckin) co
     const outro = await tentarCheckin(a.acao, clienteResumo(C2, 'Auto Peças Dois'), P2);
     expect(outro.kind).toBe('blocked');
 
-    const b = await aparelhoOffline();
+    const b = await aparelhoOffline({ [C2]: { latitude: -3.1019, longitude: -60.025 } });
     gps.posicao = { lat: -3.2, lng: -60.1, precisao_m: 10 };
     const longe = await tentarCheckin(b.acao, clienteResumo(C2, 'Auto Peças Dois', -3.1019, -60.025), P2);
     expect(longe.kind).toBe('justificar');
