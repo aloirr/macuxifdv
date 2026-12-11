@@ -36,6 +36,12 @@
       "pr": 888,
       "recado": "R-20261129-002116-alexandre",
       "motivo": "squash do #888 com Agente: alexandre fora do último bloco; regularização autorizada por Alexandre em 29/11/2026 às 00h21 (Manaus) com a restauração da trava local"
+    },
+    {
+      "sha": "b389caeaca23986f2390168d681e46e94fb5d2e1",
+      "pr": 1369,
+      "motivo": "Squash documental do PR #1369 gravou separadores como texto antes do trailer; o head revisado tinha Agente: gerente-projetos e a mesma árvore. Regularização restrita a este commit.",
+      "recado": "R-20261210-211912-alexandre"
     }
   ]
 }
