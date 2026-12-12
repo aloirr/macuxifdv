@@ -1,6 +1,6 @@
 /**
  * Página mínima que monta o kit do cadastro do BKO (T-0213; docs/design/componentes.md §5.7) fora do shell, para o
- * `kit-cadastro.spec.ts` medir no Chrome a 1366 e a 390 px: `ListaCadastro` (40 linhas, "Editar" + "Ações ▾"),
+ * `kit-cadastro.spec.ts` medir no Chrome a 1366 e a 390 px: `ListaCadastro` (40 linhas, "Editar" em "Ações ▾"),
  * `RodapeCadastro` ("+ Novo" e ações da página), `JanelaCadastro` (média ou grande, com abas), `ConfirmarExclusao` e o
  * aviso de salvo do `ToastProvider`. Montada por `montar.ts` (esbuild + Tailwind do `apps/web`). Sem JSX: o
  * `tests/tsconfig.json` só checa `*.ts`.
@@ -25,9 +25,9 @@ interface Linha {
   nome: string;
   cnpj: string;
   cidade: string;
-  /** 1 = uma ação extra (escrita); 2 = "Ações ▾". */
+  /** As ações extras aparecem no mesmo menu de Editar. */
   extras: 1 | 2;
-  /** Sem "Editar": a célula fica vazia e o resto não anda. */
+  /** Sem "Editar": só as ações extras no menu. */
   semEditar?: boolean;
 }
 
@@ -65,11 +65,11 @@ function Tela() {
 
   return h(
     'div',
-    { className: 'min-h-screen bg-ground md:pl-[240px]' },
+    { className: 'min-h-screen bg-ground md:pl-[240px] [--faixa-rodape-altura:58px] max-sm:[--faixa-rodape-altura:80px]' },
     h('aside', { className: 'fixed inset-y-0 left-0 hidden w-[240px] bg-ink md:block', 'aria-hidden': 'true' }),
     h(
       'main',
-      { className: 'px-4 py-4 md:px-8' },
+      { className: 'px-4 pt-4 md:px-8' },
       h(ListaCadastro<Linha>, {
         titulo: 'Transportadoras',
         busca: { rotulo: 'Buscar transportadora', valor: busca, aoMudar: setBusca },
@@ -98,6 +98,8 @@ function Tela() {
         },
       }),
     ),
+    h('div', { className: 'h-(--faixa-rodape-altura)' }),
+    h('div', { 'data-testid': 'rodape-legal', className: 'fixed inset-x-0 bottom-0 z-30 h-(--faixa-rodape-altura) bg-faixa' }),
     h(JanelaCadastro<Aba>, {
       open: !!aberta,
       titulo: aberta?.titulo ?? '',
