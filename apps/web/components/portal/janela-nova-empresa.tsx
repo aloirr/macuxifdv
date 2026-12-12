@@ -120,7 +120,7 @@ export function MolduraPopupNovaEmpresa({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-ink/45 sm:items-center sm:p-8">
+    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-ink/45 min-[641px]:items-center min-[641px]:p-8">
       <div
         ref={ref}
         role="dialog"
@@ -141,13 +141,13 @@ export function MolduraPopupNovaEmpresa({
         />
         <div
           data-corpo
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-line px-6 py-5 text-[15px] text-ink max-sm:p-4"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-line px-6 py-5 text-[15px] text-ink max-[641px]:p-4"
         >
           {children}
         </div>
         <div
           data-rodape
-          className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-line bg-surface px-6 py-3.5 max-sm:px-4 max-sm:pt-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-line bg-surface px-6 py-3.5 max-[641px]:px-4 max-[641px]:pt-3 max-[641px]:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
         >
           {rodape(pedirFechar)}
         </div>
@@ -183,7 +183,7 @@ export function IndicadorEtapasNovaEmpresa({
 }) {
   return (
     <nav aria-label="Etapas do cadastro" data-testid="empresa.etapas" className="mb-4">
-      <ol className="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-3">
+      <ol className="m-0 grid list-none grid-cols-1 gap-2 p-0 min-[641px]:grid-cols-3">
         {ETAPAS_NOVA_EMPRESA.map((item) => {
           const atual = item.numero === etapaAtual;
           const concluida = item.numero < etapaAtual;
@@ -205,7 +205,7 @@ export function IndicadorEtapasNovaEmpresa({
             </>
           );
           const classesItem = cx(
-            'flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors max-sm:min-h-11',
+            'flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors max-[641px]:min-h-11',
             atual && 'border-accent bg-accent-soft/60 font-semibold text-ink',
             concluida && 'border-line bg-surface font-medium text-ink hover:bg-ground',
             !atual && !concluida && 'border-line bg-surface font-medium text-ink-2',

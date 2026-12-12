@@ -16,6 +16,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ContaUnificadaItem, PainelContasUnificadasResposta } from '@macuxi/platform-sdk';
 import {
+  alvoDoTab,
   Badge,
   Button,
   CampoFormulario,
@@ -157,9 +158,17 @@ export function ConteudoContasUnificadas({
     setErroPopup(null);
     const botao = gatilhoRef.current;
     if (botao && typeof botao.focus === 'function') {
-      requestAnimationFrame(() => botao.focus());
+      requestAnimationFrame(() => botao.focus({ preventScroll: true }));
     }
   }
+
+  useEffect(() => {
+    if (!editando) return;
+    const anterior = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    modalRef.current?.focus({ preventScroll: true });
+    return () => { document.body.style.overflow = anterior; };
+  }, [editando]);
 
   useEffect(() => {
     if (!editando) return;
@@ -167,7 +176,21 @@ export function ConteudoContasUnificadas({
       if (e.key === 'Escape' && !salvando) {
         e.preventDefault();
         fecharEdicao();
+        return;
       }
+      if (e.key !== 'Tab' || !modalRef.current) return;
+      const controles = Array.from(modalRef.current.querySelectorAll<HTMLElement>(
+        'a[href],button:enabled,input:enabled,select:enabled,textarea:enabled,[tabindex]:not([tabindex="-1"])',
+      )).filter((el) => el.offsetParent !== null && el.tabIndex >= 0);
+      if (!controles.length) {
+        e.preventDefault();
+        modalRef.current.focus({ preventScroll: true });
+        return;
+      }
+      const alvo = alvoDoTab(controles.length, controles.indexOf(document.activeElement as HTMLElement), e.shiftKey);
+      if (alvo === null) return;
+      e.preventDefault();
+      controles[alvo]?.focus();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -250,8 +273,8 @@ export function ConteudoContasUnificadas({
 
       {/* Filtros MENOS É MAIS — Grade 12 colunas: Buscar 4, Empresa 3, Sistema 3, Situação 2 */}
       <Panel>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-12" data-testid="contas.filtros">
-          <label className="flex min-w-0 flex-col gap-1 text-[12px] font-semibold text-accent-ink sm:col-span-4">
+        <div className="grid grid-cols-1 gap-3 min-[641px]:grid-cols-12" data-testid="contas.filtros">
+          <label className="flex min-w-0 flex-col gap-1 text-[12px] font-semibold text-accent-ink min-[641px]:col-span-4">
             <span>Buscar</span>
             <input
               type="search"
@@ -263,7 +286,7 @@ export function ConteudoContasUnificadas({
             />
           </label>
 
-          <div className="flex flex-col gap-1 sm:col-span-3">
+          <div className="flex flex-col gap-1 min-[641px]:col-span-3">
             <SelectField
               label="Empresa"
               data-testid="contas.filtro.empresa"
@@ -279,7 +302,7 @@ export function ConteudoContasUnificadas({
             </SelectField>
           </div>
 
-          <div className="flex flex-col gap-1 sm:col-span-3">
+          <div className="flex flex-col gap-1 min-[641px]:col-span-3">
             <SelectField
               label="Sistema"
               data-testid="contas.filtro.sistema"
@@ -293,7 +316,7 @@ export function ConteudoContasUnificadas({
             </SelectField>
           </div>
 
-          <div className="flex flex-col gap-1 sm:col-span-2">
+          <div className="flex flex-col gap-1 min-[641px]:col-span-2">
             <SelectField
               label="Situação"
               data-testid="contas.filtro.situacao"
@@ -310,7 +333,7 @@ export function ConteudoContasUnificadas({
 
       {/* Tabela densa desktop + lista empilhada mobile (<= 640 px) sem corte horizontal */}
       <Panel>
-        <div className="hidden sm:block">
+        <div className="hidden min-[641px]:block">
           <TableScroll minWidth={920}>
             <table className="w-full border-collapse text-left text-[14px]" data-testid="contas.tabela">
               <thead>
@@ -377,7 +400,7 @@ export function ConteudoContasUnificadas({
         </div>
 
         {/* Cartões empilhados em <= 640 px sem corte horizontal */}
-        <div className="flex flex-col gap-3 sm:hidden" data-testid="contas.lista-mobile">
+        <div className="flex flex-col gap-3 min-[641px]:hidden" data-testid="contas.lista-mobile">
           {contasFiltradas.length === 0 ? (
             <p className="py-6 text-center text-[14px] text-ink-2">
               Nenhuma conta encontrada para os filtros selecionados.
@@ -429,26 +452,27 @@ export function ConteudoContasUnificadas({
       {/* Popup Editar acessos — cabeçalho branco desktop (F13); folha tela cheia Azul noite + ← Voltar 44 px em <= 640 px */}
       {editando && (
         <div
-          className="fixed inset-0 z-50 flex items-stretch justify-center bg-ink/45 sm:items-center sm:p-6"
+          className="fixed inset-0 z-50 flex items-stretch justify-center bg-ink/45 min-[641px]:items-center min-[641px]:p-6"
           onMouseDown={(e) => e.target === e.currentTarget && !salvando && fecharEdicao()}
         >
           <div
             ref={modalRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-labelledby={tituloModalId}
             data-testid="contas.popup.editar"
-            className="flex h-full w-full flex-col overflow-hidden bg-surface shadow-xl outline-none sm:h-auto sm:max-h-[90dvh] sm:max-w-[780px] sm:rounded-2xl"
+            className="flex h-full w-full flex-col overflow-hidden bg-surface shadow-xl outline-none min-[641px]:h-auto min-[641px]:max-h-[90dvh] min-[641px]:max-w-[780px] min-[641px]:rounded-2xl"
           >
             {/* Cabeçalho: Azul noite com ← Voltar 44 px em <= 640 px; cabeçalho branco F13 em desktop */}
-            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-faixa px-4 py-3 text-white sm:bg-surface sm:px-6 sm:py-4 sm:text-ink">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-faixa px-4 py-3 text-white min-[641px]:bg-surface min-[641px]:px-6 min-[641px]:py-4 min-[641px]:text-ink">
               <div className="flex min-w-0 items-center gap-2">
                 <button
                   type="button"
                   onClick={fecharEdicao}
                   disabled={salvando}
                   data-testid="contas.popup.voltar"
-                  className="flex h-11 shrink-0 items-center gap-1 rounded-lg border border-faixa-texto px-3 text-[14px] font-semibold text-white sm:hidden"
+                  className="flex h-11 shrink-0 items-center gap-1 rounded-lg border border-faixa-texto px-3 text-[14px] font-semibold text-white min-[641px]:hidden"
                 >
                   ← Voltar
                 </button>
@@ -461,14 +485,14 @@ export function ConteudoContasUnificadas({
                 aria-label="Fechar"
                 disabled={salvando}
                 onClick={fecharEdicao}
-                className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-field bg-surface text-ink hover:bg-ground sm:flex"
+                className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-field bg-surface text-ink hover:bg-ground min-[641px]:flex"
               >
                 <IconX size={18} />
               </button>
             </div>
 
             {/* Corpo rolável */}
-            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-5">
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-5 max-[641px]:[&_label:has(input[type=checkbox])]:min-h-11 max-[641px]:[&_select]:min-h-11">
               {/* Faixa de resumo estática (sem código da empresa, sem input readonly falso) */}
               <div
                 data-testid="contas.popup.resumo"
@@ -493,8 +517,8 @@ export function ConteudoContasUnificadas({
                   Macuxi ERP
                 </label>
                 {erpAtivo && (
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-                    <div className="sm:col-span-4">
+                  <div className="grid grid-cols-1 gap-3 min-[641px]:grid-cols-12">
+                    <div className="min-[641px]:col-span-4">
                       <SelectField
                         label="Perfil no ERP"
                         data-testid="contas.popup.erp-perfil"
@@ -508,7 +532,7 @@ export function ConteudoContasUnificadas({
                         ))}
                       </SelectField>
                     </div>
-                    <div className="sm:col-span-8">
+                    <div className="min-[641px]:col-span-8">
                       <span className="mb-1.5 block text-[13px] font-semibold text-ink">Módulos ativos</span>
                       <div className="flex flex-wrap gap-2">
                         {MODULOS_ERP_CATALOGO.map((m) => (
@@ -544,8 +568,8 @@ export function ConteudoContasUnificadas({
                 </label>
                 {fdvAtivo && (
                   <div className="flex flex-col gap-3">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-                      <div className="sm:col-span-4">
+                    <div className="grid grid-cols-1 gap-3 min-[641px]:grid-cols-12">
+                      <div className="min-[641px]:col-span-4">
                         <SelectField
                           label="Perfil no FDV"
                           data-testid="contas.popup.fdv-perfil"
@@ -563,7 +587,7 @@ export function ConteudoContasUnificadas({
                           ))}
                         </SelectField>
                       </div>
-                      <div className="sm:col-span-8">
+                      <div className="min-[641px]:col-span-8">
                         <span className="mb-1.5 block text-[13px] font-semibold text-ink">Módulos ativos</span>
                         <div className="flex flex-wrap gap-2">
                           {MODULOS_FDV_CATALOGO.map((m) => {
@@ -591,12 +615,12 @@ export function ConteudoContasUnificadas({
                     </div>
                     {fdvPerfil === 'promotor' && (
                       <Notice tone="info">
-                        Promotor não cria, edita, cancela nem aprova pedidos (RN-PRO-01).
+                        Promotor não cria, edita, cancela nem aprova pedidos.
                       </Notice>
                     )}
                     {perfilSemBko && (
                       <Notice tone="info">
-                        Este perfil acessa os aplicativos de campo e não acessa o Backoffice Web nem a Plataforma (RN-CORE-33).
+                        Este perfil acessa apenas os aplicativos de campo.
                       </Notice>
                     )}
                   </div>
@@ -616,8 +640,8 @@ export function ConteudoContasUnificadas({
                   E-mail corporativo
                 </label>
                 {emailAtivo && (
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-                    <CampoFormulario rotulo="Cargo na assinatura" opcional className="sm:col-span-6">
+                  <div className="grid grid-cols-1 gap-3 min-[641px]:grid-cols-12">
+                    <CampoFormulario rotulo="Cargo na assinatura" opcional className="min-[641px]:col-span-6">
                       <input
                         type="text"
                         value={mailCargo}
@@ -625,7 +649,7 @@ export function ConteudoContasUnificadas({
                         className={CLASSE_CAMPO}
                       />
                     </CampoFormulario>
-                    <CampoFormulario rotulo="E-mail secundário (recuperação)" opcional className="sm:col-span-6">
+                    <CampoFormulario rotulo="E-mail secundário (recuperação)" opcional className="min-[641px]:col-span-6">
                       <input
                         type="email"
                         value={mailSecundario}
@@ -642,7 +666,7 @@ export function ConteudoContasUnificadas({
             <div
               data-rodape
               data-testid="contas.popup.rodape"
-              className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line bg-surface px-6 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]"
+              className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line bg-surface px-6 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] max-[641px]:px-4 max-[641px]:[&_button]:min-h-11"
             >
               <Button
                 variant="primary"

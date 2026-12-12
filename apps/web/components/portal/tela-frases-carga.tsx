@@ -101,8 +101,8 @@ function ListaFrases({
           </Panel>
         ) : (
           <Panel>
-            <TableScroll minWidth={720}>
-              <table data-testid="frases.lista" className="w-full table-auto border-collapse text-[13px]">
+            <TableScroll minWidth={0}>
+              <table data-testid="frases.lista" className="w-full table-auto border-collapse text-[13px] max-md:[&_th]:px-1 max-md:[&_td]:px-1">
                 <thead>
                   <tr>
                     <th className={cx(th, 'w-[1%] whitespace-nowrap')}>Nº</th>
@@ -119,7 +119,7 @@ function ListaFrases({
                     return (
                       <tr key={f.id} data-testid={`frases.linha-${f.numero}`}>
                         <td className={cx(td, 'w-[1%] whitespace-nowrap tabular-nums text-ink-2')}>{f.numero}</td>
-                        <td className={td}>{f.texto}</td>
+                        <td className={cx(td, '[overflow-wrap:anywhere]')}>{f.texto}</td>
                         <td className={cx(td, 'w-[1%] whitespace-nowrap')}>
                           <Badge tone={s.tom}>{s.rotulo}</Badge>
                         </td>

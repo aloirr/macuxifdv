@@ -63,10 +63,10 @@ describe('Plataforma › Contas (FDV — Paridade 1:1 com ERP)', () => {
     const html = renderSsr(<ConteudoContasUnificadas dados={DADOS_MOCK} />);
 
     expect(html).toContain('Contas');
-    expect(html).toContain('sm:grid-cols-12');
-    expect(html).toContain('sm:col-span-4');
-    expect(html).toContain('sm:col-span-3');
-    expect(html).toContain('sm:col-span-2');
+    expect(html).toContain('min-[641px]:grid-cols-12');
+    expect(html).toContain('min-[641px]:col-span-4');
+    expect(html).toContain('min-[641px]:col-span-3');
+    expect(html).toContain('min-[641px]:col-span-2');
     expect(html).toContain('alexandre.guerreiro@thathyany.macuxifdv.com.br');
     expect(html).toContain('Thathyany Distribuidora');
     expect(html).toContain('Vendedor · Catálogo');
@@ -80,11 +80,18 @@ describe('Plataforma › Contas (FDV — Paridade 1:1 com ERP)', () => {
     expect(fonte).toContain('← Voltar');
     expect(fonte).toContain('h-11');
     expect(fonte).toContain('bg-faixa');
-    expect(fonte).toContain('sm:bg-surface');
+    expect(fonte).toContain('min-[641px]:bg-surface');
+    expect(fonte).toContain('min-[641px]:items-center min-[641px]:p-6');
+    expect(fonte).toContain('min-[641px]:h-auto');
+    expect(fonte).toContain('min-[641px]:hidden');
     expect(fonte).toContain("e.key === 'Escape'");
     expect(fonte).toContain('gatilhoRef.current');
+    expect(fonte).toContain('modalRef.current?.focus');
+    expect(fonte).toContain('alvoDoTab(');
     expect(fonte).toContain('RN-PRO-01');
     expect(fonte).toContain('RN-CORE-33');
+    expect(fonte).not.toMatch(/\(RN-(?:PRO-01|CORE-33)\)\./);
+    expect(fonte).toContain('max-[641px]:[&_button]:min-h-11');
     expect(fonte).toContain('Inativar conta');
     expect(fonte).not.toMatch(/Código da empresa|Resend|Cloudflare/);
   });
