@@ -9,8 +9,8 @@
  * - 0032 (T-0075, B2 do plano B do DBaaS): excluir_tenant com a mesma assinatura, sem session_replication_role (DELETE em
  *   ordem de FK do catálogo, ciclo core.usuario <-> core.equipe quebrado por UPDATE, gatilhos ligados); vale também para
  *   um papel SEM superusuário que só enxerga as linhas pela política manutencao da 0031 (B1).
- * Banco: fixture dois-tenants, sempre com ROLLBACK (admin); up/down e o caso sem superusuário num banco efêmero. Nada roda
- * em base real.
+ * Banco: fixture dois-tenants em banco efêmero próprio, com ROLLBACK para os casos LGPD; up/down e o caso
+ * sem superusuário também usam bancos efêmeros.
  */
 import { randomBytes } from 'node:crypto';
 import pg from 'pg';
@@ -19,7 +19,7 @@ import { DOIS_TENANTS } from '../seeds/fixtures/dois-tenants';
 import { comAdmin, criarBancoDeTeste, type BancoDeTeste } from '../src/banco-teste';
 import { lerMigracoes, migrarDown, migrarUp } from '../src/migrador';
 import { comandoSetRole, SQL_PRECISA_SET_ROLE } from '../src/papeis';
-import { agoraDaFixture, banco, semBanco } from './estado';
+import { agoraDaFixture, semBanco } from './estado';
 import { carregarFixtureDosTestes } from './fixture-treinamento';
 import { emTransacao, erroDe, retratoDoCatalogo, tabelasComTenant } from './util';
 
@@ -97,13 +97,20 @@ describe('0032 excluir_tenant em ordem de FK (estático, T-0075 B2)', () => {
 });
 
 describe.skipIf(semBanco())('0024 resumo da outbox e LGPD (banco, fixture dois-tenants)', () => {
+  let b: BancoDeTeste;
   let admin: pg.Client;
   beforeAll(async () => {
-    admin = new pg.Client({ connectionString: banco().urlAdmin });
+    // excluir_tenant bloqueia o tenant enquanto remove seus dados, inclusive o contador de usuários.
+    b = await criarBancoDeTeste({ preparar: (c) => carregarFixtureDosTestes(c, { agora: agoraDaFixture() }) });
+    admin = new pg.Client({ connectionString: b.urlAdmin });
     await admin.connect();
   });
   afterAll(async () => {
-    await admin?.end();
+    try {
+      await admin?.end();
+    } finally {
+      await b?.apagar();
+    }
   });
   /** Roda fn numa transação do admin com ROLLBACK; o erro vira código SQLSTATE. */
   const codigo = async (fn: () => Promise<unknown>) => (await erroDe(emTransacao(admin, null, fn)))?.code;
