@@ -339,7 +339,7 @@ export function ConstrutorJanela({ alvo, onClose, aoSalvarNovo }: PropsConstruto
   const erroInicio = !ro && (tentouSalvar || sujo) && form && !form.inicio ? 'Informe a data de início.' : undefined;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-ink/45 sm:items-center sm:p-8" data-testid="construtor.veu">
+    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-ink/45 min-[641px]:items-center min-[641px]:p-8" data-testid="construtor.veu">
       <div
         ref={caixaRef}
         role="dialog"
@@ -366,7 +366,7 @@ export function ConstrutorJanela({ alvo, onClose, aoSalvarNovo }: PropsConstruto
 
         <div
           data-corpo
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-line px-6 py-5 text-[15px] text-ink max-sm:p-4"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-line px-6 py-5 text-[15px] text-ink max-[641px]:p-4"
         >
           <div className="flex w-full flex-col gap-5" data-testid="construtor.tela">
             {d.isError && !form ? (
@@ -586,9 +586,9 @@ export function ConstrutorJanela({ alvo, onClose, aoSalvarNovo }: PropsConstruto
         <div
           data-rodape
           data-testid="construtor.barra"
-          className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-line bg-surface px-6 py-3.5 max-sm:px-4 max-sm:pt-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+          className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-line bg-surface px-6 py-3.5 max-[641px]:px-4 max-[641px]:pt-3 max-[641px]:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
         >
-          <div data-botoes-rodape className="flex flex-1 flex-wrap items-center gap-2 max-sm:w-full max-sm:flex-col max-sm:items-stretch">
+          <div data-botoes-rodape className="flex flex-1 flex-wrap items-center gap-2 max-[641px]:w-full max-[641px]:flex-col max-[641px]:items-stretch">
             {form && podePublicar && editavel && !arquivado ? (
               <Button
                 variant="primary"
@@ -596,7 +596,7 @@ export function ConstrutorJanela({ alvo, onClose, aoSalvarNovo }: PropsConstruto
                 onClick={() => void publicar()}
                 disabled={ocupado}
                 data-testid="construtor.publicar"
-                className="min-w-[112px] max-sm:h-11 max-sm:w-full"
+                className="min-w-[112px] max-[641px]:h-11 max-[641px]:w-full"
               >
                 {acoes.publicar.isPending ? 'Publicando…' : 'Publicar'}
               </Button>
@@ -608,7 +608,7 @@ export function ConstrutorJanela({ alvo, onClose, aoSalvarNovo }: PropsConstruto
                 onClick={() => void abrirEdicao()}
                 disabled={ocupado}
                 data-testid="construtor.editar"
-                className="min-w-[112px] max-sm:h-11 max-sm:w-full"
+                className="min-w-[112px] max-[641px]:h-11 max-[641px]:w-full"
               >
                 Editar
               </Button>
@@ -621,7 +621,7 @@ export function ConstrutorJanela({ alvo, onClose, aoSalvarNovo }: PropsConstruto
                 onClick={() => void salvarRascunho()}
                 disabled={ocupado}
                 data-testid="construtor.salvar"
-                className="min-w-[112px] max-sm:h-11 max-sm:w-full"
+                className="min-w-[112px] max-[641px]:h-11 max-[641px]:w-full"
               >
                 {acoes.criarESalvar.isPending || acoes.salvar.isPending ? TEXTOS_JANELA.salvando : 'Salvar rascunho'}
               </Button>
@@ -630,7 +630,7 @@ export function ConstrutorJanela({ alvo, onClose, aoSalvarNovo }: PropsConstruto
             {podeResultados && vigente && idSalvo ? (
               <a
                 href={`/pesquisa-resultados?id=${idSalvo}`}
-                className={cx(classesDoBotao('secondary'), 'max-sm:h-11 max-sm:w-full')}
+                className={cx(classesDoBotao('secondary'), 'max-[641px]:h-11 max-[641px]:w-full')}
                 data-testid="construtor.resultados"
               >
                 Resultados
@@ -642,7 +642,7 @@ export function ConstrutorJanela({ alvo, onClose, aoSalvarNovo }: PropsConstruto
               onClick={pedirFechar}
               disabled={ocupado}
               data-testid="construtor.cancelar"
-              className="min-w-[112px] max-sm:h-11 max-sm:w-full"
+              className="min-w-[112px] max-[641px]:h-11 max-[641px]:w-full"
             >
               {ro ? TEXTOS_JANELA.fechar : TEXTOS_JANELA.cancelar}
             </Button>
@@ -654,7 +654,7 @@ export function ConstrutorJanela({ alvo, onClose, aoSalvarNovo }: PropsConstruto
                 onClick={() => setConfirmaInativar(true)}
                 disabled={ocupado}
                 data-testid="construtor.inativar"
-                className="min-w-[112px] sm:ml-auto max-sm:h-11 max-sm:w-full"
+                className="min-w-[112px] min-[641px]:ml-auto max-[641px]:h-11 max-[641px]:w-full"
               >
                 Inativar
               </Button>
