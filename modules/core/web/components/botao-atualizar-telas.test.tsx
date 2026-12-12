@@ -245,6 +245,8 @@ describe('Comportamento padrão do botão Atualizar no RodapeFixo nas telas oper
   it('RecadosPage: Atualizar no RodapeFixo, Atualizando… + disabled e refetch de caixa, enviados e equipe', async () => {
     const htmlNormal = renderToStaticMarkup(createElement(RecadosPage));
     const rodape = extrairRodape(htmlNormal, 'recados.rodape');
+    expect(rodape).toContain('data-testid="recados.novo"');
+    expect(htmlNormal).not.toContain('data-testid="recados.titulo"');
     expect(rodape).toContain('data-testid="recados.atualizar"');
     expect(rodape).toContain('>Atualizar</button>');
 

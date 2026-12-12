@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage } from '@macuxi/platform-sdk/web';
-import { Button, ErrorBlock, LoadingBlock, MenuAcoes, Notice } from '@macuxi/ui/web';
+import { JanelaCadastro, RodapeCadastro, ErrorBlock, LoadingBlock, MenuAcoes, Notice } from '@macuxi/ui/web';
 import type { AusenciaUsuario } from '../../../contracts';
 import { CLASSE_CAMPO_BKO } from '../../lib/classes';
 import { dataCivilBr } from '../../lib/rastreamento';
@@ -23,6 +23,7 @@ export function AusenciasPanel({ cliente }: { cliente?: ApiRastreamento }) {
   const qc = useQueryClient();
   const equipe = useSellersDeCampo();
   const q = useQuery({ queryKey: CHAVE_AUSENCIAS, queryFn: () => apiR.ausencias() });
+  const [aberto, setAberto] = useState(false);
   const [usuario, setUsuario] = useState('');
   const [de, setDe] = useState('');
   const [ate, setAte] = useState('');
@@ -32,6 +33,7 @@ export function AusenciasPanel({ cliente }: { cliente?: ApiRastreamento }) {
   const cadastrar = useMutation({
     mutationFn: apiR.cadastrarAusencia,
     onSuccess: async () => {
+      setAberto(false);
       setDe('');
       setAte('');
       setAviso({ tom: 'success', texto: 'Ausência cadastrada.' });
@@ -56,35 +58,11 @@ export function AusenciasPanel({ cliente }: { cliente?: ApiRastreamento }) {
   return (
     <div className="flex flex-col gap-4" data-testid={`${P}.painel`}>
       {q.isError && <ErrorBlock message={errorMessage(q.error)} onRetry={() => void q.refetch()} />}
-      {aviso && (
+      {!aberto && aviso && (
         <Notice tone={aviso.tom} onClose={() => setAviso(null)}>
           <span data-testid={`${P}.aviso`}>{aviso.texto}</span>
         </Notice>
       )}
-      <div className="flex flex-wrap items-end gap-4 text-[13px]">
-        <label className="flex flex-col gap-1 font-semibold text-ink">
-          Usuário
-          <select value={usuario} onChange={(e) => setUsuario(e.target.value)} className={`${CLASSE_CAMPO_BKO} min-w-[220px]`} data-testid={`${P}.usuario`}>
-            <option value="">Escolha o usuário</option>
-            {(equipe.data ?? []).map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 font-semibold text-ink">
-          De
-          <input type="date" value={de} onChange={(e) => setDe(e.target.value)} className={CLASSE_CAMPO_BKO} data-testid={`${P}.de`} />
-        </label>
-        <label className="flex flex-col gap-1 font-semibold text-ink">
-          Até
-          <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} className={CLASSE_CAMPO_BKO} data-testid={`${P}.ate`} />
-        </label>
-        <Button variant="primary" onClick={enviar} disabled={!pronto || cadastrar.isPending} data-testid={`${P}.cadastrar`}>
-          {cadastrar.isPending ? 'Cadastrando…' : 'Cadastrar ausência'}
-        </Button>
-      </div>
       {q.isPending && <LoadingBlock label="Carregando as ausências…" />}
       {q.data && q.data.length > 0 && (
         <table className="w-full border-collapse text-left text-[13px]" data-testid={`${P}.lista`}>
@@ -125,6 +103,50 @@ export function AusenciasPanel({ cliente }: { cliente?: ApiRastreamento }) {
           </tbody>
         </table>
       )}
+      {q.data?.length === 0 && <p className="m-0 text-[15px]">Nenhuma ausência cadastrada.</p>}
+      <RodapeCadastro testId="rastreamento.ausencias.rodape" novo={{ testId: `${P}.nova`, aoClicar: () => {
+        setUsuario('');
+        setDe('');
+        setAte('');
+        setAviso(null);
+        setAberto(true);
+      } }} />
+      <JanelaCadastro
+        open={aberto}
+        tamanho="media"
+        titulo="Nova ausência"
+        testId={P}
+        onClose={() => { setAberto(false); setAviso(null); }}
+        aoSalvar={enviar}
+        acaoSalvar={{ rotulo: 'Salvar', executando: 'Salvando…', testId: `${P}.cadastrar` }}
+        salvarDesligado={!pronto}
+        alterado={!!usuario || !!de || !!ate}
+        salvando={cadastrar.isPending}
+      >
+        {aviso && <Notice tone={aviso.tom} onClose={() => setAviso(null)}>{aviso.texto}</Notice>}
+        {equipe.isError && <ErrorBlock message={errorMessage(equipe.error)} onRetry={() => void equipe.refetch()} />}
+        <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+          <label className="flex min-w-0 flex-col gap-1 font-semibold text-ink sm:col-span-2">
+            Usuário
+            <select value={usuario} onChange={(e) => setUsuario(e.target.value)} className={`${CLASSE_CAMPO_BKO} min-w-[220px]`} data-testid={`${P}.usuario`}>
+              <option value="">Escolha o usuário</option>
+              {(equipe.data ?? []).map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex min-w-0 flex-col gap-1 font-semibold text-ink">
+            De
+            <input type="date" value={de} onChange={(e) => setDe(e.target.value)} className={CLASSE_CAMPO_BKO} data-testid={`${P}.de`} />
+          </label>
+          <label className="flex min-w-0 flex-col gap-1 font-semibold text-ink">
+            Até
+            <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} className={CLASSE_CAMPO_BKO} data-testid={`${P}.ate`} />
+          </label>
+        </div>
+      </JanelaCadastro>
     </div>
   );
 }

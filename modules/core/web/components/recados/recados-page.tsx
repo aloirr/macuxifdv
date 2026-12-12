@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { api, errorMessage } from '@macuxi/platform-sdk/web';
-import { Badge, Button, ErrorBlock, formatDataHoraCurta, LoadingBlock, MenuAcoes, Notice, PageHeader, Panel, RodapeFixo, SelectField } from '@macuxi/ui/web';
+import { Badge, Button, ErrorBlock, formatDataHoraCurta, JanelaCadastro, LoadingBlock, MenuAcoes, Notice, PageHeader, Panel, RodapeFixo, SelectField } from '@macuxi/ui/web';
 import { EnviarNotificacaoRespostaSchema, HierarquiaEquipeSchema, NotificacaoSyncSchema, RecadoDoDiaDesmarcadoSchema, RecadoDoDiaMarcadoSchema, RecadosEnviadosRespostaSchema, type NotificacaoSync } from '../../../contracts';
 import { useMe } from '../../lib/queries';
 import { ACAO_RECADO_DO_DIA, agruparPorEnvio, mensagemDoRecadoDoDia, podeMarcarRecadoDoDia } from '../../lib/recado-do-dia';
@@ -21,6 +21,7 @@ export function RecadosPage() {
   const pode = usePode('notificacao.enviar');
   const podeRecadoDoDia = usePode(ACAO_RECADO_DO_DIA);
   const fuso = useMe().data.tenant.timezone;
+  const [aberto, setAberto] = useState(false);
   const [titulo, setTitulo] = useState('');
   const [corpo, setCorpo] = useState('');
   const [prioridade, setPrioridade] = useState<'normal' | 'alta'>('normal');
@@ -44,6 +45,14 @@ export function RecadosPage() {
     queryFn: async () => RecadosEnviadosRespostaSchema.parse(await api('/core/notificacoes/enviadas?limite=100')).itens,
   });
 
+  const fechar = () => {
+    setAberto(false);
+    setTitulo('');
+    setCorpo('');
+    setPrioridade('normal');
+    setEscolhidos(new Set());
+    envioId.current = crypto.randomUUID();
+  };
   const valido = titulo.trim().length > 0 && corpo.trim().length > 0 && escolhidos.size > 0;
   const enviar = useMutation({
     mutationFn: async () =>
@@ -51,12 +60,9 @@ export function RecadosPage() {
         await api('/core/notificacoes', { method: 'POST', body: { id: envioId.current, usuario_ids: [...escolhidos], titulo: titulo.trim(), corpo: corpo.trim(), prioridade } }),
       ),
     onSuccess: (r) => {
-      setAviso({ tom: 'success', texto: r.criadas > 0 ? `Recado enviado para ${r.criadas} pessoa${r.criadas === 1 ? '' : 's'}. Chega no app no próximo sync.` : 'Este recado já tinha sido enviado.' });
-      envioId.current = crypto.randomUUID();
+      setAviso({ tom: 'success', texto: r.criadas > 0 ? `Recado enviado para ${r.criadas} pessoa${r.criadas === 1 ? '' : 's'}.` : 'Este recado já tinha sido enviado.' });
+      fechar();
       void enviados.refetch();
-      setTitulo('');
-      setCorpo('');
-      setEscolhidos(new Set());
     },
     onError: (e) => setAviso({ tom: 'danger', texto: errorMessage(e) }),
   });
@@ -91,18 +97,30 @@ export function RecadosPage() {
     <>
     <div className="flex w-full flex-col gap-5" data-testid="recados.tela">
       <PageHeader title="Recados" />
-      {aviso && (
+      {!aberto && aviso && (
         <Notice tone={aviso.tom} onClose={() => setAviso(null)}>
           {aviso.texto}
         </Notice>
       )}
       {pode && (
-        <Panel title="Novo recado">
+        <JanelaCadastro
+          open={aberto}
+          titulo="Novo recado"
+          tamanho="media"
+          testId="recados.janela"
+          onClose={() => { fechar(); setAviso(null); }}
+          aoSalvar={() => enviar.mutate()}
+          acaoSalvar={{ rotulo: 'Enviar recado', executando: 'Enviando…', testId: 'recados.enviar' }}
+          salvando={enviar.isPending}
+          salvarDesligado={!valido}
+          alterado={!!titulo || !!corpo || prioridade !== 'normal' || escolhidos.size > 0}
+        >
+          {aviso && <Notice tone={aviso.tom} onClose={() => setAviso(null)}>{aviso.texto}</Notice>}
           <form
             className="flex flex-col gap-3"
             onSubmit={(e) => {
               e.preventDefault();
-              if (valido) enviar.mutate();
+              if (valido && !enviar.isPending) enviar.mutate();
             }}
           >
             <label className="flex flex-col gap-1 text-[13px] font-semibold text-ink">
@@ -111,7 +129,7 @@ export function RecadosPage() {
             </label>
             <label className="flex flex-col gap-1 text-[13px] font-semibold text-ink">
               Mensagem
-              <textarea value={corpo} maxLength={1000} rows={4} onChange={(e) => setCorpo(e.target.value)} data-testid="recados.corpo" className="rounded-md border border-field bg-surface px-3 py-2 text-[13px]" />
+              <textarea value={corpo} maxLength={1000} rows={4} onChange={(e) => setCorpo(e.target.value)} data-testid="recados.corpo" className="rounded-md border border-field bg-surface px-3 py-2 text-[15px]" />
             </label>
             <SelectField label="Prioridade" value={prioridade} onChange={(e) => setPrioridade(e.target.value as 'normal' | 'alta')} data-testid="recados.prioridade">
               <option value="normal">Normal</option>
@@ -131,13 +149,8 @@ export function RecadosPage() {
                 ))}
               </div>
             </fieldset>
-            <div className="flex items-center gap-2 border-t border-line pt-3">
-              <Button type="submit" variant="primary" disabled={!valido || enviar.isPending} data-testid="recados.enviar">
-                {enviar.isPending ? 'Enviando…' : 'Enviar recado'}
-              </Button>
-            </div>
           </form>
-        </Panel>
+        </JanelaCadastro>
       )}
 
       {pode && (
@@ -237,6 +250,9 @@ export function RecadosPage() {
       </Panel>
     </div>
     <RodapeFixo testId="recados.rodape" rotulo="Ações de recados">
+      {pode && (
+        <Button variant="primary" data-testid="recados.novo" onClick={() => { setAviso(null); setAberto(true); }}>+ Novo</Button>
+      )}
       <BotaoAtualizar atualizando={atualizandoRecados} aoAtualizar={atualizarRecados} ariaLabel="Atualizar os recados" testId="recados.atualizar" />
     </RodapeFixo>
     </>
