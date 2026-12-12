@@ -79,7 +79,7 @@ export const consultaPedidosDaMeta = implementarConsulta(CONSULTA_PEDIDOS_DA_MET
                 coalesce(f.nota_total_cents, (select coalesce(sum((i->>'total_cents')::bigint), 0) from jsonb_array_elements(f.itens) i))::float8 as valor_cents
            from vendedor.pedido_faturamento f
            join vendedor.pedido p on p.tenant_id = f.tenant_id and p.id = f.pedido_id
-          where f.deleted_at is null and p.deleted_at is null and p.vendedor_id = any($1::uuid[])
+          where f.deleted_at is null and f.cancelada_em is null and p.deleted_at is null and p.vendedor_id = any($1::uuid[])
             and f.faturado_em >= $2::timestamptz and f.faturado_em < $3::timestamptz
          union all
          select p.vendedor_id, p.cliente_id, false, true, d.emitida_em, d.id, d.total_cents::float8

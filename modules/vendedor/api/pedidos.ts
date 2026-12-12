@@ -147,7 +147,7 @@ export async function lerNotasDoPedido(db: ClienteBanco, id: string): Promise<{ 
     await db.query<LinhaNotaFaturamento>(
       `select nota_numero, nota_serie, nota_chave_acesso, to_char(faturado_em at time zone 'UTC', ${UTC}) as faturado_em, parcial, nota_total_cents::float8 as nota_total_cents,
               coalesce((select sum((x->>'quantidade')::numeric) from jsonb_array_elements(itens) x), 0) as unidades
-         from vendedor.pedido_faturamento where pedido_id = $1 and deleted_at is null order by faturado_em, created_at`,
+         from vendedor.pedido_faturamento where pedido_id = $1 and deleted_at is null and cancelada_em is null order by faturado_em, created_at`,
       [id],
     )
   ).rows;

@@ -70,9 +70,9 @@ const COLUNAS_ITEM_FATURAMENTO = ', i.quantidade_faturada, i.quantidade_base, i.
 /** T-0054: quantas notas de faturamento e a última NF (usada na listagem/detalhe em pedidos.ts sem agregar JSON à toa). */
 export const JUNCAO_FATURAMENTO = `left join lateral (select count(*)::int as notas,
     (array_agg(f.nota_numero order by f.faturado_em desc, f.created_at desc))[1] as ultima
-    from vendedor.pedido_faturamento f where f.tenant_id = p.tenant_id and f.pedido_id = p.id and f.deleted_at is null) fat on true`;
+    from vendedor.pedido_faturamento f where f.tenant_id = p.tenant_id and f.pedido_id = p.id and f.deleted_at is null and f.cancelada_em is null) fat on true`;
 
-/** T-0054 (pull offline-first): inclui lista completa das notas (nº, série, chave 44 dígitos, valor, unidades) por pedido. */
+/** T-0054 (pull offline-first): inclui notas ativas (nº, série, chave de acesso, valor, unidades) por pedido. */
 const JUNCAO_FATURAMENTO_PULL = `left join lateral (select count(*)::int as notas,
     (array_agg(f.nota_numero order by f.faturado_em desc, f.created_at desc))[1] as ultima,
     coalesce(json_agg(json_build_object(
@@ -84,7 +84,7 @@ const JUNCAO_FATURAMENTO_PULL = `left join lateral (select count(*)::int as nota
       'total_cents', f.nota_total_cents::float8,
       'unidades', coalesce((select sum((x->>'quantidade')::numeric) from jsonb_array_elements(f.itens) x), 0)::float8
     ) order by f.faturado_em, f.created_at), '[]'::json) as faturamento_notas
-    from vendedor.pedido_faturamento f where f.tenant_id = p.tenant_id and f.pedido_id = p.id and f.deleted_at is null) fat on true`;
+    from vendedor.pedido_faturamento f where f.tenant_id = p.tenant_id and f.pedido_id = p.id and f.deleted_at is null and f.cancelada_em is null) fat on true`;
 
 
 const COLUNAS_ITEM = `i.id, ${ts('updated_at', 'i.')}, ${ts('deleted_at', 'i.')}, i.external_id,
