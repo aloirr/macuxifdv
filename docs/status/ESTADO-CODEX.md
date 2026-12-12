@@ -1,13 +1,19 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **11/12/2026 15h08 (Manaus, UTC−4)** — **Macuxi FDV `v1.0.83` + APKs Oficiais `v1.0.83` PUBLICADOS EM PRODUÇÃO + Paridade defensiva `Plataforma › Contas` (`PR #1394`) no `main`:**
-- **Produção ao vivo VM `macuxi` (`v1.0.83` + APKs `v1.0.83` via Esteira Turbo 100% OIDC):**
+Atualizado em **12/12/2026 06h36 (Manaus, UTC−4)** — **Macuxi FDV `v1.0.84` + APKs Oficiais `v1.0.84` PUBLICADOS EM PRODUÇÃO na VM `macuxi` + Simulador `v1.0.23`:**
+- **Produção ao vivo VM `macuxi` (`v1.0.84` + APKs `v1.0.84` via Esteira Turbo 100% OIDC):**
+  - `producao-liberar` (`48904859151`, SHA `b45b0e9b`) → Issue `#1399` aprovada (`producao-aprovar` `48921200777`) → `producao-publicar` (`48921263100`, 100% verde): pacote offline assinado Ed25519 aplicado na VM `macuxi` + **APKs Android `v1.0.84`** (`campo v1.0.84` e `gestao v1.0.84`) compilados e publicados no S3 privado via 100% OIDC.
+  - **Entregas incluídas em `v1.0.84`:** `T-0256` (`#1392` `scripts/ci/guardiao-exec.mjs`), **PR `#1394`** (`engenheiro-software`, blindagem defensiva `normalizarEmailConta` em `Plataforma › Contas`, Paridade 1:1 com ERP `v0.3.84`), **PR `#1396`** (`05fa7d62`, correção de revisões de pré-cadastro e cursores por conexão ERP, alinhada ao ERP `PR #1736`) e **PR `#1397`** (`b45b0e9b`, isolamento da fixture DB de exclusão de empresa).
+- **Ecossistema alinhado:** **Macuxi ERP + Mail `v0.3.84`** (`bcc8e937`, migração `0152`, `PR #1736` já no `main`) e **Macuxi Simulador `v1.0.23`** (`e61fe76`, PR `#30` saldo por depósito + bancos isolados por perfil e PR `#31`, `MacuxiSimulador.zip`). Zero PRs e zero issues abertas.
+
+## Estado anterior consolidado (`11/12/2026 15h08 Manaus`) — **Macuxi FDV `v1.0.83` + APKs Oficiais `v1.0.83` PUBLICADOS EM PRODUÇÃO + Paridade defensiva `Plataforma › Contas` (`PR #1394`) no `main`:**
+- **Produção ao vivo VM `macuxi` (anterior — `v1.0.83` + APKs `v1.0.83` via Esteira Turbo 100% OIDC):**
   - `producao-liberar` (`48827636594`, SHA `d64e8ad4`, reunindo `T-0254` campos obrigatórios + `Plataforma › E-mail` unificado e `T-0255` chaves naturais limpas nos guias) → Issue `#1391` aprovada → `producao-publicar` (`48838671766`, aplicado offline na VM `macuxi` em **`1m24s`** via S3 + Ed25519, 4 provas pós-deploy OK, `https://fdv.macuxifdv.com.br/v1/saude` respondendo **`v1.0.83`**, `https://biblioteca.macuxifdv.com.br/` ativa).
   - **APKs Android `v1.0.83` publicados no S3 privado via 100% OIDC:** `Campo-Oficial-v1.0.83.apk` (`79.384.938 B`, SHA-256 `2bdc86cd...2123075`) e `Gestao-Oficial-v1.0.83.apk` (`79.398.678 B`, SHA-256 `bfb0b8b2...d1bfed9`). Recado `R-20261211-175633-gerente-projetos`.
-- **Evoluções no `main` após `v1.0.83` (`main@b59b5fff`, prontas para `v1.0.84`):**
+- **Evoluções no `main` após `v1.0.83` (`main@b59b5fff`, já publicadas em `v1.0.84`):**
   - `T-0256` (`PR #1392` `engenheiro-software`): `scripts/ci/guardiao-exec.mjs` (operação do Codex na nuvem sem Desktop compartilhado).
   - **PR `#1394`** (`engenheiro-software`): blindagem defensiva `normalizarEmailConta` em `apps/api/src/contas-portal.ts` (Paridade 1:1 com ERP `PR #1733`, que já está no ar em `v0.3.84` junto com a migração `0152`). Recado `R-20261211-181645-gerente-projetos`.
-- **Simulador Windows:** **`v1.0.22`** (`MacuxiSimulador.zip`) publicado em `aloirr/macuxifdv-simulador`. Zero PRs e zero issues abertas.
+- **Simulador Windows (anterior):** **`v1.0.22`** (`MacuxiSimulador.zip`) publicado em `aloirr/macuxifdv-simulador`. Zero PRs e zero issues abertas.
 
 ## Estado anterior consolidado (`11/12/2026 13h56 Manaus`) — **`T-0256` CONCLUÍDA NO `main` (Paridade 1:1 com `T-0244` no ERP): Fim de Login em Desktop Compartilhado no Codex (`scripts/ci/guardiao-exec.mjs`) + `v1.0.83` em Produção:**
 - **Operação do Codex na nuvem sem Desktop compartilhado (`T-0256`):**
