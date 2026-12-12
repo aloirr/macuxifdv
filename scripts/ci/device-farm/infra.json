@@ -1,0 +1,77 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "FDV Android - projeto isolado e GitHub OIDC sem execucao em aparelhos",
+  "Resources": {
+    "Projeto": {
+      "Type": "AWS::DeviceFarm::Project",
+      "Properties": { "Name": "macuxi-fdv-homologacao", "DefaultJobTimeoutMinutes": 5 }
+    },
+    "Acesso": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": "macuxi-fdv-device-farm",
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [{
+            "Effect": "Allow",
+            "Principal": { "Federated": "arn:aws:iam::883332786767:oidc-provider/token.actions.githubusercontent.com" },
+            "Action": "sts:AssumeRoleWithWebIdentity",
+            "Condition": {
+              "StringEquals": {
+                "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+                "token.actions.githubusercontent.com:repository_id": "1440764284",
+                "token.actions.githubusercontent.com:job_workflow_ref": "aloirr/macuxifdv/.github/workflows/device-farm-aws.yml@refs/heads/main",
+                "token.actions.githubusercontent.com:sub": [
+                  "repo:aloirr@29822524/macuxifdv@1440764284:ref:refs/heads/main",
+                  "repo:aloirr/macuxifdv:ref:refs/heads/main"
+                ]
+              }
+            }
+          }]
+        },
+        "Policies": [{
+          "PolicyName": "HomologacaoSemAparelho",
+          "PolicyDocument": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Deny",
+                "Action": ["devicefarm:ScheduleRun", "devicefarm:CreateRemoteAccessSession", "devicefarm:PurchaseOffering", "devicefarm:RenewOffering"],
+                "Resource": "*"
+              },
+              {
+                "Effect": "Allow",
+                "Action": "devicefarm:GetAccountSettings",
+                "Resource": "*",
+                "Condition": { "StringEquals": { "aws:RequestedRegion": "us-west-2" } }
+              },
+              {
+                "Effect": "Allow",
+                "Action": "cloudformation:DescribeStacks",
+                "Resource": { "Ref": "AWS::StackId" }
+              },
+              {
+                "Effect": "Allow",
+                "Action": ["devicefarm:GetProject", "devicefarm:CreateUpload"],
+                "Resource": { "Fn::GetAtt": ["Projeto", "Arn"] }
+              },
+              {
+                "Effect": "Allow",
+                "Action": "devicefarm:GetUpload",
+                "Resource": { "Fn::Sub": ["arn:aws:devicefarm:us-west-2:${AWS::AccountId}:upload:${Id}/*",
+                  { "Id": { "Fn::Select": [6, { "Fn::Split": [":", { "Fn::GetAtt": ["Projeto", "Arn"] }] }] } }] }
+              },
+              {
+                "Effect": "Allow",
+                "Action": ["devicefarm:GetRun", "devicefarm:ListArtifacts"],
+                "Resource": { "Fn::Sub": ["arn:aws:devicefarm:us-west-2:${AWS::AccountId}:run:${Id}/*",
+                  { "Id": { "Fn::Select": [6, { "Fn::Split": [":", { "Fn::GetAtt": ["Projeto", "Arn"] }] }] } }] }
+              }
+            ]
+          }
+        }]
+      }
+    }
+  },
+  "Outputs": { "ProjetoArn": { "Value": { "Fn::GetAtt": ["Projeto", "Arn"] } } }
+}

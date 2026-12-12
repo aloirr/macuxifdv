@@ -1,0 +1,85 @@
+# A confiança IAM confere o job_workflow_ref deste workflow reutilizável.
+name: Device Farm — acesso temporário
+
+on:
+  workflow_call:
+    inputs:
+      operacao:
+        type: string
+        required: true
+      destinatario:
+        type: string
+        required: true
+      build:
+        type: string
+      versao:
+        type: string
+      execucao:
+        type: string
+
+permissions: {}
+
+jobs:
+  conferir:
+    if: >-
+      github.repository == 'aloirr/macuxifdv' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.workflow_ref == 'aloirr/macuxifdv/.github/workflows/device-farm.yml@refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      DESTINATARIO: ${{ inputs.destinatario }}
+      OPERACAO: ${{ inputs.operacao }}
+      RUN_ID: ${{ inputs.build }}
+      VERSAO: ${{ inputs.versao }}
+      EXECUCAO: ${{ inputs.execucao }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version-file: .nvmrc
+      # O repositório é público. Até o saldo fica no relatório cifrado.
+      - name: Validar chave pública antes de acessar os artefatos ou a AWS
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          [[ "$DESTINATARIO" =~ ^age1[a-z0-9]+$ ]] || exit 1
+          curl --fail --silent --show-error --location --proto '=https' --max-time 60 \
+            https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz -o age.tar.gz
+          echo '63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  age.tar.gz' | sha256sum -c
+          tar -xzf age.tar.gz age/age
+          age/age -r "$DESTINATARIO" </dev/null >/dev/null
+      - name: Conferir parâmetros e baixar apenas APK de homologação
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/device-farm.mjs conferir
+      - name: Obter sessão de 15 minutos para o Device Farm
+        uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        with:
+          aws-region: us-west-2
+          allowed-account-ids: '883332786767'
+          role-to-assume: arn:aws:iam::883332786767:role/macuxi-fdv-device-farm
+          role-session-name: FDV-${{ github.run_id }}-${{ github.run_attempt }}
+          role-duration-seconds: 900
+          unset-current-credentials: true
+      - name: Consultar franquia e executar a operação sem alocar dispositivos
+        run: node scripts/ci/device-farm.mjs aws
+      - name: Cifrar o relatório e as evidências
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          tar -czf - evidencias-fdv | age/age -r "$DESTINATARIO" -o fdv.tar.gz.age
+      - name: Guardar somente o pacote cifrado por um dia
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: device-farm-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fdv.tar.gz.age
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0

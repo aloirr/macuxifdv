@@ -1,0 +1,41 @@
+name: Device Farm — homologação Android
+
+on:
+  workflow_dispatch:
+    inputs:
+      operacao:
+        description: Operação sem reservar aparelho
+        type: choice
+        options: [saldo, campo, gestao, evidencias]
+        default: saldo
+        required: true
+      destinatario:
+        description: Chave pública age do destinatário do relatório (age1...)
+        type: string
+        required: true
+      build:
+        description: Para Campo ou Gestão, ID do android-build de homologação
+        type: string
+      versao:
+        description: Para Campo ou Gestão, versão X.Y.Z
+        type: string
+      execucao:
+        description: Para evidências, ARN de uma execução já concluída
+        type: string
+
+permissions: {}
+
+jobs:
+  homologacao:
+    if: github.repository == 'aloirr/macuxifdv' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/device-farm-aws.yml
+    with:
+      operacao: ${{ inputs.operacao }}
+      destinatario: ${{ inputs.destinatario }}
+      build: ${{ inputs.build }}
+      versao: ${{ inputs.versao }}
+      execucao: ${{ inputs.execucao }}
