@@ -163,6 +163,32 @@ export function esquecerRetratoCatalogo(tenantId?: string): void {
   }
 }
 
+// O primeiro pull de um catálogo grande dá tempo de montar o índice antes da primeira
+// busca. Uma só carga especulativa por processo, sem expulsar um retrato que já está em uso.
+let antecipando = false;
+export function anteciparRetratoCatalogo(ctx: ContextoBase): void {
+  const tenant = ctx.usuario.tenant_id;
+  const geracao = geracaoDe(tenant);
+  const precisa = () => geracaoDe(tenant) === geracao && RETRATOS.size < MAX_TENANTS_RETRATO && !RETRATOS.has(tenant);
+  if (antecipando || !precisa()) return;
+  antecipando = true;
+  const carregar = async () => {
+    try {
+      if (!precisa()) return;
+      // Transação própria com a RLS da empresa. A busca normal pode ter começado enquanto esperávamos a conexão.
+      await ctx.comTenant(async (db, tx) => {
+        if (precisa()) await criarRepositorioPostgres()(ctx, db, tx).produtosEmCache!();
+      });
+    } catch {
+      ctx.log.warn({ evento: 'catalogo.antecipacao_falhou' }, 'A busca vai carregar o catálogo sob demanda.');
+    } finally {
+      antecipando = false;
+    }
+  };
+  const temporizador = setTimeout(() => void carregar(), ATRASO_RENOVACAO_MS);
+  (temporizador as unknown as { unref?: () => void }).unref?.();
+}
+
 async function lerProdutos(db: ClienteBanco, tx: TransacaoTenant, marcas: ResolvedorMarcas): Promise<ProdutoCatalogo[]> {
   return enriquecer(db, await cadastroDoCore(tx, await idsComPreco(db)), await marcas(tx, db));
 }

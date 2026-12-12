@@ -86,14 +86,14 @@ export class ContadorVeiculos {
   private readonly nomes = new Map<string, number>();
   private readonly aplicacoes = new Map<string, number>();
 
-  acrescentar(f: FonteVeiculo): void {
-    this.contar(f.nomeEDescricao, this.nomes);
-    if (f.aplicacao !== '') this.contar(f.aplicacao, this.aplicacoes);
+  acrescentar(f: FonteVeiculo, palavrasAplicacao?: readonly string[]): void {
+    this.contar(palavrasInteiras(f.nomeEDescricao), this.nomes);
+    if (f.aplicacao !== '') this.contar(palavrasAplicacao ?? palavrasInteiras(f.aplicacao), this.aplicacoes);
   }
 
-  private contar(texto: string, destino: Map<string, number>): void {
+  private contar(palavras: readonly string[], destino: Map<string, number>): void {
     const vistas = new Set<string>();
-    for (const p of palavrasInteiras(texto)) {
+    for (const p of palavras) {
       if (soLetras(p) && !vistas.has(p)) {
         vistas.add(p);
         destino.set(p, (destino.get(p) ?? 0) + 1);

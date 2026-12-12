@@ -4,6 +4,7 @@
  */
 import type { ClienteBanco, ContextoBase, TransacaoTenant } from '@macuxi/platform-sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { provedoresSyncCatalogo } from './sync';
 import { criarRepositorioPostgres, esquecerRetratoCatalogo, RECONFERENCIA_RETRATO_MS, SEM_MARCAS, TTL_RETRATO_MS } from './repositorio-postgres';
 
 const TENANT = '0ca00000-0000-4000-8000-0000000000a1';
@@ -118,6 +119,61 @@ describe('Catálogo: retrato renovado em segundo plano (T-0119, stale-while-reva
     vi.useFakeTimers();
   });
   afterEach(() => vi.useRealTimers());
+
+  const puxarConteudo = provedoresSyncCatalogo.find((p) => p.entidade.nome === 'produto_conteudo')!.puxar!;
+  const pedido = { desde: null, ate: '2026-12-12T00:00:00Z', limite: 100 }; // hora-fixa-ok: horizonte do teste
+
+  function contextoDeCarga(tamanho: number, falha = false) {
+    const linhas = Array.from({ length: tamanho }, (_, i) => ({ id: String(i) }));
+    const consultar = vi.fn(async () => {
+      if (falha) throw new Error('Core indisponível');
+      return { produtos: [{ id: PRODUTO, sku: 'SKU1', nome: 'Carregado', unidade: 'UN', ativo: true }] };
+    });
+    const db = {
+      query: async (sql: string) => ({
+        rows: sql.includes('limit $4') ? linhas : sql.includes('distinct produto_id') ? [{ produto_id: PRODUTO }] : [],
+      }),
+    } as unknown as ClienteBanco;
+    const ctx = {
+      usuario: { tenant_id: TENANT },
+      agora: () => new Date(pedido.ate),
+      comTenant: (fn: (d: ClienteBanco, t: TransacaoTenant) => Promise<unknown>) => fn(db, { consultar } as unknown as TransacaoTenant),
+      log: { warn: vi.fn() },
+    } as unknown as ContextoBase;
+    return { ctx, consultar };
+  }
+
+  it('RN-CAT-01: primeira página cheia antecipa um único retrato, sem segurar o pull nem compartilhar entre empresas', async () => {
+    const { ctx, consultar } = contextoDeCarga(100);
+    await Promise.all([puxarConteudo(ctx, pedido), puxarConteudo(ctx, pedido)]);
+    expect(consultar).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(consultar).toHaveBeenCalledTimes(1);
+    const core = { nome: 'Outra', espera: null };
+    expect((await repositorio(core).produtosEmCache!())[0]!.nome).toBe('Carregado');
+    expect((await repositorio(core, 'outro').produtosEmCache!())[0]!.nome).toBe('Outra');
+  });
+
+  it('RN-CAT-01: páginas curtas, deltas e invalidação durante a espera não iniciam carga', async () => {
+    const curta = contextoDeCarga(1);
+    const cheia = contextoDeCarga(100);
+    await puxarConteudo(curta.ctx, pedido);
+    await puxarConteudo(cheia.ctx, { ...pedido, desde: { id: PRODUTO, updated_at: pedido.ate } });
+    await vi.advanceTimersByTimeAsync(2_000);
+    await puxarConteudo(cheia.ctx, pedido);
+    esquecerRetratoCatalogo(TENANT);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(curta.consultar).not.toHaveBeenCalled();
+    expect(cheia.consultar).not.toHaveBeenCalled();
+  });
+
+  it('RN-CAT-01: falha no aquecimento não impede nova leitura do catálogo', async () => {
+    const { ctx, consultar } = contextoDeCarga(100, true);
+    await puxarConteudo(ctx, pedido);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(consultar).toHaveBeenCalledTimes(1);
+    expect((await repositorio({ nome: 'Recuperado', espera: null }).produtosEmCache!())[0]!.nome).toBe('Recuperado');
+  });
 
   it('RF-CAT-01 (T-0119): TTL vencido e versão igual — serve o mesmo retrato e não relê o cadastro', async () => {
     const core: Core = { nome: 'V1', espera: null, versao: '2026-11-11 10:00:00+00' };

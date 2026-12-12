@@ -8,7 +8,7 @@ import { AVISO_BUSCA_OFFLINE } from '../../domain/ia';
 import { MENSAGEM_SEM_PRECO_CLIENTE } from '../../domain/preco';
 import { MENSAGEM_SEM_PRECO_CATALOGO } from '../../domain/vitrine';
 import { FILIAL_DEMO, idDemo, idProdutoDemo, ITENS_PRECO_DEMO, PRODUTOS_SEED_DEMO, TABELA_ATACADO_DEMO, TABELA_VAREJO_DEMO } from '../../fixtures/base-demo';
-import { arvoreLocal, buscarLocal, esquecerMemoriaLocal, estoqueLocalDosProdutos, fichaLocal, filialDeCadastroLocal, filtrosLocais, ID_INDICE_BUSCA, LIMIAR_PRESELECAO_FTS, LIMIAR_SEM_VARREDURA, preselecionar, produtosDaNavegacao, situacaoDoCatalogoNoPedido, vitrineLocal, type LeitorLocal } from './local';
+import { arvoreLocal, buscarLocal, esquecerMemoriaLocal, estoqueLocalDosProdutos, fichaLocal, filialDeCadastroLocal, filtrosLocais, ID_INDICE_BUSCA, LIMIAR_PRESELECAO_FTS, LIMIAR_SEM_VARREDURA, preselecionar, produtosDaNavegacao, produtosLocais, situacaoDoCatalogoNoPedido, vitrineLocal, type LeitorLocal } from './local';
 
 const relogio = criarRelogio();
 const QUANDO = relogio.relativo({ horas: -3 }).toISOString();
@@ -409,6 +409,28 @@ describe('leituras do motor com versão (T-0052-B4)', () => {
     return { l, lidas, porCampo, versoes };
   }
   const buscar = (l: LeitorLocal, q = 'café') => buscarLocal(l, { ...entrada, q, limit: 20, offset: 0, offline: true });
+
+  it('RN-CAT-09: a aba e o pedido reaproveitam a montagem sem marcas e separam a referência quando o cadastro muda', async () => {
+    esquecerMemoriaLocal();
+    const dados = linhasDemo();
+    const id = dados.produto![0]!.id;
+    dados.produto_referencia = [base('ref', { produto_id: id, marca_id: 'm1', marca_nome: 'Retrato', codigo: 'Z12', ordem: 1 })];
+    const { l, lidas, versoes } = leitorVersionado(dados);
+    const pedido = () => produtosLocais(l, { lerConcorrente: false });
+    const produtos = await pedido();
+    expect(lidas).not.toContain('marca_concorrente');
+    expect(await produtosLocais(l)).toBe(produtos);
+    expect(lidas.filter((e) => e === 'produto_conteudo')).toHaveLength(1);
+
+    dados.marca_concorrente = [base('m1', { nome: 'Cadastro', ativo: true })];
+    versoes.set('marca_concorrente', 2);
+    expect((await produtosLocais(l))[0]!.referencias?.[0]?.marca_nome).toBe('Cadastro');
+    expect((await pedido())[0]!.referencias?.[0]?.marca_nome).toBe('Retrato');
+    dados.produto = [];
+    versoes.set('produto', 3);
+    expect(await pedido()).toEqual([]);
+    expect(await produtosLocais(l)).toEqual([]);
+  });
 
   it('RF-CAT-02: produtos, atributos e sinônimos só são relidos quando a versão das linhas muda', async () => {
     esquecerMemoriaLocal();
