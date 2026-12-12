@@ -39,18 +39,29 @@ import {
 import { estadoBanco, semBanco } from '@macuxi/db/teste/estado';
 import {
   ASSUNTOS_EMAIL,
+  arquivoDoUsuario,
+  criarArmazenamentoSqlite,
+  criarMotorSync,
+  criarRegistroSync,
+  type MotorSync,
   CODIGO_PERFIL_SEM_BKO,
   ListaAdminsDaEmpresaSchema,
   mensagemPerfilForaDoApp,
   RedefinirSenhaAdminRespostaSchema,
   type Perfil,
 } from '@macuxi/platform-sdk';
+import { manifest as manifestoCore } from '@macuxi/core/manifest';
+import { criarDriverNode } from '@macuxi/platform-sdk/sqlite-node';
+import { ApiClient } from '../../../apps/mobile/src/services/api';
+import { transporteV1 } from '../../../apps/mobile/src/services/transporte';
+import { entidadesNotificacao } from '../../../modules/core/app/lib/entidades-notificacao';
+import { comandoDeLeitura } from '../../../modules/core/app/lib/notificacoes';
 import type { LightMyRequestResponse } from 'fastify';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { opcoesLogger } from '../../../apps/api/src/config';
 import { camposDeFilial } from '../apoio/filial-usuario';
 import { A, B, comToken, EMAIL_VENDEDOR_A, EMAIL_VENDEDOR_B, emailNoTenant, erroDe, novoIp, SEGREDO_JWT, SENHA, subirApi, type ApiDeTeste, type Tenant } from '../apoio/api';
@@ -991,7 +1002,90 @@ describe.skipIf(semBanco())('T-0094 acesso por perfil e ciclo de senha (critéri
       expect((await usuarioNoBanco(idA)).sessao_versao).toBe(1);
     });
 
-    it.todo('app: a sessão encerrada pela troca volta ao login SEM apagar a fila de envio; o mesmo usuário sobe a fila (teste de app do engenheiro-apps, fatia W)');
+    it('app: 401 após a troca exige login, preserva a fila SQLite e só a conta de origem envia a leitura', async () => {
+      const conta = EM('fila');
+      const controle = EM('controle');
+      const novaSenha = 'Fila#Atualizada-T0094';
+      segredos.push(novaSenha);
+      emailsPessoais.push(conta, controle);
+      const criar = (e: string) => criarUsuarioNoTenant(api.admin, { tenantId: A.tenantId, email: e, nome: 'Vendedor Fictício', senha: SENHA_NOVA, perfil: 'vendedor' });
+      const usuario = await criar(conta);
+      await criar(controle);
+      const entrar = async (e: string, senha: string) => sessaoDe(await api.entrar(e, { app: 'campo', senha }));
+      const anterior = await entrar(conta, SENHA_NOVA);
+      const envio = randomUUID();
+      const recado = await api.chamar(tokenAdminA, {
+        method: 'POST', url: '/v1/core/notificacoes',
+        payload: { id: envio, titulo: 'Recado de teste', corpo: 'Conferir a lista.', usuario_ids: [usuario] },
+      });
+      expect(recado.statusCode, recado.body).toBe(200);
+      const noServidor = async () =>
+        (await api.admin.query<{ id: string; lida_em: Date | null }>('select id, lida_em from core.notificacao where envio_id = $1 and usuario_id = $2', [envio, usuario])).rows;
+      const [linha] = await noServidor();
+      const leitura = comandoDeLeitura(linha!.id, new Date(), randomUUID);
+      const pasta = await mkdtemp(join(tmpdir(), 'fila-t0094-'));
+      const envios: number[] = [];
+      const renovacoes: number[] = [];
+      // Só a rede é simulada. O cliente e o transporte do app recebem as respostas do Fastify real.
+      const rede = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, opcoes) => {
+        if (String(url) !== 'https://app.invalid/v1/sync/push' || opcoes?.method !== 'POST') throw new Error('Rota inesperada');
+        const r = await api.app.inject({ method: 'POST', url: '/v1/sync/push', headers: opcoes.headers as Record<string, string>, payload: String(opcoes.body) });
+        envios.push(r.statusCode);
+        return new Response(r.body, { status: r.statusCode });
+      });
+      const comAparelho = async (sessao: SessaoResposta, executar: (motor: MotorSync) => Promise<void>) => {
+        const arquivo = arquivoDoUsuario({ usuarioId: sessao.usuario.id, tenantId: sessao.tenant.id });
+        const armazenamento = criarArmazenamentoSqlite(criarDriverNode(join(pasta, arquivo!)));
+        try {
+          const registro = criarRegistroSync([manifestoCore]);
+          for (const entidade of entidadesNotificacao) registro.registrar(entidade);
+          const cliente = new ApiClient('https://app.invalid/v1', sessao.access_token, async () => {
+            const r = await refresh(sessao.refresh_token);
+            renovacoes.push(r.statusCode);
+            return r.statusCode === 200 ? RefreshRespostaSchema.parse(r.json()).access_token : null;
+          });
+          const motor = criarMotorSync({ registro, armazenamento, transporte: transporteV1(() => cliente) });
+          await motor.carregar();
+          await motor.aplicarModulosAtivos(['core']);
+          await executar(motor);
+        } finally {
+          // A saída do app fecha o arquivo, sem limpar o aparelho.
+          await armazenamento.fechar();
+        }
+      };
+      try {
+        await comAparelho(anterior, async (motor) => {
+          await motor.enfileirar({ id: leitura.id, entidade: 'notificacao_leitura', payload: leitura });
+          sessaoDe(await trocar(conta, SENHA_NOVA, novaSenha, { app: 'campo' }));
+          await motor.enviar();
+          expect(envios).toEqual([401]);
+          expect(renovacoes).toEqual([401]);
+          expect(motor.estado().fila).toMatchObject([{ id: leitura.id, situacao: 'pendente', tentativas: 1 }]);
+        });
+        await comAparelho(await entrar(controle, SENHA_NOVA), async (motor) => {
+          expect(motor.estado().fila).toEqual([]);
+          await motor.enviar();
+          expect(envios).toEqual([401]);
+          expect(await noServidor()).toEqual([{ id: linha!.id, lida_em: null }]);
+        });
+        expect((await api.entrar(conta, { app: 'campo', senha: SENHA_NOVA })).statusCode).toBe(401);
+        const renovada = await entrar(conta, novaSenha);
+        await comAparelho(renovada, async (motor) => {
+          expect(motor.estado().fila).toMatchObject([{ id: leitura.id, situacao: 'pendente', tentativas: 1 }]);
+          await motor.enviar();
+          expect(motor.estado().fila).toEqual([]);
+        });
+        await comAparelho(renovada, async (motor) => {
+          expect(motor.estado().fila).toEqual([]);
+          await motor.enviar();
+        });
+        expect(envios).toEqual([401, 200]);
+        expect(await noServidor()).toEqual([{ id: linha!.id, lida_em: new Date(leitura.lida_em) }]);
+      } finally {
+        rede.mockRestore();
+        await rm(pasta, { recursive: true, force: true });
+      }
+    });
   });
 
   // ---------------------------------------------------------------------------------------------------------------- CS-08
