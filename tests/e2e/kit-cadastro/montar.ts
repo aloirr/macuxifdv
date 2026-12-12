@@ -1,7 +1,7 @@
 /**
  * Monta a página mínima do kit do cadastro (`pagina.ts`) numa pasta temporária: JS pelo esbuild e CSS pelo Tailwind do
  * `apps/web` (o mesmo `globals.css`, que já lê o kit por `@source`). `MACUXI_KIT_RAIZ` aponta outro checkout (ex.: o
- * worktree do branch do kit); sem ela, a raiz deste repositório. Devolve o `file://` do `index.html`.
+ * worktree do branch do kit); sem ela, a raiz deste repositório. Devolve o diretório da página local.
  */
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -51,5 +51,5 @@ export async function montarPagina(): Promise<string> {
     '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
       '<link rel="stylesheet" href="pagina.css"></head><body><div id="raiz"></div><script src="pagina.js"></script></body></html>',
   );
-  return `file://${path.join(saida, 'index.html')}`;
+  return saida;
 }
