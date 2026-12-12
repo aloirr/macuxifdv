@@ -1,6 +1,12 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **12/12/2026 11h22 (Manaus, UTC−4)**.
+Atualizado em **12/12/2026 18h45 (Manaus, UTC−4)**.
+
+## AWS Device Farm para Campo e Gestão
+
+Alexandre autorizou a integração pelo GitHub Actions com OIDC sem iniciar testes pagos. O lote de engenharia `dc865518` inclui a pilha dedicada, a leitura de saldo da AWS, o envio dos APKs de homologação e a coleta cifrada de evidências. A função nega agendamento, acesso remoto, compra e renovação. Nenhum dispositivo foi alocado.
+
+O fluxo depende de autorização nominal para o merge de governança, da criação da pilha `macuxi-fdv-device-farm` em Oregon e da primeira conferência de saldo no main. Procedimento em `scripts/ci/device-farm/README.md` no lote de engenharia. O saldo permanece desconhecido. A auditoria visual dos APKs em aparelho real segue pendente.
 
 ## Nova rodada da Thathy • cadastros, pedido e operação das telas
 
