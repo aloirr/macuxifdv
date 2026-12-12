@@ -50,6 +50,10 @@ export function repositorioRetornoErpMemoria(banco: BancoEmMemoria, tenantId: st
           itens: f.itens.map((i) => ({ sequencia: i.sequencia, quantidade: i.quantity, valor_cents: i.valor_cents })),
         }));
     },
+    async situacaoDaNota(pedidoId, numero, serie) {
+      return !sem && banco.faturamentos.some((f) => f.tenant_id === tenantId && f.pedido_id === pedidoId &&
+        f.nota_numero?.trim() === numero.trim() && (f.nota_serie?.trim() ?? '') === (serie?.trim() ?? '')) ? 'ativa' : null;
+    },
     async devolucoes(pedidoId) {
       return banco.devolucoes
         .filter((d) => d.tenant_id === tenantId && d.pedido_id === pedidoId && !d.deleted_at)

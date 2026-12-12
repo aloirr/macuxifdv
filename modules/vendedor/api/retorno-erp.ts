@@ -34,8 +34,9 @@ import {
   type ResumoFaturamento,
 } from '../domain';
 import type { OrderStatus } from '../domain/order';
-import { NotaPayload } from '../../integracao/contracts';
-import { EVENTO_NOTA_ATUALIZADA, EVENTO_RETORNO_ERP_CONSUMIDO, type RetornoErpConsumido } from './eventos-consumidos';
+import { planejarEstornoFaturamento, type NotaFaturamentoPedido } from '../domain/estorno-faturamento';
+import { NotaPayload, type PedidoFaturamentoEstornadoEvento } from '../../integracao/contracts';
+import { EVENTO_ESTORNO_FATURAMENTO, EVENTO_NOTA_ATUALIZADA, EVENTO_RETORNO_ERP_CONSUMIDO, type RetornoErpConsumido } from './eventos-consumidos';
 
 /** Persistência do faturamento, resumo no pull e notas no detalhe (migração 0013 no `main`). */
 export const FATURAMENTO_LIGADO = true;
@@ -105,6 +106,7 @@ export interface RepositorioRetornoErp {
   pedidoParaRetorno(id: string): Promise<PedidoParaRetorno | null>;
   /** `null` = sem a tabela do faturamento (antes da migração): acumulado desconhecido. */
   faturamentos(pedidoId: string): Promise<FaturamentoRegistrado[] | null>;
+  situacaoDaNota(pedidoId: string, numero: string, serie: string | null): Promise<'ativa' | 'estornada' | null>;
   devolucoes(pedidoId: string): Promise<Array<{ external_id: string; total_cents: number }>>;
   atualizarPedido(id: string, a: AtualizacaoDoPedido): Promise<void>;
   registrarLinhaDoTempo(id: string, l: LinhaDoTempo): Promise<void>;
@@ -116,6 +118,11 @@ export interface RepositorioRetornoErp {
   removerDevolucao(externalId: string, quando: string): Promise<string | null>;
   /** Resumo no pedido e nos itens (é o que o pull leva ao aparelho). */
   gravarResumo(pedidoId: string, r: ResumoFaturamento): Promise<void>;
+}
+
+interface RepositorioEstorno extends RepositorioRetornoErp {
+  notasParaEstorno(pedidoId: string): Promise<NotaFaturamentoPedido[] | null>;
+  gravarEstorno(notaId: string, eventoId: string, canceladaEm: string, motivo: string | null): Promise<void>;
 }
 
 export interface ContextoRetorno {
@@ -131,6 +138,14 @@ async function recalcularResumo(repo: RepositorioRetornoErp, pedido: PedidoParaR
   const r = resumoFaturamento(pedido.itens, fats, await repo.devolucoes(pedido.id));
   await repo.gravarResumo(pedido.id, r);
   return r;
+}
+
+async function registrarMudancaDeStatus(repo: RepositorioRetornoErp, pedido: PedidoParaRetorno, para: OrderStatus, ocorridoEm: string, motivo: string, ctx: ContextoRetorno) {
+  await repo.registrarLinhaDoTempo(pedido.id, { de: pedido.status, para, motivo, ocorrido_em: ocorridoEm });
+  await ctx.publicar(EVENTO_PEDIDO_STATUS_ALTERADO, {
+    pedido_id: pedido.id, vendedor_id: pedido.vendedor_id, de: statusDoContrato(pedido.status), para: statusDoContrato(para),
+    alterado_em: ocorridoEm, autor_id: null, motivo: motivo || null, pedido_numero: pedido.numero ?? null,
+  }, pedido.id);
 }
 
 // ---------------------------------------------------------------------------------------------------- retorno do ERP
@@ -152,11 +167,14 @@ export async function aplicarRetornoErp(repo: RepositorioRetornoErp, r: RetornoR
     ctx.log.warn({ pedido_id: r.pedido_uuid, codigo: 'pedido_inexistente', status_erp: r.status }, 'retorno do ERP de pedido desconhecido: ignorado');
     return { aplicado: false, motivo: 'pedido_inexistente' };
   }
+  const situacao = r.nota && (r.status === 'faturado_parcial' || r.status === 'faturado_total')
+    ? await repo.situacaoDaNota(pedido.id, r.nota.numero, r.nota.serie ?? null) : null;
+  if (situacao === 'estornada') return { aplicado: false, motivo: 'nota_ja_cancelada' };
   const plano = planejarRetornoErp(pedido.status, r, {
     posicao_operacional: pedido.posicao_operacional ?? null,
     criticas_erp: pedido.criticas_erp ?? null,
     itens_cortados_erp: pedido.itens_cortados_erp ?? null,
-  });
+  }, situacao === 'ativa');
   if (plano.acao === 'ignorar') {
     ctx.log.info({ pedido_id: pedido.id, codigo: plano.motivo, status_erp: r.status, status: pedido.status }, 'retorno do ERP ignorado');
     return { aplicado: false, motivo: plano.motivo };
@@ -177,12 +195,7 @@ export async function aplicarRetornoErp(repo: RepositorioRetornoErp, r: RetornoR
       : {}),
   });
   if (plano.muda_status) {
-    await repo.registrarLinhaDoTempo(pedido.id, { de: plano.de, para: plano.para, motivo: plano.texto_historico, ocorrido_em: r.ocorrido_em });
-    await ctx.publicar(
-      EVENTO_PEDIDO_STATUS_ALTERADO,
-      { pedido_id: pedido.id, vendedor_id: pedido.vendedor_id, de: statusDoContrato(plano.de), para: statusDoContrato(plano.para), alterado_em: r.ocorrido_em, autor_id: null, motivo: plano.texto_historico || null, pedido_numero: pedido.numero ?? null },
-      pedido.id,
-    );
+    await registrarMudancaDeStatus(repo, pedido, plano.para, r.ocorrido_em, plano.texto_historico, ctx);
   }
 
   let faturadoPublicado = false;
@@ -223,6 +236,35 @@ export async function aplicarRetornoErp(repo: RepositorioRetornoErp, r: RetornoR
     await recalcularResumo(repo, pedido);
   }
   return { aplicado: true, de: plano.de, para: plano.para, faturado_publicado: faturadoPublicado };
+}
+
+async function aplicarEstorno(repo: RepositorioEstorno, evento: PedidoFaturamentoEstornadoEvento, ctx: ContextoRetorno) {
+  const pedido = await repo.pedidoParaRetorno(evento.pedido_uuid);
+  if (!pedido) return;
+  const notas = await repo.notasParaEstorno(pedido.id);
+  if (!notas) return;
+  const plano = planejarEstornoFaturamento({
+    itensPedido: pedido.itens.map(({ sequencia, product_id, quantity }) => ({ sequencia, produto_id: product_id, quantidade: quantity })),
+    notas,
+    notaCancelar: evento,
+  });
+  if (plano.acao === 'ignorar') {
+    // Dois workers podem entregar o estorno antes da autorização. A outbox retomará após gravar a nota.
+    if (plano.motivo === 'nota_nao_encontrada') throw new Error('Estorno aguarda a nota fiscal do pedido');
+    return;
+  }
+  await repo.gravarEstorno(plano.notaCanceladaId, ctx.evento_id, plano.canceladaEm, plano.motivo);
+  if (pedido.status !== 'cancelled' && pedido.status !== 'rejected') {
+    await repo.atualizarPedido(pedido.id, {
+      status: plano.statusNovo, numero_erp: pedido.numero_erp, motivo_rejeicao: null, motivo_cancelamento: null,
+      atualiza_operacional: true, posicao_operacional: plano.posicaoOperacionalNova,
+      criticas_erp: pedido.criticas_erp ?? null, itens_cortados_erp: pedido.itens_cortados_erp ?? null,
+    });
+    if (pedido.status !== plano.statusNovo) {
+      await registrarMudancaDeStatus(repo, pedido, plano.statusNovo, evento.ocorrido_em, 'Nota fiscal estornada pelo ERP', ctx);
+    }
+  }
+  await recalcularResumo(repo, pedido);
 }
 
 // ---------------------------------------------------------------------------------------------------- devolução
@@ -267,7 +309,7 @@ const num = (v: unknown): number => (typeof v === 'number' ? v : Number(v));
  * quantidades na UNIDADE BASE (`pedido_item.quantidade_base`, preenchida por gatilho; o retorno do ERP também vem na base).
  * `faturamento: false` = só as tabelas anteriores (sem nota e sem resumo); `devolucao: false` = sem `pedido_devolucao`.
  */
-export function repositorioRetornoErpPg(db: ClienteBanco, opcoes: { faturamento?: boolean; devolucao?: boolean } = {}): RepositorioRetornoErp {
+export function repositorioRetornoErpPg(db: ClienteBanco, opcoes: { faturamento?: boolean; devolucao?: boolean } = {}): RepositorioEstorno {
   const comFaturamento = opcoes.faturamento ?? FATURAMENTO_LIGADO;
   const comDevolucao = opcoes.devolucao ?? DEVOLUCAO_LIGADA;
   return {
@@ -302,7 +344,7 @@ export function repositorioRetornoErpPg(db: ClienteBanco, opcoes: { faturamento?
       const rows = (
         await db.query<{ nota_numero: string | null; nota_total_cents: number | null; faturado_em: string; itens: Array<{ sequencia: number; quantidade: number; total_cents?: number | null }> }>(
           `select nota_numero, nota_total_cents::float8 as nota_total_cents, to_char(faturado_em at time zone 'UTC', ${UTC}) as faturado_em, itens
-             from vendedor.pedido_faturamento where pedido_id = $1 and deleted_at is null order by faturado_em, created_at`,
+             from vendedor.pedido_faturamento where pedido_id = $1 and deleted_at is null and cancelada_em is null order by faturado_em, created_at`,
           [pedidoId],
         )
       ).rows;
@@ -312,6 +354,37 @@ export function repositorioRetornoErpPg(db: ClienteBanco, opcoes: { faturamento?
         faturado_em: f.faturado_em,
         itens: (f.itens ?? []).map((i) => ({ sequencia: num(i.sequencia), quantidade: num(i.quantidade), valor_cents: i.total_cents === null || i.total_cents === undefined ? null : num(i.total_cents) })),
       }));
+    },
+    async situacaoDaNota(pedidoId, numero, serie) {
+      if (!comFaturamento) return null;
+      const { rows } = await db.query<{ estornada: boolean }>(
+        `select cancelada_em is not null as estornada from vendedor.pedido_faturamento
+          where pedido_id = $1 and btrim(nota_numero) = btrim($2) and coalesce(btrim(nota_serie), '') = coalesce(btrim($3), '')
+            and deleted_at is null order by cancelada_em nulls first limit 1`,
+        [pedidoId, numero, serie],
+      );
+      return rows[0] ? (rows[0].estornada ? 'estornada' : 'ativa') : null;
+    },
+    async notasParaEstorno(pedidoId) {
+      if (!comFaturamento) return null;
+      const { rows } = await db.query<NotaFaturamentoPedido>(
+        `select id, nota_numero, nota_serie, nota_total_cents::float8 as nota_total_cents, itens,
+                to_char(cancelada_em at time zone 'UTC', ${UTC}) as cancelada_em
+           from vendedor.pedido_faturamento where pedido_id = $1 and deleted_at is null
+          order by cancelada_em nulls first, faturado_em, created_at, id`, [pedidoId],
+      );
+      return rows;
+    },
+    async gravarEstorno(notaId, eventoId, canceladaEm, motivo) {
+      // Uma NF anterior à deduplicação por número e série pode ter mais de uma linha ativa.
+      await db.query(
+        `update vendedor.pedido_faturamento f set cancelada_em = $2, cancelamento_evento_id = $3, cancelamento_motivo = $4
+           from vendedor.pedido_faturamento alvo
+          where alvo.id = $1 and f.tenant_id = alvo.tenant_id and f.pedido_id = alvo.pedido_id
+            and btrim(f.nota_numero) = btrim(alvo.nota_numero)
+            and coalesce(btrim(f.nota_serie), '') = coalesce(btrim(alvo.nota_serie), '')
+            and f.cancelada_em is null and f.deleted_at is null`, [notaId, canceladaEm, eventoId, motivo],
+      );
     },
     async devolucoes(pedidoId) {
       if (!comDevolucao) return [];
@@ -468,5 +541,15 @@ export function criarConsumidorNotaDevolucao(fabrica: FabricaRepositorio = (db) 
 /** O consumidor único do retorno do ERP (T-0053 + T-0054). */
 export const consumidorRetornoErp: ConsumidorEvento = criarConsumidorRetornoErp();
 
+export const consumidorEstornoFaturamento = definirConsumidor({
+  evento: EVENTO_ESTORNO_FATURAMENTO,
+  async executar(p, ctx) {
+    await aplicarEstorno(repositorioRetornoErpPg(ctx.db), p, contextoDe(ctx));
+  },
+});
+
 /** Consumidores registrados no `apiVendedor`: o retorno sempre; a nota de devolução só com a tabela da devolução. */
-export const consumidoresVendedor: readonly ConsumidorEvento[] = [...(DEVOLUCAO_LIGADA ? [consumidorRetornoErp, criarConsumidorNotaDevolucao()] : [consumidorRetornoErp]), criarConsumidorFormaPagamentoDoErp(), criarConsumidorPrazoPagamentoDoErp()];
+export const consumidoresVendedor: readonly ConsumidorEvento[] = [
+  consumidorRetornoErp, consumidorEstornoFaturamento, ...(DEVOLUCAO_LIGADA ? [criarConsumidorNotaDevolucao()] : []),
+  criarConsumidorFormaPagamentoDoErp(), criarConsumidorPrazoPagamentoDoErp(),
+];

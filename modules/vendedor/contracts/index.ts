@@ -354,7 +354,7 @@ export const FaturamentoDoPedido = z.object({
       parcial: z.boolean(),
       total_cents: z.number().int().nonnegative().nullable(),
       unidades: QuantidadeNaoNeg,
-      /** chave de acesso da NF (44 dígitos); ausente = ERP não informou */
+      /** chave de acesso da NF (44 caracteres); ausente = ERP não informou */
       chave_acesso: z.string().nullable().optional(),
     }),
   ),

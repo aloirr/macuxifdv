@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PedidoItemSyncSchema, PedidoSyncSchema } from '../contracts';
 import { lerNotasDoPedido } from './pedidos';
 import { paraFaturamento, type LinhaPedido } from './mapeamento';
-import { aplicarNotaDevolucao, aplicarRetornoErp, repositorioRetornoErpPg, type ContextoRetorno } from './retorno-erp';
+import { aplicarNotaDevolucao, aplicarRetornoErp, consumidoresVendedor, repositorioRetornoErpPg, type ContextoRetorno } from './retorno-erp';
 import { escopoDoPedido, itemComQuantidadeNumerica, sqlPedido, sqlPedidoItem } from './sync';
 
 const A = DOIS_TENANTS.A;
@@ -23,6 +23,7 @@ const id = (n: number) => `0f540000-0000-4000-8000-${String(n).padStart(12, '0')
 const PED = id(1);
 const PED2 = id(2);
 const PED3 = id(3);
+const PED4 = id(4);
 const P1 = id(11);
 const P2 = id(12);
 
@@ -48,7 +49,7 @@ describe.skipIf(semBanco())('Vendedor × Postgres: retorno do ERP, faturamento e
   const noTenant = <T>(tenant: string, fn: (db: ClienteBanco) => Promise<T>) => comTenant(pool, tenant, (c) => fn(c as unknown as ClienteBanco));
 
   async function limpar() {
-    const ids = [PED, PED2, PED3];
+    const ids = [PED, PED2, PED3, PED4];
     await admin.query('delete from vendedor.pedido_faturamento where pedido_id = any($1::uuid[])', [ids]);
     await admin.query('delete from vendedor.pedido_evento where pedido_id = any($1::uuid[])', [ids]);
     await admin.query('delete from vendedor.pedido_item where pedido_id = any($1::uuid[])', [ids]);
@@ -138,6 +139,91 @@ describe.skipIf(semBanco())('Vendedor × Postgres: retorno do ERP, faturamento e
     const nota = { acao: 'criado', external_id: 'NF-D-54', registro: { tipo: 'devolucao', pedido_uuid: PED, numero: 'D54', serie: '1', emitida_em: EM(-1), total_cents: 3_000, cancelada: false } };
     expect(await noTenant(A.tenantId, (db) => aplicarNotaDevolucao(repositorioRetornoErpPg(db, { devolucao: false }), nota, ctx('x', reg)))).toEqual({ pedidos: [] });
     expect((await admin.query('select total_faturado_cents::int as t from vendedor.pedido where id = $1', [PED])).rows[0]!.t).toBe(12_000);
+  });
+
+  it('RN-VEN-49: o evento de estorno mantém a outra parcela no detalhe e no pull e pode ser reentregue', async () => {
+    await criarPedido(PED4, 'integrated');
+    const reg: Registro = { publicados: [] };
+    const enviar = (eventoId: string, numero: string, status: 'faturado_parcial' | 'faturado_total', posicao_operacional?: 'em_separacao') => noTenant(A.tenantId, (db) =>
+      aplicarRetornoErp(repositorioRetornoErpPg(db), {
+        pedido_uuid: PED4, status, numero_erp: 'ERP-ESTORNO', motivo: null,
+        nota: { numero, serie: '1', emitida_em: EM(-5), total_cents: 6000 },
+        itens_faturados: status === 'faturado_total' ? null : [{ sequencia: 1, produto_external_id: 'E1', quantidade: 6, valor_cents: 6000 }],
+        ...(posicao_operacional ? { posicao_operacional } : {}),
+        ocorrido_em: EM(-5),
+      }, ctx(eventoId, reg)));
+
+    const estornar = (eventoId: string, numero_nf: string, estado_recalculado: string, tenant = A.tenantId) => noTenant(tenant, async (db) => {
+      const consumidor = consumidoresVendedor.find((c) => c.evento.nome === 'integracao.pedido.faturamento_estornado@1');
+      expect(consumidor).toBeDefined();
+      if (!consumidor) throw new Error('Consumidor de estorno não registrado');
+      const payload = consumidor.evento.schema.parse({
+        pedido_uuid: PED4, numero_nf, serie_nf: '1', motivo: 'NF cancelada', cancelada_em: EM(1), ocorrido_em: EM(1),
+        estado_recalculado, posicao_operacional: estado_recalculado === 'integrado' ? 'liberado' : 'faturado_parcial',
+        notas_ativas_restantes: estado_recalculado === 'integrado' ? 0 : 1, itens_faturados_acumulados: {},
+      });
+      await consumidor.executar(payload, {
+        ...ctx(eventoId, reg), db,
+        envelope: {
+          evento_id: eventoId, nome: consumidor.evento.nome, origem: 'integracao', tenant_id: tenant,
+          ocorrido_em: EM(1), request_id: null, usuario_id: null, payload,
+        },
+        consultar: async () => { throw new Error('Estorno não consulta outros módulos'); },
+        parametros: () => ({}), fuso: () => 'UTC', aposConfirmar: () => {},
+      });
+    });
+    const pull = () => noTenant(A.tenantId, async (db) => {
+      const escopo = escopoDoPedido(false, new Set([A.usuarios.vendedor1]), 'tenant');
+      const q = sqlPedido({ ate: EM(60), desde: null, limite: 50 } as never, escopo, true);
+      const linha = (await db.query(q.sql, q.valores)).rows.find((x) => x.id === PED4);
+      return PedidoSyncSchema.parse(linha);
+    });
+    const notas = async () => (await noTenant(A.tenantId, (db) => lerNotasDoPedido(db, PED4))).notas.map((n) => n.nota_numero);
+    const posicao = async () => (await admin.query('select posicao_operacional from vendedor.pedido where id = $1', [PED4])).rows[0]?.posicao_operacional;
+    const quantidadesDoPull = () => noTenant(A.tenantId, async (db) => {
+      const escopo = escopoDoPedido(false, new Set([A.usuarios.vendedor1]), 'tenant');
+      const q = sqlPedidoItem({ ate: EM(60), desde: null, limite: 50 } as never, escopo, true);
+      return (await db.query(q.sql, q.valores)).rows.filter((linha) => linha.pedido_id === PED4)
+        .map((linha) => PedidoItemSyncSchema.parse(itemComQuantidadeNumerica(linha as never)))
+        .sort((a, b) => a.sequencia - b.sequencia).map((linha) => linha.quantidade_faturada);
+    });
+    await expect(estornar(id(100), '9102', 'integrado')).rejects.toThrow('Estorno aguarda a nota fiscal do pedido');
+    await enviar(id(101), '9101', 'faturado_parcial');
+    await enviar(id(106), '9101', 'faturado_parcial', 'em_separacao');
+    expect(await pull()).toMatchObject({ status: 'invoiced_partial', faturado_cents: 6000, notas_faturamento: 1 });
+    expect(await posicao()).toBe('em_separacao');
+    await enviar(id(102), '9102', 'faturado_total');
+    expect(await pull()).toMatchObject({ status: 'invoiced', faturado_cents: 12000, notas_faturamento: 2 });
+    // Antes da deduplicação por número/série uma NF podia ter mais de uma projeção com IDs de evento distintos.
+    await admin.query(
+      `insert into vendedor.pedido_faturamento
+         (tenant_id, pedido_id, evento_id, parcial, numero_erp, nota_numero, nota_serie, nota_emitida_em, nota_total_cents, faturado_em, itens)
+       select tenant_id, pedido_id, $2, parcial, numero_erp, nota_numero, nota_serie, nota_emitida_em, nota_total_cents, faturado_em, itens
+         from vendedor.pedido_faturamento where pedido_id = $1 and nota_numero = '9102'`, [PED4, id(109)],
+    );
+    await estornar(id(108), '9102', 'faturado_parcial', B.tenantId);
+    expect(await notas()).toEqual(['9101', '9102', '9102']);
+
+    await estornar(id(103), '9102', 'faturado_parcial');
+    expect(await notas()).toEqual(['9101']);
+    expect(await pull()).toMatchObject({ status: 'invoiced_partial', faturado_cents: 6000, notas_faturamento: 1 });
+    expect(await posicao()).toBe('faturado_parcial');
+    expect(await quantidadesDoPull()).toEqual([6, 0]);
+    await estornar(id(104), '9102', 'faturado_parcial');
+    expect(await notas()).toEqual(['9101']);
+
+    await estornar(id(105), '9101', 'integrado');
+    await enviar(id(107), '9101', 'faturado_parcial');
+    expect(await notas()).toEqual([]);
+    expect(await pull()).toMatchObject({ status: 'integrated', faturado_cents: 0, notas_faturamento: 0 });
+    expect(await posicao()).toBe('liberado');
+    expect(await quantidadesDoPull()).toEqual([0, 0]);
+    const historico = await admin.query('select nota_numero, cancelamento_evento_id from vendedor.pedido_faturamento where pedido_id = $1 order by nota_numero', [PED4]);
+    expect(historico.rows).toEqual([
+      { nota_numero: '9101', cancelamento_evento_id: id(105) },
+      { nota_numero: '9102', cancelamento_evento_id: id(103) },
+      { nota_numero: '9102', cancelamento_evento_id: id(103) },
+    ]);
   });
 
   it('desenho T-0061 §2.1: item em caixa (fator 12) fatura na UNIDADE BASE — quantidade_faturada e faturado@1 em unidades', async () => {

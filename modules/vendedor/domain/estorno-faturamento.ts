@@ -96,15 +96,12 @@ export function planejarEstornoFaturamento(entrada: EntradaEstornoFaturamento): 
   const numeroAlvo = normalizarTexto(entrada.notaCancelar.numero_nf);
   const serieAlvo = normalizarTexto(entrada.notaCancelar.serie_nf);
 
-  const correspondente = entrada.notas.find(
+  const mesmaNota = entrada.notas.filter(
     (n) => normalizarTexto(n.nota_numero) === numeroAlvo && normalizarTexto(n.nota_serie) === serieAlvo,
   );
-
+  const correspondente = mesmaNota.find((n) => !n.cancelada_em);
   if (!correspondente) {
-    return { acao: 'ignorar', motivo: 'nota_nao_encontrada' };
-  }
-  if (correspondente.cancelada_em) {
-    return { acao: 'ignorar', motivo: 'nota_ja_cancelada' };
+    return { acao: 'ignorar', motivo: mesmaNota.length ? 'nota_ja_cancelada' : 'nota_nao_encontrada' };
   }
 
   const quantidadesEstornadasPorSequencia: Record<number, number> = {};
@@ -115,9 +112,8 @@ export function planejarEstornoFaturamento(entrada: EntradaEstornoFaturamento): 
     );
   }
 
-  const notasAtivasRestantes = entrada.notas.filter(
-    (n) => n.id !== correspondente.id && !n.cancelada_em,
-  );
+  const idsCancelados = new Set(mesmaNota.map((n) => n.id));
+  const notasAtivasRestantes = entrada.notas.filter((n) => !idsCancelados.has(n.id) && !n.cancelada_em);
 
   const acumuladoPorSequencia = new Map<number, number>();
   let totalFaturadoCents = 0;

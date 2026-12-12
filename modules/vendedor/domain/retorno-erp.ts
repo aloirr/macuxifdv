@@ -123,7 +123,7 @@ function canonico(v: unknown): string {
  * Plano do retorno do ERP (puro). `atual` = status gravado do pedido; nada aqui lê banco nem relógio.
  * `opAtual` = retrato operacional atual (T-0242), opcional; payloads legados sem campos operacionais mantêm 100% o comportamento anterior.
  */
-export function planejarRetornoErp(atual: OrderStatus, r: RetornoErpEntrada, opAtual?: EstadoOperacionalPedido): PlanoRetornoErp {
+export function planejarRetornoErp(atual: OrderStatus, r: RetornoErpEntrada, opAtual?: EstadoOperacionalPedido, notaJaGravada = false): PlanoRetornoErp {
   const pos = ESTEIRA[atual];
   const numero = texto(r.numero_erp) || null;
   const motivoErp = texto(r.motivo);
@@ -181,10 +181,10 @@ export function planejarRetornoErp(atual: OrderStatus, r: RetornoErpEntrada, opA
     case 'integrado':
       return avanca(2, 'integrated') ?? aplicar('integrated', comNumero('Integrado ao ERP'));
     case 'faturado_parcial':
-      if (atual === 'invoiced_partial') return aplicar('invoiced_partial', comNumero('Nova nota parcial do ERP'), { faturar: true });
-      return avanca(3, 'invoiced_partial') ?? aplicar('invoiced_partial', comNumero('Faturado parcialmente no ERP'), { faturar: true });
+      if (atual === 'invoiced_partial' && !notaJaGravada) return aplicar('invoiced_partial', comNumero('Nova nota parcial do ERP'), { faturar: true });
+      return avanca(3, 'invoiced_partial') ?? aplicar('invoiced_partial', comNumero('Faturado parcialmente no ERP'), { faturar: !notaJaGravada });
     case 'faturado_total':
-      return avanca(4, 'invoiced') ?? aplicar('invoiced', comNumero('Faturado no ERP'), { faturar: true });
+      return avanca(4, 'invoiced') ?? aplicar('invoiced', comNumero('Faturado no ERP'), { faturar: !notaJaGravada });
     case 'rejeitado_erp': {
       if (atual === 'rejected') {
         if (mudouOperacional) {
@@ -443,16 +443,16 @@ export interface CamposFaturamento {
   situacao_faturamento: string[];
 }
 
-/** Chave de acesso da NF-e: 44 dígitos; na tela vai em grupos de 4. Fora do padrão (ou ausente) não aparece. */
+/** Chave de acesso da NF-e: 44 caracteres; na tela vai em grupos de 4. */
 export function chaveAcessoAgrupada(chave: string | null | undefined): string | null {
-  const c = chaveAcessoSoDigitos(chave);
-  return c ? (c.match(/\d{4}/g) as string[]).join(' ') : null;
+  const c = chaveAcessoParaCopiar(chave);
+  return c?.match(/.{4}/g)?.join(' ') ?? null;
 }
 
-/** O que vai para a área de transferência: os 44 dígitos, sem espaços; fora do padrão (ou ausente) é `null`. */
-export function chaveAcessoSoDigitos(chave: string | null | undefined): string | null {
+/** Chave para a área de transferência, sem espaços. A parte do CNPJ aceita letras pela NT 2025.001. */
+export function chaveAcessoParaCopiar(chave: string | null | undefined): string | null {
   const c = (chave ?? '').replace(/\s/g, '');
-  return /^\d{44}$/.test(c) ? c : null;
+  return /^\d{6}[A-Z0-9]{12}\d{26}$/.test(c) ? c : null;
 }
 
 /** Textos do botão de copiar a chave (app e BKO); "Copiar de novo" só na nota cuja cópia falhou (BKO). */
