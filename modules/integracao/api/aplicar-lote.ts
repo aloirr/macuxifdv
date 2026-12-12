@@ -217,7 +217,23 @@ export async function aplicarLote(payload: LoteRecebidoEvento, ctx: ContextoCons
     }
     existentesRef[entidade] = achados;
   }
-  const ref = verificarReferencias(lote.entidade, v.validas, existentesRef);
+  // RN-INT-04: a baixa pode chegar depois da forma. Só o vínculo original do prazo vale.
+  const formasDosPrazos = new Map<string, string>();
+  if (lote.entidade === 'prazo_pagamento') {
+    const baixas = v.validas.filter((l) => (l.registro as { ativo?: boolean }).ativo === false);
+    for (const bloco of blocos(baixas.map((l) => l.external_id))) {
+      const { rows } = await db.query<{ prazo: string; forma: string }>(
+        `select p.external_id as prazo, f.external_id as forma
+           from integracao.registro_atual p
+           join integracao.registro_atual f on f.tenant_id = p.tenant_id and f.entidade = 'forma_pagamento'
+            and f.external_id = p.payload->>'forma_external_id' and f.deleted_at is null
+          where p.tenant_id = $1 and p.entidade = 'prazo_pagamento' and p.deleted_at is null
+            and p.external_id = any($2::text[])`, [tenantId, bloco],
+      );
+      for (const r of rows) formasDosPrazos.set(r.prazo, r.forma);
+    }
+  }
+  const ref = verificarReferencias(lote.entidade, v.validas, existentesRef, formasDosPrazos);
   // medida (RN-CORE-19): sigla não cadastrada/inativa = referencia_ausente; sem como conferir (consulta indisponível), não recusa
   const situacaoMedidas = await situacaoDasMedidas(ctx, siglasParaConferir(lote.entidade, ref.aceitas));
   const med = verificarMedidas(

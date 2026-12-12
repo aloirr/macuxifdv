@@ -1483,7 +1483,7 @@ table.tabela-permissoes {
 }
 
 .mx-compat-rotulo-micro {
-  font-size: 11px;
+  font-size: var(--mx-tamanho-micro, 12px);
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;

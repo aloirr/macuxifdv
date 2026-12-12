@@ -98,7 +98,8 @@ export interface ContextoConsumidorErp {
   comTenant<T>(fn: (db: ClienteBanco, tx: TransacaoTenant) => Promise<T>): Promise<T>;
   /**
    * Quando `true`, além de gravar o lote via `gravarLote` (publicando `integracao.lote.recebido@1`),
-   * executa `aplicarLote` imediatamente na mesma transação (útil em testes e ciclos síncronos).
+   * executa `aplicarLote` imediatamente na mesma transação. Por padrão, apenas formas e prazos
+   * são síncronos para detectar rejeições antes de salvar o cursor.
    */
   readonly aplicarImediatamente?: boolean;
   readonly consultar?: ContextoConsumo['consultar'];
@@ -318,7 +319,9 @@ async function injetarRegistrosNoPipelineHub(
       });
       if (gravado.tipo === 'aceito') {
         lotesCriados.push(gravado.lote.lote_id);
-        if (ctx.aplicarImediatamente && !gravado.repetido) {
+        // Valide forma e prazo antes de avançar a marca do consumidor periódico.
+        const pagamento = entidade === 'forma_pagamento' || entidade === 'prazo_pagamento';
+        if ((ctx.aplicarImediatamente ?? pagamento) && !gravado.repetido) {
           const consumoCtx: ContextoConsumo = {
             db,
             envelope: {
@@ -334,6 +337,7 @@ async function injetarRegistrosNoPipelineHub(
             publicar: (nome, payload, agregadoId) => tx.publicar(nome, payload, agregadoId),
             consultar:
               ctx.consultar
+              ?? (pagamento ? tx.consultar : undefined)
               ?? ((async (def: { nome?: string }) => {
                 throw new ConsultaIndisponivel(def?.nome ?? 'consulta', 'core');
               }) as ContextoConsumo['consultar']),
@@ -872,21 +876,6 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
         chavePrefixo: `erp-delta:${recurso}`,
       });
 
-      await db.query(
-        `insert into integracao.erp_cursor
-           (tenant_id, conexao_id, recurso, cursor_opaco, servidor_em, ultimo_sucesso_em, ultimo_erro_codigo, tentativas_falha, proxima_tentativa_em)
-         values ($1, $2, $3, $4, $5::timestamptz, $6::timestamptz, null, 0, null)
-         on conflict (tenant_id, recurso) where deleted_at is null do update set
-           conexao_id = excluded.conexao_id,
-           cursor_opaco = excluded.cursor_opaco,
-           servidor_em = coalesce(excluded.servidor_em, integracao.erp_cursor.servidor_em),
-           ultimo_sucesso_em = coalesce(excluded.ultimo_sucesso_em, integracao.erp_cursor.ultimo_sucesso_em),
-           ultimo_erro_codigo = null,
-           tentativas_falha = 0,
-           proxima_tentativa_em = null`,
-        [ctx.tenantId, conexao.id, recurso, cursorAtualPaginacao, watermarkFinal, ultimoSucessoNovo],
-      );
-
       let status: ResultadoDeltaRecursoErp['status'] = 'sincronizado';
       if (lotes.length > 0) {
         const { rows: errLotes } = await db.query<{ com_rejeicao: string; pendentes: string }>(
@@ -902,6 +891,33 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
         } else if (Number(errLotes[0]?.pendentes) > 0) {
           status = 'enfileirado';
         }
+      }
+
+      if (status === 'com_rejeicoes') {
+        // O HTTP funcionou. Preserve cursor e marca de sucesso para reler a página após a cadência.
+        await db.query(
+          `insert into integracao.erp_cursor (tenant_id, conexao_id, recurso, proxima_tentativa_em)
+           values ($1, $2, $3, $4::timestamptz)
+           on conflict (tenant_id, recurso) where deleted_at is null do update set
+             conexao_id = excluded.conexao_id, proxima_tentativa_em = excluded.proxima_tentativa_em,
+             tentativas_falha = 0, ultimo_erro_codigo = null`,
+          [ctx.tenantId, conexao.id, recurso, new Date(agora.getTime() + Math.max(15, conexao.cadenciaDeltaMin) * 60_000)],
+        );
+      } else {
+        await db.query(
+          `insert into integracao.erp_cursor
+             (tenant_id, conexao_id, recurso, cursor_opaco, servidor_em, ultimo_sucesso_em, ultimo_erro_codigo, tentativas_falha, proxima_tentativa_em)
+           values ($1, $2, $3, $4, $5::timestamptz, $6::timestamptz, null, 0, null)
+           on conflict (tenant_id, recurso) where deleted_at is null do update set
+             conexao_id = excluded.conexao_id,
+             cursor_opaco = excluded.cursor_opaco,
+             servidor_em = coalesce(excluded.servidor_em, integracao.erp_cursor.servidor_em),
+             ultimo_sucesso_em = coalesce(excluded.ultimo_sucesso_em, integracao.erp_cursor.ultimo_sucesso_em),
+             ultimo_erro_codigo = null,
+             tentativas_falha = 0,
+             proxima_tentativa_em = null`,
+          [ctx.tenantId, conexao.id, recurso, cursorAtualPaginacao, watermarkFinal, ultimoSucessoNovo],
+        );
       }
 
       await db.query(
@@ -922,8 +938,8 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
       paginas,
       itensLidos,
       lotesCriados: lotesCriados?.lotes ?? [],
-      cursorFinal: cursorAtualPaginacao,
-      servidorEm: watermarkFinal,
+      cursorFinal: lotesCriados?.status === 'com_rejeicoes' ? cursorAtual?.cursor_opaco ?? null : cursorAtualPaginacao,
+      servidorEm: lotesCriados?.status === 'com_rejeicoes' ? iso(cursorAtual?.servidor_em) : watermarkFinal,
     };
   };
 

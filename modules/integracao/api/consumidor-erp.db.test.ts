@@ -673,7 +673,7 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
     expect(estado.rows).toEqual([{ tentativas_falha: 0 }]);
   });
 
-  it('CICLO-02/03 (Item 2A): transporte HTTP 200 com 3 linhas rejeitadas (filial, vendedor, cliente) separa Transporte HTTP vs Aplicação dos dados em GET /v1/integracao/conexao-erp', async () => {
+  async function prepararMonitor() {
     await limpar();
 
     const rotas = criarRotasConexaoErp({ chaves: CHAVES });
@@ -704,6 +704,86 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
       }),
     );
 
+    const ctxMon = {
+      tenantId: A.tenantId,
+      agora: () => AGORA,
+      aplicarImediatamente: true,
+      consultar: (async (def: { nome: string }) => {
+        if (def.nome === 'core.filiais@1') {
+          return {
+            filiais: [{ id: randomUUID(), codigo: '0002', external_id: `${P}-FIL-EXISTENTE`, cnpj: '34028316000103' }],
+            por_external_id: [],
+          };
+        }
+        return { resultados: [], medidas: [], formas: [] };
+      }) as never,
+      comTenant: <T,>(fn: (db: never, tx: never) => Promise<T>) =>
+        comTenant(pool, A.tenantId, (db) =>
+          fn(
+            db as never,
+            {
+              publicar: async () => undefined,
+              consultar: vi.fn(),
+              auditar: vi.fn(),
+            } as never,
+          ),
+        ),
+    };
+
+    return { ctxMon, rotaGet };
+  }
+
+  it('RN-INT-32: rejeição antes da página final retém a marca, aguarda e relê sem duplicar a forma válida', async () => {
+    const { ctxMon } = await prepararMonitor();
+    const anterior = new Date(AGORA.getTime() - 3600_000);
+    await admin.query(
+      `insert into integracao.erp_cursor (tenant_id, conexao_id, recurso, cursor_opaco, servidor_em, ultimo_sucesso_em)
+       select tenant_id, id, 'formas-pagamento', 'inicio', $2, $2 from integracao.conexao_erp_rest
+        where tenant_id = $1 and deleted_at is null`,
+      [A.tenantId, anterior],
+    );
+    const chamadas: string[] = [];
+    let agora = AGORA;
+    const ctx = { ...ctxMon, aplicarImediatamente: undefined, agora: () => agora };
+    const portaHttp: PortaHttpErp = async ({ url }) => {
+      const cursor = new URL(url).searchParams.get('cursor')!;
+      chamadas.push(cursor);
+      const primeira = cursor === 'inicio';
+      const codigo = primeira ? '911' : '912';
+      return {
+        status: 200, cabecalhos: {},
+        corpoTexto: JSON.stringify({
+          itens: [{
+            external_id: `${P}-FP-${codigo}`, codigo, ativo: true, updated_at: agora.toISOString(),
+            nome: primeira && agora === AGORA ? '' : `Forma ${codigo}`,
+          }],
+          tem_mais: primeira, proximo_cursor: primeira ? 'fim' : null, servidor_em: agora.toISOString(),
+        }),
+      };
+    };
+    const consumidor = criarConsumidorErp({ chaves: CHAVES, portaHttp });
+    const rodar = () => consumidor.sincronizarRecursoDelta(ctx, 'formas-pagamento');
+    const aplicadas = async () => (await admin.query(
+      `select external_id from integracao.registro_atual
+        where tenant_id = $1 and entidade = 'forma_pagamento' and external_id like $2 and deleted_at is null order by 1`,
+      [A.tenantId, `${P}-FP-%`],
+    )).rows.map((r) => r.external_id);
+    expect(await rodar()).toMatchObject({
+      status: 'com_rejeicoes', paginas: 2, cursorFinal: 'inicio', servidorEm: anterior.toISOString(),
+    });
+    expect(await aplicadas()).toEqual([`${P}-FP-912`]);
+    agora = new Date(AGORA.getTime() + 14 * 60_000);
+    expect((await rodar()).status).toBe('ignorado_cadencia');
+    expect(chamadas).toEqual(['inicio', 'fim']);
+    agora = new Date(AGORA.getTime() + 15 * 60_000);
+    expect(await rodar()).toMatchObject({ status: 'sincronizado', paginas: 2, cursorFinal: null, servidorEm: agora.toISOString() });
+    expect(chamadas).toEqual(['inicio', 'fim', 'inicio', 'fim']);
+    expect(await aplicadas()).toEqual([`${P}-FP-911`, `${P}-FP-912`]);
+    expect((await rodar()).status).toBe('ignorado_cadencia');
+  });
+
+  it('CICLO-02/03 (Item 2A): transporte HTTP 200 com 3 linhas rejeitadas (filial, vendedor, cliente) separa Transporte HTTP vs Aplicação dos dados em GET /v1/integracao/conexao-erp', async () => {
+    const { ctxMon, rotaGet } = await prepararMonitor();
     const portaHttpRejeicoes: PortaHttpErp = async (req) => {
       if (req.metodo === 'GET' && req.url.includes('/v1/filiais')) {
         return {
@@ -782,37 +862,22 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
     };
 
     const consumidor = criarConsumidorErp({ chaves: CHAVES, portaHttp: portaHttpRejeicoes, jitter: () => 0.5 });
-    const ctxMon = {
-      tenantId: A.tenantId,
-      agora: () => AGORA,
-      aplicarImediatamente: true,
-      consultar: (async (def: { nome: string }) => {
-        if (def.nome === 'core.filiais@1') {
-          return {
-            filiais: [{ id: randomUUID(), codigo: '0002', external_id: `${P}-FIL-EXISTENTE`, cnpj: '34028316000103' }],
-            por_external_id: [],
-          };
-        }
-        return { resultados: [], medidas: [], formas: [] };
-      }) as never,
-      comTenant: <T,>(fn: (db: never, tx: never) => Promise<T>) =>
-        comTenant(pool, A.tenantId, (db) =>
-          fn(
-            db as never,
-            {
-              publicar: async () => undefined,
-              consultar: vi.fn(),
-              auditar: vi.fn(),
-            } as never,
-          ),
-        ),
-    };
-
     // Todos os 3 recursos retornam HTTP 200, mas cada um gera 1 linha rejeitada na aplicação
     expect((await consumidor.sincronizarRecursoDelta(ctxMon, 'filiais', { forcar: true })).status).toBe('com_rejeicoes');
     expect((await consumidor.sincronizarRecursoDelta(ctxMon, 'vendedores', { forcar: true })).status).toBe('com_rejeicoes');
     expect((await consumidor.sincronizarRecursoDelta(ctxMon, 'clientes', { forcar: true })).status).toBe('com_rejeicoes');
 
+    const marcas = await admin.query(
+      `select recurso, servidor_em, cursor_opaco, ultimo_sucesso_em, proxima_tentativa_em
+         from integracao.erp_cursor where tenant_id = $1 and recurso = any($2::text[]) and deleted_at is null`,
+      [A.tenantId, ['filiais', 'vendedores', 'clientes']],
+    );
+    expect(marcas.rows).toHaveLength(3);
+    for (const marca of marcas.rows) {
+      expect(marca).toMatchObject({ servidor_em: null, cursor_opaco: null, ultimo_sucesso_em: null });
+      expect(marca.proxima_tentativa_em.getTime()).toBeGreaterThan(AGORA.getTime());
+    }
+    expect((await consumidor.sincronizarRecursoDelta(ctxMon, 'clientes')).status).toBe('ignorado_cadencia');
     const resGet = (await rotaGet.executar(ctxBko(A.tenantId))) as ConexaoErpRestResposta;
     expect(resGet.conexao).not.toBeNull();
     expect(resGet.conexao!.ultimo_status).toBe('transporte_ok_com_rejeicoes');
