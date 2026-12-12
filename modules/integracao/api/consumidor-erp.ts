@@ -33,6 +33,7 @@ import {
   RespostaListaDeltaErp,
   RetornoCliente,
   RetornoErp,
+  Uuid,
   VERSAO_CONTRATO,
   type ClienteParaErp,
   type Entidade,
@@ -145,7 +146,7 @@ interface LinhaWebhookFila {
 }
 
 export interface ResultadoDeltaRecursoErp {
-  readonly status: 'sincronizado' | 'ignorado_modo' | 'ignorado_pausado' | 'ignorado_cadencia' | 'erro_pausado' | 'erro_backoff';
+  readonly status: 'sincronizado' | 'enfileirado' | 'com_rejeicoes' | 'ignorado_modo' | 'ignorado_pausado' | 'ignorado_cadencia' | 'erro_pausado' | 'erro_backoff';
   readonly recurso: RecursoDeltaCargaErp;
   readonly paginas: number;
   readonly itensLidos: number;
@@ -387,6 +388,80 @@ async function aplicarRetornoPedidoNoMotor(
   });
   if (!r.ok) return { status: 'erro', codigoErro: r.codigo };
   return { status: r.repetido ? 'repetido' : 'aplicado', estadoAtual: r.estadoAtual };
+}
+
+/** O ERP entrega os fatos fiscais em ordem, inclusive autorizações seguidas de estorno. */
+async function aplicarRespostaPedidoRest(
+  db: ClienteBanco, tx: TransacaoTenant, ctx: ContextoConsumidorErp, agora: Date,
+  conectorId: string, pedidoUuid: string, resposta: Record<string, unknown>,
+): Promise<ResultadoConsultaRetornoPedido> {
+  const traduzir = (fato: Record<string, unknown>) => traduzirRetornoPedidoRestParaHub(pedidoUuid, fato, agora.toISOString());
+  const historico = resposta.retornos_fiscais;
+  const atual = traduzir(resposta);
+  if (historico === undefined || (Array.isArray(historico) && !historico.length)) {
+    if (atual) return aplicarRetornoPedidoNoMotor(db, tx, ctx, agora, conectorId, atual);
+    if (historico === undefined && ['faturado', 'faturado_total', 'faturado_parcial'].includes(String(resposta.status))) {
+      return { status: 'erro', codigoErro: 'RETORNO_FISCAL_INCOMPLETO' };
+    }
+    return { status: 'sem_novidade' };
+  }
+  if (!Array.isArray(historico)) return { status: 'erro', codigoErro: 'FORMATO_RESPOSTA_INVALIDO' };
+  const fatos: RetornoErp[] = [];
+  for (const [indice, evento] of historico.entries()) {
+    if (!evento || typeof evento !== 'object') return { status: 'erro', codigoErro: 'FORMATO_RESPOSTA_INVALIDO' };
+    const ultimo = indice === historico.length - 1;
+    const posicaoFiscal = evento.status === 'faturado_total' ? 'faturado' : 'faturado_parcial';
+    const fato = traduzir({
+      ...evento,
+      ...(evento.status !== 'faturamento_estornado' ? {
+        posicao_operacional: ultimo ? resposta.posicao_operacional ?? posicaoFiscal : posicaoFiscal,
+        criticas: ultimo ? resposta.criticas : undefined,
+        itens_cortados: ultimo ? resposta.itens_cortados : undefined,
+      } : {}),
+    });
+    if (!fato || !['faturado_parcial', 'faturado_total', 'faturamento_estornado'].includes(fato.status)) {
+      return { status: 'erro', codigoErro: 'RETORNO_FISCAL_INCOMPLETO' };
+    }
+    fatos.push(fato);
+  }
+
+  // Serializa também as consultas concorrentes por delta e webhook antes de comparar o histórico.
+  const { rows: fila } = await db.query<{ estado: string; tentativas: number }>(
+    `select estado, tentativas from integracao.pedido_fila_erp
+      where tenant_id = $1 and pedido_uuid = $2 and deleted_at is null for update`, [ctx.tenantId, pedidoUuid],
+  );
+  const pedido = fila[0];
+  if (!pedido) return { status: 'erro', codigoErro: 'pedido_desconhecido' };
+  if (pedido.estado === 'enviado' || (pedido.estado === 'pendente' && pedido.tentativas > 0)) {
+    const integrado = traduzir({ status: 'integrado', numero_erp: resposta.numero_erp, ocorrido_em: fatos[0]!.ocorrido_em });
+    if (!integrado) return { status: 'erro', codigoErro: 'FORMATO_RESPOSTA_INVALIDO' };
+    const confirmado = await aplicarRetornoPedidoNoMotor(db, tx, ctx, agora, conectorId, integrado);
+    if (confirmado.status === 'erro') return confirmado;
+  }
+  const { rows: notas } = await db.query<{ numero_nf: string; serie_nf: string; cancelada_em: unknown }>(
+    `select numero_nf, serie_nf, cancelada_em from integracao.pedido_faturamento_nota
+      where tenant_id = $1 and pedido_uuid = $2 and deleted_at is null`, [ctx.tenantId, pedidoUuid],
+  );
+  let resultado: ResultadoConsultaRetornoPedido = { status: 'repetido', estadoAtual: pedido.estado };
+  for (const fato of fatos) {
+    const estorno = fato.status === 'faturamento_estornado';
+    const numero = fato.estorno_nota?.numero_nf ?? fato.nota?.numero;
+    const serie = fato.estorno_nota?.serie_nf ?? fato.nota?.serie ?? '';
+    const registrada = notas.find(n => n.numero_nf === numero && n.serie_nf === serie);
+    if (registrada && (!estorno || registrada.cancelada_em != null)) {
+      // O retorno total aceita atualização operacional. Reemitir uma parcial criaria outra parcela no Vendedor.
+      const atualizarPosicao = fato === fatos.at(-1) && fato.status === 'faturado_total' && registrada.cancelada_em == null
+        && resultado.estadoAtual === fato.status;
+      if (!atualizarPosicao) continue;
+    }
+    resultado = await aplicarRetornoPedidoNoMotor(db, tx, ctx, agora, conectorId, fato);
+    if (resultado.status === 'erro') return resultado;
+  }
+  if (atual?.status === 'cancelado' || (atual?.status === 'integrado' && resultado.estadoAtual === 'integrado')) {
+    const operacional = await aplicarRetornoPedidoNoMotor(db, tx, ctx, agora, conectorId, atual);
+    if (operacional.status !== 'repetido') return operacional;
+  }
+  return resultado;
 }
 
 async function aplicarRetornoPreCadastroNoMotor(
@@ -743,6 +818,43 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
       }
     }
 
+    // O delta também recupera a posição do pedido quando o webhook está desligado ou se perdeu.
+    const notas = registrosPorEntidade.get('nota') ?? [];
+    const notasPorPedido = new Map<string, {numero: unknown; serie: unknown; cancelada: unknown}[]>();
+    for (const nota of notas) {
+      const uuid = Uuid.safeParse(nota.pedido_uuid);
+      if (!uuid.success) continue;
+      const grupo = notasPorPedido.get(uuid.data.toLowerCase()) ?? [];
+      grupo.push({ numero: nota.numero, serie: nota.serie, cancelada: nota.cancelada });
+      notasPorPedido.set(uuid.data.toLowerCase(), grupo);
+    }
+    if (notasPorPedido.size) {
+      const { rows } = await ctx.comTenant(db => db.query<{ pedido_uuid: string }>(
+        `select pedido_uuid from integracao.pedido_fila_erp
+          where tenant_id = $1 and pedido_uuid = any($2::uuid[]) and deleted_at is null`, [ctx.tenantId, [...notasPorPedido.keys()]],
+      ));
+      for (const { pedido_uuid } of rows) {
+        const retorno = await consultarRetornoPedido({ ...ctx, conexaoEsperada: conexao.id }, { pedidoUuid: pedido_uuid });
+        let codigoErro = retorno.status === 'erro' ? retorno.codigoErro ?? 'FALHA_RETORNO_PEDIDO' : null;
+        if (!codigoErro) {
+          // A NF pode ficar visível no ERP antes de o worker de pedidos confirmar o faturamento ou estorno.
+          const faltantes = await ctx.comTenant(db => db.query(
+            `select 1 from jsonb_to_recordset($3::jsonb) as e(numero text, serie text, cancelada boolean)
+              where not exists (select from integracao.pedido_faturamento_nota n
+                where n.tenant_id = $1 and n.pedido_uuid = $2 and n.deleted_at is null and n.numero_nf = e.numero
+                  and n.serie_nf = coalesce(e.serie, '') and (not e.cancelada or n.cancelada_em is not null)) limit 1`,
+            [ctx.tenantId, pedido_uuid, JSON.stringify(notasPorPedido.get(pedido_uuid))],
+          ));
+          if (faltantes.rows.length) codigoErro = 'AGUARDANDO_RETORNO_FISCAL';
+        }
+        if (codigoErro) {
+          await registrarBackoffCursor(ctx, conexao.id, recurso, Number(cursorAtual?.tentativas_falha ?? 0), codigoErro, undefined, agoraIso);
+          return { status: 'erro_backoff', recurso, paginas, itensLidos, lotesCriados: [], cursorFinal: cursorAtual?.cursor_opaco ?? null,
+            servidorEm: iso(cursorAtual?.servidor_em), codigoErro };
+        }
+      }
+    }
+
     const watermarkFinal = calcularProximoWatermarkErp({
       servidorEmPrimeiraPagina,
       ultimoUpdatedAt,
@@ -775,18 +887,20 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
         [ctx.tenantId, conexao.id, recurso, cursorAtualPaginacao, watermarkFinal, ultimoSucessoNovo],
       );
 
-      let ultimoStatus = 'ok';
+      let status: ResultadoDeltaRecursoErp['status'] = 'sincronizado';
       if (lotes.length > 0) {
-        const { rows: errLotes } = await db.query<{ com_rejeicao: string }>(
-          `select count(*)::text as com_rejeicao
+        const { rows: errLotes } = await db.query<{ com_rejeicao: string; pendentes: string }>(
+          `select count(*) filter (where status in ('concluido_com_erros', 'falhou', 'cancelado') or com_erro > 0)::text as com_rejeicao,
+                  count(*) filter (where status in ('recebido', 'processando'))::text as pendentes
              from integracao.lote
             where tenant_id = $1
-              and id = any($2::uuid[])
-              and (status in ('concluido_com_erros', 'falhou') or com_erro > 0)`,
+              and id = any($2::uuid[])`,
           [ctx.tenantId, lotes],
         );
         if (Number(errLotes[0]?.com_rejeicao ?? 0) > 0) {
-          ultimoStatus = 'transporte_ok_com_rejeicoes';
+          status = 'com_rejeicoes';
+        } else if (Number(errLotes[0]?.pendentes) > 0) {
+          status = 'enfileirado';
         }
       }
 
@@ -795,18 +909,19 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
             set ultimo_sincronismo_em = $3::timestamptz,
                 ultimo_status = $4
           where tenant_id = $1 and id = $2`,
-        [ctx.tenantId, conexao.id, agoraIso, ultimoStatus],
+        [ctx.tenantId, conexao.id, agoraIso, status === 'com_rejeicoes' ? 'transporte_ok_com_rejeicoes' : 'ok'],
       );
 
-      return lotes;
+      return { lotes, status };
     });
 
     return {
-      status: lotesCriados === null ? 'ignorado_modo' : 'sincronizado',
+      status: lotesCriados?.status ?? 'ignorado_modo',
+      ...(lotesCriados?.status === 'com_rejeicoes' ? { codigoErro: 'LOTE_COM_REJEICOES' } : {}),
       recurso,
       paginas,
       itensLidos,
-      lotesCriados: lotesCriados ?? [],
+      lotesCriados: lotesCriados?.lotes ?? [],
       cursorFinal: cursorAtualPaginacao,
       servidorEm: watermarkFinal,
     };
@@ -827,7 +942,7 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
     if (!segmento) {
       const delta = await sincronizarRecursoDelta(ctx, recurso, { forcar: true });
       return {
-        ok: delta.status === 'sincronizado',
+        ok: delta.status === 'sincronizado' || delta.status === 'enfileirado',
         lotesCriados: delta.lotesCriados,
         ...(delta.codigoErro ? { codigoErro: delta.codigoErro } : {}),
       };
@@ -907,15 +1022,18 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
       return { status: 'erro', codigoErro: 'FORMATO_RESPOSTA_INVALIDO' };
     }
 
-    const retorno = traduzirRetornoPedidoRestParaHub(entrada.pedidoUuid, res.json as Record<string, unknown>, agoraIso);
-    if (!retorno) return { status: 'sem_novidade' };
-
+    const resposta = res.json as Record<string, unknown>;
+    if (resposta.retornos_fiscais === undefined && !traduzirRetornoPedidoRestParaHub(entrada.pedidoUuid, resposta, agoraIso)) {
+      return ['faturado', 'faturado_total', 'faturado_parcial'].includes(String(resposta.status))
+        ? { status: 'erro', codigoErro: 'RETORNO_FISCAL_INCOMPLETO' }
+        : { status: 'sem_novidade' };
+    }
     return ctx.comTenant(async (db, tx) => {
       if (!(await travarConexaoAtiva(db, ctx.tenantId, conexao.id))) {
         return { status: 'erro', codigoErro: 'CONEXAO_SUBSTITUIDA' };
       }
       const conector = await garantirConectorConsumidorErp(db, ctx.tenantId);
-      return aplicarRetornoPedidoNoMotor(db, tx, ctx, agora, conector.id, retorno);
+      return aplicarRespostaPedidoRest(db, tx, ctx, agora, conector.id, entrada.pedidoUuid, resposta);
     });
   };
 
@@ -1035,7 +1153,7 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
               if (!r.ok) erroTexto = sanitizarErroWebhookErp(r.codigoErro ?? 'FALHA_SINCRONIZACAO_UNITARIA');
             } else {
               const r = await sincronizarRecursoDelta(ctxOrigem, acao.recurso, { forcar: true });
-              sucesso = r.status === 'sincronizado';
+              sucesso = r.status === 'sincronizado' || r.status === 'enfileirado';
               if (!sucesso) erroTexto = sanitizarErroWebhookErp(r.codigoErro ?? r.status.toUpperCase());
             }
             // RN-INT-31: quando `faturamento.nota.autorizada@v1` informar `pedido_uuid`, consulta também o retorno do pedido
@@ -1052,7 +1170,7 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
           case 'sincronizar_condicoes':
             for (const rec of acao.recursos) {
               const r = await sincronizarRecursoDelta(ctxOrigem, rec, { forcar: true });
-              if (r.status !== 'sincronizado') {
+              if (r.status !== 'sincronizado' && r.status !== 'enfileirado') {
                 sucesso = false;
                 erroTexto = sanitizarErroWebhookErp(r.codigoErro ?? r.status.toUpperCase());
                 break;
@@ -1213,11 +1331,8 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
               limpouBackoff = true;
             }
             if (res.json && typeof res.json === 'object' && !Array.isArray(res.json)) {
-              const ret = traduzirRetornoPedidoRestParaHub(item.pedido_uuid, res.json as Record<string, unknown>, agoraIso);
-              if (ret) {
-                const aplicado = await aplicarRetornoPedidoNoMotor(db, tx, ctx, agora, conector.id, ret);
-                if (aplicado.status === 'aplicado') integradosImediatos += 1;
-              }
+              const aplicado = await aplicarRespostaPedidoRest(db, tx, ctx, agora, conector.id, item.pedido_uuid, res.json as Record<string, unknown>);
+              if (aplicado.status === 'aplicado') integradosImediatos += 1;
             }
           });
           naoFinalizados.delete(item.pedido_uuid);

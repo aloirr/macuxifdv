@@ -323,6 +323,7 @@ describe('RN-INT-29 / RN-INT-32 (🟡 5, 🟡 6, 🟡 7 e 🔵): fatiamento 5.00
               if (sql.includes('from integracao.conexao_erp_rest')) return { rows: [linhaConexaoAtivaMock()], rowCount: 1 };
               if (sql.includes('from integracao.erp_cursor')) return { rows: [], rowCount: 0 };
               if (sql.includes('from integracao.conector')) return { rows: [{ id: CONECTOR_ID, identificador: 'macuxi-erp-rest' }], rowCount: 1 };
+              if (sql.includes('as pendentes') && sql.includes('from integracao.lote')) return { rows: [{ pendentes: '1', com_rejeicao: '0' }], rowCount: 1 };
               if (sql.includes('from integracao.lote where tenant_id')) return { rows: [], rowCount: 0 };
               if (sql.includes('insert into integracao.lote') && !sql.includes('lote_staging')) {
                 lotesInseridosRecebidas.push(Number(params[10]));
@@ -337,7 +338,7 @@ describe('RN-INT-29 / RN-INT-32 (🟡 5, 🟡 6, 🟡 7 e 🔵): fatiamento 5.00
 
     const consumidor = criarConsumidorErp({ chaves: CHAVES, portaHttp: porta });
     const res = await consumidor.sincronizarRecursoDelta(ctx, 'produtos');
-    expect(res.status).toBe('sincronizado');
+    expect(res.status).toBe('enfileirado');
     expect(res.lotesCriados).toHaveLength(2);
     expect(lotesInseridosRecebidas).toEqual([LIMITE_REGISTROS_LOTE, 2]);
   });
@@ -381,6 +382,7 @@ describe('RN-INT-29 / RN-INT-32 (🟡 5, 🟡 6, 🟡 7 e 🔵): fatiamento 5.00
               if (sql.includes('from integracao.conexao_erp_rest')) return { rows: [linhaConexaoAtivaMock()], rowCount: 1 };
               if (sql.includes('from integracao.erp_cursor')) return { rows: [], rowCount: 0 };
               if (sql.includes('from integracao.conector')) return { rows: [{ id: CONECTOR_ID, identificador: 'macuxi-erp-rest' }], rowCount: 1 };
+              if (sql.includes('as pendentes') && sql.includes('from integracao.lote')) return { rows: [{ pendentes: '1', com_rejeicao: '0' }], rowCount: 1 };
               if (sql.includes('from integracao.lote where tenant_id')) return { rows: [], rowCount: 0 };
               if (sql.includes('insert into integracao.lote') && !sql.includes('lote_staging')) {
                 return { rows: [{ id: randomUUID() }], rowCount: 1 };
@@ -396,7 +398,7 @@ describe('RN-INT-29 / RN-INT-32 (🟡 5, 🟡 6, 🟡 7 e 🔵): fatiamento 5.00
 
     // Parou por maxPaginas=1 com tem_mais=true -> cursor_opaco='cursor-pagina-2' e ultimo_sucesso_em=null (preserva anterior)
     const parcial = await consumidor.sincronizarRecursoDelta(ctx, 'filiais', { maxPaginas: 1 });
-    expect(parcial).toMatchObject({ status: 'sincronizado', cursorFinal: 'cursor-pagina-2' });
+    expect(parcial).toMatchObject({ status: 'enfileirado', cursorFinal: 'cursor-pagina-2' });
     expect(gravacoesCursor[0]!.params[3]).toBe('cursor-pagina-2');
     expect(gravacoesCursor[0]!.params[5]).toBeNull();
 

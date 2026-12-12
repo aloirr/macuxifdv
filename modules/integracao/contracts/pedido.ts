@@ -204,8 +204,8 @@ export const NotaRetorno = z.object({
   serie: TextoOpcional(10),
   emitida_em: DataHoraUtc,
   total_cents: CentavosNaoNegativos,
-  /** Chave de acesso da NF-e (44 dígitos). Opcional e nula quando o ERP não a tem; campo novo compatível com `v1` (RN-INT-08, RN-INT-09). Sai no evento `integracao.pedido.retorno_erp@1`, dentro de `nota`. */
-  chave_acesso: z.string().trim().regex(/^\d{44}$/, 'chave_acesso deve ter exatamente 44 dígitos (somente números)').nullish(),
+  /** Chave de acesso da NF-e (44 posições, CNPJ numérico ou alfanumérico conforme NT 2025.001). Opcional e nula quando o ERP não a tem; campo novo compatível com `v1` (RN-INT-08, RN-INT-09). Sai no evento `integracao.pedido.retorno_erp@1`, dentro de `nota`. */
+  chave_acesso: z.string().trim().regex(/^\d{6}[A-Z0-9]{12}\d{26}$/, 'Use 44 dígitos ou a chave de 44 posições com CNPJ alfanumérico.').nullish(),
 });
 export type NotaRetorno = z.infer<typeof NotaRetorno>;
 

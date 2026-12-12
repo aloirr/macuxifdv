@@ -167,6 +167,25 @@ describe('RN-INT-29: tradutor canônico ERP REST (ADR 0027) -> pipeline único d
     ).toBe(false);
   });
 
+  it('RN-INT-29: estoque agregado usa a filial como depósito e preserva o depósito explícito', () => {
+    const estoque = (filial: string, saldo: number, deposito?: string) => traduzirRegistroErpRestParaHub('estoque', {
+      id: filial + '-P1', filial_external_id: filial, produto_external_id: 'P1', saldo, deposito_external_id: deposito,
+    }, AGORA_ISO)[0]!.registro;
+    expect(estoque('F1', 10)).toMatchObject({ filial_external_id: 'F1', deposito_external_id: 'F1', saldo: 10 });
+    expect(estoque('F2', 49)).toMatchObject({ filial_external_id: 'F2', deposito_external_id: 'F2', saldo: 49 });
+    expect(estoque('F1', 0)).toMatchObject({ deposito_external_id: 'F1', saldo: 0 });
+    expect(estoque('F1', 1, 'D1')).toMatchObject({ deposito_external_id: 'D1' });
+  });
+
+  it('RN-INF-19: usa valor, cliente e unidades da nota REST sem vincular pedido comercial local', () => {
+    const [nota] = traduzirRegistroErpRestParaHub('notas-fiscais', {
+      id: 'NF1', cliente_id: 'interno', cliente_external_id: 'CLI1', pedido_external_id: 'PV-1',
+      valor_total_cents: 290, itens: [{ quantidade: 12500, quantidade_escala4: 12500, valor_total_cents: 290 }],
+    }, AGORA_ISO);
+    expect(nota!.registro).toMatchObject({ cliente_external_id: 'CLI1', total_cents: 290, itens: [{ quantidade: 1.25, total_cents: 290 }] });
+    expect(nota!.registro.pedido_uuid).toBeUndefined();
+  });
+
   it('RN-INT-29: propaga exclusão lógica (deleted_at !== null -> ativo: false)', () => {
     const traduzidos = traduzirRegistroErpRestParaHub(
       'clientes',
@@ -189,6 +208,11 @@ describe('RN-INT-29: tradutor canônico ERP REST (ADR 0027) -> pipeline único d
   });
 
   it('RN-INT-29: ignora notas fiscais de homologação sem conta_como_real=true e aceita produção/simuladas reais', () => {
+    for (const status of ['rascunho', 'em_autorizacao', 'rejeitada', 'denegada']) {
+      expect(traduzirRegistroErpRestParaHub('notas-fiscais', {
+        id: 'nf-pendente', ambiente: 'producao', status, pedido_uuid: PEDIDO_UUID,
+      }, AGORA_ISO)).toEqual([]);
+    }
     const homolIgnorada = traduzirRegistroErpRestParaHub(
       'notas-fiscais',
       {
