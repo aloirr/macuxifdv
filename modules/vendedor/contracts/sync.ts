@@ -78,7 +78,7 @@ export const PedidoSyncSchema = z
     notas_faturamento: z.number().int().nonnegative().nullable().optional(),
     ultima_nota_numero: z.string().nullable().optional(),
     faturado_em: z.string().nullable().optional(),
-    /** Notas fiscais e devoluções do pedido no pull (aditivo, offline-first: nº, série, valor e chave de acesso de 44 dígitos). */
+    /** Notas fiscais e devoluções do pedido no pull (aditivo, offline-first: nº, série, valor e chave de acesso). */
     faturamento_notas: z.array(NotaFaturamentoSyncSchema).nullable().optional(),
     faturamento_devolucoes: z.array(DevolucaoFaturamentoSyncSchema).nullable().optional(),
     // --- T-0053 (migração 0013, pedida ao banco-dados): pré-venda; opcionais, compatíveis com linhas e APKs anteriores ---

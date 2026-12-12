@@ -8,7 +8,7 @@ import { ORDER_STATUSES, type OrderStatus } from './order';
 import {
   camposFaturamento,
   chaveAcessoAgrupada,
-  chaveAcessoSoDigitos,
+  chaveAcessoParaCopiar,
   rotuloAcessivelCopiarChave,
   rotuloCopiarChave,
   textoItemFaturado,
@@ -310,10 +310,18 @@ describe('chave de acesso da NF (RF-VEN-05)', () => {
     expect(chaveAcessoAgrupada(`${CHAVE}9`)).toBeNull();
   });
   it('RF-VEN-05: copiar leva os 44 dígitos sem espaços (também quando vierem agrupados); fora do padrão não copia', () => {
-    expect(chaveAcessoSoDigitos(CHAVE)).toBe(CHAVE);
-    expect(chaveAcessoSoDigitos(chaveAcessoAgrupada(CHAVE))).toBe(CHAVE);
-    expect(chaveAcessoSoDigitos(null)).toBeNull();
-    expect(chaveAcessoSoDigitos('123')).toBeNull();
+    expect(chaveAcessoParaCopiar(CHAVE)).toBe(CHAVE);
+    expect(chaveAcessoParaCopiar(chaveAcessoAgrupada(CHAVE))).toBe(CHAVE);
+    expect(chaveAcessoParaCopiar(null)).toBeNull();
+    expect(chaveAcessoParaCopiar('123')).toBeNull();
+  });
+  it('exibe e copia a chave com CNPJ alfanumérico e recusa letras fora do CNPJ', () => {
+    const chave = `${CHAVE.slice(0, 6)}AB12CD34EF56${CHAVE.slice(18)}`;
+    const agrupada = chaveAcessoAgrupada(chave);
+    expect(agrupada?.split(' ')).toHaveLength(11);
+    expect(chaveAcessoParaCopiar(agrupada)).toBe(chave);
+    expect(chaveAcessoAgrupada(`A${chave.slice(1)}`)).toBeNull();
+    expect(chaveAcessoParaCopiar(`${chave.slice(0, -1)}A`)).toBeNull();
   });
 });
 

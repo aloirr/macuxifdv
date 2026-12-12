@@ -6,9 +6,10 @@
  *  - `integracao.nota.atualizado@1` (RN-INT-02): nota do ERP; o Vendedor usa só a de `devolucao` com `pedido_uuid`.
  */
 import { eventoTolerante } from '@macuxi/platform-sdk';
-import { EVENTO_ERP_NOTA_ATUALIZADO, EVENTO_PEDIDO_RETORNO_ERP, PedidoRetornoErpEvento } from '../../integracao/contracts';
+import { EVENTO_ERP_NOTA_ATUALIZADO, EVENTO_PEDIDO_FATURAMENTO_ESTORNADO, EVENTO_PEDIDO_RETORNO_ERP, type PedidoRetornoErpEvento } from '../../integracao/contracts';
 
 export const EVENTO_RETORNO_ERP_CONSUMIDO = eventoTolerante(EVENTO_PEDIDO_RETORNO_ERP);
 export const EVENTO_NOTA_ATUALIZADA = eventoTolerante(EVENTO_ERP_NOTA_ATUALIZADO);
+export const EVENTO_ESTORNO_FATURAMENTO = eventoTolerante(EVENTO_PEDIDO_FATURAMENTO_ESTORNADO);
 
 export type RetornoErpConsumido = PedidoRetornoErpEvento;
