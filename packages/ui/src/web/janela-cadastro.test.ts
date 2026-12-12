@@ -7,19 +7,19 @@ const lista = (c: string) => c.split(/\s+/);
 // T-0213 (manual da marca §4.2 e §4.3; componentes.md §5.7): janela de cadastro do BKO.
 describe('JanelaCadastro: tamanho', () => {
   it('média = 640 px; grande = 960 px', () => {
-    expect(lista(classesDoDialog(larguraDaJanela('media')))).toContain('sm:max-w-[640px]');
-    expect(lista(classesDoDialog(larguraDaJanela('grande')))).toContain('sm:max-w-[960px]');
+    expect(lista(classesDoDialog(larguraDaJanela('media')))).toContain('min-[641px]:max-w-[640px]');
+    expect(lista(classesDoDialog(larguraDaJanela('grande')))).toContain('min-[641px]:max-w-[960px]');
   });
-  it('abaixo de 640 px: tela cheia, sem cantos nem sombra; a partir de 640 px: cartão com a sombra do Dialog', () => {
+  it('até 640 px: tela cheia, sem cantos nem sombra; a partir de 641 px: cartão com a sombra do Dialog', () => {
     for (const t of ['media', 'grande'] as const) {
       const c = lista(classesDoDialog(larguraDaJanela(t)));
-      expect(c).toEqual(expect.arrayContaining(['h-dvh', 'w-full', 'rounded-none', 'shadow-none', 'sm:h-auto', 'sm:rounded-2xl', 'sm:shadow-xl']));
+      expect(c).toEqual(expect.arrayContaining(['h-dvh', 'w-full', 'rounded-none', 'shadow-none', 'min-[641px]:h-auto', 'min-[641px]:rounded-2xl', 'min-[641px]:shadow-xl']));
       expect(c).not.toContain('rounded-t-2xl');
     }
   });
   it('a janela não pega a largura das outras', () => {
     const c = lista(classesDoDialog('janela-media'));
-    for (const outra of ['sm:max-w-[460px]', 'sm:max-w-[960px]']) expect(c).not.toContain(outra);
+    for (const outra of ['sm:max-w-[460px]', 'min-[641px]:max-w-[960px]']) expect(c).not.toContain(outra);
   });
 });
 
@@ -79,13 +79,13 @@ describe('CabecalhoDoDialog com o X', () => {
   it('janela: branco no computador; Azul noite abaixo de 640 px, botão ← Voltar de 44 px, título branco e borda em #C9CED5', () => {
     const no = CabecalhoDoDialog({ id: 't', title: 'T', subtitle: 'S', rola: false, variante: 'janela', fechar: { aoFechar: fechar } }) as unknown as No;
     const c = lista(String(no.props.className));
-    expect(c).toEqual(expect.arrayContaining(['bg-surface', 'max-sm:bg-faixa', 'max-sm:text-white']));
+    expect(c).toEqual(expect.arrayContaining(['bg-surface', 'max-[641px]:bg-faixa', 'max-[641px]:text-white']));
     const [voltar, titulo, botao] = filhos(no) as No[];
     const sub = filhos(titulo as No)[1] as No;
     expect(voltar?.props['data-fechar-voltar']).toBe(true);
-    expect(lista(String(voltar?.props.className))).toEqual(expect.arrayContaining(['border-faixa-texto', 'text-white', 'max-sm:inline-flex', 'max-sm:min-h-[44px]', 'focus-visible:outline-accent-light']));
-    expect(lista(String(sub.props.className))).toContain('max-sm:text-faixa-texto');
-    expect(lista(String(botao?.props.className))).toContain('max-sm:hidden');
+    expect(lista(String(voltar?.props.className))).toEqual(expect.arrayContaining(['border-faixa-texto', 'text-white', 'max-[641px]:inline-flex', 'max-[641px]:min-h-[44px]', 'focus-visible:outline-accent-light']));
+    expect(lista(String(sub.props.className))).toContain('max-[641px]:text-faixa-texto');
+    expect(lista(String(botao?.props.className))).toContain('max-[641px]:hidden');
   });
   it('gaveta: divisa e fundo branco sempre, X "Fechar painel" (o Drawer usa o mesmo cabeçalho)', () => {
     const no = CabecalhoDoDialog({ id: 't', title: 'T', rola: false, variante: 'gaveta', fechar: { aoFechar: fechar, rotulo: 'Fechar painel' } }) as unknown as No;
