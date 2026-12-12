@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { errorMessage } from '@macuxi/platform-sdk/web';
-import { Badge, Button, CLASSE_CAMPO, ErrorBlock, MenuAcoes, LoadingBlock, Notice, SelectField, TableScroll, formatDayMonthLong, td, th } from '@macuxi/ui/web';
+import { Badge, JanelaCadastro, RodapeCadastro, CLASSE_CAMPO, ErrorBlock, MenuAcoes, LoadingBlock, Notice, SelectField, TableScroll, formatDayMonthLong, td, th } from '@macuxi/ui/web';
 import { useHojeDoTenant } from '../../lib/queries';
 import { CHAVE_CALENDARIO, criarApiCalendario, type ApiCalendario, type ParametrosCalendario } from './api';
 import { FERIADO_NOME_MAX, feriadosDoAno, incluirFeriado, type ErroFeriado, type LinhaFeriado } from './calendario';
@@ -24,6 +24,7 @@ export function CalendarioPage({ cliente, hoje }: { cliente?: ApiCalendario; hoj
   const anoHoje = Number((hoje ?? hojeDoTenant()).slice(0, 4));
   const qc = useQueryClient();
   const [ano, setAno] = useState(anoHoje);
+  const [aberto, setAberto] = useState(false);
   const [novo, setNovo] = useState({ data: '', nome: '' });
   const [erroFeriado, setErroFeriado] = useState<ErroFeriado | null>(null);
   const [aviso, setAviso] = useState<{ tom: 'success' | 'danger'; texto: string } | null>(null);
@@ -32,6 +33,7 @@ export function CalendarioPage({ cliente, hoje }: { cliente?: ApiCalendario; hoj
   const gravar = useMutation({
     mutationFn: async (p: ParametrosCalendario) => apiCalendario.gravar(p),
     onSuccess: async () => {
+      setAberto(false);
       setNovo({ data: '', nome: '' });
       await qc.invalidateQueries({ queryKey: CHAVE_CALENDARIO });
     },
@@ -53,7 +55,7 @@ export function CalendarioPage({ cliente, hoje }: { cliente?: ApiCalendario; hoj
     <div className="flex w-full min-w-0 flex-col gap-5" data-testid="calendario.tela">
       {q.isError && <ErrorBlock message={errorMessage(q.error)} onRetry={() => void q.refetch()} />}
       {q.isPending && <LoadingBlock label="Carregando o calendário…" />}
-      {aviso && (
+      {!aberto && aviso && (
         <Notice tone={aviso.tom} onClose={() => setAviso(null)}>
           <span data-testid="calendario.aviso">{aviso.texto}</span>
         </Notice>
@@ -69,42 +71,56 @@ export function CalendarioPage({ cliente, hoje }: { cliente?: ApiCalendario; hoj
               ))}
             </SelectField>
           </div>
-            <div className="flex min-w-0 flex-col gap-4 text-[15px]">
-              <div className="flex min-w-0 flex-wrap items-start gap-2">
-                <label className="flex w-full min-w-0 flex-col gap-1 font-semibold text-ink sm:w-auto">
-                  Data
-                  <input
-                    type="date"
-                    value={novo.data}
-                    min={`${ano}-01-01`}
-                    max={`${ano}-12-31`}
-                    aria-invalid={erroFeriado?.campo === 'data' ? true : undefined}
-                    aria-describedby={erroFeriado?.campo === 'data' ? 'calendario.feriado.data.erro' : undefined}
-                    onChange={(e) => setNovo({ ...novo, data: e.target.value })}
-                    className={CLASSE_CAMPO}
-                    data-testid="calendario.feriado.data"
-                  />
-                  <ErroCampo id="calendario.feriado.data.erro" texto={erroFeriado?.campo === 'data' ? erroFeriado.erro : undefined} />
-                </label>
-                <label className="flex w-full min-w-0 flex-1 sm:min-w-[220px] flex-col gap-1 font-semibold text-ink">
-                  Nome
-                  <input
-                    value={novo.nome}
-                    maxLength={FERIADO_NOME_MAX}
-                    aria-invalid={erroFeriado?.campo === 'nome' ? true : undefined}
-                    aria-describedby={erroFeriado?.campo === 'nome' ? 'calendario.feriado.nome.erro' : undefined}
-                    onChange={(e) => setNovo({ ...novo, nome: e.target.value })}
-                    className={CLASSE_CAMPO}
-                    data-testid="calendario.feriado.nome"
-                  />
-                  <ErroCampo id="calendario.feriado.nome.erro" texto={erroFeriado?.campo === 'nome' ? erroFeriado.erro : undefined} />
-                </label>
-                <Button variant="primary" className="sm:mt-[21px]" disabled={gravar.isPending} onClick={incluir} data-testid="calendario.incluir">
-                  Incluir
-                </Button>
-              </div>
-              <TabelaFeriados linhas={feriadosDoAno(ano, p.feriados)} ocupado={gravar.isPending} onRemover={remover} />
+          <TabelaFeriados linhas={feriadosDoAno(ano, p.feriados)} ocupado={gravar.isPending} onRemover={remover} />
+          <RodapeCadastro testId="calendario.rodape" novo={{ desligado: gravar.isPending, testId: 'calendario.novo', aoClicar: () => {
+            setAviso(null);
+            setErroFeriado(null);
+            setNovo({ data: '', nome: '' });
+            setAberto(true);
+          } }} />
+          <JanelaCadastro
+            open={aberto}
+            tamanho="media"
+            titulo="Novo feriado"
+            testId="calendario.feriado"
+            onClose={() => { setAberto(false); setAviso(null); }}
+            aoSalvar={incluir}
+            acaoSalvar={{ rotulo: 'Salvar', executando: 'Salvando…', testId: 'calendario.incluir' }}
+            alterado={!!novo.data || !!novo.nome}
+            salvando={gravar.isPending}
+          >
+            {aviso && <Notice tone={aviso.tom} onClose={() => setAviso(null)}>{aviso.texto}</Notice>}
+            <div className="flex min-w-0 flex-wrap items-start gap-2">
+              <label className="flex w-full min-w-0 flex-col gap-1 font-semibold text-ink sm:w-auto">
+                Data
+                <input
+                  type="date"
+                  value={novo.data}
+                  min={`${ano}-01-01`}
+                  max={`${ano}-12-31`}
+                  aria-invalid={erroFeriado?.campo === 'data' ? true : undefined}
+                  aria-describedby={erroFeriado?.campo === 'data' ? 'calendario.feriado.data.erro' : undefined}
+                  onChange={(e) => setNovo({ ...novo, data: e.target.value })}
+                  className={CLASSE_CAMPO}
+                  data-testid="calendario.feriado.data"
+                />
+                <ErroCampo id="calendario.feriado.data.erro" texto={erroFeriado?.campo === 'data' ? erroFeriado.erro : undefined} />
+              </label>
+              <label className="flex w-full min-w-0 flex-1 sm:min-w-[220px] flex-col gap-1 font-semibold text-ink">
+                Nome
+                <input
+                  value={novo.nome}
+                  maxLength={FERIADO_NOME_MAX}
+                  aria-invalid={erroFeriado?.campo === 'nome' ? true : undefined}
+                  aria-describedby={erroFeriado?.campo === 'nome' ? 'calendario.feriado.nome.erro' : undefined}
+                  onChange={(e) => setNovo({ ...novo, nome: e.target.value })}
+                  className={CLASSE_CAMPO}
+                  data-testid="calendario.feriado.nome"
+                />
+                <ErroCampo id="calendario.feriado.nome.erro" texto={erroFeriado?.campo === 'nome' ? erroFeriado.erro : undefined} />
+              </label>
             </div>
+          </JanelaCadastro>
         </>
       )}
     </div>

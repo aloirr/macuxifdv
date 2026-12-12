@@ -59,6 +59,9 @@ describe('as 30 padrão e a frase de hoje', () => {
   it('lista as 30 na ordem, com a frase nº 10 como frase de hoje em 12/11/2026 (exemplo do §3)', async () => {
     const { api } = apiComFrases();
     const html = await tela(api);
+    expect(html).toContain('data-testid="frases.incluir"');
+    expect(html).not.toContain('data-testid="frases.nova"');
+    expect(html).not.toContain('role="dialog"');
     for (let n = 1; n <= 30; n++) expect(html).toContain(`data-testid="frases.linha.${id(n)}"`);
     expect(trecho(html, `frases.linha.${id(10)}`, '</li>')).toContain('frases.hoje');
     expect(html.match(/data-testid="frases\.hoje"/g)).toHaveLength(1);
@@ -114,7 +117,7 @@ describe('adicionar, editar, desativar, reordenar e remover pelas rotas da N-B',
     expect(await tela(api)).not.toContain('frases.hoje"');
   });
 
-  it('cada linha tem o menu "⋯" no lugar dos botões soltos; só Adicionar fica como botão', async () => {
+  it('cada linha tem o menu "⋯" no lugar dos botões soltos; inclusão fica no rodapé', async () => {
     const html = await tela(apiComFrases().api);
     expect(html).toContain(`frases.acoes.${id(1)}`);
     expect(html).not.toContain(`frases.editar.${id(1)}"`);

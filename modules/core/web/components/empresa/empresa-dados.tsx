@@ -12,7 +12,7 @@
  *   `Complemento` (3) · `Bairro` (3) · `Município` (3) · `Código IBGE` (2) · `UF` (1).
  * - `ATIVIDADES (CNAE)` + `CONTATO` (+ `LOGO DA EMPRESA` quando houver) lado a lado no desktop.
  * - `DADOS DA RECEITA` em leitura pura `<dl>/<dt>/<dd>`: Situação, Data da situação, Abertura, Natureza jurídica, Última consulta.
- * - `RodapeFixo` na ordem do ERP: `Salvar` · `Atualizar pela Receita` · `Descartar` + status (empilhados `w-full` no mobile).
+ * - O registro ativo abre pela lista. Salvar, consulta da Receita e Cancelar ficam no rodapé da janela.
  */
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -37,7 +37,8 @@ import {
   LoadingBlock,
   Notice,
   PageHeader,
-  RodapeFixo,
+  JanelaCadastro,
+  MenuAcoes,
   useToast,
   type NoticeTone,
 } from '@macuxi/ui/web';
@@ -60,7 +61,6 @@ import {
   formatarDataCivilBr,
   formatarUltimaConsultaReceita,
   sincronizarPorteERegimeCadastro,
-  textoCamposAlteradosCadastro,
   type CampoEmpresaCadastro,
   type FormEmpresaCadastro,
 } from '../../lib/empresa-bko';
@@ -118,24 +118,20 @@ function formInicial(dados: EmpresaDados): FormEmpresaCadastro {
 
 type Aviso = { tom: NoticeTone; texto: string } | null;
 
-function FormularioEmpresaDados({
+export function FormularioEmpresaDados({
   dados,
   logoUrl,
   logoErro,
   aoTentarLogo,
   aoSalvarSucesso,
-  slotPlataformaTopo,
-  slotPlataformaMarca,
-  slotPlataformaExtras,
+  aoFechar,
 }: {
   dados: EmpresaDados;
   logoUrl: string | null;
   logoErro: string | null;
   aoTentarLogo: () => void;
   aoSalvarSucesso: () => void;
-  slotPlataformaTopo?: ReactNode;
-  slotPlataformaMarca?: ReactNode;
-  slotPlataformaExtras?: ReactNode;
+  aoFechar: () => void;
 }) {
   const idForm = useId();
   const toast = useToast();
@@ -292,14 +288,7 @@ function FormularioEmpresaDados({
     gravar.mutate(corpo.data);
   };
 
-  const descartar = () => {
-    ieAnteriorRef.current = ehInscricaoEstadualIsenta(salvo.inscricao_estadual) ? '' : salvo.inscricao_estadual;
-    setForm(salvo);
-    setErros({});
-    setAviso(null);
-  };
-
-  const temLogo = Boolean(slotPlataformaMarca || logoErro || logoUrl);
+  const temLogo = Boolean(logoErro || logoUrl);
   const cnpjFormatado = dados.cnpj ? formatarDocumento(dados.cnpj) : '—';
   const ultimaConsultaTexto =
     formatarUltimaConsultaReceita(form.receita_consultada_em, dados.fuso) || 'Ainda não consultada na Receita';
@@ -310,15 +299,30 @@ function FormularioEmpresaDados({
       : null;
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-5">
-      <PageHeader title="Dados cadastrais" />
-
-      {slotPlataformaTopo && (
-        <div data-testid="empresa-dados.plataforma-topo" className="flex min-w-0 flex-col gap-3">
-          {slotPlataformaTopo}
-        </div>
+    <JanelaCadastro
+      open
+      testId="empresa-dados"
+      titulo="Editar dados cadastrais"
+      subtitulo={dados.razao_social}
+      tamanho="grande"
+      alterado={alterados > 0}
+      salvando={gravar.isPending}
+      salvarDesligado={bloqueado || buscandoCep || alterados === 0}
+      aoSalvar={salvar}
+      onClose={aoFechar}
+      complementoRodape={dados.cnpj && (
+        <Button
+          type="button"
+          data-testid="empresa-dados.receita"
+          data-salvar="false"
+          disabled={bloqueado || buscandoCep}
+          onClick={() => receita.mutate()}
+          className="max-[641px]:order-last max-[641px]:w-full"
+        >
+          {receita.isPending ? 'Consultando a Receita…' : 'Atualizar pela Receita'}
+        </Button>
       )}
-
+    >
       {aviso && (
         <div data-testid="empresa-dados.aviso" aria-live="polite">
           <Notice tone={aviso.tom} onClose={() => setAviso(null)}>
@@ -660,11 +664,6 @@ function FormularioEmpresaDados({
           </section>
 
           {temLogo && (
-            slotPlataformaMarca ? (
-              <div data-testid="empresa-dados.plataforma-marca" className="flex min-w-0 flex-col lg:col-span-3">
-                {slotPlataformaMarca}
-              </div>
-            ) : (
               <section aria-labelledby={`${idForm}-logo`} className="flex min-w-0 flex-col gap-2 lg:col-span-3">
                 <h2 id={`${idForm}-logo`} className={CLASSE_TITULO_SECAO}>
                   Logo da empresa
@@ -681,7 +680,6 @@ function FormularioEmpresaDados({
                   ) : null}
                 </div>
               </section>
-            )
           )}
         </div>
 
@@ -696,27 +694,27 @@ function FormularioEmpresaDados({
               className="m-0 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-5"
             >
               <div>
-                <dt className="text-[11px] font-bold tracking-[0.04em] uppercase text-ink-2">Situação</dt>
+                <dt className="text-[12px] font-bold tracking-[0.04em] uppercase text-ink-2">Situação</dt>
                 <dd className="m-0 mt-0.5 text-[14px] text-ink">{form.situacao_cadastral || '—'}</dd>
               </div>
               <div>
-                <dt className="text-[11px] font-bold tracking-[0.04em] uppercase text-ink-2">Data da situação</dt>
+                <dt className="text-[12px] font-bold tracking-[0.04em] uppercase text-ink-2">Data da situação</dt>
                 <dd className="m-0 mt-0.5 text-[14px] text-ink tabular-nums">
                   {formatarDataCivilBr(form.situacao_cadastral_data) || '—'}
                 </dd>
               </div>
               <div>
-                <dt className="text-[11px] font-bold tracking-[0.04em] uppercase text-ink-2">Abertura</dt>
+                <dt className="text-[12px] font-bold tracking-[0.04em] uppercase text-ink-2">Abertura</dt>
                 <dd className="m-0 mt-0.5 text-[14px] text-ink tabular-nums">
                   {formatarDataCivilBr(form.data_abertura) || '—'}
                 </dd>
               </div>
               <div>
-                <dt className="text-[11px] font-bold tracking-[0.04em] uppercase text-ink-2">Natureza jurídica</dt>
+                <dt className="text-[12px] font-bold tracking-[0.04em] uppercase text-ink-2">Natureza jurídica</dt>
                 <dd className="m-0 mt-0.5 text-[14px] text-ink">{form.natureza_juridica || '—'}</dd>
               </div>
               <div>
-                <dt className="text-[11px] font-bold tracking-[0.04em] uppercase text-ink-2">Última consulta</dt>
+                <dt className="text-[12px] font-bold tracking-[0.04em] uppercase text-ink-2">Última consulta</dt>
                 <dd className="m-0 mt-0.5 text-[14px] text-ink tabular-nums">{ultimaConsultaTexto}</dd>
               </div>
             </dl>
@@ -724,46 +722,7 @@ function FormularioEmpresaDados({
         </section>
       </form>
 
-      {slotPlataformaExtras && (
-        <div data-testid="empresa-dados.plataforma-extras" className="flex min-w-0 flex-col gap-5">
-          {slotPlataformaExtras}
-        </div>
-      )}
-
-      <RodapeFixo testId="empresa-dados.rodape">
-        <Button
-          type="submit"
-          form={idForm}
-          variant={alterados > 0 ? 'primary' : 'secondary'}
-          data-testid="empresa-dados.salvar"
-          disabled={bloqueado || alterados === 0}
-        >
-          {gravar.isPending ? 'Salvando…' : 'Salvar'}
-        </Button>
-        {dados.cnpj && (
-          <Button
-            type="button"
-            data-testid="empresa-dados.receita"
-            data-salvar="false"
-            disabled={bloqueado}
-            onClick={() => receita.mutate()}
-          >
-            {receita.isPending ? 'Consultando a Receita…' : 'Atualizar pela Receita'}
-          </Button>
-        )}
-        <Button
-          type="button"
-          data-testid="empresa-dados.descartar"
-          disabled={bloqueado || alterados === 0}
-          onClick={descartar}
-        >
-          Descartar
-        </Button>
-        <span data-testid="empresa-dados.alterados" role="status" className="text-[13px] text-ink-2">
-          {textoCamposAlteradosCadastro(alterados)}
-        </span>
-      </RodapeFixo>
-    </div>
+    </JanelaCadastro>
   );
 }
 
@@ -791,6 +750,7 @@ function DadosDaSessao({
   slotPlataformaMarca?: ReactNode;
   slotPlataformaExtras?: ReactNode;
 }) {
+  const [aberto, setAberto] = useState(false);
   const qc = useQueryClient();
   const ambiente = useAmbiente();
   const q = useQuery({
@@ -804,18 +764,40 @@ function DadosDaSessao({
   });
   if (q.isError) return <ErrorBlock message={errorMessage(q.error)} onRetry={() => void q.refetch()} />;
   if (!q.data) return <LoadingBlock label="Carregando a empresa…" />;
+  const dados = q.data;
   return (
-    <FormularioEmpresaDados
-      key={q.data.codigo}
-      dados={q.data}
-      logoUrl={logo.data ?? null}
-      logoErro={logo.isError ? errorMessage(logo.error) : null}
-      aoTentarLogo={() => void logo.refetch()}
-      aoSalvarSucesso={() => void qc.invalidateQueries({ queryKey: ['core', 'empresa-dados', usuario] })}
-      slotPlataformaTopo={slotPlataformaTopo}
-      slotPlataformaMarca={slotPlataformaMarca}
-      slotPlataformaExtras={slotPlataformaExtras}
-    />
+    <div className="flex min-w-0 flex-1 flex-col gap-5">
+      <PageHeader title="Dados cadastrais" />
+      {slotPlataformaTopo && <div data-testid="empresa-dados.plataforma-topo">{slotPlataformaTopo}</div>}
+      <div className="flex min-w-0 items-center gap-3 rounded-lg border border-line bg-surface p-4" data-testid="empresa-dados.linha">
+        <div className="min-w-0 flex-1 break-words">
+          <strong className="text-[15px]">{dados.razao_social || dados.nome_fantasia || dados.codigo}</strong>
+          {dados.cnpj && <p className="m-0 text-[13px] text-ink-2 tabular-nums">{formatarDocumento(dados.cnpj)}</p>}
+        </div>
+        <MenuAcoes
+          variante="acoes"
+          rotulo="Ações da empresa ativa"
+          testId="empresa-dados.acoes"
+          acoes={[{ id: 'editar', rotulo: 'Editar', testId: 'empresa-dados.editar', aoEscolher: () => setAberto(true) }]}
+        />
+      </div>
+      {slotPlataformaMarca && <div data-testid="empresa-dados.plataforma-marca">{slotPlataformaMarca}</div>}
+      {slotPlataformaExtras && <div data-testid="empresa-dados.plataforma-extras" className="flex min-w-0 flex-col gap-5">{slotPlataformaExtras}</div>}
+      {aberto && (
+        <FormularioEmpresaDados
+          key={dados.codigo}
+          dados={dados}
+          logoUrl={logo.data ?? null}
+          logoErro={logo.isError ? errorMessage(logo.error) : null}
+          aoTentarLogo={() => void logo.refetch()}
+          aoFechar={() => setAberto(false)}
+          aoSalvarSucesso={() => {
+            setAberto(false);
+            void qc.invalidateQueries({ queryKey: ['core', 'empresa-dados', usuario] });
+          }}
+        />
+      )}
+    </div>
   );
 }
 

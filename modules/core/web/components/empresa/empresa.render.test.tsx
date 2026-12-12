@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { criarShell } from '@macuxi/platform-sdk';
 import { moduloWeb } from '../../index';
 import { novoQueryClient, renderizar } from '../tarefas/api-simulada';
-import { EmpresaDadosPage } from './empresa-dados';
+import { EmpresaDadosPage, FormularioEmpresaDados } from './empresa-dados';
 import { EmpresaLicencasPage } from './empresa-licencas';
 
 vi.mock('@macuxi/platform-sdk/web', async (importar) => ({
@@ -46,9 +46,33 @@ describe('T-0226: páginas de empresa do BKO', () => {
     }
   });
 
-  it('Paridade absoluta FDV=ERP: CNPJ texto puro, caixa Isento, Regime tributário, IBGE, Atividades (CNAE), Dados da Receita dt/dd e ordem Salvar · Atualizar pela Receita · Descartar', () => {
+  it('abre na consulta da empresa ativa e preserva a permissão do cadastro', () => {
     const html = renderizar(<EmpresaDadosPage />, ['acesso.portal'], qc);
     expect(html).toContain('Dados cadastrais');
+    expect(html).toContain('Empresa da sessão');
+    expect(html).toContain('empresa-dados.acoes');
+    expect(html).not.toContain('empresa-dados.formulario');
+    expect(html).not.toContain('role="dialog"');
+    expect(html).not.toContain('Outra empresa');
+    expect(renderizar(<EmpresaDadosPage />, [], qc)).toBe('');
+  });
+
+  const editor = (cliente: typeof qc, logoUrl: string | null = null) => renderizar(
+    <FormularioEmpresaDados
+      dados={cliente.getQueryData(['core', 'empresa-dados', 'admin-a'])!}
+      logoUrl={logoUrl}
+      logoErro={null}
+      aoFechar={() => undefined}
+      aoSalvarSucesso={() => undefined}
+      aoTentarLogo={() => undefined}
+    />,
+    ['acesso.portal'],
+    cliente,
+  );
+
+  it('popup com CNPJ em leitura, isento, regime, IBGE, CNAE, Receita e botões no rodapé', () => {
+    const html = editor(qc);
+    expect(html).toContain('role="dialog"');
     expect(html).toContain('Identificação');
     expect(html).toContain('Endereço');
     expect(html).toContain('Atividades (CNAE)');
@@ -94,14 +118,14 @@ describe('T-0226: páginas de empresa do BKO', () => {
     expect(html).toContain('Abertura');
     expect(html).toContain('Natureza jurídica');
     expect(html).toContain('Última consulta');
-    expect(html).toContain('data-testid="empresa-dados.rodape"');
-    expect(html).toMatch(/data-testid="empresa-dados\.salvar"[^>]*disabled/);
+    expect(html).toContain('data-rodape');
+    expect(html).toMatch(/<button[^>]*disabled[^>]*data-testid="empresa-dados\.salvar"/);
     expect(html).toContain('data-testid="empresa-dados.receita"');
-    expect(html).toMatch(/data-testid="empresa-dados\.descartar"[^>]*disabled/);
+    expect(html).toContain('data-testid="empresa-dados.cancelar"');
     expect(html.indexOf('data-testid="empresa-dados.salvar"')).toBeLessThan(html.indexOf('data-testid="empresa-dados.receita"'));
-    expect(html.indexOf('data-testid="empresa-dados.receita"')).toBeLessThan(html.indexOf('data-testid="empresa-dados.descartar"'));
+    expect(html.indexOf('data-testid="empresa-dados.receita"')).toBeLessThan(html.indexOf('data-testid="empresa-dados.cancelar"'));
     expect(html).toContain('Atualizar pela Receita');
-    expect(html).not.toContain('Editar dados cadastrais');
+    expect(html).toContain('Editar dados cadastrais');
     expect(html).not.toContain('max-w-[440px]');
     expect(html).not.toContain('Sem logo cadastrada.');
     expect(html).not.toContain('Logo da empresa');
@@ -121,7 +145,7 @@ describe('T-0226: páginas de empresa do BKO', () => {
       fuso: 'America/Manaus',
     });
     qcComLogo.setQueryData(['core', 'empresa-logo', 'admin-a'], 'blob:logo-a');
-    const comLogo = renderizar(<EmpresaDadosPage />, ['acesso.portal'], qcComLogo);
+    const comLogo = editor(qcComLogo, 'blob:logo-a');
     expect(comLogo).toContain('Logo da empresa');
     expect(comLogo).toContain('src="blob:logo-a"');
     expect(comLogo).toContain('lg:col-span-5');
@@ -296,22 +320,16 @@ describe('T-0226: páginas de empresa do BKO', () => {
     );
 
     expect(html).toContain('Dados cadastrais');
-    expect(html).toContain('value="Empresa Unificada SA"');
+    expect(html).toContain('Empresa Unificada SA');
     expect(html).toContain('data-testid="empresa-dados.plataforma-topo"');
     expect(html).toContain('data-testid="slot-aviso-criada"');
     expect(html).toContain('data-testid="empresa-dados.plataforma-marca"');
     expect(html).toContain('data-testid="slot-cartao-marca"');
-    expect(html).toContain('lg:col-span-5');
-    expect(html).toContain('lg:col-span-4');
-    expect(html).toContain('lg:col-span-3');
+    expect(html).not.toContain('empresa-dados.formulario');
+    expect(html).toContain('empresa-dados.acoes');
     expect(html).not.toContain('Logo da empresa');
     expect(html).toContain('data-testid="empresa-dados.plataforma-extras"');
     expect(html).toContain('data-testid="slot-cartao-admins"');
-    // Extras ficam fora do <form> e antes do <RodapeFixo>
-    expect(html.indexOf('</form>')).toBeLessThan(html.indexOf('data-testid="empresa-dados.plataforma-extras"'));
-    expect(html.indexOf('data-testid="empresa-dados.plataforma-extras"')).toBeLessThan(
-      html.indexOf('data-testid="empresa-dados.rodape"'),
-    );
   });
 
   it('Fase FDV-2B (super_admin): EmpresaLicencasPage suporta empresa legada sem assinatura, slotPlanoLegado, Escolher plano e edição de módulos sem plano', () => {

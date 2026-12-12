@@ -156,7 +156,6 @@ function FiliaisConteudo() {
   };
 
   const colunas: ColunaDaTabela<FilialListaItem>[] = [
-    { id: 'codigo', titulo: 'Código', celula: (f) => <span className="font-mono">{f.codigo}</span>, texto: (f) => f.codigo, prioridade: 2, naoQuebra: true },
     {
       id: 'nome',
       titulo: 'Nome',
@@ -168,9 +167,10 @@ function FiliaisConteudo() {
       ),
       texto: (f) => f.nome,
     },
+    { id: 'codigo', titulo: 'Código', celula: (f) => <span className="font-mono">{f.codigo}</span>, texto: (f) => f.codigo, naoQuebra: true },
     { id: 'cidade', titulo: 'Cidade/UF', celula: (f) => (f.cidade ? `${f.cidade}/${f.uf ?? ''}` : '—'), texto: (f) => (f.cidade ? `${f.cidade}/${f.uf ?? ''}` : ''), prioridade: 3 },
     { id: 'cnpj', titulo: 'CNPJ', celula: (f) => <span className="tabular-nums">{f.cnpj ? formatarDocumento(f.cnpj) : '—'}</span>, texto: (f) => (f.cnpj ? formatarDocumento(f.cnpj) : ''), prioridade: 3, naoQuebra: true },
-    { id: 'clientes', titulo: 'Clientes', celula: (f) => f.clientes_ativos, numero: true, prioridade: 2 },
+    { id: 'clientes', titulo: 'Clientes', celula: (f) => f.clientes_ativos, numero: true },
   ];
 
   const acoesExtras = (f: FilialListaItem): AcaoDoMenu[] =>
@@ -185,7 +185,7 @@ function FiliaisConteudo() {
   const erros = rascunho ? errosVisiveisDaFilial(rascunho, tentou) : {};
 
   return (
-    <div className="w-full">
+    <div className="flex w-full min-w-0 flex-1 flex-col">
       <ListaCadastro<FilialListaItem>
         testId="filiais.tela"
         titulo={lista.data ? rotuloComContagem('Filiais', itens.length) : 'Filiais'}
