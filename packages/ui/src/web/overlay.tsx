@@ -103,8 +103,8 @@ const MAX_LARGURA: Record<LarguraDoDialog, string> = {
   'media-larga': 'sm:max-w-[560px]',
   larga: 'sm:max-w-[720px]',
   'extra-larga': 'sm:max-w-[880px]',
-  'janela-media': 'min-[641px]:max-w-[640px]',
-  'janela-grande': 'min-[641px]:max-w-[960px]',
+  'janela-media': 'sm:max-w-[640px]',
+  'janela-grande': 'sm:max-w-[960px]',
 };
 
 /**

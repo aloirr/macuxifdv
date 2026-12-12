@@ -7,8 +7,8 @@ const lista = (c: string) => c.split(/\s+/);
 // T-0213 (manual da marca §4.2 e §4.3; componentes.md §5.7): janela de cadastro do BKO.
 describe('JanelaCadastro: tamanho', () => {
   it('média = 640 px; grande = 960 px', () => {
-    expect(lista(classesDoDialog(larguraDaJanela('media')))).toContain('min-[641px]:max-w-[640px]');
-    expect(lista(classesDoDialog(larguraDaJanela('grande')))).toContain('min-[641px]:max-w-[960px]');
+    expect(lista(classesDoDialog(larguraDaJanela('media')))).toContain('sm:max-w-[640px]');
+    expect(lista(classesDoDialog(larguraDaJanela('grande')))).toContain('sm:max-w-[960px]');
   });
   it('até 640 px: tela cheia, sem cantos nem sombra; a partir de 641 px: cartão com a sombra do Dialog', () => {
     for (const t of ['media', 'grande'] as const) {
@@ -19,7 +19,7 @@ describe('JanelaCadastro: tamanho', () => {
   });
   it('a janela não pega a largura das outras', () => {
     const c = lista(classesDoDialog('janela-media'));
-    for (const outra of ['sm:max-w-[460px]', 'min-[641px]:max-w-[960px]']) expect(c).not.toContain(outra);
+    for (const outra of ['sm:max-w-[460px]', 'sm:max-w-[960px]']) expect(c).not.toContain(outra);
   });
 });
 
