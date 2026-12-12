@@ -44,6 +44,8 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version-file: .nvmrc
+          # O job usa apenas Node nativo. O cache automático tentaria executar pnpm.
+          package-manager-cache: false
       # O repositório é público. Até o saldo fica no relatório cifrado.
       - name: Validar chave pública antes de acessar os artefatos ou a AWS
         working-directory: ${{ runner.temp }}
