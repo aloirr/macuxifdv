@@ -50,7 +50,7 @@ export function CascaBko({
   const home = { href: inicio, label: 'Início', testId: 'nav-shell-inicio' };
   return (
     // T-0228 / T-0235 / T-0236: o rodapé legal azul escuro é sempre fixo na base da janela; `--faixa-rodape-altura` garante que `RodapeFixo` e o menu fiquem sempre acima dele.
-    <div className="flex min-h-screen w-full max-w-full flex-col overflow-x-clip bg-ground [--faixa-rodape-altura:58px] max-sm:[--faixa-rodape-altura:80px] md:[--menu-lateral-largura:240px]">
+    <div className="flex min-h-screen w-full max-w-full flex-col overflow-x-clip bg-ground md:[--menu-lateral-largura:240px]">
       {avisoTopo}
       <div className="flex min-w-0 flex-1 flex-col md:flex-row">
         {/* T-0216 / T-0230 / T-0251: cabeçalho fixo (64 px) com marca, data/hora, sino, ajuda (?) e menu do usuário */}

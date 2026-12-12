@@ -121,6 +121,9 @@ describe('T-0161: TelaUsuarios e modais (/config/usuarios, MENOS É MAIS + Botõ
     );
     expect(htmlNovo).toContain('Novo usuário da plataforma');
     expect(htmlNovo).toContain('usuarios-plataforma.campo.senha');
+    expect(htmlNovo).toContain('aria-describedby="usuarios-plataforma.campo.senha-regras"');
+    expect(htmlNovo).toMatch(/autocomplete="new-password"/i);
+    expect(htmlNovo).toContain('Mostrar senha');
     expect(htmlNovo).toContain('justify-start');
     expect(htmlNovo.indexOf('usuarios-plataforma.modal.salvar')).toBeLessThan(
       htmlNovo.indexOf('usuarios-plataforma.modal.cancelar'),
@@ -144,6 +147,9 @@ describe('T-0161: TelaUsuarios e modais (/config/usuarios, MENOS É MAIS + Botõ
     );
     expect(htmlSenha).toContain('Redefinir senha · Carla Administradora');
     expect(htmlSenha).toContain('usuarios-plataforma.senha-modal.campo');
+    expect(htmlSenha).toContain('aria-describedby="usuarios-plataforma.senha-modal.campo-regras"');
+    expect(htmlSenha).toMatch(/autocomplete="new-password"/i);
+    expect(htmlSenha).toContain('Mostrar senha');
     expect(htmlSenha.indexOf('usuarios-plataforma.senha-modal.salvar')).toBeLessThan(
       htmlSenha.indexOf('usuarios-plataforma.senha-modal.cancelar'),
     );

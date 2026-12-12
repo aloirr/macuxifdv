@@ -33,6 +33,12 @@ describe('rodapé fixo da página no shell do BKO (T-0213)', () => {
     expect(estreito['--rodape-fixo-reserva']).toBe('calc(var(--rodape-fixo-altura) + 16px)');
   });
 
+  it('a casca herda a altura real da faixa legal, inclusive quando o texto ocupa várias linhas', () => {
+    expect(de('components/legal/rodape-legal-paginas.tsx')).toContain("document.documentElement.style.setProperty('--faixa-rodape-altura'");
+    expect(de('components/casca-bko.tsx')).not.toMatch(/--faixa-rodape-altura\s*:/);
+    expect(de('components/suporte/tela-suporte.tsx')).toContain('sticky bottom-[var(--faixa-rodape-altura,0px)]');
+  });
+
   it('largura do menu lateral: 0 fora do shell; 240 px a partir de 768 px no shell, no menu e no início do rodapé', () => {
     expect(estreito['--menu-lateral-largura']).toBe('0px');
     const shell = de('components/casca-bko.tsx');
