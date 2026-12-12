@@ -157,11 +157,16 @@ export function verificarReferencias<L extends LinhaComReferencias>(
   entidade: Entidade,
   linhas: readonly L[],
   existentes: Partial<Record<Entidade, ReadonlySet<string>>>,
+  formasDosPrazos: ReadonlyMap<string, string> = new Map(),
 ): { aceitas: L[]; erros: LinhaErro[] } {
   const aceitas: L[] = [];
   const erros: LinhaErro[] = [];
   for (const l of linhas) {
-    const ausentes = referenciasDoRegistro(entidade, l.registro).filter((r) => !existentes[r.entidade]?.has(r.external_id));
+    const baixaPrazo = entidade === 'prazo_pagamento' && (l.registro as { ativo?: boolean } | null)?.ativo === false;
+    const ausentes = referenciasDoRegistro(entidade, l.registro).filter((r) =>
+      !existentes[r.entidade]?.has(r.external_id) &&
+      !(baixaPrazo && r.entidade === 'forma_pagamento' && formasDosPrazos.get(l.external_id) === r.external_id),
+    );
     if (ausentes.length === 0) aceitas.push(l);
     else for (const a of ausentes) erros.push(erroReferenciaAusente(l.indice, l.external_id, a.campo, a.entidade, a.external_id));
   }

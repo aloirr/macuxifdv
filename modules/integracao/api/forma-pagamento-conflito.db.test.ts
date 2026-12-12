@@ -314,6 +314,35 @@ describe.skipIf(semBanco())(
       expect(await formasNoHub(B.tenantId)).toEqual([`${P}-FP-B`]);
     });
 
+    it('RN-INT-04: forma inativa só permite baixar o prazo já vinculado no próprio tenant', async () => {
+      await limpar();
+      const forma = { external_id: P + '-FP', nome: 'Forma da baixa', codigo: P, ordem: 1 };
+      const prazo = { external_id: P + '-PZ', forma_external_id: forma.external_id, codigo: 'PZ', parcelas_dias: [14], prazo_medio_dias: 14 };
+      for (const [entidade, registro] of [
+        ['forma_pagamento', { ...forma, ativo: true, alterado_em: em(-40_000) }],
+        ['prazo_pagamento', { ...prazo, ativo: true, alterado_em: em(-30_000) }],
+        ['forma_pagamento', { ...forma, ativo: false, alterado_em: em(-20_000) }],
+      ] as const) {
+        const id = await novoLote(A.tenantId, A.integracao.conector, entidade, [registro]);
+        await aplicar(A, id, entidade);
+        expect((await resumoLote(A.tenantId, id)).com_erro).toBe(0);
+      }
+      eventos = [];
+      const baixa = { ...prazo, ativo: false, alterado_em: em(-10_000) };
+      const lote = await novoLote(A.tenantId, A.integracao.conector, 'prazo_pagamento', [
+        baixa, { ...baixa, codigo: 'NOVO', external_id: P + '-NOVO' },
+      ]);
+      await aplicar(A, lote, 'prazo_pagamento');
+      expect(await resumoLote(A.tenantId, lote)).toMatchObject({ atualizadas: 1, com_erro: 1 });
+      expect(nomes('integracao.prazo_pagamento.atualizado@1')).toHaveLength(1);
+      expect((await errosDoLote(A.tenantId, lote))[0]).toMatchObject({ external_id: P + '-NOVO', codigo: 'referencia_ausente' });
+      const reativar = await novoLote(A.tenantId, A.integracao.conector, 'prazo_pagamento', [
+        { ...baixa, ativo: true, alterado_em: em(-5_000) },
+      ]);
+      await aplicar(A, reativar, 'prazo_pagamento');
+      expect((await errosDoLote(A.tenantId, reativar))[0]).toMatchObject({ codigo: 'referencia_ausente' });
+    });
+
     it('FDV-02 (Item 3): código já ocupado por outro external_id em CONSULTA_FORMAS_PAGAMENTO (mesmo ausente de registro_atual) recusa imediatamente com zero eventos na outbox para forma e prazo dependente, enquanto external_id IS NULL passa limpo para adoção', async () => {
       await limpar();
       const codBoleto = `BOLOP${P.slice(-5)}`;
