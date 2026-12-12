@@ -10,6 +10,7 @@
  * - Botão único `Ações ▾` (`MenuAcoes variante="acoes"`) em cada linha gerenciável; Master e o próprio
  *   usuário ficam em `Somente leitura`.
  */
+import { faltasNaSenha, mensagemDaSenha, SENHA_MIN_CARACTERES } from '@macuxi/core/contracts';
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -25,6 +26,9 @@ import {
 import {
   Badge,
   Button,
+  CampoSenha,
+  RegrasDaSenha,
+  SENHA_ATENDE_AS_REGRAS,
   CLASSE_CAMPO_BASE,
   CLASSE_MOLDURA_TABELA,
   cx,
@@ -428,6 +432,41 @@ export function ConteudoUsuarios({
   );
 }
 
+function SenhaOperador({ id, rotulo, senha, aoMudar }: {
+  id: string;
+  rotulo: string;
+  senha: string;
+  aoMudar: (valor: string) => void;
+}) {
+  const [visivel, setVisivel] = useState(false);
+  const faltas = faltasNaSenha(senha);
+  return (
+    <div className="flex flex-col gap-2 sm:col-span-6">
+      <CampoSenha
+        id={id}
+        testId={id}
+        rotulo={rotulo}
+        finalidade="criacao"
+        required
+        visivel={visivel}
+        onAlternar={() => setVisivel((atual) => !atual)}
+        descrito={`${id}-regras`}
+        value={senha}
+        maxLength={128}
+        onChange={(e) => aoMudar(e.target.value)}
+      />
+      <RegrasDaSenha
+        id={`${id}-regras`}
+        testId={`${id}-regras`}
+        faltas={faltas}
+        destacar={senha !== '' && faltas.length > 0}
+        minimo={SENHA_MIN_CARACTERES}
+        resumo={mensagemDaSenha(faltas, senha) ?? SENHA_ATENDE_AS_REGRAS}
+      />
+    </div>
+  );
+}
+
 export function ModalUsuarioPlataforma({
   usuario,
   perfisPermitidos,
@@ -464,8 +503,9 @@ export function ModalUsuarioPlataforma({
       setErro('Informe um e-mail válido.');
       return;
     }
-    if (ehNovo && senha.length < 8) {
-      setErro('A senha inicial precisa ter pelo menos 8 caracteres.');
+    const erroSenha = ehNovo ? mensagemDaSenha(faltasNaSenha(senha), senha) : null;
+    if (erroSenha) {
+      setErro(erroSenha);
       return;
     }
 
@@ -583,20 +623,7 @@ export function ModalUsuarioPlataforma({
             </select>
           </label>
           {ehNovo && (
-            <label className="flex flex-col gap-1 sm:col-span-6">
-              <span className="text-[13px] font-semibold text-ink">Senha inicial</span>
-              <input
-                type="password"
-                data-testid="usuarios-plataforma.campo.senha"
-                value={senha}
-                onChange={(e) => setSenha(e.target.value)}
-                minLength={8}
-                maxLength={128}
-                autoComplete="new-password"
-                placeholder="Mínimo 8 caracteres"
-                className={cx(CLASSE_CAMPO_BASE, 'w-full')}
-              />
-            </label>
+            <SenhaOperador id="usuarios-plataforma.campo.senha" rotulo="Senha inicial" senha={senha} aoMudar={setSenha} />
           )}
         </div>
       </div>
@@ -619,8 +646,9 @@ export function ModalRedefinirSenhaUsuario({
 
   const enviar = async () => {
     setErro(null);
-    if (senha.length < 8) {
-      setErro('A nova senha precisa ter pelo menos 8 caracteres.');
+    const erroSenha = mensagemDaSenha(faltasNaSenha(senha), senha);
+    if (erroSenha) {
+      setErro(erroSenha);
       return;
     }
     setSalvando(true);
@@ -677,20 +705,7 @@ export function ModalRedefinirSenhaUsuario({
         <p className="text-[15px] text-ink-2">
           Todas as sessões abertas de <strong>{usuario.nome}</strong> serão encerradas após a redefinição.
         </p>
-        <label className="flex flex-col gap-1">
-          <span className="text-[13px] font-semibold text-ink">Nova senha</span>
-          <input
-            type="password"
-            data-testid="usuarios-plataforma.senha-modal.campo"
-            value={senha}
-            onChange={(e) => setSenha(e.target.value)}
-            minLength={8}
-            maxLength={128}
-            autoComplete="new-password"
-            placeholder="Mínimo 8 caracteres"
-            className={cx(CLASSE_CAMPO_BASE, 'w-full')}
-          />
-        </label>
+        <SenhaOperador id="usuarios-plataforma.senha-modal.campo" rotulo="Nova senha" senha={senha} aoMudar={setSenha} />
       </div>
     </Dialog>
   );

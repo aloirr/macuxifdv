@@ -109,6 +109,8 @@ describe('tela', () => {
     expect(html.indexOf('frases.linha-1')).toBeLessThan(html.indexOf('frases.linha-2'));
     expect(t).toContain('1 Frase 1. Ativa Ações');
     expect(t).toContain('2 Frase 2. Inativa Ações');
+    expect(html).toContain('[overflow-wrap:anywhere]');
+    expect(html).not.toContain('min-width:720px');
     expect(html).toContain('data-testid="frases.acoes-1"');
     expect(html).toContain('data-testid="frases.acoes-2"');
     expect(t).not.toMatch(/Excluir|Para\b/);

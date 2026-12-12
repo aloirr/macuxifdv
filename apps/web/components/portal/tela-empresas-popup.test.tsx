@@ -166,6 +166,8 @@ describe('FDV-UI-04: assistente Nova empresa em popup amplo sobre ListaEmpresas'
     expect(aberto).toContain('data-testid="empresas.nova-janela"');
     expect(aberto).toContain('data-janela="grande"');
     expect(aberto).toContain('sm:max-w-[960px]');
+    expect(aberto).toContain('min-[641px]:items-center min-[641px]:p-8');
+    expect(aberto).toContain('max-[641px]:p-4');
     expect(aberto).toContain('role="dialog"');
     expect(aberto).toContain('aria-modal="true"');
 
@@ -241,6 +243,8 @@ describe('FDV-UI-04: assistente Nova empresa em popup amplo sobre ListaEmpresas'
     expect(html1).toContain(RAZAO_LONGA_MEI);
     expect(html1).toContain('Buscar CEP');
     expect(html1).toContain('Inscrição estadual');
+    expect(html1).toContain('lg:col-span-3');
+    expect(html1).toContain('max-[641px]:h-11');
     expect(html1).toContain('Isento');
     expect(html1).toMatch(/data-testid="empresa\.ie"[^>]*disabled=""[^>]*value="ISENTO"|disabled=""[^>]*data-testid="empresa\.ie"[^>]*value="ISENTO"/);
     expect(html1).toContain('Subdomínio da empresa');

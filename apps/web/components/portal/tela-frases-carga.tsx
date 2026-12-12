@@ -7,13 +7,13 @@
  * - `PageHeader` "Frases da carga" com a ação única "Incluir frase".
  * - `Panel` com a tabela Nº · Frase · Situação (selo "Ativa"/"Inativa") · "Editar" e "Desativar"/"Ativar" (imediato, sem
  *   confirmação); ativas primeiro pelo Nº, inativas no fim. Sem excluir.
- * - `Dialog` incluir/editar: área de texto que para em 90 caracteres, contador "n de 90"; erros na linha do campo.
+ * - `JanelaCadastro` incluir/editar: área de texto que para em 90 caracteres, contador "n de 90"; erros na linha do campo.
  * Regras e textos em `lib/portal-frases-carga.ts`. testIDs: frases.*.
  */
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FraseCargaSchema, FrasesCargaListaSchema, ordenarFrasesDoPortal, type FraseCarga } from '@macuxi/platform-sdk';
-import { Badge, Button, CLASSE_CAMPO_ACESSO, cx, Dialog, ErrorBlock, LoadingBlock, MenuAcoes, Notice, PageHeader, Panel, RodapeFixo, TableScroll, td, th } from '@macuxi/ui/web';
+import { Badge, Button, CLASSE_CAMPO_ACESSO, cx, JanelaCadastro, ErrorBlock, LoadingBlock, MenuAcoes, Notice, PageHeader, Panel, RodapeFixo, TableScroll, td, th } from '@macuxi/ui/web';
 
 import { chamarPortal, ErroPortal, mensagemDoErro } from '@/lib/portal-api';
 import {
@@ -101,8 +101,8 @@ function ListaFrases({
           </Panel>
         ) : (
           <Panel>
-            <TableScroll minWidth={720}>
-              <table data-testid="frases.lista" className="w-full table-auto border-collapse text-[13px]">
+            <TableScroll minWidth={0}>
+              <table data-testid="frases.lista" className="w-full table-auto border-collapse text-[13px] max-md:[&_th]:px-1 max-md:[&_td]:px-1">
                 <thead>
                   <tr>
                     <th className={cx(th, 'w-[1%] whitespace-nowrap')}>Nº</th>
@@ -119,7 +119,7 @@ function ListaFrases({
                     return (
                       <tr key={f.id} data-testid={`frases.linha-${f.numero}`}>
                         <td className={cx(td, 'w-[1%] whitespace-nowrap tabular-nums text-ink-2')}>{f.numero}</td>
-                        <td className={td}>{f.texto}</td>
+                        <td className={cx(td, '[overflow-wrap:anywhere]')}>{f.texto}</td>
                         <td className={cx(td, 'w-[1%] whitespace-nowrap')}>
                           <Badge tone={s.tom}>{s.rotulo}</Badge>
                         </td>
@@ -224,20 +224,15 @@ function DialogoFrase({
   };
 
   return (
-    <Dialog
+    <JanelaCadastro
       open
-      title={tituloDoDialogoFrase(frase?.numero ?? null)}
+      testId="frases"
+      tamanho="media"
+      titulo={tituloDoDialogoFrase(frase?.numero ?? null)}
       onClose={sair}
-      footer={
-        <>
-          <Button variant="primary" data-testid="frases.salvar" disabled={enviando} onClick={() => void salvar()}>
-            {enviando ? T.salvando : T.salvar}
-          </Button>
-          <Button data-testid="frases.cancelar" disabled={enviando} onClick={sair}>
-            {T.cancelar}
-          </Button>
-        </>
-      }
+      alterado={texto !== (frase?.texto ?? '')}
+      salvando={enviando}
+      aoSalvar={() => void salvar()}
     >
       <div className="flex flex-col gap-1">
         <label htmlFor="frase-carga-texto" className="text-[13px] font-semibold text-ink">
@@ -270,6 +265,6 @@ function DialogoFrase({
           </div>
         )}
       </div>
-    </Dialog>
+    </JanelaCadastro>
   );
 }

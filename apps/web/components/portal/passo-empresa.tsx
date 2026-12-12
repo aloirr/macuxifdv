@@ -143,8 +143,8 @@ export function JanelaNovaEmpresa({
         alterado={false}
         onClose={onClose}
         rodape={(pedirFechar) => (
-          <div data-botoes-rodape className="ml-auto flex shrink-0 items-center gap-2 max-sm:w-full">
-            <Button type="button" data-salvar="false" data-testid="empresas.nova-janela.cancelar" onClick={pedirFechar} className="max-sm:h-11 max-sm:flex-1">
+          <div data-botoes-rodape className="ml-auto flex shrink-0 items-center gap-2 max-[641px]:w-full">
+            <Button type="button" data-salvar="false" data-testid="empresas.nova-janela.cancelar" onClick={pedirFechar} className="max-[641px]:h-11 max-[641px]:flex-1">
               {TEXTOS_ASSISTENTE_EMPRESA.cancelar}
             </Button>
           </div>
@@ -533,12 +533,13 @@ function NovaEmpresaComPlano({
 
       {s.etapa === 1 && (
         <div className="grid grid-cols-12 items-start gap-4">
+          {/* As 12 colunas completas exigem espaço para IE, Isento e inscrição municipal sem sobrepor rótulos. */}
           {/* Linha 1: CNPJ (5) + Razão social (4) + Nome fantasia (3) */}
-          <div className="col-span-12 flex flex-col gap-1 sm:col-span-5">
+          <div className="col-span-12 flex flex-col gap-1 lg:col-span-5">
             <label htmlFor="empresa-cnpj" className="text-[13px] font-semibold text-ink">
               CNPJ<AsteriscoObrigatorio />
             </label>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+            <div className="flex flex-col gap-2 lg:flex-row lg:items-stretch">
               <div className="relative min-w-0 flex-1">
                 <input
                   id="empresa-cnpj"
@@ -582,7 +583,7 @@ function NovaEmpresaComPlano({
             )}
           </div>
 
-          <div className="col-span-12 sm:col-span-4">
+          <div className="col-span-12 lg:col-span-4">
             <Campo
               rotulo="Razão social"
               testId="empresa.razao-social"
@@ -594,7 +595,7 @@ function NovaEmpresaComPlano({
             />
           </div>
 
-          <div className="col-span-12 sm:col-span-3">
+          <div className="col-span-12 lg:col-span-3">
             <Campo
               rotulo="Nome fantasia"
               testId="empresa.nome-fantasia"
@@ -605,7 +606,7 @@ function NovaEmpresaComPlano({
           </div>
 
           {/* Linha 2: Regime tributário (3) + Porte (2) + CNAE (2) + IE+Isento (3) + IM (2) */}
-          <div className="col-span-12 sm:col-span-3">
+          <div className="col-span-12 lg:col-span-3">
             <CampoSelecao
               rotulo="Regime tributário"
               testId="empresa.regime"
@@ -621,7 +622,7 @@ function NovaEmpresaComPlano({
             </CampoSelecao>
           </div>
 
-          <div className="col-span-6 flex flex-col gap-1 sm:col-span-2">
+          <div className="col-span-6 flex flex-col gap-1 lg:col-span-2">
             <span className="text-[13px] font-semibold text-ink">Porte</span>
             <div
               data-testid="empresa.porte"
@@ -632,7 +633,7 @@ function NovaEmpresaComPlano({
             </div>
           </div>
 
-          <div className="col-span-6 flex flex-col gap-1 sm:col-span-2">
+          <div className="col-span-6 flex flex-col gap-1 lg:col-span-2">
             <span className="text-[13px] font-semibold text-ink">CNAE principal</span>
             <div
               data-testid="empresa.cnae"
@@ -643,12 +644,12 @@ function NovaEmpresaComPlano({
             </div>
           </div>
 
-          <div className="col-span-12 flex flex-col gap-1 sm:col-span-3">
+          <div className="col-span-12 flex flex-col gap-1 lg:col-span-3">
             <div className="flex items-center justify-between gap-2">
               <label htmlFor="empresa-ie" className="text-[13px] font-semibold whitespace-nowrap text-ink">
                 Inscrição estadual
               </label>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[12px] font-medium text-ink max-sm:min-h-11">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[12px] font-medium text-ink max-[641px]:min-h-11">
                 <input
                   type="checkbox"
                   data-testid="empresa.ie-isento"
@@ -690,7 +691,7 @@ function NovaEmpresaComPlano({
             )}
           </div>
 
-          <div className="col-span-12 flex flex-col gap-1 sm:col-span-2">
+          <div className="col-span-12 flex flex-col gap-1 lg:col-span-2">
             <label htmlFor="empresa-im" className="text-[13px] font-semibold whitespace-nowrap text-ink">
               Inscrição municipal
             </label>
@@ -705,7 +706,7 @@ function NovaEmpresaComPlano({
           </div>
 
           {/* Linha 3: E-mail fiscal (4) + Telefone (3) + Subdomínio (5) */}
-          <div className="col-span-12 sm:col-span-4">
+          <div className="col-span-12 lg:col-span-4">
             <Campo
               rotulo="E-mail fiscal / NF-e"
               testId="empresa.email"
@@ -717,7 +718,7 @@ function NovaEmpresaComPlano({
             />
           </div>
 
-          <div className="col-span-12 sm:col-span-3">
+          <div className="col-span-12 lg:col-span-3">
             <Campo
               rotulo="Telefone"
               testId="empresa.telefone"
@@ -729,13 +730,13 @@ function NovaEmpresaComPlano({
             />
           </div>
 
-          <div className="col-span-12 flex flex-col gap-1 sm:col-span-5">
+          <div className="col-span-12 flex flex-col gap-1 lg:col-span-5">
             <label htmlFor="empresa-subdominio" className="text-[13px] font-semibold text-ink">
               Subdomínio da empresa<AsteriscoObrigatorio />
             </label>
             <div
               className={cx(
-                'flex min-h-11 flex-col overflow-hidden rounded-xl border bg-surface focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accent sm:flex-row sm:items-stretch',
+                'flex min-h-11 flex-col overflow-hidden rounded-xl border bg-surface focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accent lg:flex-row lg:items-stretch',
                 s.erros.slug_subdominio ? 'border-danger' : 'border-campo-obrigatorio-borda',
               )}
             >
@@ -753,7 +754,7 @@ function NovaEmpresaComPlano({
                 onChange={(e) => setSubdominio(e.target.value)}
                 className="min-h-11 min-w-0 flex-1 bg-transparent px-3 text-[15px] text-ink"
               />
-              <span className="flex items-center border-t border-line bg-ground px-3 py-1.5 text-[13px] font-medium text-ink-2 sm:border-t-0 sm:border-l sm:py-0 sm:whitespace-nowrap">
+              <span className="flex items-center border-t border-line bg-ground px-3 py-1.5 text-[13px] font-medium text-ink-2 lg:border-t-0 lg:border-l lg:py-0 lg:whitespace-nowrap">
                 .{DOMINIO_BASE_MACUXI}
               </span>
             </div>
@@ -765,11 +766,11 @@ function NovaEmpresaComPlano({
           </div>
 
           {/* Linha 4: CEP + Buscar CEP (4) + Logradouro (4) + Número (2) + Complemento (2) */}
-          <div className="col-span-12 flex flex-col gap-1 sm:col-span-4">
+          <div className="col-span-12 flex flex-col gap-1 lg:col-span-4">
             <label htmlFor="empresa-cep" className="text-[13px] font-semibold text-ink">
               CEP
             </label>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+            <div className="flex flex-col gap-2 lg:flex-row lg:items-stretch">
               <input
                 id="empresa-cep"
                 data-testid="empresa.cep"
@@ -807,7 +808,7 @@ function NovaEmpresaComPlano({
             )}
           </div>
 
-          <div className="col-span-12 sm:col-span-4">
+          <div className="col-span-12 lg:col-span-4">
             <Campo
               rotulo="Logradouro"
               testId="empresa.endereco"
@@ -817,7 +818,7 @@ function NovaEmpresaComPlano({
             />
           </div>
 
-          <div className="col-span-6 sm:col-span-2">
+          <div className="col-span-6 lg:col-span-2">
             <Campo
               rotulo="Número"
               testId="empresa.numero"
@@ -827,7 +828,7 @@ function NovaEmpresaComPlano({
             />
           </div>
 
-          <div className="col-span-6 sm:col-span-2">
+          <div className="col-span-6 lg:col-span-2">
             <Campo
               rotulo="Complemento"
               testId="empresa.complemento"
@@ -838,7 +839,7 @@ function NovaEmpresaComPlano({
           </div>
 
           {/* Linha 5: Bairro (2) + Município (3) + UF (2) + Código IBGE (2) + Fuso horário (3) */}
-          <div className="col-span-12 sm:col-span-2">
+          <div className="col-span-12 lg:col-span-2">
             <Campo
               rotulo="Bairro"
               testId="empresa.bairro"
@@ -848,11 +849,11 @@ function NovaEmpresaComPlano({
             />
           </div>
 
-          <div className="col-span-12 sm:col-span-3">
+          <div className="col-span-12 lg:col-span-3">
             <Campo rotulo="Município" testId="empresa.municipio" value={s.campos.municipio} onChange={(e) => setCampo('municipio', e.target.value)} />
           </div>
 
-          <div className="col-span-4 sm:col-span-2">
+          <div className="col-span-4 lg:col-span-2">
             <CampoSelecao rotulo="UF" testId="empresa.uf" required value={s.campos.uf} erro={s.erros.uf} onChange={(e) => setCampo('uf', e.target.value)}>
               <option value="" disabled />
               {UFS_BRASIL.map((u) => (
@@ -863,7 +864,7 @@ function NovaEmpresaComPlano({
             </CampoSelecao>
           </div>
 
-          <div className="col-span-8 sm:col-span-2">
+          <div className="col-span-8 lg:col-span-2">
             <Campo
               rotulo="Código IBGE"
               testId="empresa.ibge"
@@ -881,7 +882,7 @@ function NovaEmpresaComPlano({
             />
           </div>
 
-          <div className="col-span-12 sm:col-span-3">
+          <div className="col-span-12 lg:col-span-3">
             <CampoSelecao rotulo="Fuso horário" testId="empresa.fuso" required value={s.fuso} erro={s.erros.fuso} onChange={(e) => setFuso(e.target.value)}>
               {FUSOS_BRASIL.map(([v]) => (
                 <option key={v} value={v}>
@@ -938,7 +939,7 @@ function NovaEmpresaComPlano({
 
   const renderBarraBotoes = (pedirFechar?: () => void) => (
     <div data-botoes-rodape className="flex w-full flex-wrap items-center justify-between gap-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 max-sm:w-full max-sm:flex-col-reverse max-sm:items-stretch">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 max-[641px]:w-full max-[641px]:flex-col-reverse max-[641px]:items-stretch">
         {s.etapa < 3 ? (
           <Button
             key="btn-continuar"
@@ -947,7 +948,7 @@ function NovaEmpresaComPlano({
             data-testid="empresa.continuar"
             onClick={avancar}
             disabled={s.etapa === 1 && s.estadoCnpj === 'buscando'}
-            className="min-w-[120px] max-sm:h-11 max-sm:w-full"
+            className="min-w-[120px] max-[641px]:h-11 max-[641px]:w-full"
           >
             {TEXTOS_ASSISTENTE_EMPRESA.continuar}
           </Button>
@@ -959,20 +960,20 @@ function NovaEmpresaComPlano({
             variant="primary"
             data-testid="empresa.gravar"
             disabled={!podeCriar}
-            className="min-w-[132px] max-sm:h-11 max-sm:w-full"
+            className="min-w-[132px] max-[641px]:h-11 max-[641px]:w-full"
           >
             {enviando ? TEXTOS_NOVA_EMPRESA.criando : TEXTOS_NOVA_EMPRESA.criar}
           </Button>
         )}
         {total && s.etapa >= 2 && (
-          <span data-testid="empresa.total" className="text-[15px] font-semibold tabular-nums text-ink max-sm:w-full max-sm:text-left">
+          <span data-testid="empresa.total" className="text-[15px] font-semibold tabular-nums text-ink max-[641px]:w-full max-[641px]:text-left">
             {total}
           </span>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+      <div className="flex flex-wrap items-center gap-2 max-[641px]:w-full">
         {s.etapa > 1 && (
-          <Button type="button" data-testid="empresa.voltar" onClick={() => voltar()} disabled={enviando} className="max-sm:h-11 max-sm:flex-1">
+          <Button type="button" data-testid="empresa.voltar" onClick={() => voltar()} disabled={enviando} className="max-[641px]:h-11 max-[641px]:flex-1">
             {TEXTOS_ASSISTENTE_EMPRESA.voltarEtapa}
           </Button>
         )}
@@ -983,7 +984,7 @@ function NovaEmpresaComPlano({
             data-testid="empresas.nova-janela.cancelar"
             onClick={pedirFechar}
             disabled={enviando}
-            className="max-sm:h-11 max-sm:flex-1"
+            className="max-[641px]:h-11 max-[641px]:flex-1"
           >
             {TEXTOS_ASSISTENTE_EMPRESA.cancelar}
           </Button>

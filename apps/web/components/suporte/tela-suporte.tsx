@@ -297,7 +297,7 @@ export function TelaSuporteFdv({
       aria-label="Ações da página"
       className={
         emCasca
-          ? 'static z-20 -mx-4 mt-auto border-t border-line bg-surface px-4 py-3 sm:sticky sm:bottom-(--faixa-rodape-altura,0px) md:-mx-8 md:px-8'
+          ? 'sticky bottom-[var(--faixa-rodape-altura,0px)] z-20 -mx-4 mt-auto border-t border-line bg-surface px-4 py-3 md:-mx-8 md:px-8'
           : 'static z-20 mt-auto border-t border-line bg-surface px-4 py-3 sm:sticky sm:bottom-0 md:px-8'
       }
     >
