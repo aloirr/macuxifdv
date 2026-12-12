@@ -6297,7 +6297,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{44}$"
+                "pattern": "^\\d{6}[A-Z0-9]{12}\\d{26}$"
               },
               {
                 "type": "null"

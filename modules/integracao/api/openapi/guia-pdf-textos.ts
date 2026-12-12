@@ -365,7 +365,7 @@ export const DESCRICAO_CAMPO: Record<string, string> = {
   'NotaRetorno.serie': 'Série da nota.',
   'NotaRetorno.emitida_em': 'Instante da emissão.',
   'NotaRetorno.total_cents': 'Total da nota, em centavos.',
-  'NotaRetorno.chave_acesso': 'Chave de acesso da NF-e, 44 dígitos. Opcional; deixe fora ou nulo quando o ERP não a tiver.',
+  'NotaRetorno.chave_acesso': 'Chave de acesso da NF-e com 44 posições. A base do CNPJ admite letras maiúsculas e dígitos. Opcional; deixe fora ou nulo quando o ERP não a tiver.',
   itens_faturados: 'Itens faturados NESTA nota. Só em `faturado_*`; nunca vazio.',
   'ItemFaturado.sequencia': '`sequencia` do item no pedido enviado.',
   'ItemFaturado.produto_external_id': '`external_id` do produto, igual ao do pedido enviado.',

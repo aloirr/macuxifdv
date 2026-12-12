@@ -19,6 +19,11 @@ describe('RN-INT-08/09: chave_acesso da NF-e no retorno (aditivo na v1)', () => 
     expect(r.success).toBe(true);
     if (r.success) expect(r.data.nota?.chave_acesso).toBe(CHAVE);
   });
+  it('RN-INT-08: aceita o CNPJ alfanumérico apenas nas 12 posições permitidas', () => {
+    const chave = CHAVE.slice(0, 6) + 'AB12CD34EF56' + CHAVE.slice(18);
+    expect(RetornoErp.parse(retorno(nota({ chave_acesso: chave }))).nota?.chave_acesso).toBe(chave);
+    expect(RetornoErp.safeParse(retorno(nota({ chave_acesso: chave.toLowerCase() }))).success).toBe(false);
+  });
   it('RN-INT-09: chave ausente ou nula continua válida (Conector antigo)', () => {
     expect(RetornoErp.safeParse(retorno(nota())).success).toBe(true);
     expect(RetornoErp.safeParse(retorno(nota({ chave_acesso: null }))).success).toBe(true);
