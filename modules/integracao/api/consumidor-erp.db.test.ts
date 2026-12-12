@@ -264,6 +264,10 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
       }),
     );
 
+    let faturamentoConfirmado = false;
+    const canceladas: string[] = [];
+    let separarAposEstorno = false;
+    let criticas: { codigo: string; severidade: string; mensagem: string; registrado_em: string }[] = [];
     const cursorPag1 = codificarCursorDelta({ updated_at: '2026-12-04T14:55:00.000Z', id: '11111111-1111-4111-8111-111111111111' });
     const chamadasHttp: { metodo: string; url: string; idempotencyKey?: string }[] = [];
 
@@ -330,7 +334,7 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
         return {
           status: 201,
           cabecalhos: {},
-          corpoTexto: JSON.stringify({ id: 'erp-ped-1', external_id: PEDIDO_UUID, status: 'recebido', numero_erp: 'ERP-001', updated_at: AGORA.toISOString() }),
+          corpoTexto: JSON.stringify({ id: 'erp-ped-1', external_id: PEDIDO_UUID, status: 'recebido', posicao_operacional: 'em_separacao', numero_erp: 'ERP-001', updated_at: AGORA.toISOString() }),
         };
       }
 
@@ -340,10 +344,23 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
           status: 200,
           cabecalhos: {},
           corpoTexto: JSON.stringify({
-            status: 'faturado',
+            status: canceladas.length === 2 ? 'aprovado' : canceladas.length ? 'faturado_parcial' : 'faturado',
             numero_erp: 'ERP-001',
-            nota: { numero: '4401', serie: '1', emitida_em: AGORA.toISOString(), total_cents: 19900 },
-            itens_faturados: [{ sequencia: 1, produto_external_id: `${P}-SKU-1`, quantidade: 1, valor_cents: 19900 }],
+            posicao_operacional: separarAposEstorno ? 'em_separacao' : canceladas.length === 2 ? 'liberado' : canceladas.length ? 'faturado_parcial' : 'faturado',
+            criticas,
+            retornos_fiscais: faturamentoConfirmado ? [
+              ...['4400', '4401'].map((numero, idx) => ({
+                status: idx ? 'faturado_total' : 'faturado_parcial',
+                numero_erp: 'ERP-001',
+                nota: { numero, serie: '1', emitida_em: AGORA.toISOString(), total_cents: 9950 },
+                itens_faturados: [{ sequencia: 1, produto_external_id: `${P}-SKU-1`, quantidade: 1, valor_cents: 9950 }],
+                ocorrido_em: AGORA.toISOString(),
+              })),
+              ...canceladas.map(numero_nf => ({
+                status: 'faturamento_estornado', numero_erp: 'ERP-001', ocorrido_em: AGORA.toISOString(),
+                estorno_nota: { numero_nf, serie_nf: '1', cancelada_em: AGORA.toISOString() },
+              })),
+            ] : [],
             updated_at: AGORA.toISOString(),
           }),
         };
@@ -376,7 +393,7 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
           corpoTexto: JSON.stringify({
             itens: [
               { id: 'nf-homol', external_id: `${P}-NF-H`, cliente_external_id: `${P}-CLI-ERP-1`, numero: '1', serie: '1', ambiente: 'homologacao', conta_como_real: false, emitida_em: AGORA.toISOString(), total_cents: 1000 },
-              { id: 'nf-prod', external_id: `${P}-NF-P`, cliente_external_id: `${P}-CLI-ERP-1`, numero: '4401', serie: '1', ambiente: 'producao', emitida_em: AGORA.toISOString(), total_cents: 19900 },
+              { id: 'nf-prod', external_id: `${P}-NF-P`, cliente_external_id: `${P}-CLI-ERP-1`, numero: '4401', serie: '1', ambiente: 'producao', pedido_uuid: PEDIDO_UUID, emitida_em: AGORA.toISOString(), valor_total_cents: 19900 },
             ],
             proximo_cursor: null,
             tem_mais: false,
@@ -452,8 +469,8 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
         {
           sequencia: 1,
           produto_external_id: `${P}-SKU-1`,
-          quantidade: 1,
-          preco_unitario_cents: 19900,
+          quantidade: 2,
+          preco_unitario_cents: 9950,
           desconto_cents: 0,
           total_cents: 19900,
         },
@@ -506,10 +523,6 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
     expect(envPed).toMatchObject({ enviados: 1, integradosImediatos: 1, rejeitados: 0, pausouConexao: false });
     expect(chamadasHttp.some((c) => c.metodo === 'POST' && c.idempotencyKey === `pedido:${PEDIDO_UUID}`)).toBe(true);
 
-    const retPed = await consumidor.consultarRetornoPedido(ctxConsumidor(), { pedidoUuid: PEDIDO_UUID });
-    expect(retPed).toEqual({ status: 'aplicado', estadoAtual: 'faturado_total' });
-    expect(publicados.some((e) => e.nome === 'integracao.pedido.retorno_erp@1')).toBe(true);
-
     // 5) Envia pré-cadastros (r1 = POST, r2 = POST) e consulta retorno do r1
     const envPre = await consumidor.enviarPreCadastrosPendentes(ctxConsumidor());
     expect(envPre).toMatchObject({ enviados: 2, decididosImediatos: 1, rejeitados: 0, pausouConexao: false });
@@ -521,10 +534,39 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
     expect(publicados.some((e) => e.nome === 'integracao.cliente.retorno_erp@1')).toBe(true);
 
     // 6) Consulta notas fiscais (homologação sem conta_como_real ignorada; produção gravada no lote)
-    const nf = await consumidor.consultarNotasFiscais(ctxConsumidor());
+    await admin.query(`insert into integracao.registro_atual (tenant_id, entidade, conector_id, external_id, hash, alterado_em)
+      select tenant_id, 'cliente', id, $3, repeat('c', 64), $4::timestamptz from integracao.conector
+       where tenant_id = $1 and identificador = $2`, [A.tenantId, IDENTIFICADOR_CONECTOR_CONSUMIDOR_ERP, `${P}-CLI-ERP-1`, AGORA.toISOString()]);
+    expect(await consumidor.consultarNotasFiscais(ctxConsumidor())).toMatchObject({
+      status: 'erro_backoff', codigoErro: 'AGUARDANDO_RETORNO_FISCAL', servidorEm: null,
+    });
+    faturamentoConfirmado = true;
+    const nf = await consumidor.sincronizarRecursoDelta(ctxConsumidor(), 'notas-fiscais', { forcar: true });
+    const errosNota = await admin.query('select campo,codigo,mensagem from integracao.lote_linha_erro where lote_id = any($1::uuid[])', [nf.lotesCriados]);
+    expect(errosNota.rows).toEqual([]);
     expect(nf.status).toBe('sincronizado');
     expect(nf.itensLidos).toBe(2);
     expect(nf.lotesCriados).toHaveLength(1);
+    const retorno = () => consumidor.consultarRetornoPedido(ctxConsumidor(), { pedidoUuid: PEDIDO_UUID });
+    expect(await retorno()).toEqual({ status: 'repetido', estadoAtual: 'faturado_total' });
+    const notas = await admin.query(`select numero_nf, itens_json from integracao.pedido_faturamento_nota
+      where tenant_id = $1 and pedido_uuid = $2 order by numero_nf`, [A.tenantId, PEDIDO_UUID]);
+    expect(notas.rows).toMatchObject(['4400', '4401'].map(numero_nf => ({ numero_nf, itens_json: [{ quantidade: 1, valor_cents: 9950 }] })));
+    criticas = [{ codigo: 'CONFERENCIA', severidade: 'info', mensagem: 'Conferido', registrado_em: AGORA.toISOString() }];
+    expect(await retorno()).toMatchObject({ status: 'aplicado', estadoAtual: 'faturado_total' });
+    const posicao = await admin.query(`select posicao_operacional, criticas from integracao.pedido_fila_erp
+      where tenant_id = $1 and pedido_uuid = $2`, [A.tenantId, PEDIDO_UUID]);
+    expect(posicao.rows[0]).toMatchObject({ posicao_operacional: 'faturado', criticas });
+    expect(await retorno()).toMatchObject({ status: 'repetido', estadoAtual: 'faturado_total' });
+    canceladas.push('4401');
+    expect(await retorno()).toMatchObject({ status: 'aplicado', estadoAtual: 'faturado_parcial' });
+    expect(await retorno()).toMatchObject({ status: 'repetido', estadoAtual: 'faturado_parcial' });
+    canceladas.push('4400');
+    expect(await retorno()).toMatchObject({ status: 'aplicado', estadoAtual: 'integrado' });
+    separarAposEstorno = true;
+    expect(await retorno()).toMatchObject({ status: 'aplicado', estadoAtual: 'integrado' });
+    expect(await retorno()).toMatchObject({ status: 'repetido', estadoAtual: 'integrado' });
+
   });
 
   it('troca de origem reinicia paginação, cadência e backoff; rotação da chave preserva o progresso', async () => {
@@ -610,7 +652,7 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
     try {
       const nova = await configurar('erp-novo', 'chave-ficticia-erp-novo-00000001') as ConexaoErpRestSalvarResposta;
       expect(nova.conexao.id).not.toBe(origem1.conexao.id);
-      expect(await consumidor.sincronizarRecursoDelta(ctx, 'produtos')).toMatchObject({ status: 'sincronizado', itensLidos: 1 });
+      expect(await consumidor.sincronizarRecursoDelta(ctx, 'produtos')).toMatchObject({ status: 'enfileirado', itensLidos: 1 });
       const consultaNova = consultas.at(-1)!;
       expect(consultaNova.hostname).toBe('erp-novo.example.test');
       expect(consultaNova.searchParams.has('cursor')).toBe(false);
@@ -767,9 +809,9 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
     };
 
     // Todos os 3 recursos retornam HTTP 200, mas cada um gera 1 linha rejeitada na aplicação
-    expect((await consumidor.sincronizarRecursoDelta(ctxMon, 'filiais', { forcar: true })).status).toBe('sincronizado');
-    expect((await consumidor.sincronizarRecursoDelta(ctxMon, 'vendedores', { forcar: true })).status).toBe('sincronizado');
-    expect((await consumidor.sincronizarRecursoDelta(ctxMon, 'clientes', { forcar: true })).status).toBe('sincronizado');
+    expect((await consumidor.sincronizarRecursoDelta(ctxMon, 'filiais', { forcar: true })).status).toBe('com_rejeicoes');
+    expect((await consumidor.sincronizarRecursoDelta(ctxMon, 'vendedores', { forcar: true })).status).toBe('com_rejeicoes');
+    expect((await consumidor.sincronizarRecursoDelta(ctxMon, 'clientes', { forcar: true })).status).toBe('com_rejeicoes');
 
     const resGet = (await rotaGet.executar(ctxBko(A.tenantId))) as ConexaoErpRestResposta;
     expect(resGet.conexao).not.toBeNull();

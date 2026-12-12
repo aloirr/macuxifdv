@@ -17,6 +17,7 @@ import {
   type RecursoAlinhadoErp,
 } from '@macuxi/platform-sdk';
 import {
+  Uuid,
   RetornoCliente,
   RetornoErp,
   VERSAO_CONTRATO,
@@ -484,6 +485,7 @@ export function traduzirRegistroErpRestParaHub(
       ];
 
     case 'estoque': {
+      const filial = textoLimpo(item.filial_external_id) ?? textoLimpo(item.filial_id);
       const ocQtdEscala4 =
         item.oc_quantidade_escala4 !== undefined
           ? numOuNull(item.oc_quantidade_escala4)
@@ -495,11 +497,11 @@ export function traduzirRegistroErpRestParaHub(
           entidade: 'estoque',
           registro: removerIndefinidos({
             ...base,
-            deposito_external_id: item.deposito_external_id ?? item.deposito_id ?? 'PADRAO',
+            deposito_external_id: textoLimpo(item.deposito_external_id) ?? textoLimpo(item.deposito_id) ?? filial,
             deposito_nome: item.deposito_nome,
             produto_external_id: item.produto_external_id ?? item.produto_id,
             saldo: numOuNull(item.saldo),
-            filial_external_id: item.filial_external_id ?? item.filial_id,
+            filial_external_id: filial,
             previsao_chegada_em: item.previsao_chegada_em,
             oc_numero: item.oc_numero,
             oc_quantidade_escala4: ocQtdEscala4,
@@ -606,7 +608,9 @@ export function traduzirRegistroErpRestParaHub(
       if (ambiente === 'homologacao' && item.conta_como_real !== true) {
         return [];
       }
+      const pedidoOrigem = Uuid.safeParse(item.pedido_external_id);
       const statusNota = textoLimpo(item.status)?.toLowerCase();
+      if (statusNota && statusNota !== 'autorizada' && statusNota !== 'cancelada') return [];
       const cancelada = item.cancelada === true || statusNota === 'cancelada';
       const itensBrutos = Array.isArray(item.itens) ? item.itens : Array.isArray(item.nota_itens) ? item.nota_itens : undefined;
       const itensNormalizados = itensBrutos
@@ -619,7 +623,7 @@ export function traduzirRegistroErpRestParaHub(
             produto_nome: textoLimpo(it.produto_nome ?? it.descricao ?? it.nome) ?? '',
             unidade: textoLimpo(it.unidade),
             fator: numOuNull(it.fator),
-            quantidade: numOuNull(it.quantidade) ?? 0,
+            quantidade: it.quantidade_escala4 != null ? (numOuNull(it.quantidade_escala4) ?? 0) / 10_000 : numOuNull(it.quantidade) ?? 0,
             preco_unitario_cents: numOuNull(it.preco_unitario_cents ?? it.valor_unitario_cents) ?? 0,
             total_cents: numOuNull(it.total_cents ?? it.valor_total_cents) ?? 0,
             external_id: textoLimpo(it.external_id ?? it.id),
@@ -636,9 +640,9 @@ export function traduzirRegistroErpRestParaHub(
             numero: item.numero !== undefined && item.numero !== null ? String(item.numero) : undefined,
             serie: item.serie !== undefined && item.serie !== null ? String(item.serie) : null,
             emitida_em: isoOuPadrao(item.emitida_em ?? item.autorizada_em, alteradoEm),
-            total_cents: numOuNull(item.total_cents),
+            total_cents: numOuNull(item.total_cents ?? item.valor_total_cents),
             quantidade_itens: item.quantidade_itens ?? (itensNormalizados ? itensNormalizados.length : undefined),
-            pedido_uuid: item.pedido_uuid ?? item.pedido_external_id,
+            pedido_uuid: 'pedido_uuid' in item ? item.pedido_uuid : pedidoOrigem.success ? pedidoOrigem.data : undefined,
             cancelada,
             forma_pagamento: item.forma_pagamento,
             nf_origem_numero: item.nf_origem_numero,
@@ -781,6 +785,8 @@ export function traduzirRetornoPedidoRestParaHub(
     status = 'faturado_parcial';
   } else if (statusBruto === 'faturado_total' || statusBruto === 'faturado') {
     status = 'faturado_total';
+  } else if (statusBruto === 'faturamento_estornado') {
+    status = 'faturamento_estornado';
   } else if (statusBruto === 'cancelado') {
     status = 'cancelado';
   } else if (statusBruto === 'cancelamento_recusado') {
@@ -824,6 +830,7 @@ export function traduzirRetornoPedidoRestParaHub(
     numero_erp: numeroErp,
     motivo,
     nota,
+    estorno_nota: respostaErp.estorno_nota,
     itens_faturados: itensFaturados,
     posicao_operacional: posicaoOperacional,
     criticas,
