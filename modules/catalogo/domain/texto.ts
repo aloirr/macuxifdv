@@ -86,7 +86,7 @@ export function normalizarTexto(texto: string): string {
   const bruto = String(texto ?? '');
   const memo = MEMO_NORMALIZADO.get(bruto);
   if (memo !== undefined) return memo;
-  const r = normalizarSemMemo(bruto);
+  const r = partesNormalizadas(bruto).join(' ');
   // memória limitada (T-0052-B4): nomes, marcas e categorias se repetem entre buscas; ao encher, recomeça
   if (MEMO_NORMALIZADO.size >= LIMITE_MEMO) MEMO_NORMALIZADO.clear();
   MEMO_NORMALIZADO.set(bruto, r);
@@ -96,18 +96,18 @@ export function normalizarTexto(texto: string): string {
 const MEMO_NORMALIZADO = new Map<string, string>();
 const LIMITE_MEMO = 60_000;
 
-function normalizarSemMemo(texto: string): string {
-  let t = semAcento(String(texto ?? '').toLowerCase());
-  // multipack colado: 12x500ml → 12 x 500ml
-  t = t.replace(/(\d)\s*x\s*(\d)/g, '$1 x $2');
-  // separa número e unidade colados: 500ml → 500 ml (a unidade é tratada abaixo)
-  t = t.replace(/(\d)([a-z])/g, '$1 $2');
-  // pontuação vira espaço, preservando vírgula/ponto entre dígitos
-  t = t.replace(/(\d)[,.](?=\d)/g, '$1§').replace(/[^a-z0-9§\s]/g, ' ').replace(/§/g, (_m, off: number, s: string) => (/\d/.test(s[off - 1] ?? '') ? '.' : ' '));
-  const partes = t.split(/\s+/).filter(Boolean);
+// Na carga do índice as partes vão direto para o ranking e a contagem de veículos, sem juntar e separar todo o texto.
+function partesNormalizadas(texto: string): string[] {
+  let t = texto.toLowerCase();
+  if (/[^ -~]/.test(t)) t = semAcento(t);
+  if (t.includes('x')) t = t.replace(/(\d)\s*x\s*(\d)/g, '$1 x $2');
+  // Letras seguidas de número ficam juntas (HB20), o inverso separa (16V). Pontos e vírgulas só entre dígitos.
+  // O símbolo § após um dígito mantém o significado de separador decimal do índice anterior.
+  const partes = t.match(/[a-z]*\d+(?:[.,]\d+|§[a-z]*\d+)*(?:§[a-z]*)?|[a-z]+/g) ?? [];
   const saida: string[] = [];
   for (let i = 0; i < partes.length; i++) {
-    const p = partes[i]!;
+    const bruto = partes[i]!;
+    const p = /[,§]/.test(bruto) ? bruto.replace(/[,§]/g, '.') : bruto;
     const proxima = partes[i + 1];
     if (/^\d+(\.\d+)?$/.test(p) && proxima !== undefined && Object.hasOwn(UNIDADES, proxima)) {
       const u = UNIDADES[proxima]!;
@@ -121,7 +121,7 @@ function normalizarSemMemo(texto: string): string {
     }
     saida.push(p);
   }
-  return saida.join(' ');
+  return saida;
 }
 
 /** Plural simples em português (palavras de 4+ letras, que não sejam números nem medidas). Aplicado nos dois lados da busca. */
@@ -161,7 +161,7 @@ export function tokensComInteiros(texto: string, semMemo = false): { termos: str
 
 /** Palavras do texto como estão (normalizadas, sem as vazias e sem o singular): base do "é nome de veículo" (RN-CAT-19). */
 export function palavrasInteiras(texto: string, semMemo = true): string[] {
-  return (semMemo ? normalizarSemMemo(String(texto ?? '')) : normalizarTexto(texto)).split(' ').filter((p) => p !== '' && !STOPWORDS.has(p));
+  return (semMemo ? partesNormalizadas(String(texto ?? '')) : normalizarTexto(texto).split(' ')).filter((p) => p !== '' && !STOPWORDS.has(p));
 }
 
 /** Frase normalizada com cada termo no singular (chave de comparação de sinônimos e vocabulário). */

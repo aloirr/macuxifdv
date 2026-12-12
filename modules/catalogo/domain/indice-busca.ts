@@ -10,7 +10,7 @@ import { anoCivilNoFuso } from './ano-civil';
 import { anoForaDaAplicacao, ehAnoDaConsulta, expandirAplicacao } from './aplicacao';
 import { ContadorVeiculos, definirVeiculos, fonteDoProduto } from './veiculos';
 import { casaComCodigo, chavesDeMarcaDoProduto, cmp, codigoCompacto, codigosCompactosDoProduto, codigosDaConsulta, nivelDaPalavra, nomeChave, paresColados, planejarGrupos, type PalavraPlano, notaFinal, referenciaCruzadaContem, soCasaExato, TOKENS_DO_PRODUTO, tokensDoDoc, toleranciaDaPalavra } from './ranking';
-import { chaveDeTermo, expandirSinonimos, tokensDeBuscaSemMemo, type SinonimoDoTenant } from './texto';
+import { chaveDeTermo, expandirSinonimos, tokensComInteiros, tokensDeBuscaSemMemo, type SinonimoDoTenant } from './texto';
 import { aplicarChips, entraNaVitrine, temEstoqueParaBusca, type ChipsVitrine, type ContextoVitrine, type ProdutoCatalogo } from './vitrine';
 import { filtrosParaPerfil } from './visibilidade';
 
@@ -116,10 +116,12 @@ export class ConstrutorIndice {
     TOKENS_DO_PRODUTO.set(p, tk);
     for (const campo of [tk.nome, tk.codigo, tk.marca, tk.categoria, tk.atributos]) for (const x of campo) acrescentar(this.porTermo, x, i);
     const apl = p.aplicacao ?? '';
-    if (apl !== '') {
-      for (const x of tokensDeBuscaSemMemo(apl)) acrescentar(this.porTermoApl, x, i);
+    // RN-CAT-19 usa as palavras inteiras da mesma tokenização, antes da expansão dos anos.
+    const palavras = apl !== '' ? tokensComInteiros(apl, true) : null;
+    if (palavras) {
+      for (const x of palavras.termos) acrescentar(this.porTermoApl, x, i);
       const e = expandirAplicacao(apl, { anoAtual: this.anoAtual });
-      for (const x of tokensDeBuscaSemMemo(e.textoIndice)) acrescentar(this.porTermoApl, x, i);
+      if (e.textoIndice !== apl) for (const x of tokensDeBuscaSemMemo(e.textoIndice)) acrescentar(this.porTermoApl, x, i);
       if (e.anos.length > 0) this.anos[i] = e.anos;
     }
     const refs = p.referencias ?? [];
@@ -132,7 +134,7 @@ export class ConstrutorIndice {
     this.marcasChave[i] = chavesDeMarcaDoProduto(p.marca, p.referencias);
     this.categoriaChave[i] = chaveDeTermo(p.categoria);
     if (p.ativo && p.vendas > this.maxVendasAtivos) this.maxVendasAtivos = p.vendas;
-    if (p.ativo) this.veiculos.acrescentar(fonteDoProduto(p));
+    if (p.ativo) this.veiculos.acrescentar(fonteDoProduto(p), palavras?.inteiros ?? palavras?.termos);
   }
 
   concluir(): IndiceBusca {

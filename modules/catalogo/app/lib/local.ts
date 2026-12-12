@@ -29,7 +29,7 @@ import { montarArvore, produtosDoNo, produtosVendaveisNaTabela, type Arvore, typ
 import { montarFicha, type ConteudoGuardado } from '../../domain/conteudo';
 import { interpretarConsulta } from '../../domain/consulta';
 import { AVISO_BUSCA_OFFLINE } from '../../domain/ia';
-import { nomeMarcaDaReferencia } from '../../domain/marcas';
+import { nomeMarcaDaReferencia, type MapaMarcas } from '../../domain/marcas';
 import { parametrosDoTenant } from '../../domain/parametros';
 import { filialDoClienteLocal, filialDoPreco, precosDaFilialSemCliente, type FilialLocalDoCliente } from '../../domain/preco-filial';
 import { expandirSinonimos, type SinonimoDoTenant } from '../../domain/texto';
@@ -195,13 +195,17 @@ export async function marcasConcorrentesLocais(leitor: LeitorLocal): Promise<Map
 
 /** Produtos do Core enriquecidos com atributos, aplicação, referências cruzadas e campanha do Catálogo. */
 export function produtosLocais(leitor: LeitorLocal, opcoes: { lerConcorrente?: boolean } = {}): Promise<ProdutoCatalogo[]> {
-  const lerConcorrente = opcoes.lerConcorrente ?? true;
-  // consulta do aparelho (C9): o contexto não lê o Promotor (lançaria Error); a marca da referência vai pelo retrato `marca_nome`
-  const entidades = ['produto', 'produto_atributo', 'produto_conteudo', 'produto_referencia', ...(lerConcorrente ? ['marca_concorrente'] : [])];
-  return lembrar(lerConcorrente ? 'produtos' : 'produtos-retrato', leitor, entidades, () => montarProdutosLocais(leitor, lerConcorrente));
+  const entidades = ['produto', 'produto_atributo', 'produto_conteudo', 'produto_referencia'];
+  // C9 não consulta o cadastro de marcas. Sem marcas, a aba usa o mesmo retrato e a mesma contagem de veículos (RN-CAT-19).
+  const retrato = () => lembrar('produtos-retrato', leitor, entidades, () => montarProdutosLocais(leitor, new Map()));
+  if (opcoes.lerConcorrente === false) return retrato();
+  return lembrar('produtos', leitor, [...entidades, 'marca_concorrente'], async () => {
+    const marcas = await marcasConcorrentesLocais(leitor);
+    return marcas.size === 0 ? retrato() : montarProdutosLocais(leitor, marcas);
+  });
 }
 
-async function montarProdutosLocais(leitor: LeitorLocal, lerConcorrente: boolean): Promise<ProdutoCatalogo[]> {
+async function montarProdutosLocais(leitor: LeitorLocal, marcas: MapaMarcas): Promise<ProdutoCatalogo[]> {
   const produtos = vivas(await leitor.linhas<ProdutoSync & LinhaSync>('produto'));
   const atributos = vivas(await leitor.linhas<ProdutoAtributoSync & LinhaSync>('produto_atributo'));
   const conteudos = vivas(await leitor.linhas<ProdutoConteudoSync & LinhaSync>('produto_conteudo'));
@@ -210,8 +214,7 @@ async function montarProdutosLocais(leitor: LeitorLocal, lerConcorrente: boolean
   const campanha = new Set(conteudos.filter((c) => c.campanha).map((c) => c.produto_id));
   // catálogo grande com leitura por campo: a aplicação (até 2.000 caracteres × 20 mil) não fica na memória; entra só dos candidatos (`comAplicacao`)
   const sobDemanda = !!leitor.linhasPorCampo && produtos.length > LIMIAR_PRESELECAO_FTS;
-  const aplicacoes = sobDemanda ? new Map<string, string>() : new Map(conteudos.filter((c) => c.aplicacao).map((c) => [c.produto_id, c.aplicacao!]));
-  const marcas = lerConcorrente ? await marcasConcorrentesLocais(leitor) : new Map<string, { nome: string; ativo: boolean }>();
+  const aplicacoes = new Map(conteudos.filter((c) => c.aplicacao).map((c) => [c.produto_id, c.aplicacao!]));
   const referencias = new Map<string, Referencia[]>();
   for (const x of vivas(await leitor.linhas<ProdutoReferenciaSync & LinhaSync>('produto_referencia')).sort((a, b) => a.ordem - b.ordem)) {
     // concorrente legível: manda (inativa/ausente esconde); vendedor sem o Promotor: retrato marca_nome; sem retrato, sem marca (RN-CAT-09)
@@ -231,7 +234,7 @@ async function montarProdutosLocais(leitor: LeitorLocal, lerConcorrente: boolean
     unidade: p.unidade,
     ativo: p.ativo,
     atributos: (porProduto.get(p.id) ?? []).sort((a, b) => a.ordem - b.ordem).map((a) => ({ name: a.nome, value: a.valor })),
-    aplicacao: aplicacoes.get(p.id) ?? '',
+    aplicacao: sobDemanda ? '' : aplicacoes.get(p.id) ?? '',
     descricao: descricoes.get(p.id) ?? '',
     referencias: referencias.get(p.id) ?? [],
     thumbnail_url: null,
@@ -240,8 +243,7 @@ async function montarProdutosLocais(leitor: LeitorLocal, lerConcorrente: boolean
   }));
   if (sobDemanda) for (const m of montados) semAplicacaoCarregada.add(m);
   // RN-CAT-19: nomes de veículo da base inteira, calculados na carga com a aplicação que (em catálogo grande) não fica nos produtos
-  const todasAplicacoes = sobDemanda ? new Map(conteudos.filter((c) => c.aplicacao).map((c) => [c.produto_id, c.aplicacao!])) : aplicacoes;
-  definirVeiculos(montados, nomesDeVeiculo(montados.filter((m) => m.ativo).map((m) => ({ ...fonteDoProduto(m), aplicacao: todasAplicacoes.get(m.id) ?? '' }))));
+  definirVeiculos(montados, nomesDeVeiculo(montados.filter((m) => m.ativo).map((m) => ({ ...fonteDoProduto(m), aplicacao: aplicacoes.get(m.id) ?? '' }))));
   return montados;
 }
 

@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto';
 import type { ContextoBase, LinhaSync, PedidoPull, ProvedorSync } from '@macuxi/platform-sdk';
 import { entidadeCatalogoNo, entidadeClienteTabelaPreco, entidadeDeposito, entidadeEstoqueSaldo, entidadeMarcaConcorrente, entidadeProdutoAtributo, entidadeProdutoConteudo, entidadeProdutoNo, entidadeProdutoReferencia, entidadeProdutoRelacao, entidadeProdutoSimilar, entidadeSinonimo, entidadeTabelaEscalonada, entidadeTabelaPreco, entidadeTabelaPrecoItem } from '../contracts';
+import { anteciparRetratoCatalogo } from './repositorio-postgres';
 import { SQL_FOTOS_DO_CONTEUDO, SQL_MINIATURA_DO_CONTEUDO } from './miniatura';
 import { variacaoEscopoPrecoEstoque, verPrecoDoPerfil } from '../domain/visibilidade';
 import { filiaisDaCarteiraNoCore, filiaisDeVendaDoProprioUsuario } from './filiais-core';
@@ -110,7 +111,9 @@ async function puxar(nome: keyof typeof TABELAS, ctx: ContextoBase, pedido: Pedi
     clientes = c === 'tenant' ? null : [...c];
   }
   const { sql, valores } = sqlPullPreco(nome, pedido, clientes, TABELAS_POR_FILIAL.has(nome) ? await filiaisDoPull(ctx, DO_ESTOQUE.has(nome)) : null);
-  return ctx.comTenant(async (db) => (await db.query(sql, valores)).rows as unknown as LinhaSync[]);
+  const linhas = await ctx.comTenant(async (db) => (await db.query(sql, valores)).rows as unknown as LinhaSync[]);
+  if (nome === 'produto_conteudo' && pedido.desde === null && linhas.length >= pedido.limite) anteciparRetratoCatalogo(ctx);
+  return linhas;
 }
 
 const TABELAS_POR_FILIAL: ReadonlySet<string> = new Set(['tabela_preco_item', 'tabela_escalonada', 'deposito', 'estoque_saldo']);

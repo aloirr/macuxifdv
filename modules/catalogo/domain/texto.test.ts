@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { expandirSinonimos, normalizarTexto, tokensDeBusca } from './texto';
+import { expandirSinonimos, normalizarTexto, tokensDeBusca, tokensDeBuscaSemMemo } from './texto';
 
 describe('RN-CAT-01 / RF-CAT-02: normalização do texto de busca', () => {
+  it('RN-CAT-01: código misto, ano, motor, medida e embalagem têm os mesmos termos na carga e na busca', () => {
+    const t = 'S01G01L01-00001; HB20 1.6/16V 2008–2013, óleo 12X500ml; 1,5 Kg, 2 caixas';
+    expect(normalizarTexto(t)).toBe('s01 g01 l01 00001 hb20 1.6 16 v 2008 2013 oleo 12 x 500ml 1500g 2 cx');
+    expect(tokensDeBuscaSemMemo(t)).toEqual(tokensDeBusca(t));
+  });
+
   it('RF-CAT-02: minúsculas, sem acento e sem pontuação', () => {
     expect(normalizarTexto('  Sabão EM Pó, Açaí!  ')).toBe('sabao em po acai');
   });
