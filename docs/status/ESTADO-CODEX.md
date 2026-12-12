@@ -1,8 +1,33 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **12/12/2026 07h39 (Manaus, UTC−4)**.
+Atualizado em **12/12/2026 11h22 (Manaus, UTC−4)**.
 
-## Ensaio de integração da Thathyany
+## Nova rodada da Thathy • cadastros, pedido e operação das telas
+
+ERP `v0.3.85`, FDV e APKs `v1.0.85` publicados. Versão proposta aqui para aprovação após os testes em main, `v1.0.86`. O ZIP da versão `v1.0.24` do Simulador exige aprovação para a publicação automática do [macuxifdv-simulador #33](https://github.com/aloirr/macuxifdv-simulador/pull/33). A nova rodada foi autorizada para correção com Guardiões e CI verdes. O preparo de versão termina na issue de aprovação. Não há autorização para conciliar bases reais ou publicar as novas versões de ERP e FDV.
+
+### Testes cruzados
+
+- Bases fictícias com PostgreSQL 16 e SQLite descartáveis. A carga anterior de 56.492 registros foi conferida até o espelho. A nova amostra percorreu os oito tipos de cadastro e suas tabelas operacionais.
+- [macuxifdv-simulador #32](https://github.com/aloirr/macuxifdv-simulador/pull/32) e [macuxierp #1749](https://github.com/aloirr/macuxierp/pull/1749). O saldo imediato agora é calculado por filial e produto com os depósitos ativos. A alteração e a baixa responderam HTTP 200 e os dois destinos acompanharam 78 → 17 → 0. A baixa de dependentes com referências já inativas exige que o vínculo tenha sido previamente gravado. Inclusões continuam exigindo referências ativas.
+- [macuxifdv #1408](https://github.com/aloirr/macuxifdv/pull/1408). A forma e o prazo foram inativados nos dois sistemas. Na simulação de rejeição da página inicial, a última página válida não avançou a marca. O reenvio respeitou a cadência de 15 minutos e terminou sem duplicação.
+- [macuxierp #1747](https://github.com/aloirr/macuxierp/pull/1747) e [macuxifdv #1409](https://github.com/aloirr/macuxifdv/pull/1409). Três orçamentos independentes para o mesmo cliente chegaram ao destino, dois deles enfileirados juntos. O detalhe do vendedor acompanhou a separação e o cancelamento do pedido. A releitura do arquivo fiscal encontrou dois pedidos, três notas e três títulos depois dos estornos. O perfil de controle permaneceu vazio. O serviço fiscal foi simulado.
+- [macuxifdv #1407](https://github.com/aloirr/macuxifdv/pull/1407). Criação e redefinição de operadores da plataforma passam pela política de senha na API. O teste de operadores foi executado com PostgreSQL obrigatório.
+
+### Telas e operação
+
+- [macuxifdv #1406](https://github.com/aloirr/macuxifdv/pull/1406). O kit de cadastro usa a apresentação móvel até 640 px e posiciona as ações e avisos acima da faixa legal. O teste com 13 cenários no Chromium cobre as dimensões novas e o menu Ações.
+- O motor do Campo e os contratos foram testados em laboratório. A prova em dispositivo Android físico e o acompanhamento da primeira consulta em loja são verificações distintas.
+- [macuxifdv #1411](https://github.com/aloirr/macuxifdv/pull/1411). O teste do motor do app reabriu o SQLite após invalidar a sessão. Outro usuário não recebeu a fila. O dono original entrou com a nova senha e enviou a confirmação de leitura pendente. Esse teste não substitui a instalação em aparelho Android.
+- [macuxifdv #1412](https://github.com/aloirr/macuxifdv/pull/1412). Em laboratório com 20 mil produtos, a primeira busca após a sincronização caiu de 3.060 para 18–22 ms. O p95 da sincronização com cinco clientes subiu de 12,303 para 15,179–17,837 s, dentro da meta de 60 s. Após reiniciar a API, sem sincronização, a primeira busca ainda levou 2,886 s. A montagem local com SQLite caiu de 4,8 para 2,1 s.
+- [macuxifdv #1410](https://github.com/aloirr/macuxifdv/pull/1410) e [macuxifdv #1413](https://github.com/aloirr/macuxifdv/pull/1413). A barra de ações respeita o rodapé do BKO. A plataforma aplica a regra de senha. O construtor de questionários usa o formato móvel inclusive a 640 px.
+- [macuxifdv #1414](https://github.com/aloirr/macuxifdv/pull/1414) e [macuxifdv #1415](https://github.com/aloirr/macuxifdv/pull/1415). As telas de Recados, Frases, Ausências e Feriados começam pela consulta. A ficha da empresa abre a edição em janela. A lista de filiais mostra o nome e exibe o código uma vez. As prévias foram verificadas em navegador com respostas de teste.
+
+### Instalações existentes
+
+As correções não restauram orçamentos que não chegaram a ser gravados nem repetem automaticamente todos os registros ignorados por marcas antigas. Antes de qualquer acerto, levantar por empresa e origem as rejeições, as pendências da fila, os vínculos inativos, a posição de pedidos e a divergência entre depósitos e saldo. Não reiniciar cursores, limpar filas ou reprocessar bases reais sem autorização específica.
+
+## Histórico • ensaio de integração da Thathyany
 
 O ensaio usou dados fictícios, PostgreSQL local e bases SQLite descartáveis.
 
