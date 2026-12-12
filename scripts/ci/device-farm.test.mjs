@@ -162,3 +162,11 @@ test('repositório público recebe só o pacote age e nenhum resumo da conta em 
   assert.deepEqual(yml.match(/\bpath: .+/g), ['path: ${{ runner.temp }}/fdv.tar.gz.age']);
   assert.doesNotMatch(yml + script, /GITHUB_STEP_SUMMARY/);
 });
+
+test('o preparo do Node para o Device Farm não precisa do pnpm do monorepo', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/device-farm-aws.yml', import.meta.url), 'utf8');
+  const etapa = workflow.split(/^      - /m).find(passo => passo.startsWith('uses: actions/setup-node@'));
+  assert.ok(etapa, 'etapa de configuração do Node ausente');
+  assert.match(etapa, /^          package-manager-cache: false$/m);
+  assert.doesNotMatch(etapa, /^          cache:/m);
+});
