@@ -36,9 +36,9 @@ export interface PropsRodapeFixo {
  */
 export function RodapeFixo({ children, inicio, posicao = 'fixo', rotulo = ROTULO_RODAPE, testId = 'rodape-fixo' }: PropsRodapeFixo) {
   const fixo = posicao === 'fixo';
-  useAvisoAcimaDoRodape(fixo);
+  const ref = useAvisoAcimaDoRodape(fixo);
   return (
-    <footer aria-label={rotulo} data-testid={testId} className={classesDoRodapeFixo(posicao)}>
+    <footer ref={ref} aria-label={rotulo} data-testid={testId} className={classesDoRodapeFixo(posicao)}>
       <div className="flex min-w-0 flex-wrap items-center justify-start gap-2 max-sm:w-full max-sm:flex-col max-sm:items-stretch max-sm:[&>a]:min-h-[44px] max-sm:[&>a]:w-full max-sm:[&>button]:min-h-[44px] max-sm:[&>button]:w-full">
         {children}
       </div>

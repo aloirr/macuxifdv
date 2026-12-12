@@ -139,12 +139,12 @@ describe('T-0252: cabeçalho de janela em folha <= 640 px (paridade 1:1 ERP)', (
       id: 'nova', title: 'Nova empresa', subtitle: 'Etapa 1 de 3', rola: false, variante: 'janela',
       fechar: { aoFechar: () => {}, rotulo: 'Fechar' },
     }) as unknown as No;
-    expect(no.props.className?.split(' ')).toEqual(expect.arrayContaining(['max-sm:bg-faixa', 'max-sm:text-white']));
+    expect(no.props.className?.split(' ')).toEqual(expect.arrayContaining(['max-[641px]:bg-faixa', 'max-[641px]:text-white']));
     const [voltar, , fecharX] = filhos(no) as No[];
     expect(voltar!.props['data-fechar-voltar']).toBe(true);
     expect(voltar!.props.children).toBe('← Voltar');
-    expect(voltar!.props.className?.split(' ')).toEqual(expect.arrayContaining(['hidden', 'max-sm:inline-flex', 'max-sm:min-h-[44px]']));
-    expect(fecharX!.props.className?.split(' ')).toContain('max-sm:hidden');
+    expect(voltar!.props.className?.split(' ')).toEqual(expect.arrayContaining(['hidden', 'max-[641px]:inline-flex', 'max-[641px]:min-h-[44px]']));
+    expect(fecharX!.props.className?.split(' ')).toContain('max-[641px]:hidden');
   });
 });
 

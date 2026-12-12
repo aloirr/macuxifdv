@@ -20,10 +20,11 @@ describe('BarraDeAcoes (web)', () => {
     ],
   }) as unknown as No;
 
-  it('grupo nomeado, colado ao pé da área útil (T-0228: sticky no desktop, estático no mobile max-sm:static, nunca fixed), com a linha de cima', () => {
+  it('grupo nomeado, colado ao pé da área útil (T-0228: sticky no desktop e celular, nunca fixed), com a linha de cima', () => {
     expect(barra.props.role).toBe('group');
     expect(barra.props['aria-label']).toBe('Ações');
-    expect(classes(barra)).toEqual(expect.arrayContaining(['sticky', 'max-sm:static', 'bottom-[var(--faixa-rodape-altura,0px)]', 'mt-auto', 'w-full', 'border-t', 'bg-surface']));
+    expect(classes(barra)).toEqual(expect.arrayContaining(['sticky', 'bottom-[var(--faixa-rodape-altura,0px)]', 'mt-auto', 'w-full', 'border-t', 'bg-surface']));
+    expect(classes(barra)).not.toContain('max-sm:static');
     expect(classes(barra)).not.toContain('fixed');
     // MC-2005: marca a barra fixa para o toast subir acima dela
     expect(barra.props['data-barra-fixa']).toBe('');

@@ -8,13 +8,12 @@ const lista = (c: string) => c.split(/\s+/);
 
 // T-0213 / T-0224: rodapé fixo da página de cadastro com botões sempre embaixo e juntos, alinhados à esquerda.
 describe('RodapeFixo', () => {
-  it('fixo (paridade FDV = ERP): sticky acima do rodapé legal azul escuro (44 px), estático empilhado no mobile (max-sm:static flex-col), nunca fixed', () => {
+  it('fixo (paridade FDV = ERP): sticky acima do rodapé legal azul escuro, inclusive no celular, nunca fixed', () => {
     const c = lista(classesDoRodapeFixo());
     expect(c).toEqual(
       expect.arrayContaining([
         'sticky',
-        'max-sm:static',
-        'bottom-[var(--faixa-rodape-altura,44px)]',
+        'bottom-[var(--faixa-rodape-altura,0px)]',
         'mt-auto',
         'z-20',
         '-mx-4',
@@ -23,12 +22,14 @@ describe('RodapeFixo', () => {
         'max-sm:items-stretch',
       ]),
     );
+    expect(c).not.toContain('max-sm:static');
     expect(c).not.toContain('fixed');
     expect(classesDoRodapeFixo('fixo')).toBe(classesDoRodapeFixo());
   });
-  it('colado: sticky no pé do conteúdo acima do rodapé legal e estático no mobile (max-sm:static)', () => {
+  it('colado: sticky no pé do conteúdo acima do rodapé legal inclusive no celular', () => {
     const c = lista(classesDoRodapeFixo('colado'));
-    expect(c).toEqual(expect.arrayContaining(['sticky', 'max-sm:static', 'bottom-[var(--faixa-rodape-altura,44px)]', 'max-sm:flex-col']));
+    expect(c).toEqual(expect.arrayContaining(['sticky', 'bottom-[var(--faixa-rodape-altura,0px)]', 'max-sm:flex-col']));
+    expect(c).not.toContain('max-sm:static');
     expect(c).not.toContain('fixed');
   });
   it('fundo Pérola (bg-ground), divisória line em cima, botões à esquerda, sem sombra', () => {

@@ -23,7 +23,7 @@ export const ROTULO_RODAPE = 'Ações da página';
 
 /**
  * Classes da barra de ações da página (paridade absoluta FDV = Macuxi ERP):
- * - Desktop (`> 640 px`): `sticky bottom-[var(--faixa-rodape-altura,44px)]`, fundo Pérola (`bg-ground`), divisória `border-line`,
+ * - Desktop (`> 640 px`): `sticky bottom-[var(--faixa-rodape-altura,0px)]`, fundo Pérola (`bg-ground`), divisória `border-line`,
  *   botões juntos alinhados à esquerda.
  * - Mobile (`≤ 640 px`): `static` no fim da página, empilhado em coluna (`flex-col items-stretch gap-2`), botões em largura cheia (`w-full`),
  *   zero corte lateral.
@@ -31,8 +31,8 @@ export const ROTULO_RODAPE = 'Ações da página';
 export function classesDoRodapeFixo(posicao: PosicaoDoRodape = 'fixo'): string {
   const lugar =
     posicao === 'fixo'
-      ? 'sticky max-sm:static bottom-[var(--faixa-rodape-altura,44px)] z-20 mt-auto -mx-4 px-4 md:-mx-8 md:px-8 max-sm:mx-0 max-sm:px-0'
-      : 'sticky max-sm:static bottom-[var(--faixa-rodape-altura,44px)] z-10';
+      ? 'sticky bottom-[var(--faixa-rodape-altura,0px)] z-20 mt-auto -mx-4 px-4 md:-mx-8 md:px-8 max-sm:mx-0 max-sm:px-0'
+      : 'sticky bottom-[var(--faixa-rodape-altura,0px)] z-10';
   return `${lugar} flex flex-wrap items-center justify-start gap-x-3 gap-y-2 border-t border-line bg-ground py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:flex-col max-sm:items-stretch max-sm:gap-2`;
 }
 

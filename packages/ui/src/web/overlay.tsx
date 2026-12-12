@@ -5,7 +5,7 @@ import { Abas, type ItemAba } from './abas';
 import { IconAlert, IconX } from './icons';
 import { acaoAoFechar, CAMPO_HABILITADO, focoInicialDaJanela, larguraDaJanela, TEXTOS_JANELA, type TamanhoDaJanela } from './janela-cadastro';
 import { campoVazio, ESPERA_VALIDACAO_MS, lerCamposDaGaveta, mostraAvisoObrigatorio, TEXTO_AVISO_OBRIGATORIO, validacaoMudou } from './obrigatorios';
-import { bordaDoAviso, classesDaPilhaDeAvisos } from './rodape-fixo';
+import { bordaDoAviso, classesDaPilhaDeAvisos, RESPIRO_ACIMA_DO_RODAPE } from './rodape-fixo';
 import { Button, cx, FOCO_VISIVEL, Notice, type NoticeTone } from './ui';
 
 import { FOCAVEIS, alvoDoTab } from './foco';
@@ -92,7 +92,7 @@ function useCorpoRola(open: boolean) {
  * (formulário com opções em cartão, ex.: Criar rota); `media-larga` = 560 px (formulário com endereço,
  * ex.: Endereço base; T-0191, rotas-criar §3 e §5); `larga` = 720 px (tabela curta dentro do popup);
  * `extra-larga` = 880 px (cartões lado a lado, ex.: "Trocar de plano" do portal; RD-2616).
- * `janela-media` = 640 px e `janela-grande` = 960 px: a `JanelaCadastro` (T-0213); abaixo de 640 px, tela cheia, não folha.
+ * `janela-media` = 640 px e `janela-grande` = 960 px: a `JanelaCadastro` (T-0213); até 640 px, tela cheia, não folha.
  */
 export type LarguraDoDialog = 'padrao' | 'media' | 'media-larga' | 'larga' | 'extra-larga' | 'janela-media' | 'janela-grande';
 
@@ -108,18 +108,18 @@ const MAX_LARGURA: Record<LarguraDoDialog, string> = {
 };
 
 /**
- * Classes da caixa do popup; abaixo de 640 px é folha na largura toda. A janela de cadastro, abaixo de 640 px, é tela
+ * Classes da caixa do popup; até 640 px é folha na largura toda. A janela de cadastro, até 640 px, é tela
  * cheia (sem cantos nem sombra; `dvh` para o rodapé ficar à vista com o teclado do celular aberto).
  */
 export function classesDoDialog(largura: LarguraDoDialog = 'padrao'): string {
   if (largura === 'janela-media' || largura === 'janela-grande')
-    return `flex h-dvh w-full flex-col overflow-hidden rounded-none bg-surface shadow-none outline-none ${MAX_LARGURA[largura]} sm:h-auto sm:max-h-[calc(100dvh-4rem)] sm:rounded-2xl sm:shadow-xl`;
+    return `flex h-dvh w-full flex-col overflow-hidden rounded-none bg-surface shadow-none outline-none ${MAX_LARGURA[largura]} min-[641px]:h-auto min-[641px]:max-h-[calc(100dvh-4rem)] min-[641px]:rounded-2xl min-[641px]:shadow-xl`;
   return `flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-surface shadow-xl outline-none ${MAX_LARGURA[largura]} sm:rounded-2xl`;
 }
 
 /**
  * Onde o cabeçalho está: `dialog` (Dialog; divisa só quando o corpo rola), `gaveta` (Drawer; divisa e fundo branco
- * sempre), `navegacao` (menu móvel; marca na faixa Azul noite) ou `janela` (JanelaCadastro; branco no computador e Azul noite na tela cheia abaixo de 640 px, F13).
+ * sempre), `navegacao` (menu móvel; marca na faixa Azul noite) ou `janela` (JanelaCadastro; branco no computador e Azul noite na tela cheia até 640 px, F13).
  */
 export type VarianteDoCabecalho = 'dialog' | 'gaveta' | 'janela' | 'navegacao';
 
@@ -127,7 +127,7 @@ const CAIXA_DO_CABECALHO: Record<VarianteDoCabecalho, string> = {
   dialog: 'px-5 pt-5 pb-3',
   gaveta: 'border-b border-line bg-surface px-5 py-4',
   navegacao: 'h-16 bg-faixa pr-2.5 pl-4 text-white',
-  janela: 'bg-surface px-6 pt-5 pb-3 max-sm:bg-faixa max-sm:px-4 max-sm:pt-4 max-sm:pb-3.5 max-sm:text-white',
+  janela: 'bg-surface px-6 pt-5 pb-3 max-[641px]:bg-faixa max-[641px]:px-4 max-[641px]:pt-4 max-[641px]:pb-3.5 max-[641px]:text-white',
 };
 
 /**
@@ -167,7 +167,7 @@ export function CabecalhoDoDialog({
       {title}
     </h2>
   );
-  const sub = subtitle ? <div className={cx('text-[13px] text-ink-2', janela && 'max-sm:text-faixa-texto')}>{subtitle}</div> : null;
+  const sub = subtitle ? <div className={cx('text-[13px] text-ink-2', janela && 'max-[641px]:text-faixa-texto')}>{subtitle}</div> : null;
   if (!fechar)
     return (
       <div className={cx('flex shrink-0 flex-col gap-0.5', caixa)}>
@@ -193,7 +193,7 @@ export function CabecalhoDoDialog({
         variante === 'navegacao'
           ? 'h-11 w-11 border-faixa-texto bg-transparent text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-light'
           : `h-10 w-10 border-field bg-surface text-ink hover:bg-ground ${FOCO_VISIVEL} max-sm:h-11 max-sm:w-11`,
-        janela && 'max-sm:hidden',
+        janela && 'max-[641px]:hidden',
       )}
     >
       <IconX size={18} />
@@ -201,13 +201,13 @@ export function CabecalhoDoDialog({
   );
   if (janela) {
     return (
-      <div className={cx('flex shrink-0 items-start justify-between gap-3 max-sm:items-center', caixa)}>
+      <div className={cx('flex shrink-0 items-start justify-between gap-3 max-[641px]:items-center', caixa)}>
         <button
           type="button"
           data-fechar-voltar
           data-salvar="false"
           onClick={fechar.aoFechar}
-          className="hidden shrink-0 items-center justify-center rounded-[10px] border border-faixa-texto bg-transparent px-3 text-[13px] font-semibold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-light max-sm:inline-flex max-sm:min-h-[44px]"
+          className="hidden shrink-0 items-center justify-center rounded-[10px] border border-faixa-texto bg-transparent px-3 text-[13px] font-semibold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-light max-[641px]:inline-flex max-[641px]:min-h-[44px]"
         >
           {fechar.rotuloVoltar ?? '← Voltar'}
         </button>
@@ -496,6 +496,10 @@ export interface PropsJanelaCadastro<T extends string = string> {
   alterado?: boolean;
   salvando?: boolean;
   salvarDesligado?: boolean;
+  /** Ação com efeito específico, como enviar um recado. */
+  acaoSalvar?: { rotulo: string; executando: string; testId?: string };
+  /** Ações complementares do cadastro ficam junto à principal. */
+  complementoRodape?: ReactNode;
   /** Sem `aoSalvar` útil (só leitura): esconde o Salvar e o Cancelar vira "Fechar". */
   somenteLeitura?: boolean;
   testId?: string;
@@ -503,7 +507,7 @@ export interface PropsJanelaCadastro<T extends string = string> {
 
 /**
  * Janela de cadastro do BKO (T-0213; regra no manual da marca §4.2 e §4.3, técnica em docs/design/componentes.md §5.7):
- * abre sobre a lista no "Editar" e no "+ Novo"; 640 ou 960 px; tela cheia abaixo de 640 px com o cabeçalho Azul noite;
+ * abre sobre a lista no "Editar" e no "+ Novo"; 640 ou 960 px; tela cheia até 640 px com o cabeçalho Azul noite;
  * abas dentro; rodapé com Salvar à esquerda e Cancelar ao lado, sempre à vista (só o corpo rola); X e Esc fecham como o
  * Cancelar e, com alteração, perguntam "Descartar as alterações?"; Tab preso; clique no véu não fecha. Faltando campo
  * obrigatório, o aviso da §5.6 aparece no rodapé e a janela fica aberta. Salvo, a tela fecha e mostra o aviso no
@@ -521,6 +525,8 @@ export function JanelaCadastro<T extends string = string>({
   alterado = false,
   salvando = false,
   salvarDesligado = false,
+  acaoSalvar,
+  complementoRodape,
   somenteLeitura = false,
   testId = 'janela',
 }: PropsJanelaCadastro<T>) {
@@ -528,9 +534,10 @@ export function JanelaCadastro<T extends string = string>({
   const ref = useRef<HTMLDivElement>(null);
   const [confirmando, setConfirmando] = useState(false);
   const pedirFechar = useCallback(() => {
+    if (salvando) return;
     if (acaoAoFechar(alterado && !somenteLeitura) === 'confirmar') setConfirmando(true);
     else onClose();
-  }, [alterado, somenteLeitura, onClose]);
+  }, [alterado, somenteLeitura, onClose, salvando]);
   useEscape(open && !confirmando, pedirFechar, ref);
   const obrigatorio = useAvisoObrigatorio(open, ref);
   useEffect(() => {
@@ -544,7 +551,7 @@ export function JanelaCadastro<T extends string = string>({
   }, [open, confirmando]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-ink/45 sm:items-center sm:p-8">
+    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-ink/45 min-[641px]:items-center min-[641px]:p-8">
       <div
         ref={ref}
         role="dialog"
@@ -564,24 +571,25 @@ export function JanelaCadastro<T extends string = string>({
             rotulo={abas.rotulo}
             idBase={abas.idBase}
             testid={`${testId}.abas`}
-            className="shrink-0 px-6 max-sm:px-2"
+            className="shrink-0 px-6 max-[641px]:px-2"
           />
         )}
-        <div data-corpo className={cx('min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5 text-[15px] text-ink max-sm:p-4', !abas && 'border-t border-line')}>
+        <div data-corpo className={cx('min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5 text-[15px] text-ink max-[641px]:p-4', !abas && 'border-t border-line')}>
           {children}
         </div>
         <div
           data-rodape
-          className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-6 py-3.5 max-sm:px-4 max-sm:pt-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+          className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-6 py-3.5 max-[641px]:px-4 max-[641px]:pt-3 max-[641px]:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
         >
-          {/* Salvar à esquerda e Cancelar ao lado (F12); abaixo de 640 px, os dois dividem a linha. */}
-          <div data-botoes-rodape className="flex shrink-0 items-center gap-2 max-sm:w-full">
+          {/* Salvar à esquerda e Cancelar ao lado (F12); até 640 px, os dois dividem a linha. */}
+          <div data-botoes-rodape className="flex min-w-0 flex-wrap items-center gap-2 max-[641px]:w-full">
             {!somenteLeitura && (
-              <Button variant="primary" data-salvar disabled={salvando || salvarDesligado} onClick={aoSalvar} data-testid={`${testId}.salvar`} className="min-w-[112px] max-sm:h-11 max-sm:flex-1">
-                {salvando ? TEXTOS_JANELA.salvando : TEXTOS_JANELA.salvar}
+              <Button variant="primary" data-salvar disabled={salvando || salvarDesligado} onClick={aoSalvar} data-testid={acaoSalvar?.testId ?? `${testId}.salvar`} className="min-w-[112px] max-[641px]:h-11 max-[641px]:flex-1">
+                {salvando ? (acaoSalvar?.executando ?? TEXTOS_JANELA.salvando) : (acaoSalvar?.rotulo ?? TEXTOS_JANELA.salvar)}
               </Button>
             )}
-            <Button data-salvar="false" onClick={pedirFechar} data-testid={`${testId}.cancelar`} className="min-w-[112px] max-sm:h-11 max-sm:flex-1">
+            {complementoRodape}
+            <Button data-salvar="false" disabled={salvando} onClick={pedirFechar} data-testid={`${testId}.cancelar`} className="min-w-[112px] max-[641px]:h-11 max-[641px]:flex-1">
               {somenteLeitura ? TEXTOS_JANELA.fechar : TEXTOS_JANELA.cancelar}
             </Button>
           </div>
@@ -613,8 +621,8 @@ interface Toast {
 
 const ToastCtx = createContext<(tone: NoticeTone, message: string) => void>(() => {});
 
-/** Quantos `RodapeFixo` (modo fixo) estão na tela: com algum, os avisos sobem acima dele (T-0213). */
-const RodapeFixoCtx = createContext<(delta: 1 | -1) => void>(() => {});
+/** A altura das ações inclui a faixa legal e as linhas que quebram no celular. */
+const RodapeFixoCtx = createContext<(barra: HTMLElement, altura: number) => void>(() => {});
 
 export function useToast() {
   return useContext(ToastCtx);
@@ -631,30 +639,47 @@ export const POSICAO_DOS_TOASTS =
 /** Usado pelo `RodapeFixo` no modo fixo: enquanto ele está na tela, o aviso de salvo fica acima dele. */
 export function useAvisoAcimaDoRodape(ativo: boolean) {
   const registrar = useContext(RodapeFixoCtx);
+  const ref = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!ativo) return;
-    registrar(1);
-    return () => registrar(-1);
+    const barra = ref.current;
+    if (!ativo || !barra) return;
+    const medir = () => registrar(barra, barra.offsetHeight + (parseFloat(getComputedStyle(barra).bottom) || 0));
+    medir();
+    const observador = new ResizeObserver(medir);
+    observador.observe(barra);
+    window.addEventListener('resize', medir);
+    return () => {
+      observador.disconnect();
+      window.removeEventListener('resize', medir);
+      registrar(barra, 0);
+    };
   }, [ativo, registrar]);
+  return ref;
 }
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const [rodapes, setRodapes] = useState(0);
+  const rodapes = useRef(new Map<HTMLElement, number>());
+  const [altura, setAltura] = useState(0);
   const seq = useRef(0);
   const push = useCallback((tone: NoticeTone, message: string) => {
     const id = ++seq.current;
     setToasts((t) => [...t.slice(-2), { id, tone, message }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tone === 'success' ? 6000 : 10000);
   }, []);
-  const registrarRodape = useCallback((delta: 1 | -1) => setRodapes((n) => Math.max(0, n + delta)), []);
+  const registrarRodape = useCallback((barra: HTMLElement, px: number) => {
+    if (px) rodapes.current.set(barra, px);
+    else rodapes.current.delete(barra);
+    setAltura(Math.max(0, ...rodapes.current.values()));
+  }, []);
   return (
     <ToastCtx.Provider value={push}>
       <RodapeFixoCtx.Provider value={registrarRodape}>{children}</RodapeFixoCtx.Provider>
       {/* Com RodapeFixo (T-0213) a pilha sobe a altura dele; sem ele, vale a posição do MC-2005 (sobe acima de data-barra-fixa). */}
       <div
         aria-live="polite"
-        className={rodapes > 0 ? classesDaPilhaDeAvisos(true) : `pointer-events-none flex flex-col items-end gap-2 ${POSICAO_DOS_TOASTS}`}
+        style={altura ? { bottom: altura + RESPIRO_ACIMA_DO_RODAPE } : undefined}
+        className={altura > 0 ? classesDaPilhaDeAvisos(true) : `pointer-events-none flex flex-col items-end gap-2 ${POSICAO_DOS_TOASTS}`}
       >
         {toasts.map((t) => (
           <div key={t.id} className={cx('pointer-events-auto w-full overflow-hidden', bordaDoAviso(t.tone))}>
