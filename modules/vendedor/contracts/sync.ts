@@ -6,6 +6,7 @@
 import { PercentualAjuste } from '@macuxi/integracao/contracts';
 import { z } from 'zod';
 import { FatorDecimalSchema, QuantidadeDecimalSchema } from '@macuxi/platform-sdk';
+import { camposDoRetornoOperacional } from './operacional';
 import { QuantidadeNaoNeg } from './quantidade';
 import { MOTIVOS_APROVACAO, NIVEIS_APROVACAO } from '../domain/aprovacao';
 import { TIPOS_DOCUMENTO } from '../domain/orcamento';
@@ -124,6 +125,7 @@ export const PedidoSyncSchema = z
     // --- T-0138 (RN-VEN-31, exceção T-0114): o conector do tenant aceita cancelar o pedido já enviado? Só vem nos enviados/integrados;
     //     calculado na hora do pull por integracao.cancelamento_erp@1 (não é coluna). Ausente = não aceita. ---
     erp_aceita_cancelamento: z.boolean().optional(),
+    ...camposDoRetornoOperacional,
   })
   .strict();
 export type PedidoSync = z.infer<typeof PedidoSyncSchema>;

@@ -18,7 +18,7 @@ import { precoMinimoBaseCents, rotuloMedida } from '../../domain/preco-pedido';
 import type { EnderecoDaTela, ProdutoComMinimo, TransportadoraDaTela, UnidadeDaTela } from './novo-pedido';
 import { politicaDosParametros, quemDecide, textoPendencia } from '../../domain/aprovacao';
 import { ultimaMudancaDeStatus } from '../../domain/busca-periodo';
-import { camposFaturamento } from '../../domain/retorno-erp';
+import { camposFaturamento, camposOperacionais } from '../../domain/retorno-erp';
 import { dadosFiscaisDaFilial, nomeDaFilialDoPedido } from '../../domain/filial-pedido';
 import { depositosDaFilial, saldoPorProdutoDaFilial } from '@macuxi/catalogo/contracts';
 import { disponivel, reservadoLocalNaFilial } from '../../domain/reserva-filial';
@@ -344,6 +344,7 @@ export function ordemDoPedido(p: PedidoSync, itens: readonly PedidoItemSync[], p
     total_cents: p.total_cents,
     payment_terms: p.condicao_pagamento_descricao ?? p.condicao_pagamento ?? '',
     status: p.status,
+    ...camposOperacionais(p),
     pending_reason: p.status === 'pending_approval' && p.nivel_aprovacao ? textoPendencia(p.nivel_aprovacao, p.desconto_efetivo_pct ?? p.desconto_pct, limite) : '',
     rejection_reason: p.status === 'rejected' ? (p.motivo_rejeicao ?? '') : '',
     erp_order_code: p.numero_erp ?? '',

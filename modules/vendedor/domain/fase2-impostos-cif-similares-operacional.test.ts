@@ -178,6 +178,10 @@ describe('T-0242: etapasOperacionaisDoPedido e corteDoItemNoPedido', () => {
     expect(etapas[0]?.seloExcecao).toEqual({ texto: 'Bloqueado crédito', tom: 'danger' });
   });
 
+  it('RN-VEN-30: pedido cancelado não mostra Separação nem etapas futuras de um cache antigo', () => {
+    expect(etapasOperacionaisDoPedido({ status: 'cancelled', posicao_operacional: 'em_separacao' })).toEqual([]);
+  });
+
   it('localiza corte por item pela sequência ou código ERP', () => {
     const corte = corteDoItemNoPedido(
       { erp_code: 'BAP-99', quantity: 10 },

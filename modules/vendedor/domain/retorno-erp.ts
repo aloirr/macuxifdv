@@ -51,6 +51,16 @@ export interface ItemCortadoErpPedido {
   motivo: string;
 }
 
+/** Retrato compartilhado entre o REST e a cópia local. Um registro legado pode ter conservado a etapa anterior. */
+export function camposOperacionais(p: EstadoOperacionalPedido & { status: OrderStatus }) {
+  const posicao = p.status === 'cancelled' ? 'cancelado' : p.posicao_operacional;
+  return {
+    ...(posicao != null ? { posicao_operacional: posicao } : {}),
+    ...(p.criticas_erp != null ? { criticas_erp: [...p.criticas_erp] } : {}),
+    ...(p.itens_cortados_erp != null ? { itens_cortados_erp: [...p.itens_cortados_erp] } : {}),
+  };
+}
+
 export interface EstadoOperacionalPedido {
   posicao_operacional?: PosicaoOperacionalPedidoVendedor | null;
   criticas_erp?: ReadonlyArray<CriticaErpPedido> | null;
@@ -121,18 +131,20 @@ function canonico(v: unknown): string {
 
 /**
  * Plano do retorno do ERP (puro). `atual` = status gravado do pedido; nada aqui lê banco nem relógio.
- * `opAtual` = retrato operacional atual (T-0242), opcional; payloads legados sem campos operacionais mantêm 100% o comportamento anterior.
+ * `opAtual` = retrato operacional atual (T-0242), opcional; sem campos operacionais o pedido mantém a etapa anterior, exceto no cancelamento.
  */
 export function planejarRetornoErp(atual: OrderStatus, r: RetornoErpEntrada, opAtual?: EstadoOperacionalPedido, notaJaGravada = false): PlanoRetornoErp {
   const pos = ESTEIRA[atual];
   const numero = texto(r.numero_erp) || null;
   const motivoErp = texto(r.motivo);
+  const posAtual = opAtual?.posicao_operacional ?? (atual === 'cancelled' ? 'cancelado' : null);
+  // RN-INT-08: o evento de cancelamento pode chegar sem posição ou com a última etapa de atendimento.
+  const cancelou = r.status === 'cancelado';
   const veioOperacional =
-    r.posicao_operacional !== undefined || r.criticas !== undefined || r.itens_cortados !== undefined;
-  const posAtual = opAtual?.posicao_operacional ?? null;
+    cancelou || r.posicao_operacional !== undefined || r.criticas !== undefined || r.itens_cortados !== undefined;
   const critAtual = opAtual?.criticas_erp ?? null;
   const cortesAtual = opAtual?.itens_cortados_erp ?? null;
-  const posNova = r.posicao_operacional !== undefined ? r.posicao_operacional : posAtual;
+  const posNova = cancelou ? 'cancelado' : r.posicao_operacional !== undefined ? r.posicao_operacional : posAtual;
   const critNovas = r.criticas !== undefined ? (r.criticas === null ? null : [...r.criticas]) : critAtual === null ? null : [...critAtual];
   const cortesNovos =
     r.itens_cortados !== undefined ? (r.itens_cortados === null ? null : [...r.itens_cortados]) : cortesAtual === null ? null : [...cortesAtual];

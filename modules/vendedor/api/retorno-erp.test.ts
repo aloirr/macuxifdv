@@ -174,6 +174,9 @@ describe('retorno do ERP no pedido (RN-INT-08, RN-VEN-30)', () => {
     expect(banco.pedidos[0]).toMatchObject({ status: 'cancelled', motivo_cancelamento: 'Cancelado no ERP: nota denegada', numero_erp: 'ERP-77' });
     expect(reg.publicados.map((p) => p.nome)).toEqual(['vendedor.pedido.status_alterado@1']);
     expect((reg.publicados[0]!.payload as { para: string }).para).toBe('cancelado');
+    expect(banco.pedidos[0]?.posicao_operacional).toBe('cancelado');
+    expect(await aplicarRetornoErp(repoA, retorno('cancelado'), contexto('e-7b', reg))).toMatchObject({ aplicado: false });
+    expect(reg.publicados).toHaveLength(1);
   });
 
   it('RN-INT-08: rejeitado_erp volta o pedido a rejeitado com o motivo (3+ caracteres, regra do banco)', async () => {

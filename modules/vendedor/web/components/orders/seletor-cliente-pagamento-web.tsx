@@ -203,7 +203,7 @@ export function SeletorClientePagamentoWeb({
             <div className="min-w-0">
               <div className="truncate font-semibold text-ink">{estado.cliente.nome}</div>
               {estado.cliente.codigo && (
-                <div className="text-[11px] text-ink-2">Cód. {estado.cliente.codigo}</div>
+                <div className="text-[12px] text-ink-2">Cód. {estado.cliente.codigo}</div>
               )}
             </div>
             <button
@@ -247,7 +247,7 @@ export function SeletorClientePagamentoWeb({
                     <span className="truncate text-[13px] font-medium text-ink">
                       {c.nome_fantasia?.trim() || c.razao_social}
                     </span>
-                    <span className="truncate text-[11px] text-ink-2">
+                    <span className="truncate text-[12px] text-ink-2">
                       {[c.external_id ? `Cód. ${c.external_id}` : null, c.cidade, c.uf]
                         .filter(Boolean)
                         .join(' · ')}

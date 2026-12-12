@@ -36,7 +36,11 @@ export function repositorioRetornoErpMemoria(banco: BancoEmMemoria, tenantId: st
   return {
     async pedidoParaRetorno(id) {
       const p = pedido(id);
-      return p ? { id: p.id, vendedor_id: p.vendedor_id, status: p.status, numero_erp: p.numero_erp, numero: (p as { numero?: string | null }).numero ?? null, itens: p.itens.map((i) => ({ ...i })) } : null;
+      return p ? {
+        id: p.id, vendedor_id: p.vendedor_id, status: p.status, numero_erp: p.numero_erp, numero: p.numero ?? null,
+        posicao_operacional: p.posicao_operacional, criticas_erp: p.criticas_erp, itens_cortados_erp: p.itens_cortados_erp,
+        itens: p.itens.map((i) => ({ ...i })),
+      } : null;
     },
     async faturamentos(pedidoId): Promise<FaturamentoRegistrado[] | null> {
       if (sem) return null;
@@ -62,6 +66,11 @@ export function repositorioRetornoErpMemoria(banco: BancoEmMemoria, tenantId: st
     async atualizarPedido(id: string, a: AtualizacaoDoPedido) {
       const p = pedido(id);
       if (!p) return;
+      if (a.atualiza_operacional) {
+        p.posicao_operacional = a.posicao_operacional ?? null;
+        p.criticas_erp = a.criticas_erp ?? null;
+        p.itens_cortados_erp = a.itens_cortados_erp ?? null;
+      }
       p.status = a.status as OrderStatus;
       p.numero_erp = a.numero_erp;
       p.motivo_rejeicao = a.motivo_rejeicao ?? p.motivo_rejeicao;

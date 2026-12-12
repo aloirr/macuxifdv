@@ -38,6 +38,7 @@ const COLUNAS_PEDIDO = `p.id, ${ts('updated_at', 'p.')}, ${ts('deleted_at', 'p.'
   p.cliente_id, p.vendedor_id, p.autor_id, p.status, p.condicao_pagamento, p.desconto_pct::float8 as desconto_pct,
   p.total_tabela_cents::float8 as total_tabela_cents, p.total_cents::float8 as total_cents, p.observacao,
   p.visita_id, p.rota_parada_id, ${ts('criado_no_aparelho_em', 'p.')}, ${ts('recebido_em', 'p.')},
+  case when p.status = 'cancelled' then 'cancelado' else p.posicao_operacional end as posicao_operacional, p.criticas_erp, p.itens_cortados_erp,
   p.numero_erp, p.motivo_cancelamento, ${ts('created_at', 'p.')},
   p.numero, p.cliente_nome, p.vendedor_nome, p.tabela_preco_id, p.condicao_pagamento_id, p.condicao_pagamento_descricao,
   p.nivel_aprovacao, p.motivos_aprovacao, p.aprovacao_automatica, p.decidido_por_id, ${ts('decidido_em', 'p.')}, p.motivo_rejeicao,
@@ -283,7 +284,8 @@ export function sqlPrazoPagamento(pedido: PedidoPull): { sql: string; valores: u
  * `VERSAO_APP_FRACAO` muda de `fracao=0` para `fracao=1` e baixa de novo as linhas fracionárias que ficaram atrás do cursor.
  */
 export const provedoresSyncVendedor: readonly ProvedorSync[] = [
-  { entidade: entidadePedido, escopo: ['usuarios', 'carteira'], variacaoEscopo, puxar: (ctx, p) => puxarPedidos(ctx, p), receber: receberPedidos },
+  // T-0242: o primeiro pull após a atualização repõe o retrato operacional dos pedidos que já estavam no aparelho.
+  { entidade: entidadePedido, escopo: ['usuarios', 'carteira'], variacaoEscopo: (ctx) => `${variacaoEscopo(ctx)};operacional=1`, puxar: (ctx, p) => puxarPedidos(ctx, p), receber: receberPedidos },
   { entidade: entidadePedidoItem, escopo: ['usuarios', 'carteira'], variacaoEscopo, puxar: (ctx, p) => puxarDe((x, e, _f, sem) => sqlPedidoItem(x, e, FATURAMENTO_LIGADO, sem), ctx, p, true) },
   { entidade: entidadePedidoEvento, escopo: ['usuarios', 'carteira'], variacaoEscopo, puxar: (ctx, p) => puxarDe((x, e, _f, sem) => sqlPedidoEvento(x, e, sem), ctx, p) },
   {
