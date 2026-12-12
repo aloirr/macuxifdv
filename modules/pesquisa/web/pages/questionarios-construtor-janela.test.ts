@@ -225,6 +225,8 @@ describe('FDV-UI-03: QuestionariosPage + ConstrutorJanela em janela grande sobre
     expect(html).toContain('aria-modal="true"');
     expect(html).toContain('sm:max-w-[960px]');
     expect(html).toContain('h-dvh');
+    expect(html).toContain('min-[641px]:items-center min-[641px]:p-8');
+    expect(html).toContain('max-[641px]:h-11 max-[641px]:w-full');
     expect(html).toContain('Rascunho (não salvo)');
     // Título inicia vazio (zero preset "Novo questionário" no input)
     expect(html).toContain('data-testid="construtor.titulo"');
@@ -295,12 +297,12 @@ describe('FDV-UI-03: QuestionariosPage + ConstrutorJanela em janela grande sobre
     expect(testIdsDoRodape(htmlNovo)).toEqual(['construtor.publicar', 'construtor.salvar', 'construtor.cancelar']);
     expect(htmlNovo).not.toContain('data-testid="construtor.inativar"');
 
-    // 2) Modo Editar rascunho existente: Publicar → Salvar rascunho → Cancelar → Inativar (com sm:ml-auto à direita)
+    // 2) Modo Editar rascunho existente: Publicar → Salvar rascunho → Cancelar → Inativar (com min-[641px]:ml-auto à direita)
     const htmlEditar = renderComProviders(createElement(ConstrutorJanela, { alvo: { tipo: 'editar', id: Q_RASCUNHO }, onClose: () => undefined }));
     expect(testIdsDoRodape(htmlEditar)).toEqual(['construtor.publicar', 'construtor.salvar', 'construtor.cancelar', 'construtor.inativar']);
     const idxInativar = htmlEditar.indexOf('data-testid="construtor.inativar"');
     const tagInativar = htmlEditar.slice(htmlEditar.lastIndexOf('<button', idxInativar), htmlEditar.indexOf('</button>', idxInativar));
-    expect(tagInativar).toContain('sm:ml-auto');
+    expect(tagInativar).toContain('min-[641px]:ml-auto');
     expect(tagInativar).toContain('bg-danger');
 
     // 3) Modo Editar publicada sem rascunho: Editar → Resultados → Fechar → Inativar
