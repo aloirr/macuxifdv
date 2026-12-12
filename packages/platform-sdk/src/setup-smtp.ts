@@ -6,9 +6,10 @@
  * - `StatusSmtpSchema` nunca inclui senha em texto puro (apenas `tem_senha: boolean`).
  * - `ConfigSmtpEntradaSchema` torna `senha` opcional na edição/teste para preservar a senha cifrada salva no cofre.
  * - `EnviarTesteSmtpRespostaSchema` diferencia aceite pelo servidor SMTP (`aceita_pelo_servidor: true`) de entrega final na caixa de entrada.
- * - `ConcluirSetupEntradaSchema` exige senha inicial de pelo menos 12 caracteres para o 1º Superadmin.
+ * - `ConcluirSetupEntradaSchema` exige a política global de senha para o 1º Superadmin.
  */
 import { z } from 'zod';
+import { senhaOperador } from './senha-operador';
 
 /** Prefixo e caminhos oficiais da API de Primeira Configuração (`/v1/setup/*`). */
 export const ROTAS_SETUP = {
@@ -111,14 +112,7 @@ export const ConcluirSetupEntradaSchema = z
   .object({
     nome: z.string().trim().min(2, 'Informe o nome completo (mínimo 2 caracteres).').max(120),
     email: z.string().trim().toLowerCase().email('Informe um e-mail válido.').max(254),
-    senha: z
-      .string()
-      .min(8, 'A senha do Superadmin deve ter pelo menos 8 caracteres, com letras e caractere especial.')
-      .max(256)
-      .refine(
-        (s) => /\p{L}/u.test(s) && /[^\p{L}0-9\s]/u.test(s),
-        'A senha do Superadmin deve ter pelo menos 8 caracteres, com letras e caractere especial.',
-      ),
+    senha: senhaOperador(256),
   })
   .strict();
 export type ConcluirSetupEntrada = z.infer<typeof ConcluirSetupEntradaSchema>;

@@ -89,17 +89,25 @@ describe.skipIf(semBanco() || !banco().urlPortal)('T-0161 — API × Postgres: u
 
       // Master cria operador
       const emailNovo = `operador.${sufixo}@macuxi.exemplo`;
+      const semEspecial = await api.inject({
+        method: 'POST',
+        url: ROTA_PORTAL_USUARIOS,
+        headers: { 'x-quem': 'master' },
+        payload: { nome: 'Duda Operadora', email: emailNovo, perfil: 'administrador', senha: 'Exemplo123' },
+      });
+      expect(semEspecial.statusCode).toBe(400);
+      expect(semEspecial.body).not.toContain('Exemplo123');
       const post = await api.inject({
         method: 'POST',
         url: ROTA_PORTAL_USUARIOS,
         headers: { 'x-quem': 'master' },
-        payload: { nome: 'Duda Operadora', email: emailNovo, perfil: 'administrador', senha: 'SenhaInicial123' },
+        payload: { nome: 'Duda Operadora', email: emailNovo, perfil: 'administrador', senha: 'SenhaInicial123!' },
       });
       expect(post.statusCode, post.body).toBe(201);
       const criado = UsuarioPlataformaSchema.parse(post.json());
       idsCriados.push(criado.id);
       expect(criado).toMatchObject({ nome: 'Duda Operadora', email: emailNovo, perfil: 'administrador', ativo: true });
-      expect(post.body).not.toContain('SenhaInicial123');
+      expect(post.body).not.toContain('SenhaInicial123!');
       expect(post.body).not.toContain('argon2id');
 
       // E-mail duplicado -> 409
@@ -107,7 +115,7 @@ describe.skipIf(semBanco() || !banco().urlPortal)('T-0161 — API × Postgres: u
         method: 'POST',
         url: ROTA_PORTAL_USUARIOS,
         headers: { 'x-quem': 'master' },
-        payload: { nome: 'Outra', email: emailNovo, perfil: 'consulta_equipe', senha: 'SenhaInicial123' },
+        payload: { nome: 'Outra', email: emailNovo, perfil: 'consulta_equipe', senha: 'SenhaInicial123!' },
       });
       expect(dup.statusCode).toBe(409);
 
@@ -121,7 +129,7 @@ describe.skipIf(semBanco() || !banco().urlPortal)('T-0161 — API × Postgres: u
         method: 'POST',
         url: ROTA_PORTAL_USUARIOS,
         headers: { 'x-quem': 'analista' },
-        payload: { nome: 'Proibido', email: `proibido.${sufixo}@macuxi.exemplo`, perfil: 'consulta_equipe', senha: 'SenhaInicial123' },
+        payload: { nome: 'Proibido', email: `proibido.${sufixo}@macuxi.exemplo`, perfil: 'consulta_equipe', senha: 'SenhaInicial123!' },
       });
       expect(postAna.statusCode).toBe(403);
 
@@ -155,11 +163,19 @@ describe.skipIf(semBanco() || !banco().urlPortal)('T-0161 — API × Postgres: u
       expect(UsuarioPlataformaSchema.parse(reat.json()).ativo).toBe(true);
 
       // Master redefine senha
+      const semLetra = await api.inject({
+        method: 'POST',
+        url: `${ROTA_PORTAL_USUARIOS}/${criado.id}/redefinir-senha`,
+        headers: { 'x-quem': 'master' },
+        payload: { senha: '12345678!' },
+      });
+      expect(semLetra.statusCode).toBe(400);
+      expect(semLetra.body).not.toContain('12345678!');
       const red = await api.inject({
         method: 'POST',
         url: `${ROTA_PORTAL_USUARIOS}/${criado.id}/redefinir-senha`,
         headers: { 'x-quem': 'master' },
-        payload: { senha: 'NovaSenhaForte456' },
+        payload: { senha: 'NovaSenhaForte456!' },
       });
       expect(red.statusCode, red.body).toBe(200);
       expect(RedefinirSenhaUsuarioPlataformaRespostaSchema.parse(red.json())).toEqual({ ok: true, id: criado.id });

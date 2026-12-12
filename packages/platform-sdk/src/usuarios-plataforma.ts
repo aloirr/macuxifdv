@@ -4,6 +4,7 @@
  * em paridade com `/plataforma/acesso` do ERP e respaldado pela migração 0137.
  */
 import { z } from 'zod';
+import { senhaOperador } from './senha-operador';
 import { PERFIS_PLATAFORMA, PERFIS_PLATAFORMA_EDITAVEIS } from './perfis-plataforma';
 
 export const ROTA_PORTAL_USUARIOS = '/v1/plataforma/usuarios';
@@ -22,10 +23,7 @@ const NomePlataformaSchema = z
   .min(2, 'Informe o nome completo.')
   .max(200, 'Nome muito longo.');
 
-const SenhaPlataformaSchema = z
-  .string()
-  .min(8, 'A senha precisa ter pelo menos 8 caracteres.')
-  .max(128, 'A senha pode ter no máximo 128 caracteres.');
+const SenhaPlataformaSchema = senhaOperador(128);
 
 export const UsuarioPlataformaSchema = z
   .object({
