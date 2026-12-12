@@ -214,7 +214,7 @@ export function PainelRepetirFase2() {
           {/* Tabela Modelo 1: itens repetidos */}
           <div className="overflow-x-auto rounded-md border border-line">
             <table className="w-full border-collapse text-[13px]">
-              <thead className="border-b border-line bg-ground/70 text-[11px] uppercase tracking-wide text-ink-2">
+              <thead className="border-b border-line bg-ground/70 text-[12px] uppercase tracking-wide text-ink-2">
                 <tr>
                   <th className="px-3 py-2 text-left font-semibold">Código</th>
                   <th className="px-3 py-2 text-left font-semibold">Produto</th>
@@ -243,7 +243,7 @@ export function PainelRepetirFase2() {
                           <div className="flex flex-col gap-0.5">
                             <Badge tone="warning">Sem estoque</Badge>
                             {prev ? (
-                              <span className="text-[11px] text-ink-2">
+                              <span className="text-[12px] text-ink-2">
                                 {prev.titulo}{prev.subtitulo ? ` · ${prev.subtitulo}` : ''}
                               </span>
                             ) : null}
@@ -271,7 +271,7 @@ export function PainelRepetirFase2() {
                   Produtos similares em estoque para {it.produto_codigo} · {it.descricao}
                 </div>
                 <table className="w-full border-collapse text-[13px]">
-                  <thead className="border-b border-line text-[11px] uppercase tracking-wide text-ink-2">
+                  <thead className="border-b border-line text-[12px] uppercase tracking-wide text-ink-2">
                     <tr>
                       <th className="py-1.5 text-left font-semibold">Código</th>
                       <th className="py-1.5 text-left font-semibold">Produto</th>
@@ -286,7 +286,7 @@ export function PainelRepetirFase2() {
                         <td className="py-1.5 font-mono text-[12px] text-ink-2">{sim.sku}</td>
                         <td className="py-1.5 text-ink">
                           {sim.nome}{sim.marca ? ` · ${sim.marca}` : ''}
-                          {sim.motivo ? <span className="ml-1.5 text-[11px] text-ink-2">({sim.motivo})</span> : null}
+                          {sim.motivo ? <span className="ml-1.5 text-[12px] text-ink-2">({sim.motivo})</span> : null}
                         </td>
                         <td className="py-1.5 text-right tabular-nums">{sim.quantidade_base} {sim.unidade}</td>
                         <td className="py-1.5 text-right tabular-nums">{sim.preco_cents !== null ? formatBRL(sim.preco_cents) : '—'}</td>

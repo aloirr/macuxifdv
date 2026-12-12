@@ -6,6 +6,7 @@ import { quantidadeDoBanco } from '@macuxi/comum/quantidade';
 import type { AprovacaoDoPedido, AprovacaoMotivo, ClienteDoPedido, FaturamentoDoPedido, Order, OrderDetail, OrderItem } from '../contracts';
 import { camposFaturamento, dadosFiscaisDaFilial, maiorNivel, nomeDaFilialDoPedido, politicaDosParametros, quemDecide, situacaoDevolucao, textoPendencia, type NivelAprovacao } from '../domain';
 import type { OrderStatus } from '../domain/order';
+import { camposOperacionais } from '../domain/retorno-erp';
 import { rotuloMedida } from '../domain/preco-pedido';
 
 export interface LinhaPedido {
@@ -242,9 +243,7 @@ export function paraOrder(l: LinhaPedido, parametros: Readonly<Record<string, un
         }
       : {}),
     ...(l.ajuste_em ? { order_adjust_mode: l.ajuste_em, order_discount_value_cents: num(l.desconto_valor_cents ?? 0), order_surcharge_value_cents: num(l.acrescimo_valor_cents ?? 0) } : {}),
-    ...(l.posicao_operacional != null ? { posicao_operacional: l.posicao_operacional } : {}),
-    ...(l.criticas_erp != null ? { criticas_erp: l.criticas_erp } : {}),
-    ...(l.itens_cortados_erp != null ? { itens_cortados_erp: l.itens_cortados_erp } : {}),
+    ...camposOperacionais(l),
     ...(l.v_icms_st_cents != null ? { v_icms_st_cents: num(l.v_icms_st_cents) } : {}),
     ...(l.v_ipi_cents != null ? { v_ipi_cents: num(l.v_ipi_cents) } : {}),
     ...(l.v_desconto_suframa_cents != null ? { v_desconto_suframa_cents: num(l.v_desconto_suframa_cents) } : {}),

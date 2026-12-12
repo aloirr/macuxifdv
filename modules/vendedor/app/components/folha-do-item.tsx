@@ -211,7 +211,7 @@ const s = StyleSheet.create({
   sub: { ...fonte.mono, fontSize: 12, color: colors.ink2 },
   caixaSemEstoque: { backgroundColor: colors.warningBg, borderColor: colors.warning, borderWidth: 1, borderRadius: 10, padding: 10, gap: 4 },
   seloSemEstoque: { backgroundColor: colors.surface, borderColor: colors.warning, borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
-  seloSemEstoqueTexto: { ...fonte.semibold, fontSize: 11, color: colors.warning },
+  seloSemEstoqueTexto: { ...t.label, color: colors.warning },
   previsaoTitulo: { ...fonte.semibold, fontSize: 12, color: colors.warningInk },
   previsaoSub: { ...fonte.body, fontSize: 12, color: colors.warningInk },
   caixaSimilares: { backgroundColor: colors.surface, borderColor: colors.line, borderWidth: 1, borderRadius: 12, padding: 10, gap: 8 },

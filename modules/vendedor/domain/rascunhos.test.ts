@@ -125,6 +125,19 @@ describe('RN-VEN-39/48: vários pedidos salvos por cliente, cada um com id próp
     expect(idDoPedidoNoEnvio('qualquer', 'c1', u)).toBe(u);
   });
 
+  it('RN-VEN-33/48: dois orçamentos novos do mesmo cliente UUID têm IDs independentes até sem rede', () => {
+    const cliente = '6c5ad33d-2986-40ad-bed8-73d6d14c1475';
+    const ids = ['4ac799e5-735e-4842-b5a0-2a047db101cb', '1606b9e6-8b17-46cd-8c41-b983d09321d5'];
+    const chave = chaveDoRascunhoNovo(cliente);
+    expect(ids.map((id) => idDoPedidoNoEnvio(chave, cliente, id))).toEqual(ids);
+    for (const id of ids) {
+      expect(idDoPedidoNoEnvio(id, cliente, cliente)).toBe(id);
+      expect(idDoPedidoNoEnvio('edit:' + id, cliente, cliente)).toBe(id);
+    }
+    // Edição de um documento antigo cujo ID coincide com o do cliente.
+    expect(idDoPedidoNoEnvio('edit:' + cliente, cliente, ids[0]!)).toBe(cliente);
+  });
+
   it('RN-VEN-48: ao salvar, o rascunho do cliente passa a uma chave própria; já salvo ou cópia (chave própria) mantém a chave', () => {
     expect(chaveParaSalvar('c1', 'c1', 'uuid-9')).toBe('uuid-9');
     expect(chaveParaSalvar('uuid-3', 'c1', 'uuid-9')).toBe('uuid-3');

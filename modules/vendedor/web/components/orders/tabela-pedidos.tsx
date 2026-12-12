@@ -137,7 +137,7 @@ export function TabelaPedidos({ pedidos, tz, dataCurta, onAbrir, onFeito }: { pe
                 className={`border-b border-line bg-surface px-2 py-2 align-bottom text-[12px] leading-4 font-semibold uppercase tracking-[0.03em] text-ink-2 ${c.numero || c.id === 'acoes' ? 'text-right' : 'text-left'} ${sombraDaColuna(c)}`}
               >
                 <span className="block">{c.titulo}</span>
-                {c.unidade && <span className="block text-[11px] font-medium normal-case text-ink-2/80">{c.unidade}</span>}
+                {c.unidade && <span className="block text-[12px] font-medium normal-case text-ink-2/80">{c.unidade}</span>}
               </th>
             ))}
           </tr>

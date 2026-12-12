@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ClienteSync, ProdutoSync } from '@macuxi/core/contracts';
+import { PedidoSyncSchema } from '../../contracts/sync';
+import { etapasOperacionaisDoPedido } from '../../domain/operacional-ui';
 import type { CondicaoPagamentoSync, ClienteCondicaoSync, PedidoEventoSync, PedidoItemSync, PedidoSync } from '../../contracts/sync';
 import { prepararPedido, montarPedido, aceitosComoPedidos, pedidosNaFila, rascunhoVazio, type ItemFilaPedido } from './pedidos';
 import { rotuloDaAba } from './lista-pedidos';
@@ -19,6 +21,25 @@ import {
   type LinhasVendedor,
 } from './pull';
 import { buildOrderPdfHtml, pdfDoPedido } from '../../domain/pdf-pedido';
+
+describe('RN-VEN-30: andamento do ERP no detalhe local de Campo e Gestão', () => {
+  it('mantém posição, críticas e cortes e substitui só o retrato do mesmo pedido', () => {
+    const id = U(21);
+    const fonte = pedido({ id, status: 'integrated' });
+    const criticas = [{ codigo: 'CRED', severidade: 'aviso', mensagem: 'Verificar limite', registrado_em: base.updated_at }];
+    const cortes = [{ sequencia: 1, produto_external_id: 'X1', quantidade_pedida: 7, quantidade_atendida: 5, quantidade_cortada: 2, motivo: 'Saldo' }];
+    const consultar = (dados: object) => {
+      const registro = PedidoSyncSchema.parse({ ...fonte, ...dados });
+      return detalheDoPedido({ ...LINHAS_VAZIAS, pedidos: [registro] }, id, 'vendedor', {})!;
+    };
+    expect(consultar({}).posicao_operacional).toBeUndefined();
+    expect(consultar({ posicao_operacional: 'bloqueado_credito', criticas_erp: criticas })).toMatchObject({ criticas_erp: criticas });
+    const detalhe = consultar({ posicao_operacional: 'em_separacao', criticas_erp: [], itens_cortados_erp: cortes });
+    expect(detalhe).toMatchObject({ status: 'integrated', posicao_operacional: 'em_separacao', criticas_erp: [], itens_cortados_erp: cortes });
+    expect(etapasOperacionaisDoPedido(detalhe).find((e) => e.estado === 'atual')?.id).toBe('separacao');
+    expect(consultar({ status: 'cancelled', posicao_operacional: 'em_separacao' }).posicao_operacional).toBe('cancelado');
+  });
+});
 
 const base = { updated_at: '2026-11-01T12:00:00.000000Z', deleted_at: null, external_id: null };
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;

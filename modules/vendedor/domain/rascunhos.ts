@@ -109,9 +109,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * `edit:<uuid>` (edição do que está na fila) reenvia com o uuid do pedido editado; qualquer outra chave também gera `novoId`.
  */
 export function idDoPedidoNoEnvio(chave: string, customerId: string, novoId: string): string {
+  if (chave === chaveDoRascunhoNovo(customerId)) return novoId;
   if (UUID.test(chave)) return chave;
   const editado = chave.startsWith('edit:') ? chave.slice(5) : '';
-  if (chave !== chaveDoRascunhoNovo(customerId) && UUID.test(editado)) return editado;
+  if (UUID.test(editado)) return editado;
   return novoId;
 }
 

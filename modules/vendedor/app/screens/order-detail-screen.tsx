@@ -35,7 +35,7 @@ import {
 } from '@macuxi/ui/mobile';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Clipboard, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Clipboard, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { DecisaoAprovador, OrderEvent } from '../../contracts';
@@ -102,6 +102,7 @@ export default function OrderDetailScreen() {
   const { id, transformar: abrirTransformar } = useLocalSearchParams<{ id: string; transformar?: string }>();
   const app = useVendedor();
   const ambiente = useAmbiente();
+  const { width, fontScale } = useWindowDimensions();
   const { dados, pedidos: orders, fila, tz, offline, carregarPedido: loadOrder, perfil, v1 } = app;
   const podeAprovar = usePode('pedido.aprovar');
   const sheets = useAviso();
@@ -639,12 +640,13 @@ export default function OrderDetailScreen() {
         {etapasOperacionais.length > 0 ? (
           <Card style={{ padding: 12, gap: 8 }} testID="pedido-stepper-operacional">
             <RotuloSecao texto="Andamento operacional" />
-            <View style={{ flexDirection: 'row', gap: 6 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               {etapasOperacionais.map((etapa) => (
                 <View
                   key={etapa.id}
                   style={{
-                    flex: 1,
+                    flexGrow: 1,
+                    flexBasis: width / fontScale >= 640 ? '22%' : '46%',
                     borderWidth: 1,
                     borderColor: etapa.estado === 'atual' ? colors.accent : colors.line,
                     backgroundColor: etapa.estado === 'atual' ? colors.ground : colors.surface,
@@ -656,16 +658,12 @@ export default function OrderDetailScreen() {
                   <Text style={[t.small, { ...fonte.semibold, color: etapa.estado === 'pendente' ? colors.ink3 : colors.ink }]}>
                     {`${etapa.numero}. ${etapa.titulo}`}
                   </Text>
-                  <Text style={[t.small, { fontSize: 11, color: colors.ink2 }]} numberOfLines={1}>
-                    {etapa.subtitulo}
-                  </Text>
+                  <Text style={t.small}>{etapa.subtitulo}</Text>
                   {etapa.seloExcecao ? (
                     <Text
                       style={[
-                        t.small,
+                        t.label,
                         {
-                          fontSize: 11,
-                          ...fonte.semibold,
                           color: etapa.seloExcecao.tom === 'danger' ? colors.danger : colors.warning,
                         },
                       ]}

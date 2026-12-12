@@ -86,6 +86,16 @@ describe('RN-VEN-30 / RN-INT-08: retorno do ERP → status do pedido', () => {
     expect(planejarRetornoErp('integrated', ret('rejeitado_erp', { motivo: 'x' }))).toMatchObject({ acao: 'ignorar', motivo: 'repetido_ou_atrasado' });
   });
 
+  it('RN-INT-08: o cancelamento prevalece sobre posição ausente ou atrasada, inclusive no reenvio', () => {
+    const antes = { posicao_operacional: 'em_separacao' } as const;
+    for (const retorno of [ret('cancelado'), ret('cancelado', antes)]) {
+      expect(planejarRetornoErp('integrated', retorno, antes)).toMatchObject({
+        acao: 'aplicar', para: 'cancelled', atualiza_operacional: true, posicao_operacional: 'cancelado',
+      });
+      expect(planejarRetornoErp('cancelled', retorno, { posicao_operacional: 'cancelado' })).toMatchObject({ acao: 'ignorar' });
+    }
+  });
+
   it('decisão do Alexandre (R-20261031-100601, opção b): cancelado vem só do ERP e vale do aprovado em diante', () => {
     for (const s of ['approved', 'sent_to_erp', 'integrated', 'invoiced_partial', 'invoiced', 'rejected'] as const) {
       expect(planejarRetornoErp(s, ret('cancelado', { motivo: 'cliente desistiu' }))).toMatchObject({ acao: 'aplicar', para: 'cancelled', motivo_cancelamento: 'Cancelado no ERP: cliente desistiu' });

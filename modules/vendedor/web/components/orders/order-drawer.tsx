@@ -109,24 +109,24 @@ export function OrderDrawer({ order, tz, onClose }: { order: Order | null; tz: s
           {semDocumento && <Notice tone="warning">{MSG_SEM_DOCUMENTO}</Notice>}
           {enviadoAoErp(o.status) && <Notice tone="info">{MSG_CANCELAR_APOS_ENVIO}</Notice>}
 
-          {/* T-0242: stepper horizontal de 4 estágios (posicao_operacional) — zero badge verde, selo só na exceção */}
+          {/* T-0242: 4 estágios na largura útil da gaveta (posicao_operacional) — zero badge verde, selo só na exceção */}
           {exibirStepper && etapas.length > 0 ? (
-            <section className="grid grid-cols-2 gap-2 rounded-xl border border-line bg-surface p-3 sm:grid-cols-4" aria-label="Estágio operacional do pedido" data-testid="pedido.stepper">
+            <section className="grid grid-cols-2 gap-2 rounded-xl border border-line bg-surface p-3" aria-label="Estágio operacional do pedido" data-testid="pedido.stepper">
               {etapas.map((st) => (
                 <div
                   key={st.id}
                   aria-current={st.estado === 'atual' ? 'step' : undefined}
                   className={`flex items-start gap-2 rounded-lg border px-2.5 py-2 ${
                     st.estado === 'atual'
-                      ? 'border-[#1E3350] bg-[#1E3350]/5'
+                      ? 'border-accent bg-accent/5'
                       : st.estado === 'concluido'
                         ? 'border-line bg-ground/40'
-                        : 'border-dashed border-line bg-surface opacity-70'
+                        : 'border-dashed border-line bg-surface'
                   }`}
                 >
                   <span
-                    className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
-                      st.estado === 'pendente' ? 'bg-line text-ink-2' : 'bg-[#1E3350] text-white'
+                    className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[12px] font-bold ${
+                      st.estado === 'pendente' ? 'bg-line text-ink-2' : 'bg-accent text-on-accent'
                     }`}
                   >
                     {st.numero}
@@ -136,8 +136,8 @@ export function OrderDrawer({ order, tz, onClose }: { order: Order | null; tz: s
                       <span>{st.titulo}</span>
                       {st.seloExcecao ? (
                         <span
-                          className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                            st.seloExcecao.tom === 'danger' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-900'
+                          className={`rounded px-1.5 py-0.5 text-[12px] font-semibold ${
+                            st.seloExcecao.tom === 'danger' ? 'bg-danger-soft text-danger' : 'bg-warning-soft text-warning'
                           }`}
                           data-testid={`pedido.stepper.selo.${st.id}`}
                         >
@@ -145,7 +145,7 @@ export function OrderDrawer({ order, tz, onClose }: { order: Order | null; tz: s
                         </span>
                       ) : null}
                     </div>
-                    {st.subtitulo ? <span className="block text-[11px] text-ink-2">{st.subtitulo}</span> : null}
+                    {st.subtitulo ? <span className="block text-[12px] text-ink-2">{st.subtitulo}</span> : null}
                   </div>
                 </div>
               ))}
@@ -154,16 +154,16 @@ export function OrderDrawer({ order, tz, onClose }: { order: Order | null; tz: s
 
           {/* T-0242: críticas estruturadas do pedido (renderizado SOMENTE quando há críticas) */}
           {criticas.length > 0 ? (
-            <section className="flex flex-col gap-2 rounded-xl border border-amber-300 bg-amber-50/70 p-4" aria-label="Críticas do pedido" data-testid="pedido.criticas">
-              <h3 className="m-0 text-[15px] font-bold text-amber-950">Críticas do pedido ({criticas.length})</h3>
+            <section className="flex flex-col gap-2 rounded-xl border border-warning bg-warning-soft p-4" aria-label="Críticas do pedido" data-testid="pedido.criticas">
+              <h3 className="m-0 text-[15px] font-bold text-warning">Críticas do pedido ({criticas.length})</h3>
               <ul className="m-0 flex list-none flex-col gap-2 p-0">
                 {criticas.map((c, idx) => (
-                  <li key={`${c.codigo}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-surface px-3 py-2 text-[13px]">
+                  <li key={`${c.codigo}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-[13px]">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-amber-950">{c.codigo}</span>
+                      <span className="rounded bg-warning-soft px-1.5 py-0.5 font-mono text-[12px] font-semibold text-warning">{c.codigo}</span>
                       <span className="text-ink">{c.mensagem}</span>
                     </div>
-                    <span className={`text-[11px] font-semibold ${c.severidade === 'erro' ? 'text-danger' : 'text-amber-900'}`}>
+                    <span className={`text-[12px] font-semibold ${c.severidade === 'erro' ? 'text-danger' : 'text-warning'}`}>
                       {c.severidade === 'erro' ? 'Bloqueante' : c.severidade === 'aviso' ? 'Atenção' : 'Informativo'}
                     </span>
                   </li>
@@ -214,7 +214,7 @@ export function OrderDrawer({ order, tz, onClose }: { order: Order | null; tz: s
                     <h3 className="m-0 text-[16px] font-bold">{cif?.configurado ? 'Frete CIF grátis' : 'Frete e entrega'}</h3>
                     {cif?.textoStatus ? (
                       <span
-                        className={`text-[13px] font-semibold ${cif.atingido ? 'text-ink' : 'text-amber-900'}`}
+                        className={`text-[13px] font-semibold ${cif.atingido ? 'text-ink' : 'text-warning'}`}
                         data-testid="pedido.cif.status"
                       >
                         {cif.textoStatus}
@@ -377,7 +377,7 @@ export function OrderDrawer({ order, tz, onClose }: { order: Order | null; tz: s
                           <td className={td}>
                             {it.description}
                             {it.application ? <span className="block text-[12px] text-ink-2" data-testid={`aplicacao-${it.erp_code}`}>Aplicação: {it.application}</span> : null}
-                            {corte?.cortado && corte.motivo ? <span className="block text-[11px] text-amber-900">{corte.motivo}</span> : null}
+                            {corte?.cortado && corte.motivo ? <span className="block text-[12px] text-warning">{corte.motivo}</span> : null}
                           </td>
                           <td className={`${td} whitespace-nowrap`}>{it.unit_label || 'UN'}</td>
                           {temCortes && corte ? (
@@ -386,7 +386,7 @@ export function OrderDrawer({ order, tz, onClose }: { order: Order | null; tz: s
                               <td className={tdNum}>{quantidadeDoPdf({ quantity: corte.qtdAtendida, unit_label: it.unit_label })}</td>
                               <td className={tdNum}>
                                 {corte.cortado ? (
-                                  <span className="inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-950" data-testid={`pedido.item.corte.${it.erp_code}`}>
+                                  <span className="inline-block rounded bg-warning-soft px-1.5 py-0.5 text-[12px] font-semibold text-warning" data-testid={`pedido.item.corte.${it.erp_code}`}>
                                     {quantidadeDoPdf({ quantity: corte.qtdCortada, unit_label: it.unit_label })} · Corte parcial
                                   </span>
                                 ) : (

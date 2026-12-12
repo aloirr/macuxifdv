@@ -1,7 +1,7 @@
 /**
  * T-0242: funções puras de apresentação do estágio operacional (`posicao_operacional`), críticas estruturadas
  * (`criticas_erp[]`) e cortes por item (`itens_cortados_erp[]`) no detalhe do pedido (BKO Web + App Campo).
- * Regra visual (MENOS É MAIS): zero badge verde; selos só em exceções (`Corte parcial`, `Bloqueado crédito`, `Bloqueado comercial`, `Cancelado`).
+ * Regra visual (MENOS É MAIS): zero badge verde; selos só em exceções (`Corte parcial`, `Bloqueado crédito`, `Bloqueado comercial`).
  */
 import type { ItemCortadoErpPedido, PosicaoOperacionalPedidoVendedor } from './retorno-erp';
 
@@ -34,26 +34,25 @@ function inferirPosicaoPeloStatus(status: string): PosicaoOperacionalPedidoVende
       return 'faturado_parcial';
     case 'integrated':
       return 'liberado';
-    case 'cancelled':
-      return 'cancelado';
     default:
       return 'pendente';
   }
 }
 
 /**
- * Monta as 4 etapas horizontais do stepper operacional do pedido (`Recebido → Liberado → Separação → Faturado`).
+ * Monta as 4 etapas do stepper operacional do pedido (`Recebido → Liberado → Separação → Faturado`).
  */
 export function etapasOperacionaisDoPedido(entrada: {
   posicao_operacional?: PosicaoOperacionalPedidoVendedor | null;
   status: string;
   temCorte?: boolean;
 }): EtapaOperacionalUi[] {
+  // A situação terminal já aparece no histórico e no BKO. Não há mais etapa de atendimento em curso.
+  if (entrada.status === 'cancelled' || entrada.posicao_operacional === 'cancelado') return [];
   const pos = entrada.posicao_operacional ?? inferirPosicaoPeloStatus(entrada.status);
   const idx = INDICE_POSICAO[pos];
   const bloqueioCredito = pos === 'bloqueado_credito';
   const bloqueioComercial = pos === 'bloqueado_comercial';
-  const cancelado = pos === 'cancelado';
   const corteParcial = Boolean(entrada.temCorte) || pos === 'faturado_parcial';
 
   const base: ReadonlyArray<{ numero: 1 | 2 | 3 | 4; id: EtapaOperacionalUi['id']; titulo: string }> = [
@@ -76,8 +75,7 @@ export function etapasOperacionaisDoPedido(entrada: {
     }
 
     let seloExcecao: EtapaOperacionalUi['seloExcecao'] = null;
-    if (etapa.numero === 1 && cancelado) seloExcecao = { texto: 'Cancelado', tom: 'danger' };
-    else if (etapa.numero === 1 && bloqueioCredito) seloExcecao = { texto: 'Bloqueado crédito', tom: 'danger' };
+    if (etapa.numero === 1 && bloqueioCredito) seloExcecao = { texto: 'Bloqueado crédito', tom: 'danger' };
     else if (etapa.numero === 1 && bloqueioComercial) seloExcecao = { texto: 'Bloqueado comercial', tom: 'warning' };
     else if (etapa.numero === idx && corteParcial && (idx === 3 || idx === 4)) seloExcecao = { texto: 'Corte parcial', tom: 'warning' };
 

@@ -304,6 +304,11 @@ describe.skipIf(semBanco())('Vendedor × Postgres: retorno do ERP, faturamento e
       );
     });
     try {
+      const puxar = (desde: { updated_at: string; id: string } | null) => noTenant(A.tenantId, async (db) => {
+        const escopo = escopoDoPedido(false, new Set([A.usuarios.vendedor1]), 'tenant');
+        const q = sqlPedido({ ate: EM(60), desde, limite: 1000 } as never, escopo, true);
+        return PedidoSyncSchema.parse((await db.query(q.sql, q.valores)).rows.find((x) => x.id === PED_OP));
+      });
       const reg1: Registro = { publicados: [] };
       const r1 = {
         pedido_uuid: PED_OP,
@@ -328,6 +333,9 @@ describe.skipIf(semBanco())('Vendedor × Postgres: retorno do ERP, faturamento e
         para: 'integrated',
         faturado_publicado: false,
       });
+
+      const primeira = await puxar(null);
+      expect(primeira).toMatchObject({ posicao_operacional: 'bloqueado_credito', criticas_erp: r1.criticas });
 
       // Reenvio idêntico no mesmo status é ignorado (idempotente mesmo com JSONB reordenado)
       const regDup: Registro = { publicados: [] };
@@ -380,9 +388,21 @@ describe.skipIf(semBanco())('Vendedor × Postgres: retorno do ERP, faturamento e
         ],
       });
 
+      const segunda = await puxar(primeira);
+      expect(segunda).toMatchObject(salvo);
+
       const eventos = (await admin.query('select de, para, motivo from vendedor.pedido_evento where pedido_id = $1 order by ocorrido_em', [PED_OP])).rows;
       expect(eventos).toHaveLength(1);
       expect(eventos[0]).toMatchObject({ de: 'sent_to_erp', para: 'integrated' });
+      const cancelar = () => noTenant(A.tenantId, (db) =>
+        aplicarRetornoErp(repositorioRetornoErpPg(db), {
+          pedido_uuid: PED_OP, status: 'cancelado', numero_erp: r1.numero_erp, motivo: 'Teste', nota: null, ocorrido_em: EM(-1),
+        }, ctx(id(243), reg2)),
+      );
+      expect(await cancelar()).toMatchObject({ aplicado: true, para: 'cancelled' });
+      expect(await puxar(segunda)).toMatchObject({ status: 'cancelled', posicao_operacional: 'cancelado', itens_cortados_erp: r2.itens_cortados });
+      expect((await admin.query('select posicao_operacional from vendedor.pedido where id = $1', [PED_OP])).rows[0].posicao_operacional).toBe('cancelado');
+      expect(await cancelar()).toMatchObject({ aplicado: false });
     } finally {
       await admin.query('delete from vendedor.pedido_evento where pedido_id = $1', [PED_OP]);
       await admin.query('delete from vendedor.pedido_item where pedido_id = $1', [PED_OP]);
