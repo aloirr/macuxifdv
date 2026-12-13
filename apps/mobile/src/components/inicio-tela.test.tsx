@@ -25,7 +25,10 @@ const host = (tag: string) =>
 
 vi.mock('react-native', () => ({
   View: host('div'),
-  Text: host('span'),
+  Text: ({ children, testID, accessibilityRole, style }: Props & { accessibilityRole?: string; style?: { fontSize?: number } }) =>
+    accessibilityRole === 'header'
+      ? createElement('h2', { 'data-fonte': style?.fontSize }, children)
+      : createElement('span', { 'data-testid': testID }, children),
   Pressable: host('button'),
   ScrollView: host('main'),
   StyleSheet: { create: <T,>(s: T) => s },
@@ -69,13 +72,21 @@ const sim = vi.hoisted(() => ({
 }));
 vi.mock('@macuxi/core/app', () => ({
   useInicio: () => sim.inicio,
+  MolduraInicio: ({ nome, saudacao, data, detalhe, onPerfil, avisoDados, sino, children }: {
+    nome: string; saudacao: string; data: string; detalhe?: string | null; onPerfil: () => void;
+    avisoDados?: string | null; sino: ReactNode; children: (esc: { fonte: Record<string, number> }) => ReactNode;
+  }) => createElement('main', { 'data-testid': 'moldura-inicio' },
+    createElement('button', { 'data-testid': 'abrir-perfil', 'aria-label': nome, onClick: onPerfil }, createElement('span', { 'data-testid': 'inicio.saudacao' }, saudacao)),
+    sino, data, detalhe && createElement('span', { 'data-testid': 'inicio.visitas' }, detalhe), children({ fonte: { h2: 17, meta: 14, real: 18, percentual: 14 } }),
+    createElement(BotaoSincronizar, { testID: 'inicio-sincronizar', avisoDados: avisoDados ?? null })),
+
   useInicioCampo: () => ({ sino: { recados: 0, tarefas: sim.novos, total: sim.novos } }),
   // a tela do Core simulada: só o que o shell passa (o sino, os avisos e as rotas)
   TelaInicioCampo: ({ sino, avisos }: { sino: (n: number) => ReactNode; avisos?: ReactNode }) =>
     createElement('main', { 'data-testid': 'inicio' }, createElement('section', { 'data-testid': 'inicio-campo.metas' }, sino(sim.novos)), avisos),
 }));
 vi.mock('@/lib/variante', () => ({ varianteAtual: () => sim.variante }));
-vi.mock('@/components/sino', () => ({ Sino: ({ testID = 'sino' }: { testID?: string }) => createElement('button', { 'data-testid': testID }) }));
+vi.mock('@/components/sino', () => ({ Sino: ({ testID = 'sino', sobreFaixa }: { testID?: string; sobreFaixa?: boolean }) => createElement('button', { 'data-testid': testID, 'data-faixa': sobreFaixa }) }));
 vi.mock('@/components/aviso-pos-login', () => ({ AvisoPosLogin: () => null }));
 vi.mock('@macuxi/platform-sdk/react', () => ({
   useVisaoShell: () => sim.visao,
@@ -86,6 +97,7 @@ vi.mock('@/state/plataforma', () => ({
   usePlataforma: () => ({ sessao: { user: { name: 'Lucas Prado', team_name: 'Equipe Manaus' }, tenant: { fuso: 'America/Manaus' } }, me: null }),
 }));
 
+const { BotaoSincronizar } = await import('@macuxi/ui/mobile');
 const { default: Inicio } = await import('../app/(tabs)/index');
 
 // ---------- módulos e cards ----------
@@ -153,7 +165,7 @@ const visaoInicio = (escopo: 'proprio' | 'equipe', metas: VisaoInicio['metas'] =
 const render = () => renderToStaticMarkup(createElement(Inicio));
 const pos = (html: string, testID: string) => html.indexOf(`data-testid="${testID}"`);
 const conta = (html: string, re: RegExp) => html.match(re)?.length ?? 0;
-const rotulo = (html: string) => /data-testid="inicio\.meta"[^>]*><div><span>([^<]*)<\/span>/.exec(html)?.[1];
+const rotulo = (html: string) => /<h2 data-fonte="17">([^<]*)<\/h2>/.exec(html)?.[1];
 
 beforeEach(() => {
   sim.variante = 'gestao';
@@ -173,6 +185,7 @@ describe('Início do Campo (T-0170)', () => {
     sim.novos = 3;
     const html = render();
     expect(conta(html, /data-testid="inicio-sino"/g)).toBe(1);
+    expect(html).toContain('data-testid="inicio-sino" data-faixa="true"');
     expect(pos(html, 'inicio-sino')).toBeGreaterThan(pos(html, 'inicio-campo.metas'));
     expect(html).not.toContain('inicio.recados');
     expect(html).not.toContain('inicio.card-orcamentos');
@@ -233,9 +246,22 @@ describe('Início da Gestão (supervisor)', () => {
     const ordem = ['inicio.saudacao', 'inicio-sino', 'inicio.meta', 'inicio.card-aprovacoes', 'inicio.equipe-agora', 'inicio-sincronizar'].map((id) => pos(html, id));
     expect(ordem.every((p) => p > 0)).toBe(true);
     expect([...ordem].sort((a, b) => a - b)).toEqual(ordem);
+    expect(html).toMatch(/<h2 data-fonte="17">Meta do mês da equipe<\/h2>.*<section data-testid="inicio.meta"/);
+    expect(html).toMatch(/<h2 data-fonte="17">Equipe agora<\/h2>.*<section data-testid="inicio.equipe-agora"/);
     expect(html).toContain('Equipe Manaus');
     expect(html).toContain('6 visitas hoje · 3 feitas');
     expect(html).not.toContain('inicio.card-orcamentos'); // Orçamentos e A faturar são do Campo
+  });
+
+  it('usa a moldura do Campo, sino sobre a faixa, Perfil, aviso de desativação e um único sincronizar', () => {
+    montar('gestao', 'gerente', ['core', 'gestor']);
+    sim.limpeza = [{ modulo: 'vendedor' }];
+    const html = render();
+    expect(html).toContain('data-testid="moldura-inicio"');
+    expect(html).toContain('data-testid="inicio-sino" data-faixa="true"');
+    expect(html).toContain('data-testid="abrir-perfil" aria-label="Lucas Prado"');
+    expect(html).toContain('aviso-modulo-desativado');
+    expect(conta(html, /data-testid="inicio-sincronizar"/g)).toBe(1);
   });
 
   it('sem o Gestor: nada de Pedidos para aprovar', () => {

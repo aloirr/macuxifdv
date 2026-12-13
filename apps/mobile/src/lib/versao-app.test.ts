@@ -183,16 +183,36 @@ describe('426 APP_DESATUALIZADO', () => {
 });
 
 
-it('o aviso do Campo permanece no formulário e o Início apresenta o portão da fila', () => {
-  const v = guardadaDaResposta(RESPOSTA, 'campo', AGORA)!;
-  const bloqueada = {...v, bloqueada_pelo_servidor:true};
-  expect(avisoDuranteUso(v, '1.0.33', 'campo', '/', false)).toBe('nenhum');
-  expect(avisoDuranteUso(bloqueada, '1.0.33', 'campo', '/pedido', false)).toBe('aviso');
-  expect(avisoDuranteUso(bloqueada, '1.0.33', 'campo', '/', false)).toBe('bloqueio');
-  expect(avisoDuranteUso(bloqueada, '1.0.33', 'campo', '/rascunhos', true)).toBe('nenhum');
-  expect(avisoDuranteUso(bloqueada, bloqueada.versao, 'campo', '/', false)).toBe('nenhum');
-  expect(avisoDuranteUso(bloqueada, '1.0.33', 'campo', '/pedido', false, { bloqueioNaEntrada: true, rotaJaEmUso: true })).toBe('aviso');
-  expect(avisoDuranteUso(bloqueada, '1.0.33', 'campo', '/pedido', false, { bloqueioNaEntrada: true, rotaJaEmUso: false })).toBe('bloqueio');
-  expect(avisoDuranteUso(bloqueada, '1.0.33', 'campo', '/', false, { bloqueioNaEntrada: true, rotaJaEmUso: true })).toBe('bloqueio');
-  expect(avisoDuranteUso(bloqueada, '1.0.33', 'gestao', '/', false)).toBe('nenhum');
+describe.each(['campo', 'gestao'] as const)('Bloqueio por versão — %s', (variante) => {
+  const outra = variante === 'campo' ? 'gestao' : 'campo';
+  const v = guardadaDaResposta({ ...RESPOSTA, variante }, variante, AGORA)!;
+  const detalhes = { variante, versao_publicada: v.versao, publicada_em: v.publicada_em, prazo_ate: '2026-11-25T14:00:00.000Z' };
+  const erro = new HttpError(426, 'APP_DESATUALIZADO', 'm', detalhes);
+  const bloqueada = guardadaDo426(erro, variante, AGORA)!;
+
+  it('mantém o formulário aberto e só interrompe o uso no Início', () => {
+    expect(avisoDuranteUso(v, '1.0.33', variante, '/', false)).toBe('nenhum');
+    expect(avisoDuranteUso(bloqueada, '1.0.33', variante, '/pedido', false)).toBe('aviso');
+    expect(avisoDuranteUso(bloqueada, '1.0.33', variante, '/', false)).toBe('bloqueio');
+    expect(avisoDuranteUso(bloqueada, '1.0.33', variante, '/rascunhos', true)).toBe('nenhum');
+    expect(avisoDuranteUso(bloqueada, bloqueada.versao, variante, '/', false)).toBe('nenhum');
+  });
+
+  it('preserva rota em edição e protege partida fria com link profundo, mesmo sem sinal', () => {
+    const guardada = lerGuardada(JSON.parse(JSON.stringify(bloqueada)), variante);
+    const bloqueioNaEntrada = estaBloqueada(guardada, '1.0.33', AGORA);
+    expect(bloqueioNaEntrada).toBe(true);
+    expect(avisoDuranteUso(guardada, '1.0.33', variante, '/pedido', false, { bloqueioNaEntrada, rotaJaEmUso: true })).toBe('aviso');
+    expect(avisoDuranteUso(guardada, '1.0.33', variante, '/pedido', false, { bloqueioNaEntrada, rotaJaEmUso: false })).toBe('bloqueio');
+    expect(avisoDuranteUso(guardada, '1.0.33', variante, '/', false, { bloqueioNaEntrada, rotaJaEmUso: true })).toBe('bloqueio');
+  });
+
+  it('o 426 de outra variante não passa para a versão local nem com o mesmo número', () => {
+    expect(avisoDuranteUso(bloqueada, '1.0.33', outra, '/', false)).toBe('nenhum');
+    expect(guardadaDo426(erro, outra, AGORA)).toBeNull();
+    expect(lerGuardada(bloqueada, outra)).toBeNull();
+    const outraVersao = guardadaDaResposta({ ...RESPOSTA, variante: outra }, outra, AGORA, { anterior: bloqueada, instalada: '1.0.33' });
+    expect(outraVersao?.bloqueada_pelo_servidor).toBe(false);
+    expect(juntarGuardada(bloqueada, outraVersao)?.bloqueada_pelo_servidor).toBe(false);
+  });
 });

@@ -10,7 +10,7 @@
  * T-0088: e o armazenamento ativo (SQLite do usuário e tenant com o marcador da passagem, ou AsyncStorage de reserva).
  * T-0178 / APP-UI-04 (spec docs/design/trocar-senha/spec.md §2 e §7): seção "Conta" com a linha "Trocar senha" (só na API real)
  * que abre a `FolhaTrocarSenha` diretamente sobre o Perfil e exibe "Senha trocada." no rodapé ao concluir (mantendo `AvisoAoVoltar` para o fallback da rota `/trocar-senha`).
- * Mc161 A (R-20261119-212852): no Gestão, sem aba "Mais", as páginas que passam das 6 posições da barra entram no menu.
+ * Quando as páginas cabem na barra, os atalhos adicionais dos módulos ficam em Atalhos.
  */
 import { FolhaTrocarSenha } from '@macuxi/core/app';
 import { TEXTOS_TROCAR_SENHA } from '@macuxi/core/contracts';
@@ -38,7 +38,7 @@ import {
   vibrarLeve,
 } from '@macuxi/ui/mobile';
 import Constants from 'expo-constants';
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -94,6 +94,7 @@ export default function ProfileScreen() {
 }
 
 function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
+  const { origem } = useLocalSearchParams<{ origem?: string }>();
   const app = usePlataforma();
   const { sessao, me, perfil, visao } = app;
   const { motor, estado } = useMotorSync();
@@ -101,8 +102,9 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
   const [diagnosticoAberto, setDiagnosticoAberto] = useState(false);
   const [suporteAberto, setSuporteAberto] = useState(false);
   const [trocarSenhaAberta, setTrocarSenhaAberta] = useState(false);
-  const campo = varianteAtual() === 'campo';
-  const mostrarSuporte = !campo || suporteAberto;
+  const variante = varianteAtual();
+  const abas = abasDaVariante(visao.navegacao, variante);
+  const veioDoMais = origem === 'mais' && abas.mais.length > 0;
   const diagnosticoNuvem = useDiagnosticoNuvem();
   const auto = useAtualizacaoAutomatica();
   const falha = app.falhaSync;
@@ -125,9 +127,11 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
   }, [diagnosticoAberto]);
   // Sete toques na versão revelam o suporte. Diagnóstico de carga continua restrito aos builds permitidos.
   const toques = useRef(criarContadorToques());
-  const comDiagnostico = diagnosticoDisponivel(perfilBuildAtual());
-  // T-0109: a linha da versão é o nome do build (Campo-Oficial-v1.0.0), o mesmo nome do artefato do APK
-  const versaoDoBuild = textoDaVersao(varianteAtual(), perfilBuildAtual(), Constants.expoConfig?.version);
+  const build = perfilBuildAtual();
+  const comDiagnostico = diagnosticoDisponivel(build);
+  const versao = Constants.expoConfig?.version;
+  const canal = build === 'producao' ? '' : build === 'homologacao' ? ' · Homologação' : ' · Desenvolvimento';
+  const versaoDoBuild = versao ? `Versão do ${variante === 'campo' ? 'Campo' : 'Gestão'} ${versao}${canal}` : textoDaVersao(variante, build, versao);
 
   if (!sessao) return <Redirect href="/login" />;
   const tz = me?.tenant.timezone ?? sessao.tenant?.fuso ?? 'America/Manaus';
@@ -146,14 +150,14 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
     <>
       {confirmExit && pendentes > 0 ? (
         <Text style={[t.small, { color: colors.warning }]}>
-          Há {pendentes} {pendentes === 1 ? 'item' : 'itens'} na fila. Eles ficam guardados neste aparelho e são enviados quando {sessao.user.name.split(' ')[0]} entrar de novo.
+          Os envios pendentes ficam neste aparelho e serão retomados quando {sessao.user.name.split(' ')[0]} entrar de novo.
         </Text>
       ) : null}
       <Button
         testID="logout"
-        label={confirmExit && pendentes > 0 ? 'Sair mesmo assim' : campo ? 'Sair ou trocar usuário' : 'Sair / trocar usuário'}
+        label={confirmExit && pendentes > 0 ? 'Sair mesmo assim' : 'Sair ou trocar usuário'}
         icon="logout"
-        variant={campo && !confirmExit ? 'outline' : 'danger'}
+        variant={confirmExit && pendentes > 0 ? 'danger' : 'outline'}
         onPress={() => {
           if (pendentes > 0 && !confirmExit) {
             setConfirmExit(true);
@@ -168,17 +172,17 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
   return (
     <>
       <Screen
-        rodape={campo ? (
+        rodape={
           <View style={styles.rodape}>
             <BotaoVerificarAtualizacao />
             {modulos}
             {sair}
           </View>
-        ) : undefined}
+        }
         testID="profile"
-        refreshing={!campo && auto.puxando}
+        refreshing={auto.puxando}
         onRefresh={auto.puxar}
-        cabecalho={{ titulo: 'Perfil', voltar: { label: 'Início', fallback: '/' } }}
+        cabecalho={{ titulo: 'Perfil', voltar: veioDoMais ? { label: 'Mais', fallback: '/mais' } : { label: 'Início', fallback: '/' } }}
       >
         <View style={styles.who}>
           <View style={styles.avatar}>
@@ -234,19 +238,15 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
         <BotaoSincronizar testID="sync-now" />
       </Card>
 
-      {campo ? (
-        <Pressable accessibilityRole="button" testID="versao-app" style={styles.versao}
-          onPress={() => {
-            if (!toques.current.tocar(Date.now())) return;
-            setSuporteAberto((aberto) => !aberto);
-          }}>
-          <Text style={t.small}>{Constants.expoConfig?.version ? `Versão do Campo ${Constants.expoConfig.version}` : versaoDoBuild}</Text>
-        </Pressable>
-      ) : null}
-      {!campo ? <Card style={{ padding: 14 }}>{modulos}</Card> : null}
-
-      {/* Mc161 A: no Gestão, as páginas que não couberam na barra (Pedidos, Catálogo, Treinar…) ficam neste menu */}
-      <ItensDoMenu paginas={abasDaVariante(visao.navegacao, varianteAtual()).perfil} />
+      <Pressable accessibilityRole="button" testID="versao-app" style={styles.versao}
+        onPress={() => {
+          if (!toques.current.tocar(Date.now())) return;
+          setDiagnosticoAberto(false);
+          setSuporteAberto((aberto) => !aberto);
+        }}>
+        <Text style={[t.small, { textAlign: 'center' }]}>{versaoDoBuild}</Text>
+      </Pressable>
+      {abas.mais.length === 0 ? <ItensDoMenu abas={abas} /> : null}
 
       {estado.limpezaPendente.map((modulo) => (
         <Card key={modulo} testID={`limpeza-${modulo}`} style={{ padding: 14, gap: 10 }}>
@@ -261,7 +261,7 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
       {estado.avisos.length > 0 ? (
         <Card testID="avisos-sync" style={{ padding: 14, gap: 6 }}>
           <Text style={t.bodyStrong}>Parte dos dados ainda não está disponível no servidor</Text>
-          {mostrarSuporte ? <Pressable accessibilityRole="link" testID="avisos-sync-diagnostico" onPress={() => setDiagnosticoAberto(true)} hitSlop={8}>
+          {suporteAberto ? <Pressable accessibilityRole="link" testID="avisos-sync-diagnostico" onPress={() => setDiagnosticoAberto(true)} hitSlop={8}>
             <Text style={[t.small, { color: colors.accent }]}>Diagnóstico</Text>
           </Pressable> : null}
         </Card>
@@ -318,7 +318,7 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
         ) : null}
       </View>}
 
-      {mostrarSuporte ? (
+      {suporteAberto ? (
         <>
           <View style={{ gap: 8 }}>
             <SectionHeader
@@ -334,7 +334,7 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
                 <Text style={t.small}>Informações técnicas para o suporte.</Text>
                 <Text selectable style={styles.mono}>
                   {falha
-                    ? `Última falha da sincronização: ${dateTimeLabel(falha.quando, new Date(), tz)}${falha.etapa ? ` · etapa ${falha.etapa}` : ''}\n${semEndereco(falha.mensagem)}`
+                    ? `Última falha da sincronização: ${dateTimeLabel(falha.quando, new Date(), tz)}${falha.etapa ? ` · etapa ${semEndereco(falha.etapa)}` : ''}\n${semEndereco(falha.mensagem)}`
                     : 'Nenhuma falha de sincronização registrada neste aparelho.'}
                 </Text>
                 <Text selectable style={styles.mono} testID="diagnostico-segundo-plano">
@@ -348,16 +348,16 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
                   {semEndereco(textoDoUltimoErro(ultimoErro, (iso) => dateTimeLabel(iso, new Date(), tz)))}
                 </Text>
                 <Text selectable style={styles.mono} testID="diagnostico-saidas">
-                  {linhasDasSaidas(saidas, (iso) => dateTimeLabel(iso, new Date(), tz)).join('\n')}
+                  {semEndereco(linhasDasSaidas(saidas, (iso) => dateTimeLabel(iso, new Date(), tz)).join('\n'))}
                 </Text>
                 {estado.avisos.length > 0 ? (
                   <Text selectable style={styles.mono}>
-                    Sem provedor no servidor: {estado.avisos.map((a) => a.entidade).join(', ')}
+                    Sem provedor no servidor: {semEndereco(estado.avisos.map((a) => a.entidade).join(', '))}
                   </Text>
                 ) : null}
                 {/* T-0088 (desenho §4): SQLite (arquivo e marcador da passagem) ou AsyncStorage (reserva) e o motivo */}
                 <Text selectable style={styles.mono} testID="diagnostico-armazenamento">
-                  {linhasDoArmazenamento(app.armazenamento, (iso) => dateTimeLabel(iso, new Date(), tz)).join('\n')}
+                  {semEndereco(linhasDoArmazenamento(app.armazenamento, (iso) => dateTimeLabel(iso, new Date(), tz)).join('\n'))}
                 </Text>
                 <Text selectable style={styles.mono}>
                   Módulos ativos: {estado.modulosAtivos.join(', ') || 'nenhum'}
@@ -365,20 +365,7 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
               </Card>
             ) : null}
           </View>
-          {campo && comDiagnostico ? <Button label="Diagnóstico de carga" variant="outline" onPress={() => router.push('/diagnostico-carga')} /> : null}
-        </>
-      ) : null}
-      {!campo ? (
-        <>
-          <View style={{ gap: 8, marginBottom: 12 }}>{sair}</View>
-          {comDiagnostico ? (
-            <Pressable testID="versao-app" onPress={() => (toques.current.tocar(Date.now()) ? router.push('/diagnostico-carga') : undefined)} style={styles.versao}>
-              <Text style={t.small}>{versaoDoBuild}</Text>
-            </Pressable>
-          ) : (
-            <Text testID="versao-app" style={[t.small, styles.versao]}>{versaoDoBuild}</Text>
-          )}
-          <BotaoVerificarAtualizacao />
+          {comDiagnostico ? <Button label="Diagnóstico de carga" variant="outline" onPress={() => router.push('/diagnostico-carga')} /> : null}
         </>
       ) : null}
       </Screen>
@@ -410,7 +397,7 @@ const styles = StyleSheet.create({
   qRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 14 },
   divider: { borderBottomWidth: 1, borderBottomColor: colors.lineSoft },
   discard: { height: 44, justifyContent: 'center' },
-  versao: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingVertical: 8 },
+  versao: { alignSelf: 'center', maxWidth: '100%', minHeight: 44, justifyContent: 'center', paddingVertical: 8 },
   linhaConta: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 },
   mono: { ...fonte.mono, fontSize: 12, color: colors.ink2 },
 });
