@@ -1,9 +1,8 @@
 /**
  * Cores da tela de entrada (splash + sincronização numa tela só; T-0172, docs/design/entrada-sync.md §4). Puro.
- * Dois temas, um por app, iguais ao fundo da splash nativa de cada um (manual da marca §6), para a passagem não ter corte:
- * - `faixa` (Macuxi Campo): Azul noite com o logo negativo (proposta entrada-sync §2);
- * - `perola` (Macuxi Gestão): Pérola com o logo positivo; o laranja só na barra (gráfico).
- * Só cores da paleta da marca (nada "quase igual", manual §3). Os pares estão em `PARES_DA_ENTRADA`, medidos no teste.
+ * Campo e Gestão usam a faixa Azul noite e o logo negativo na entrada e na carga.
+ * O pop-up de sincronização completa usa o tema Pérola sobre a superfície clara nos dois apps.
+ * O teste mede os pares da paleta da marca (manual §3) com `paresDaEntrada`.
  */
 import { FAIXA, GRAFICO, MARCA, type ParContraste } from '../comum/contraste';
 import { colors } from './tokens';
@@ -66,9 +65,9 @@ export const TEMAS_ENTRADA: Record<'faixa' | 'perola', TemaEntrada> = {
   },
 };
 
-/** Tema pela variante do app: o Gestão no Pérola (splash dele), o Campo na faixa Azul noite. */
-export function temaDaEntrada(variante: 'campo' | 'gestao'): TemaEntrada {
-  return variante === 'gestao' ? TEMAS_ENTRADA.perola : TEMAS_ENTRADA.faixa;
+/** A variante identifica o aplicativo e mantém a mesma apresentação da entrada em ambos. */
+export function temaDaEntrada(_variante: 'campo' | 'gestao'): TemaEntrada {
+  return TEMAS_ENTRADA.faixa;
 }
 
 /** Pares de cada tema com o mínimo do tipo (texto 4,5; gráfico e contorno 3). */

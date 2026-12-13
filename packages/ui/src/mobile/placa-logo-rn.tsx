@@ -2,8 +2,7 @@
  * T-0182: `PlacaLogoCliente`, a logo da empresa (a distribuidora) numa placa branca. Spec: docs/design/telas/logo-cliente.md
  * §1, §3 e §5. Medidas, cores e leitura em `./placa-logo` (parte pura).
  *
- *   carga:  placa de 64 dp de altura, até 112 de largura; logo 48 × até 96. Borda só no Gestão (Pérola); no Campo
- *           (Azul noite) a placa fica sem borda (`borda={false}`).
+ *   carga:  placa de 64 dp de altura, até 112 de largura; logo 48 × até 96. Sem borda sobre o Azul noite nos dois apps.
  *   mais:   placa de 52 dp, até 176 de largura; logo 36 × até 152; com borda.
  *
  * A imagem é a cópia guardada no aparelho (`fonte` = uri local) e fica em `contain`: nunca recortada, esticada, recolorida,
@@ -27,7 +26,7 @@ export function PlacaLogoCliente({
   fonte: string;
   /** `carga` (64/48, tela de entrada) ou `mais` (52/36, fim do Mais). */
   tamanho: TamanhoPlacaLogo;
-  /** Borda #DFE2E6 de 1 dp: `true` sobre o Pérola (Gestão, Mais); `false` sobre o Azul noite (carga do Campo). */
+  /** Borda #DFE2E6 de 1 dp: `true` sobre o Pérola (Mais) e `false` sobre o Azul noite (carga). */
   borda?: boolean;
   /** Nome da empresa (fantasia ou razão social): o TalkBack lê "Logo da <nome>". Ausente = logo decorativa (fim do Mais). */
   nomeEmpresa?: string | null;

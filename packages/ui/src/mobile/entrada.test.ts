@@ -4,8 +4,10 @@ import { atingeContraste, contraste, MINIMO_CONTRASTE } from '../comum/contraste
 import { MEDIDAS_FRASE_CARGA, paresDaEntrada, TEMAS_ENTRADA, temaDaEntrada } from './entrada';
 
 describe('tela de entrada (T-0172, docs/design/entrada-sync.md §4)', () => {
-  it('Campo na faixa Azul noite com as cores da proposta entrada-sync §2', () => {
-    expect(TEMAS_ENTRADA.faixa).toEqual({
+  it.each(['campo', 'gestao'] as const)('usa Azul noite na entrada, carga e retomada de %s', (variante) => {
+    const tema = temaDaEntrada(variante);
+    expect(tema).toBe(TEMAS_ENTRADA.faixa);
+    expect(tema).toEqual({
       fundo: '#1E3350',
       logo: 'negativo',
       barraDeStatus: 'light',
@@ -20,12 +22,10 @@ describe('tela de entrada (T-0172, docs/design/entrada-sync.md §4)', () => {
       contorno: '#C9CED5',
       contornoTexto: '#FFFFFF',
     });
-    expect(temaDaEntrada('campo')).toBe(TEMAS_ENTRADA.faixa);
   });
 
-  it('Gestão no Pérola da splash dele, só com cores da paleta (laranja só na barra)', () => {
-    const t = temaDaEntrada('gestao');
-    expect(t).toBe(TEMAS_ENTRADA.perola);
+  it('preserva o Pérola para o pop-up de sincronização completa sobre fundo claro', () => {
+    const t = TEMAS_ENTRADA.perola;
     expect([t.fundo, t.logo, t.barraDeStatus, t.texto, t.textoClaro, t.trilho, t.preenchimento]).toEqual([
       '#F8F6F1',
       'positivo',
