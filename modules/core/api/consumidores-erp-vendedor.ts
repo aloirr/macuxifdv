@@ -109,15 +109,37 @@ export const consumidorVendedorDoErp: ConsumidorEvento = definirConsumidor({
       // evento antigo reentregue depois de uma versão mais nova não inativa. Só o `alterado_em` do ERP entra na ordem: o
       // `ocorrido_em` é do relógio do Hub e não se compara com o do ERP (RN-INT-02); sem registro, inativa sem avançar a ordem
       const quando = r?.alterado_em ?? null;
-      if (quando === null) {
-        await ctx.db.query('update core.usuario set ativo = false where external_id = $1 and deleted_at is null and ativo', [p.external_id]);
+      const existente = (
+        await ctx.db.query<{ id: string }>(
+          'select id from core.usuario where external_id = $1 and deleted_at is null',
+          [p.external_id],
+        )
+      ).rows[0];
+      if (existente) {
+        if (quando === null) {
+          await ctx.db.query('update core.usuario set ativo = false where id = $1 and ativo', [existente.id]);
+          return;
+        }
+        await ctx.db.query(
+          `update core.usuario set ativo = false, erp_alterado_em = greatest(coalesce(erp_alterado_em, $2::timestamptz), $2::timestamptz)
+            where id = $1 and (erp_alterado_em is null or erp_alterado_em <= $2::timestamptz)`,
+          [existente.id, quando],
+        );
         return;
       }
+      // 1D-01 (RN-INT-04): vendedor recebido já inativo antes de existir localmente nasce inativo e sem acesso (`ativo = false`,
+      // `acessa_sistema = false`, sem senha e com e-mail provisório) para não bloquear nem adotar e-mail real e evitar que
+      // clientes ativos vinculados a esse `external_id` entrem em loop de ReferenciaAusenteErp na outbox.
+      const nomeInativo = (r?.nome?.trim() || `Vendedor ${p.external_id}`).slice(0, 120);
+      const emailProvisorio = emailDoVendedorErp(null, p.external_id).email;
       await ctx.db.query(
-        `update core.usuario set ativo = false, erp_alterado_em = greatest(coalesce(erp_alterado_em, $2::timestamptz), $2::timestamptz)
-          where external_id = $1 and deleted_at is null and (erp_alterado_em is null or erp_alterado_em <= $2::timestamptz)`,
-        [p.external_id, quando],
+        `insert into core.usuario (tenant_id, external_id, nome, email, perfil, ativo, erp_alterado_em, acessa_sistema)
+         values (plataforma.tenant_atual(), $1, $2, $3, 'vendedor', false, $4::timestamptz, false)
+         on conflict (tenant_id, external_id) where external_id is not null and deleted_at is null do nothing`,
+        [p.external_id, nomeInativo, emailProvisorio, quando],
       );
+      const criado = (await ctx.db.query<{ id: string }>('select id from core.usuario where external_id = $1 and deleted_at is null', [p.external_id])).rows[0];
+      if (criado) await completarNotasDoVendedor(ctx, criado.id, p.external_id);
       return;
     }
     const nome = r.nome.trim();

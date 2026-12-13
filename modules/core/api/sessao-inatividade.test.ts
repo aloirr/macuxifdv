@@ -227,7 +227,7 @@ describe('RN-CORE-82: "Continuar" (POST /v1/auth/continuar)', () => {
     expect((await falha(auth.continuar(continuar(acessoEm(r2, 61 + 12 * 60)) as never))).codigo).toBe(CODIGOS_AUTH.sessaoTeto);
   });
 
-  it('RN-CORE-82: acesso do app (sem fid) ou sem token não serve ao "Continuar": 401 SESSAO_INVALIDA', async () => {
+  it('RN-CORE-82: acesso do app (canal app) ou sem token não serve ao "Continuar": 401 SESSAO_INVALIDA', async () => {
     const app = await login({ email: 'vendedor@exemplo.com.br', app: 'campo' });
     expect((await falha(auth.continuar(continuar(app.access_token) as never))).codigo).toBe(CODIGOS_AUTH.sessao);
     expect((await falha(auth.continuar(contextoPublico({}, banco, relogio) as never))).codigo).toBe(CODIGOS_AUTH.sessao);
@@ -239,8 +239,8 @@ describe('RN-CORE-82: os apps Campo e Gestão não expiram por inatividade (ADR 
     const r = await login({ email: 'vendedor@exemplo.com.br', app: appId });
     expect(e.sessoes[0]!.canal ?? 'app').toBe('app');
     const claims = verificarJwtAcesso(r.access_token, t0, SEGREDO)!;
-    expect(claims.fid).toBeUndefined();
-    expect(Object.keys(claims).sort()).toEqual(['exp', 'iat', 'perfil', 'sub', 'sv', 'tid']);
+    expect(claims.fid).toBe(e.sessoes[0]!.familia_id);
+    expect(Object.keys(claims).sort()).toEqual(['exp', 'fid', 'iat', 'perfil', 'sub', 'sv', 'tid']);
     expect(r).not.toHaveProperty('expira_inatividade_em');
     // 2 h sem uso: o refresh renova e o acesso novo vale
     irPara(120);

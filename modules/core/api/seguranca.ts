@@ -4,7 +4,7 @@
  *   (`core.usuario.senha_hash`, constraint `usuario_senha_argon2id`). Precisa de Node >= 24.7.
  * - JWT de acesso: HS256, 15 min, só `sub`, `tid`, `perfil`, `iat`, `exp` (+ `did` e `sv`; licença nunca vai no token, RN-CORE-01).
  *   `sv` (T-0094, ADR 0032) = `core.usuario.sessao_versao` na emissão: troca/redefinição de senha sobe a versão e o token cai na hora.
- *   `fid` (ADR 0079 D3, RN-CORE-82) = `familia_id` da sessão do BKO (canal `web`); o app não leva `fid`.
+ *   `fid` (ADR 0079 D3, RN-CORE-82, RF-CORE-01) = `familia_id` da sessão (canais `web` e `app`), para revogação imediata no logout e inatividade no BKO.
  * - Refresh: opaco, `<tenant_id>.<segredo base64url>`; o banco guarda só o sha256 do segredo.
  * Nada daqui registra senha, token ou e-mail em log.
  */
@@ -78,7 +78,7 @@ export interface ClaimsAcesso {
   did?: string;
   /** T-0094: versão da sessão do usuário na emissão; ausente (token antigo) vale 0. */
   sv?: number;
-  /** ADR 0079 D3: família da sessão do BKO (canal `web`), para a conferência de inatividade; ausente no app e em token anterior à v1.0.44. */
+  /** Família da sessão (`web` e `app`), para revogação imediata no logout (RF-CORE-01) e inatividade do BKO (ADR 0079 D3); ausente em tokens legados. */
   fid?: string;
   iat: number;
   exp: number;

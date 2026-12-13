@@ -80,8 +80,8 @@ describe.skipIf(semBanco())('RN-CORE-82 × Postgres: sessão do BKO por inativid
 
     const app = await entrar('vendedor@exemplo.com.br', 'campo', t);
     const ca = verificarJwtAcesso(app.access_token, t, SEGREDO)!;
-    expect(ca.fid).toBeUndefined();
-    const doApp = await comTenant(pool, ca.tid, async (c) => (await c.query<{ canal: string; iniciada_em: Date | null; ultimo_uso_em: Date | null }>('select canal, iniciada_em, ultimo_uso_em from core.sessao where usuario_id = $1 order by created_at desc limit 1', [ca.sub])).rows[0]);
+    expect(ca.fid).toBeTruthy();
+    const doApp = await comTenant(pool, ca.tid, async (c) => (await c.query<{ canal: string; iniciada_em: Date | null; ultimo_uso_em: Date | null }>('select canal, iniciada_em, ultimo_uso_em from core.sessao where familia_id = $1 order by created_at desc limit 1', [ca.fid])).rows[0]);
     expect(doApp).toEqual({ canal: 'app', iniciada_em: null, ultimo_uso_em: null });
   });
 
