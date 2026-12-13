@@ -955,6 +955,7 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
             return null;
           }
         })();
+  const rotaEsqueciCore = core?.rotasPublicas?.find((r) => r.caminho === 'auth/senha/esqueci');
   registrarRotasBibliotecaESuporte(app, {
     banco,
     validarSenha: verificarSenha,
@@ -975,6 +976,25 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
       };
     },
     transporteEmail: transporteSuporte,
+    relogio,
+    ...(rotaEsqueciCore
+      ? {
+          solicitarRecuperacaoSenha: async ({ email: emailAlvo, ip, requestId, agora, log }) => {
+            await rotaEsqueciCore.executar({
+              corpo: { email: emailAlvo },
+              query: {},
+              params: {},
+              requestId,
+              ip,
+              agora: () => agora,
+              banco: acesso,
+              log,
+              cabecalhos: {},
+              email,
+            } as never);
+          },
+        }
+      : {}),
   });
 
   // T-0158 (ADR 0043): Portal › Diagnósticos, só super-admin, no banco do portal; desligado por padrão

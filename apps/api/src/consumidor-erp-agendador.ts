@@ -54,9 +54,12 @@ export const SQL_EXISTE_CONSUMIDOR_ERP = `
   ) as ok
 `;
 
+/** Limite padrão de pré-cadastros e pedidos consultados por ciclo de polling de retornos (`2B-03`). */
+export const LIMITE_POLLING_RETORNOS_PADRAO = 50;
+
 /** Confere no escopo RLS do tenant se há modo consumidor/virada e conexão REST ativa não pausada. */
 const SQL_TENANT_CONSUMIDOR_ELEGIVEL = `
-  select m.modo
+  select m.modo, c.webhook_ativo
     from integracao.empresa_modo m
     join integracao.conexao_erp_rest c
       on c.tenant_id = m.tenant_id
@@ -68,6 +71,36 @@ const SQL_TENANT_CONSUMIDOR_ELEGIVEL = `
      and m.modo in ('consumidor_erp_rest', 'em_virada_validacao')
    limit 1
 `;
+
+/** Pré-cadastros já enviados ao ERP aguardando decisão (aprovação/vínculo ou recusa) quando `webhook_ativo = false`. */
+const SQL_PRE_CADASTROS_AGUARDANDO_RETORNO = `
+  select cliente_uuid
+    from integracao.cliente_fila_erp
+   where tenant_id = $1
+     and deleted_at is null
+     and estado = 'enviado'
+   order by coalesce(enviado_em, updated_at, created_at) asc, cliente_uuid asc
+   limit $2
+`;
+
+/** Pedidos enviados ao ERP em estados não terminais aguardando posição operacional, faturamento ou cancelamento. */
+const SQL_PEDIDOS_AGUARDANDO_RETORNO = `
+  select pedido_uuid
+    from integracao.pedido_fila_erp
+   where tenant_id = $1
+     and deleted_at is null
+     and estado in ('enviado', 'integrado', 'faturado_parcial')
+   order by coalesce(ultimo_retorno_em, enviado_em, updated_at, created_at) asc, pedido_uuid asc
+   limit $2
+`;
+
+const CODIGOS_PAUSA_CONEXAO = new Set([
+  'HTTP_401',
+  'HTTP_403',
+  'IGNORADO_PAUSADO',
+  'IGNORADO_MODO',
+  'CONEXAO_SUBSTITUIDA',
+]);
 
 type RecursoDeltaErp = Exclude<RecursoAlinhadoErp, 'pedidos' | 'pre-cadastros' | 'enderecos'>;
 const ehRecursoDelta = (r: RecursoAlinhadoErp): r is RecursoDeltaErp =>
@@ -117,6 +150,8 @@ export interface OpcoesAgendadorConsumidorErp {
   consumidor?: ConsumidorErp;
   /** Intervalo entre ciclos em ms (padrão: `INTERVALO_CONSUMIDOR_ERP_PADRAO_MS`; `0` desliga). */
   intervaloMs?: number;
+  /** Limite de itens por fila no polling de retornos quando `webhook_ativo = false` (padrão: 50). */
+  limitePollingRetornos?: number;
   agora?: () => Date;
   log?: LogRota;
 }
@@ -132,6 +167,8 @@ export interface ResumoCicloConsumidorErp {
   readonly pedidosEnviados: number;
   readonly cancelamentosEnviados: number;
   readonly preCadastrosEnviados: number;
+  readonly preCadastrosRetornosAplicados: number;
+  readonly pedidosRetornosAplicados: number;
   readonly falhas: number;
 }
 
@@ -146,6 +183,8 @@ const RESUMO_BASE: ResumoCicloConsumidorErp = Object.freeze({
   pedidosEnviados: 0,
   cancelamentosEnviados: 0,
   preCadastrosEnviados: 0,
+  preCadastrosRetornosAplicados: 0,
+  pedidosRetornosAplicados: 0,
   falhas: 0,
 });
 
@@ -158,6 +197,7 @@ export function criarAgendadorConsumidorErp(op: OpcoesAgendadorConsumidorErp) {
   const fonteLicencas = op.licencasNoTenant ?? ((tenantId: string) => licencasDoTenantNoBanco(tenantId, op.app));
   const envSegredos = op.envSegredos ?? (() => process.env);
   const intervaloPadrao = op.intervaloMs ?? INTERVALO_CONSUMIDOR_ERP_PADRAO_MS;
+  const limiteRetornos = Math.max(1, Math.trunc(op.limitePollingRetornos ?? LIMITE_POLLING_RETORNOS_PADRAO));
 
   const resolverChaves = (): ChavesSegredos | null => {
     if (op.chaves === null) return null;
@@ -179,12 +219,15 @@ export function criarAgendadorConsumidorErp(op: OpcoesAgendadorConsumidorErp) {
     tenantId: string,
     l: LicencasTenant,
     efetivos: ModuloId[],
+    webhookAtivo: boolean,
   ): Promise<{
     webhooksConcluidos: number;
     recursosSincronizados: number;
     pedidosEnviados: number;
     cancelamentosEnviados: number;
     preCadastrosEnviados: number;
+    preCadastrosRetornosAplicados: number;
+    pedidosRetornosAplicados: number;
   }> {
     const requestId = randomUUID();
     const campos = { tipo: 'consumidor_erp', tenant_id: tenantId, request_id: requestId };
@@ -256,6 +299,62 @@ export function criarAgendadorConsumidorErp(op: OpcoesAgendadorConsumidorErp) {
     if (!interromperTenant) {
       const pre = await consumidor.enviarPreCadastrosPendentes(ctx);
       preCadastrosEnviados = pre.enviados;
+      if (pre.pausouConexao) interromperTenant = true;
+    }
+
+    // 4) Polling de retornos quando `webhook_ativo = false` (2B-03):
+    //    garante que recusas/aprovações de pré-cadastros e posições operacionais/fiscais de pedidos cheguem sem webhook.
+    let preCadastrosRetornosAplicados = 0;
+    let pedidosRetornosAplicados = 0;
+    if (!interromperTenant && !webhookAtivo) {
+      const { preCadastrosPendentes, pedidosPendentes } = await op.app.comTenant(tenantId, async (db) => {
+        const preRows = (
+          await db.query<{ cliente_uuid: string }>(SQL_PRE_CADASTROS_AGUARDANDO_RETORNO, [tenantId, limiteRetornos])
+        ).rows;
+        const pedRows = (
+          await db.query<{ pedido_uuid: string }>(SQL_PEDIDOS_AGUARDANDO_RETORNO, [tenantId, limiteRetornos])
+        ).rows;
+        return {
+          preCadastrosPendentes: preRows.map((r) => r.cliente_uuid).filter(Boolean),
+          pedidosPendentes: pedRows.map((r) => r.pedido_uuid).filter(Boolean),
+        };
+      });
+
+      for (const clienteUuid of preCadastrosPendentes) {
+        try {
+          const retPre = await consumidor.consultarRetornoPreCadastro(ctx, { clienteUuid });
+          if (retPre.status === 'aplicado') {
+            preCadastrosRetornosAplicados += 1;
+          } else if (retPre.status === 'erro' && retPre.codigoErro && CODIGOS_PAUSA_CONEXAO.has(retPre.codigoErro)) {
+            interromperTenant = true;
+            break;
+          }
+        } catch (e) {
+          logTenant.warn(
+            { recurso: 'pre-cadastros', cliente_uuid: clienteUuid, erro: mensagemSegura(e) },
+            'falha ao consultar retorno de pré-cadastro no polling',
+          );
+        }
+      }
+
+      if (!interromperTenant) {
+        for (const pedidoUuid of pedidosPendentes) {
+          try {
+            const retPed = await consumidor.consultarRetornoPedido(ctx, { pedidoUuid });
+            if (retPed.status === 'aplicado') {
+              pedidosRetornosAplicados += 1;
+            } else if (retPed.status === 'erro' && retPed.codigoErro && CODIGOS_PAUSA_CONEXAO.has(retPed.codigoErro)) {
+              interromperTenant = true;
+              break;
+            }
+          } catch (e) {
+            logTenant.warn(
+              { recurso: 'pedidos', pedido_uuid: pedidoUuid, erro: mensagemSegura(e) },
+              'falha ao consultar retorno de pedido no polling',
+            );
+          }
+        }
+      }
     }
 
     return {
@@ -264,6 +363,8 @@ export function criarAgendadorConsumidorErp(op: OpcoesAgendadorConsumidorErp) {
       pedidosEnviados,
       cancelamentosEnviados,
       preCadastrosEnviados,
+      preCadastrosRetornosAplicados,
+      pedidosRetornosAplicados,
     };
   }
 
@@ -286,6 +387,8 @@ export function criarAgendadorConsumidorErp(op: OpcoesAgendadorConsumidorErp) {
     let pedidosEnviados = 0;
     let cancelamentosEnviados = 0;
     let preCadastrosEnviados = 0;
+    let preCadastrosRetornosAplicados = 0;
+    let pedidosRetornosAplicados = 0;
     let falhas = 0;
 
     try {
@@ -296,8 +399,11 @@ export function criarAgendadorConsumidorErp(op: OpcoesAgendadorConsumidorErp) {
       for (const tenantId of tenants) {
         try {
           const elegivel = await op.app.comTenant(tenantId, async (db) => {
-            const { rows } = await db.query<{ modo: string }>(SQL_TENANT_CONSUMIDOR_ELEGIVEL, [tenantId]);
-            return rows.length > 0;
+            const { rows } = await db.query<{ modo: string; webhook_ativo?: boolean }>(
+              SQL_TENANT_CONSUMIDOR_ELEGIVEL,
+              [tenantId],
+            );
+            return rows[0] ? { webhookAtivo: Boolean(rows[0].webhook_ativo) } : null;
           });
           if (!elegivel) continue;
 
@@ -306,12 +412,14 @@ export function criarAgendadorConsumidorErp(op: OpcoesAgendadorConsumidorErp) {
           if (!efetivos.includes('integracao')) continue;
 
           tenantsElegiveis += 1;
-          const r = await processarTenant(consumidor, tenantId, l, efetivos);
+          const r = await processarTenant(consumidor, tenantId, l, efetivos, elegivel.webhookAtivo);
           webhooksConcluidos += r.webhooksConcluidos;
           recursosSincronizados += r.recursosSincronizados;
           pedidosEnviados += r.pedidosEnviados;
           cancelamentosEnviados += r.cancelamentosEnviados;
           preCadastrosEnviados += r.preCadastrosEnviados;
+          preCadastrosRetornosAplicados += r.preCadastrosRetornosAplicados;
+          pedidosRetornosAplicados += r.pedidosRetornosAplicados;
           tenantsProcessados += 1;
         } catch (e) {
           falhas += 1;
@@ -325,6 +433,8 @@ export function criarAgendadorConsumidorErp(op: OpcoesAgendadorConsumidorErp) {
         || pedidosEnviados > 0
         || cancelamentosEnviados > 0
         || preCadastrosEnviados > 0
+        || preCadastrosRetornosAplicados > 0
+        || pedidosRetornosAplicados > 0
         || falhas > 0
       ) {
         log.info(
@@ -337,6 +447,8 @@ export function criarAgendadorConsumidorErp(op: OpcoesAgendadorConsumidorErp) {
             pedidos_enviados: pedidosEnviados,
             cancelamentos_enviados: cancelamentosEnviados,
             pre_cadastros_enviados: preCadastrosEnviados,
+            pre_cadastros_retornos_aplicados: preCadastrosRetornosAplicados,
+            pedidos_retornos_aplicados: pedidosRetornosAplicados,
             falhas,
             duracao_ms: Date.now() - inicio,
           },
@@ -355,6 +467,8 @@ export function criarAgendadorConsumidorErp(op: OpcoesAgendadorConsumidorErp) {
         pedidosEnviados,
         cancelamentosEnviados,
         preCadastrosEnviados,
+        preCadastrosRetornosAplicados,
+        pedidosRetornosAplicados,
         falhas,
       };
     } finally {

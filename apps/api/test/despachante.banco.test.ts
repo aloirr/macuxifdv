@@ -260,4 +260,21 @@ describe.skipIf(semBanco())('despachante da outbox × Postgres (T-0022, ADR 0007
     // não deixa o evento parado para os outros arquivos de teste (nenhum outro consome este nome)
     await poolWorker.query('update plataforma.evento set publicado_em = now() where id = $1', [eA]);
   });
+
+  it('1D-02: drena >20 eventos em um único ciclo (lote padrão 100) com batch UPDATE e concorrência segura entre tenants', async () => {
+    const idsA: string[] = [];
+    const idsB: string[] = [];
+    for (let i = 0; i < 15; i += 1) {
+      idsA.push(await publicar(A, { marca: `lote-a-${i}` }));
+      idsB.push(await publicar(B, { marca: `lote-b-${i}` }));
+    }
+    const d = novoDespachante({ agora: new Date() });
+    const resumo = await d.ciclo();
+    expect(resumo.lidos).toBe(30);
+    expect(resumo.publicados).toBe(30);
+    expect(resumo.comFalha).toBe(0);
+    for (const id of [...idsA, ...idsB]) {
+      expect((await evento(id)).publicado_em).not.toBeNull();
+    }
+  });
 });

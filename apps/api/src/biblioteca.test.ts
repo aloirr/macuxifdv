@@ -1,6 +1,6 @@
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
-import { emitirTokenBiblioteca, registrarRotasBibliotecaESuporte, verificarTokenBiblioteca } from './biblioteca';
+import { emitirTokenBiblioteca, HASH_DUMMY_BIBLIOTECA, registrarRotasBibliotecaESuporte, verificarTokenBiblioteca } from './biblioteca';
 
 const SEGREDO = 'segredo-teste-biblioteca-unitario-32-chars';
 
@@ -196,6 +196,228 @@ describe('API Biblioteca e Suporte (unitário)', () => {
     });
     expect(resBko.statusCode).toBe(201);
     expect(chamadosGravados[1]?.usuario_email).toBe('maria@thathyany.macuxifdv.com.br');
+    await app.close();
+  });
+
+  it('2A-05: aplica bloqueio 429 após 5 falhas consecutivas no login da Biblioteca (mesmo acertando na 6ª tentativa)', async () => {
+    const app = Fastify();
+    const agora = { ms: Date.now() };
+    const bancoMock = {
+      semTenant: async <T,>(fn: (c: { query: () => Promise<{ rows: unknown[] }> }) => Promise<T>) =>
+        fn({
+          query: async () => ({
+            rows: [
+              {
+                d: {
+                  encontrada: true,
+                  origem: 'usuario',
+                  id: '00000000-0000-4000-8000-000000000010',
+                  nome: 'Vendedor Teste',
+                  email: 'vendedor@empresa.macuxifdv.com.br',
+                  perfil: 'vendedor',
+                  empresa_nome: 'Empresa Teste',
+                  senha_hash: 'hash-certo',
+                  pode_tecnico: false,
+                },
+              },
+            ],
+          }),
+        }),
+    };
+    registrarRotasBibliotecaESuporte(app, {
+      banco: bancoMock as never,
+      validarSenha: (senha, hash) => senha === 'Senha@2026' && hash === 'hash-certo',
+      segredoJwt: () => SEGREDO,
+      relogio: () => new Date(agora.ms),
+    });
+
+    for (let i = 0; i < 5; i += 1) {
+      const r = await app.inject({
+        method: 'POST',
+        url: '/v1/biblioteca/auth/login',
+        payload: { email: 'vendedor@empresa.macuxifdv.com.br', senha: `Errada@${i}` },
+      });
+      expect(r.statusCode).toBe(401);
+    }
+
+    // 6ª tentativa — mesmo com a senha correta — deve ser bloqueada com 429 + Retry-After
+    const bloqueada = await app.inject({
+      method: 'POST',
+      url: '/v1/biblioteca/auth/login',
+      payload: { email: 'vendedor@empresa.macuxifdv.com.br', senha: 'Senha@2026' },
+    });
+    expect(bloqueada.statusCode).toBe(429);
+    expect(Number(bloqueada.headers['retry-after'])).toBeGreaterThan(0);
+
+    // Após expirar a janela (15 min), senha correta volta a funcionar
+    agora.ms += 15 * 60_000 + 1_000;
+    const liberada = await app.inject({
+      method: 'POST',
+      url: '/v1/biblioteca/auth/login',
+      payload: { email: 'vendedor@empresa.macuxifdv.com.br', senha: 'Senha@2026' },
+    });
+    expect(liberada.statusCode).toBe(200);
+    await app.close();
+  });
+
+  it('2A-05: elimina oráculo de timing (sempre executa validarSenha com hash dummy) e oráculo de perfil antes da senha', async () => {
+    const app = Fastify();
+    const chamadasValidar: Array<{ senha: string; hash: string }> = [];
+    const bancoMock = {
+      semTenant: async <T,>(fn: (c: { query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }> }) => Promise<T>) =>
+        fn({
+          query: async (_sql: string, params?: unknown[]) => {
+            const email = String((params ?? [])[0] ?? '');
+            if (email === 'sem-acesso@empresa.macuxifdv.com.br') {
+              return {
+                rows: [
+                  {
+                    d: {
+                      encontrada: true,
+                      origem: 'usuario',
+                      id: '00000000-0000-4000-8000-000000000011',
+                      nome: 'Perfil Restrito',
+                      email,
+                      perfil: 'externo_bloqueado',
+                      empresa_nome: 'Empresa Teste',
+                      senha_hash: 'hash-restrito',
+                      pode_tecnico: false,
+                    },
+                  },
+                ],
+              };
+            }
+            return { rows: [{ d: { encontrada: false } }] };
+          },
+        }),
+    };
+    registrarRotasBibliotecaESuporte(app, {
+      banco: bancoMock as never,
+      validarSenha: (senha, hash) => {
+        chamadasValidar.push({ senha, hash });
+        return senha === 'Senha@2026' && hash === 'hash-restrito';
+      },
+      segredoJwt: () => SEGREDO,
+    });
+
+    // 1) E-mail inexistente: DEVE chamar validarSenha com hash dummy e retornar 401 genérico
+    const rInexistente = await app.inject({
+      method: 'POST',
+      url: '/v1/biblioteca/auth/login',
+      payload: { email: 'naoexiste@empresa.macuxifdv.com.br', senha: 'Qualquer@1' },
+    });
+    expect(rInexistente.statusCode).toBe(401);
+    expect(chamadasValidar).toHaveLength(1);
+    expect(chamadasValidar[0]!.hash).toBe(HASH_DUMMY_BIBLIOTECA);
+
+    // 2) Perfil sem acesso + senha ERRADA: DEVE checar senha primeiro e retornar 401 (nunca 403!)
+    const rPerfilSenhaErrada = await app.inject({
+      method: 'POST',
+      url: '/v1/biblioteca/auth/login',
+      payload: { email: 'sem-acesso@empresa.macuxifdv.com.br', senha: 'Errada@1' },
+    });
+    expect(rPerfilSenhaErrada.statusCode).toBe(401);
+    expect(rPerfilSenhaErrada.body).toContain('E-mail ou senha inválidos.');
+    expect(chamadasValidar).toHaveLength(2);
+    expect(chamadasValidar[1]!.hash).toBe('hash-restrito');
+
+    // 3) Perfil sem acesso + senha CERTA: só então revela 403 PERFIL_SEM_ACESSO
+    const rPerfilSenhaCerta = await app.inject({
+      method: 'POST',
+      url: '/v1/biblioteca/auth/login',
+      payload: { email: 'sem-acesso@empresa.macuxifdv.com.br', senha: 'Senha@2026' },
+    });
+    expect(rPerfilSenhaCerta.statusCode).toBe(403);
+    expect(rPerfilSenhaCerta.body).toContain('Perfil sem acesso à Biblioteca de Conhecimento.');
+    await app.close();
+  });
+
+  it('2A-05: POST /v1/biblioteca/auth/logout invalida imediatamente o JWT da Biblioteca e /esqueci-senha aciona fluxo real', async () => {
+    const app = Fastify();
+    const recuperacoes: string[] = [];
+    const bancoMock = {
+      semTenant: async <T,>(fn: (c: { query: (sql: string) => Promise<{ rows: unknown[] }> }) => Promise<T>) =>
+        fn({
+          query: async (sql: string) => {
+            if (sql.includes('suporte_identidade_sessao')) {
+              return { rows: [{ d: { encontrada: true, email: 'ana@empresa.macuxifdv.com.br' } }] };
+            }
+            return {
+              rows: [
+                {
+                  d: {
+                    encontrada: true,
+                    origem: 'usuario',
+                    id: '00000000-0000-4000-8000-000000000012',
+                    nome: 'Ana',
+                    email: 'ana@empresa.macuxifdv.com.br',
+                    perfil: 'vendedor',
+                    empresa_nome: 'Empresa Teste',
+                    senha_hash: 'hash-ana',
+                    pode_tecnico: false,
+                  },
+                },
+              ],
+            };
+          },
+        }),
+    };
+    registrarRotasBibliotecaESuporte(app, {
+      banco: bancoMock as never,
+      validarSenha: (senha, hash) => senha === 'Senha@2026' && hash === 'hash-ana',
+      segredoJwt: () => SEGREDO,
+      solicitarRecuperacaoSenha: async ({ email }) => {
+        recuperacoes.push(email);
+      },
+    });
+
+    const login = await app.inject({
+      method: 'POST',
+      url: '/v1/biblioteca/auth/login',
+      payload: { email: 'ana@empresa.macuxifdv.com.br', senha: 'Senha@2026' },
+    });
+    expect(login.statusCode).toBe(200);
+    const { token } = login.json<{ token: string }>();
+
+    // Antes do logout: /eu responde 200
+    const euAntes = await app.inject({
+      method: 'GET',
+      url: '/v1/biblioteca/eu',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(euAntes.statusCode).toBe(200);
+
+    // Logout: 200
+    const logout = await app.inject({
+      method: 'POST',
+      url: '/v1/biblioteca/auth/logout',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(logout.statusCode).toBe(200);
+
+    // Imediatamente após logout: /eu e novo logout devolvem 401
+    const euDepois = await app.inject({
+      method: 'GET',
+      url: '/v1/biblioteca/eu',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(euDepois.statusCode).toBe(401);
+
+    const logoutRepetido = await app.inject({
+      method: 'POST',
+      url: '/v1/biblioteca/auth/logout',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(logoutRepetido.statusCode).toBe(401);
+
+    // /esqueci-senha delega ao fluxo real mantendo resposta 202 anti-enumeração
+    const esqueci = await app.inject({
+      method: 'POST',
+      url: '/v1/biblioteca/auth/esqueci-senha',
+      payload: { email: 'ANA@empresa.macuxifdv.com.br' },
+    });
+    expect(esqueci.statusCode).toBe(202);
+    expect(recuperacoes).toEqual(['ana@empresa.macuxifdv.com.br']);
     await app.close();
   });
 });
