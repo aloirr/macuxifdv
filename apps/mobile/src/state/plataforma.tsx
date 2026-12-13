@@ -116,7 +116,7 @@ import { canalAtual, pacoteAtual } from '@/lib/canal';
 import { downloadDoCanal } from '@/lib/canal-loja';
 import { caminhoDaRota } from '@/lib/verificar-atualizacao';
 import { normalizeApiUrl } from '@/lib/api-url';
-import { enderecoSalvoValido, erroDaVerificacao, servidorEditavel } from '@/lib/endereco-do-build';
+import { enderecoSalvoValido, erroDaVerificacao, servidorEditavel, servidorEditavelNoLogin } from '@/lib/endereco-do-build';
 import { rotaDeSaude, semPrefixoV1, type ModoApi } from '@/lib/modo-api';
 import type { ResultadoSegundoPlano } from '@/lib/segundo-plano';
 import { testarServidor } from '@/lib/servidor';
@@ -150,7 +150,7 @@ import {
   fecharArmazenamentoDoUsuario,
 } from '@/services/armazenamento';
 import { gravarSaidasPendentes, gravarTokens, lerSaidasPendentes, lerTokens } from '@/services/credenciais';
-import { modoApi, perfilBuildAtual, platformDefaultApiUrl } from '@/services/device';
+import { envServidorDoBuild, modoApi, perfilBuildAtual, platformDefaultApiUrl } from '@/services/device';
 import {
   consultarModulosEfetivos,
   criarMotorDoUsuario,
@@ -257,9 +257,11 @@ function usePlataformaValor() {
   const modo = useMemo(() => modoApi(), []);
   const variante = useMemo(() => varianteAtual(), []);
   const shell = useMemo(() => shellDaVariante(variante), [variante]);
-  /** T-0038: producao usa sempre o endereço do build (sem campo Servidor); só o desenvolvimento edita. */
+  /** T-0038 / 1A-01: producao usa sempre o endereço do build (sem campo Servidor); desenvolvimento e homologacao permitem editar. */
   const perfilBuild = useMemo(() => perfilBuildAtual(), []);
-  const editavel = servidorEditavel(perfilBuild);
+  const envServidor = useMemo(() => envServidorDoBuild(), []);
+  const editavel = servidorEditavel(perfilBuild, envServidor);
+  const editavelNoLogin = servidorEditavelNoLogin(perfilBuild, envServidor);
   const [ready, setReady] = useState(false);
   const defaultApiUrl = useMemo(() => platformDefaultApiUrl(), []);
   const [apiOverride, setApiOverride] = useState<string | null>(null);
@@ -672,7 +674,7 @@ function usePlataformaValor() {
       const sess: Sessao | null =
         guardada && token && (guardada.modo ?? 'demo') === modo ? { ...guardada, token, modo } : null;
       // endereço salvo por versão antiga do app: ignorado nos builds de endereço fixo (T-0038)
-      const salvo = enderecoSalvoValido(perfilBuild, settings?.apiUrl);
+      const salvo = enderecoSalvoValido(perfilBuild, settings?.apiUrl, envServidor);
       if (salvo) {
         setApiOverride(salvo);
         apiUrlRef.current = salvo;
@@ -1623,6 +1625,7 @@ function usePlataformaValor() {
     apiOverride,
     perfilBuild,
     servidorEditavel: editavel,
+    servidorEditavelNoLogin: editavelNoLogin,
     sessao,
     perfil,
     me,

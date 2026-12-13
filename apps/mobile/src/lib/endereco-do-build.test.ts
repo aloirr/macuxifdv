@@ -19,6 +19,7 @@ import {
   MENSAGEM_SERVIDOR_INDISPONIVEL,
   mensagemServidorFalhou,
   servidorEditavel,
+  servidorEditavelNoLogin,
 } from './endereco-do-build';
 import { CODIGO_SERVIDOR_INVALIDO, erroDoTesteServidor } from './servidor';
 
@@ -36,12 +37,21 @@ describe('perfil do build (EXPO_PUBLIC_PERFIL_BUILD)', () => {
   });
 });
 
-describe('campo Servidor (Perfil; a entrada não tem, T-0209)', () => {
-  it('producao: endereço fixo, sem campo Servidor', () => {
+describe('campo Servidor (Perfil e Login — T-0209 e 1A-01)', () => {
+  it('producao: endereço fixo, sem campo Servidor nem no Perfil nem no Login (mesmo com flag)', () => {
     expect(servidorEditavel('producao')).toBe(false);
+    expect(servidorEditavel('producao', { EXPO_PUBLIC_PERMITIR_ALTERAR_SERVIDOR: '1' })).toBe(false);
+    expect(servidorEditavelNoLogin('producao')).toBe(false);
+    expect(servidorEditavelNoLogin('producao', { EXPO_PUBLIC_PERMITIR_ALTERAR_SERVIDOR: '1' })).toBe(false);
   });
-  it('desenvolvimento: o endereço é editável no Perfil, para a rede local', () => {
+  it('desenvolvimento: editável no Perfil; no Login apenas se EXPO_PUBLIC_PERMITIR_ALTERAR_SERVIDOR=1', () => {
     expect(servidorEditavel('desenvolvimento')).toBe(true);
+    expect(servidorEditavelNoLogin('desenvolvimento')).toBe(false);
+    expect(servidorEditavelNoLogin('desenvolvimento', { EXPO_PUBLIC_PERMITIR_ALTERAR_SERVIDOR: '1' })).toBe(true);
+  });
+  it('homologacao (1A-01): editável tanto no Perfil quanto no Login para testes em ambiente isolado', () => {
+    expect(servidorEditavel('homologacao')).toBe(true);
+    expect(servidorEditavelNoLogin('homologacao')).toBe(true);
   });
 });
 
@@ -103,6 +113,11 @@ describe('perfis do build (apps/mobile/eas.json)', () => {
     expect(env?.APP_VARIANT).toBe(variante);
     expect(env?.EXPO_PUBLIC_API_URL).toBe(url);
     expect(env?.EXPO_PUBLIC_PERFIL_BUILD).toBe(flag);
+    if (flag === 'homologacao') {
+      expect(env?.EXPO_PUBLIC_PERMITIR_ALTERAR_SERVIDOR).toBe('1');
+    } else {
+      expect(env?.EXPO_PUBLIC_PERMITIR_ALTERAR_SERVIDOR).toBeUndefined();
+    }
     // o endereço do build já vem completo (o app não precisa completar nada)
     expect(completarApiUrl(url)).toBe(url);
     expect(defaultApiUrl({ envUrl: url, platform: 'android' })).toBe(url);
@@ -110,10 +125,13 @@ describe('perfis do build (apps/mobile/eas.json)', () => {
     expect(eas.build[perfil]?.developmentClient).toBeUndefined();
   });
 
-  it('homologacao: endereço fixo no build, sem edição de servidor e ignora override salvo', () => {
+  it('homologacao (1A-01): permite alterar servidor no Login e Perfil e respeita override salvo (vazio volta ao padrão)', () => {
     expect(lerPerfilBuild({ EXPO_PUBLIC_PERFIL_BUILD: 'homologacao' }, false)).toBe('homologacao');
-    expect(servidorEditavel('homologacao')).toBe(false);
-    expect(enderecoSalvoValido('homologacao', PRODUCAO)).toBeNull();
-    expect(enderecoEmUso('homologacao', PRODUCAO, HOMOLOG)).toBe(HOMOLOG);
+    expect(servidorEditavel('homologacao')).toBe(true);
+    expect(servidorEditavelNoLogin('homologacao')).toBe(true);
+    expect(enderecoSalvoValido('homologacao', 'http://10.0.2.2:8100/v1')).toBe('http://10.0.2.2:8100/v1');
+    expect(enderecoEmUso('homologacao', 'http://10.0.2.2:8100/v1', HOMOLOG)).toBe('http://10.0.2.2:8100/v1');
+    expect(enderecoEmUso('homologacao', '   ', HOMOLOG)).toBe(HOMOLOG);
+    expect(enderecoEmUso('homologacao', null, HOMOLOG)).toBe(HOMOLOG);
   });
 });

@@ -31,16 +31,18 @@ import {
 } from '@macuxi/core/app';
 import type { FakeUser } from '@macuxi/core/contracts';
 import { ehUsuarioSemFilial, entraEm, ErroHttp, MENSAGEM_USUARIO_SEM_FILIAL, type Perfil } from '@macuxi/platform-sdk';
-import { Banner, Card, colors, fonte, Icon, initials, RodapeLegal, rotuloDoPerfil, Screen, type as t } from '@macuxi/ui/mobile';
+import { Banner, Button, Card, colors, fonte, Icon, initials, RodapeLegal, rotuloDoPerfil, Screen, type as t } from '@macuxi/ui/mobile';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AcimaDoTeclado } from '@/components/acima-do-teclado';
 import { FaixaDoLogin } from '@/components/faixa-login';
+import { ENTRADA_SERVIDOR } from '@/components/servidor';
 import { TelaEntrada } from '@/components/tela-entrada';
 import { ondeOPerfilEntra, ordenarUsuariosDaDemo } from '@/lib/acesso';
+import { normalizeApiUrl } from '@/lib/api-url';
 import { ESPERA_BARRA_SERVIDOR_MS, ROTULO_SERVIDOR, servidorNaAbertura, TEMPO_SERVIDOR_ABERTURA_MS } from '@/lib/entrada';
 import { areaDaFaixa, ETAPA_INICIAL, etapaDeVolta, propsDoLogin, type EtapaLogin } from '@/lib/etapa-login';
 import { guardarAvisoPosLogin } from '@/lib/aviso-pos-login';
@@ -108,16 +110,58 @@ export default function LoginScreen() {
 
 /** Login real: tela do Core + "Crie sua senha" + "Esqueci a senha" + aviso de aparelho bloqueado (RN-CORE-15) + rodapé legal. */
 function LoginReal() {
-  const { avisoLogin, loginComSenha, offline, pedirSenha, perfilBuild, semFilial, trocarSenha, variante } = usePlataforma();
+  const {
+    apiUrl,
+    apiOverride,
+    defaultApiUrl,
+    avisoLogin,
+    loginComSenha,
+    offline,
+    pedirSenha,
+    perfilBuild,
+    servidorEditavelNoLogin,
+    setApiUrl,
+    testApiUrl,
+    semFilial,
+    trocarSenha,
+    variante,
+  } = usePlataforma();
   const [aviso, setAviso] = useState<string | null>(null);
   const [servidorFora, setServidorFora] = useState<string | null>(null);
   const [etapa, setEtapa] = useState<EtapaLogin>(ETAPA_INICIAL);
+  const [editandoServidor, setEditandoServidor] = useState(false);
+  const [urlServidor, setUrlServidor] = useState(apiUrl);
+  const [msgServidor, setMsgServidor] = useState<{ ok: boolean; message: string } | null>(null);
+  const [salvandoServidor, setSalvandoServidor] = useState(false);
   const insets = useSafeAreaInsets();
   const teclado = useTecladoAberto();
   const area = areaDaFaixa(variante);
+  const podeAlterarServidor = Boolean(servidorEditavelNoLogin ?? perfilBuild === 'homologacao');
   // volta com o e-mail preenchido (spec ciclo-de-senha §2 item 8 e §3 Confirmação item 4); a senha nunca volta
   const voltarAoLogin = useCallback((avisoDoLogin: string | null | undefined, email: string) => setEtapa(etapaDeVolta(avisoDoLogin, email)), []);
   const servidor = useServidorNaAbertura(setServidorFora);
+
+  useEffect(() => {
+    setUrlServidor(apiUrl);
+  }, [apiUrl]);
+
+  const salvarServidorLogin = async () => {
+    if (!podeAlterarServidor || salvandoServidor) return;
+    setSalvandoServidor(true);
+    setMsgServidor(null);
+    try {
+      const u = normalizeApiUrl(urlServidor);
+      const res = await testApiUrl(u);
+      setMsgServidor(res);
+      if (res.ok) {
+        setUrlServidor(u);
+        setServidorFora(null);
+        await setApiUrl(u === defaultApiUrl ? null : u);
+      }
+    } finally {
+      setSalvandoServidor(false);
+    }
+  };
 
   // voltar do Android na troca ou no pedido: volta ao login (nunca para dentro do app, que não abriu)
   useEffect(() => {
@@ -217,6 +261,67 @@ function LoginReal() {
         onEsqueci={(c) => setEtapa({ tipo: 'esqueci', email: c.email.trim() })}
       />
       <View style={[styles.rodape, { paddingBottom: 12 + (teclado ? 0 : insets.bottom) }]} testID="login.rodape">
+        {/* 1A-01: seletor de servidor exclusivo para homologação (ou flag explícita fora de produção) */}
+        {podeAlterarServidor ? (
+          editandoServidor ? (
+            <Card testID="login.servidor-card" style={{ padding: 14, gap: 10 }}>
+              <Text style={t.bodyStrong}>Alterar servidor (homologação)</Text>
+              <TextInput
+                testID="login.servidor-input"
+                value={urlServidor}
+                onChangeText={setUrlServidor}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="url"
+                style={ENTRADA_SERVIDOR}
+              />
+              <Text style={t.small}>
+                {apiOverride ? `Personalizado. Padrão: ${defaultApiUrl}` : `Usando padrão: ${defaultApiUrl}`}
+              </Text>
+              {msgServidor ? (
+                <Text testID="login.servidor-msg" style={[t.small, { color: msgServidor.ok ? colors.success : colors.danger }]}>
+                  {msgServidor.message}
+                </Text>
+              ) : null}
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                <Button
+                  testID="login.servidor-salvar"
+                  label={salvandoServidor ? 'Testando…' : 'Testar e salvar'}
+                  variant="dark"
+                  disabled={salvandoServidor}
+                  style={{ flex: 1 }}
+                  onPress={() => void salvarServidorLogin()}
+                />
+                <Button
+                  testID="login.servidor-padrao"
+                  label="Padrão"
+                  variant="outline"
+                  disabled={salvandoServidor}
+                  onPress={() => {
+                    setUrlServidor(defaultApiUrl);
+                    setMsgServidor(null);
+                    setServidorFora(null);
+                    void setApiUrl(null);
+                  }}
+                />
+                <Button
+                  testID="login.servidor-fechar"
+                  label="Fechar"
+                  variant="outline"
+                  disabled={salvandoServidor}
+                  onPress={() => setEditandoServidor(false)}
+                />
+              </View>
+            </Card>
+          ) : !teclado ? (
+            <Button
+              testID="login.alterar-servidor"
+              label="Alterar servidor"
+              variant="outline"
+              onPress={() => setEditandoServidor(true)}
+            />
+          ) : null
+        ) : null}
         {/* T-0204: rodapé legal só no Entrar e com o teclado fechado */}
         {teclado ? null : <RodapeLegal termosUrl={URL_TERMOS} privacidadeUrl={URL_PRIVACIDADE} />}
       </View>

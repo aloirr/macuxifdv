@@ -104,7 +104,12 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
   const [suporteAberto, setSuporteAberto] = useState(false);
   const [trocarSenhaAberta, setTrocarSenhaAberta] = useState(false);
   const campo = varianteAtual() === 'campo';
+  const perfilBuild = perfilBuildAtual();
   const mostrarSuporte = !campo || suporteAberto;
+  const mostrarServidorDireto = campo && !mostrarSuporte && app.servidorEditavel && perfilBuild === 'homologacao';
+  useEffect(() => {
+    setUrl(apiUrl);
+  }, [apiUrl]);
   const diagnosticoNuvem = useDiagnosticoNuvem();
   const auto = useAtualizacaoAutomatica();
   const falha = app.falhaSync;
@@ -368,10 +373,33 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
         ) : null}
       </View>}
 
+      {mostrarServidorDireto ? (
+        <View style={{ gap: 8 }}>
+          <SectionHeader title="Alterar servidor" />
+          <Card style={{ padding: 14, gap: 10 }}>
+            <TextInput testID="profile-server" value={url} onChangeText={setUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={ENTRADA_SERVIDOR} />
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Button label="Testar e salvar" variant="dark" style={{ flex: 1 }} onPress={() => void saveUrl()} />
+              <Button
+                label="Padrão"
+                variant="outline"
+                onPress={() => {
+                  setUrl(defaultApiUrl);
+                  setUrlMsg(null);
+                  void app.setApiUrl(null);
+                }}
+              />
+            </View>
+            <Text style={t.small}>{apiOverride ? `Personalizado. Padrão: ${defaultApiUrl}` : 'Usando o endereço padrão.'}</Text>
+            {urlMsg ? <Text style={[t.small, { color: urlMsg.ok ? colors.success : colors.danger }]}>{urlMsg.message}</Text> : null}
+          </Card>
+        </View>
+      ) : null}
+
       {mostrarSuporte ? (
         <>
           <View style={{ gap: 8 }}>
-            <SectionHeader title="Servidor" />
+            <SectionHeader title={app.servidorEditavel ? 'Alterar servidor' : 'Servidor'} />
             {!app.servidorEditavel ? (
               <Card style={{ padding: 14, gap: 6 }}>
                 <Text testID="profile-server-fixo" selectable style={ENDERECO_SERVIDOR}>

@@ -262,7 +262,10 @@ export function ConteudoContasUnificadas({
   const perfilSemBko = fdvPerfil === 'vendedor' || fdvPerfil === 'promotor' || fdvPerfil === 'supervisor';
 
   return (
-    <div className="flex flex-col gap-4" data-testid="contas.pagina">
+    <div
+      className="flex min-w-0 max-w-full flex-col gap-4 pb-[calc(var(--mx-altura-rodape-legal,var(--faixa-rodape-altura,44px))+16px)]"
+      data-testid="contas.pagina"
+    >
       <PageHeader title="Contas" />
 
       {avisoPagina && (
@@ -452,7 +455,7 @@ export function ConteudoContasUnificadas({
       {/* Popup Editar acessos — cabeçalho branco desktop (F13); folha tela cheia Azul noite + ← Voltar 44 px em <= 640 px */}
       {editando && (
         <div
-          className="fixed inset-0 z-50 flex items-stretch justify-center bg-ink/45 min-[641px]:items-center min-[641px]:p-6"
+          className="fixed inset-x-0 top-16 bottom-0 z-[60] flex items-stretch justify-center bg-ink/45 min-[641px]:inset-0 min-[641px]:items-center min-[641px]:p-6"
           onMouseDown={(e) => e.target === e.currentTarget && !salvando && fecharEdicao()}
         >
           <div
@@ -492,7 +495,7 @@ export function ConteudoContasUnificadas({
             </div>
 
             {/* Corpo rolável */}
-            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-5 max-[641px]:[&_label:has(input[type=checkbox])]:min-h-11 max-[641px]:[&_select]:min-h-11">
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-5 pb-6 max-[641px]:[&_label:has(input[type=checkbox])]:min-h-11 max-[641px]:[&_select]:min-h-11">
               {/* Faixa de resumo estática (sem código da empresa, sem input readonly falso) */}
               <div
                 data-testid="contas.popup.resumo"

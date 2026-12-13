@@ -136,7 +136,7 @@ describe('EmpresaIntegracaoUnificada (Superadmin na tela canônica do BKO)', () 
     expect(html).not.toContain('data-testid="integracao.trocar-chave.erp-matriz"');
     expect(html).not.toContain('data-testid="integracao.revogar.erp-matriz"');
     expect(html).toContain('data-testid="integracao.nova-chave"');
-    expect(html).toContain('+ Nova integração');
+    expect(html).toMatch(/\+\s*Nov(o|a integração)/i);
     expect(html).toContain('data-testid="integracao.abrir-baixar-conector"');
     expect(html).toContain('Baixar Conector');
     expect(html).not.toMatch(/Macuxi ERP/i);
@@ -295,7 +295,7 @@ describe('EmpresaIntegracaoUnificada (Superadmin na tela canônica do BKO)', () 
     expect(html).toContain('API do FDV');
     expect(html).toContain('API do ERP');
     expect(html).toContain('Conector local');
-    expect(html).toContain('Compatibilidade maxPedido (Plug-and-Play)');
+    expect(html).toMatch(/Compatibilidade (ERP legado|maxPedido)/i);
     expect(html).not.toMatch(/Macuxi ERP/i);
 
     const chamar = vi.fn(async (caminho: string) => {

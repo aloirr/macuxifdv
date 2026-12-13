@@ -55,6 +55,8 @@ import { SemAcessoTimeMacuxi, useTimeMacuxi } from './base';
 
 export const CHAVE_SMTP_STATUS = ['portal', 'smtp', 'status'] as const;
 
+const STATUS_SMTP_PADRAO: StatusSmtp = { status: 'pendente', tem_senha: false, escopo: 'produto' };
+
 export interface PropsTelaSmtp {
   modo?: ModoPainelSmtp;
   /** Quando true (embutido na aba Servidor SMTP de Plataforma › E-mail), omite o PageHeader duplicado. */
@@ -111,7 +113,7 @@ export function TelaSmtp({
     <PainelSmtp
       modo={modo}
       embutido={embutido}
-      status={q.data ?? { status: 'pendente', tem_senha: false, escopo: 'produto' }}
+      status={q.data ?? STATUS_SMTP_PADRAO}
       tokenSetup={tokenSetup}
       onAtualizado={(novo) => {
         onAtualizado?.(novo);
@@ -370,7 +372,7 @@ export function PainelSmtp({
       {!embutido && <PageHeader title={T.tituloPagina} />}
 
       {/* 2 KPIs de estado ocupando 100% da largura horizontal (MENOS É MAIS — zero repetição dos campos abaixo) */}
-      <div data-testid="smtp.kpis" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div data-testid="smtp.kpis" className="grid grid-cols-2 gap-3 sm:grid-cols-2">
         <div data-testid="smtp.kpi.status" className="flex flex-col gap-1 rounded-lg border border-line bg-surface p-4">
           <span className="text-[11px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Status do envio</span>
           <span className="text-[16px] font-bold text-ink">{ativo ? 'Ativo' : 'Pendente'}</span>

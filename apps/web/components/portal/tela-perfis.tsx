@@ -123,7 +123,7 @@ export function ConteudoPerfis({
 
   return (
     <>
-      <div className="flex flex-col gap-3">
+      <div className="flex min-w-0 max-w-full flex-col gap-3">
         <div aria-live="polite">
           {sucesso && (
             <div data-testid="perfis.sucesso">
@@ -134,9 +134,9 @@ export function ConteudoPerfis({
           )}
         </div>
 
-        {/* Desktop (>= 640 px): moldura única rente ao cabeçalho (PNG 01) */}
-        <div className={cx(CLASSE_MOLDURA_TABELA, 'hidden overflow-hidden sm:block')}>
-          <TableScroll minWidth={640}>
+        {/* Desktop (> 640 px): moldura única rente ao cabeçalho (PNG 01) */}
+        <div className={cx(CLASSE_MOLDURA_TABELA, 'hidden min-w-0 max-w-full overflow-hidden min-[641px]:block')}>
+          <TableScroll minWidth={560}>
             <table data-testid="perfis.tabela" className="w-full border-collapse text-[15px]">
               <caption className="sr-only">{T.titulo}</caption>
               <thead>
@@ -187,10 +187,10 @@ export function ConteudoPerfis({
           </TableScroll>
         </div>
 
-        {/* Mobile (< 640 px): único cartão arredondado com divisórias entre os 3 perfis (PNG 03) */}
+        {/* Mobile (<= 640 px): único cartão arredondado com divisórias entre os 3 perfis (PNG 03) */}
         <div
           data-testid="perfis.cartoes"
-          className={cx(CLASSE_MOLDURA_TABELA, 'divide-y divide-line overflow-hidden sm:hidden')}
+          className={cx(CLASSE_MOLDURA_TABELA, 'min-w-0 max-w-full divide-y divide-line overflow-hidden min-[641px]:hidden')}
         >
           <div className="flex flex-col gap-1 p-4">
             <strong className="text-[15px] font-semibold text-ink">{ROTULO_PERFIL_PLATAFORMA.superadmin}</strong>

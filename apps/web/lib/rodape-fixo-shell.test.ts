@@ -34,9 +34,56 @@ describe('rodapé fixo da página no shell do BKO (T-0213)', () => {
   });
 
   it('a casca herda a altura real da faixa legal, inclusive quando o texto ocupa várias linhas', () => {
-    expect(de('components/legal/rodape-legal-paginas.tsx')).toContain("document.documentElement.style.setProperty('--faixa-rodape-altura'");
+    const rodapeLegal = de('components/legal/rodape-legal-paginas.tsx');
+    expect(rodapeLegal).toContain("document.documentElement.style.setProperty('--faixa-rodape-altura'");
+    expect(rodapeLegal).toContain("document.documentElement.style.setProperty('--mx-altura-rodape-legal'");
+    expect(rodapeLegal).toContain('ResizeObserver');
+    expect(rodapeLegal).toContain("window.addEventListener('resize', atualizar)");
     expect(de('components/casca-bko.tsx')).not.toMatch(/--faixa-rodape-altura\s*:/);
     expect(de('components/suporte/tela-suporte.tsx')).toContain('sticky bottom-[var(--faixa-rodape-altura,0px)]');
+  });
+
+  it('ACH-3B-08: tokens responsivos do rodapé legal em <= 640 px sem !important e reserva em /config/contas e /config/empresas/nova', () => {
+    expect(estreito['--faixa-rodape-altura']).toBe('44px');
+    expect(estreito['--mx-altura-rodape-legal']).toBe('44px');
+    expect(estreito['--mx-altura-rodape-legal-celular']).toBe('120px');
+
+    const mediaMobile = css.match(/@media \(max-width: 640px\)\s*\{[\s\S]*?\n\}/)?.[0] ?? '';
+    expect(mediaMobile).toContain('--faixa-rodape-altura: var(--mx-altura-rodape-legal-celular);');
+    expect(mediaMobile).toContain('--mx-altura-rodape-legal: var(--mx-altura-rodape-legal-celular);');
+    expect(mediaMobile).not.toContain('!important');
+
+    expect(css).toContain('scroll-padding-bottom: calc(var(--mx-altura-rodape-legal');
+    expect(css).toContain("[data-testid='casca-bko'] main:not(:has(footer))");
+
+    const contas = de('components/portal/tela-contas-unificadas.tsx');
+    expect(contas).toContain('--mx-altura-rodape-legal');
+    expect(contas).toContain('fixed inset-x-0 top-16 bottom-0 z-[60]');
+
+    const janelaEmpresa = de('components/portal/janela-nova-empresa.tsx');
+    expect(janelaEmpresa).toContain('fixed inset-x-0 top-16 bottom-0 z-[60]');
+    expect(janelaEmpresa).toContain('max-[641px]:h-full');
+    expect(janelaEmpresa).toContain('relative z-10');
+    const passoEmpresa = de('components/portal/passo-empresa.tsx');
+    expect(passoEmpresa).toContain('--mx-altura-rodape-legal');
+    expect(passoEmpresa).not.toContain('max-[641px]:flex-1');
+  });
+
+  it('ACH-3B-04: proteção global anti-overflow do shell BKO/Plataforma em 390, 640 e 641 px', () => {
+    const shell = de('components/casca-bko.tsx');
+    expect(shell).toContain('data-testid="casca-bko"');
+    expect(shell).toContain('overflow-x-clip');
+    expect(css).toContain("[data-testid='casca-bko'] main :has(> table):not(table)");
+    expect(css).toContain('overflow-x: auto;');
+
+    const cab = de('components/cabecalho-bko.tsx');
+    expect(cab).toContain('min-[641px]:inline-flex');
+    expect(cab).toContain('min-[641px]:flex');
+    expect(cab).toContain('max-[640px]:hidden');
+
+    const menuUsuario = de('components/menu-usuario.tsx');
+    expect(menuUsuario).toContain('min-[641px]:flex');
+    expect(menuUsuario).toContain('min-[641px]:block');
   });
 
   it('largura do menu lateral: 0 fora do shell; 240 px a partir de 768 px no shell, no menu e no início do rodapé', () => {

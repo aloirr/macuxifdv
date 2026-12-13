@@ -102,6 +102,16 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  /** Rota legada `/config/smtp` (ACH-3B-07): redireciona via HTTP antes do streaming do App Router. */
+  async redirects() {
+    return [
+      {
+        source: '/config/smtp',
+        destination: '/config/email?aba=smtp',
+        permanent: false,
+      },
+    ];
+  },
   /** Proxy same-origin: todas as chamadas da API real e os métodos que o CORS da demo não libere (baseDaChamada). */
   async rewrites() {
     return [

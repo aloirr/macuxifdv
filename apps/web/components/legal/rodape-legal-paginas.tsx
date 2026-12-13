@@ -32,19 +32,29 @@ export function RodapeLegalDasPaginas({
   useEffect(() => {
     const el = document.querySelector<HTMLElement>('[data-testid="rodape-legal"][data-variante="faixa"]');
     if (!el) return;
+    let ultimaAltura = 0;
     const atualizar = () => {
       const altura = Math.ceil(el.getBoundingClientRect().height);
-      if (altura > 0) document.documentElement.style.setProperty('--faixa-rodape-altura', `${altura}px`);
+      if (altura > 0 && altura !== ultimaAltura) {
+        ultimaAltura = altura;
+        const valor = `${altura}px`;
+        document.documentElement.style.setProperty('--faixa-rodape-altura', valor);
+        document.documentElement.style.setProperty('--mx-altura-rodape-legal', valor);
+      }
     };
     atualizar();
-    if (typeof ResizeObserver === 'undefined') return;
-    const obs = new ResizeObserver(atualizar);
-    obs.observe(el);
+    window.addEventListener('resize', atualizar);
+    const obs = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(atualizar) : null;
+    obs?.observe(el);
     return () => {
-      obs.disconnect();
-      document.documentElement.style.removeProperty('--faixa-rodape-altura');
+      window.removeEventListener('resize', atualizar);
+      obs?.disconnect();
+      if (!document.querySelector('[data-testid="rodape-legal"][data-variante="faixa"]')) {
+        document.documentElement.style.removeProperty('--faixa-rodape-altura');
+        document.documentElement.style.removeProperty('--mx-altura-rodape-legal');
+      }
     };
-  }, []);
+  }, [versao, comBaixarApp]);
 
   return (
     <>

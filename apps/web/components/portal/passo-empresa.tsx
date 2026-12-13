@@ -143,8 +143,8 @@ export function JanelaNovaEmpresa({
         alterado={false}
         onClose={onClose}
         rodape={(pedirFechar) => (
-          <div data-botoes-rodape className="ml-auto flex shrink-0 items-center gap-2 max-[641px]:w-full">
-            <Button type="button" data-salvar="false" data-testid="empresas.nova-janela.cancelar" onClick={pedirFechar} className="max-[641px]:h-11 max-[641px]:flex-1">
+          <div data-botoes-rodape className="flex shrink-0 flex-wrap items-center justify-start gap-2">
+            <Button type="button" data-salvar="false" data-testid="empresas.nova-janela.cancelar" onClick={pedirFechar} className="max-[641px]:h-11">
               {TEXTOS_ASSISTENTE_EMPRESA.cancelar}
             </Button>
           </div>
@@ -971,9 +971,9 @@ function NovaEmpresaComPlano({
           </span>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-2 max-[641px]:w-full">
+      <div className="flex flex-wrap items-center justify-start gap-2 max-[641px]:w-full">
         {s.etapa > 1 && (
-          <Button type="button" data-testid="empresa.voltar" onClick={() => voltar()} disabled={enviando} className="max-[641px]:h-11 max-[641px]:flex-1">
+          <Button type="button" data-testid="empresa.voltar" onClick={() => voltar()} disabled={enviando} className="max-[641px]:h-11">
             {TEXTOS_ASSISTENTE_EMPRESA.voltarEtapa}
           </Button>
         )}
@@ -984,7 +984,7 @@ function NovaEmpresaComPlano({
             data-testid="empresas.nova-janela.cancelar"
             onClick={pedirFechar}
             disabled={enviando}
-            className="max-[641px]:h-11 max-[641px]:flex-1"
+            className="max-[641px]:h-11"
           >
             {TEXTOS_ASSISTENTE_EMPRESA.cancelar}
           </Button>
@@ -1009,7 +1009,7 @@ function NovaEmpresaComPlano({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-w-0 max-w-full flex-col gap-4 pb-[calc(var(--mx-altura-rodape-legal,var(--faixa-rodape-altura,44px))+24px)]">
       {corpoFormulario}
       <div data-rodape className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
         {renderBarraBotoes()}

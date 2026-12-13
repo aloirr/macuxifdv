@@ -56,6 +56,19 @@ export function proxy(request: NextRequest) {
     if (ehPaginaDeConvite(caminho)) protegerConvite(resposta);
     return resposta;
   }
+  // ACH-3B-07: rota legada `/config/smtp` redireciona via HTTP 307 imediato antes do streaming com `connection()` + CSP, evitando `<main>` em branco.
+  if (caminho.toLowerCase().replace(/\/$/, '') === '/config/smtp') {
+    const origem =
+      host === 'fdv.macuxifdv.com.br' || host === 'fdv.localhost'
+        ? host.endsWith('.localhost')
+          ? `${request.nextUrl.protocol}//fdv.localhost${request.nextUrl.port ? ':' + request.nextUrl.port : ''}`
+          : 'https://fdv.macuxifdv.com.br'
+        : request.nextUrl.origin;
+    const resposta = NextResponse.redirect(`${origem}/config/email?aba=smtp`, 307);
+    resposta.headers.set('x-robots-tag', 'noindex, nofollow');
+    resposta.headers.set('cache-control', 'no-store');
+    return resposta;
+  }
   const csp = exigeCspDoPortal(caminho) ? politicaDoPortal(novoNonce(), process.env.NODE_ENV === 'development') : null;
   const resposta = NextResponse.next(csp ? { request: { headers: comCsp(request.headers, csp) } } : undefined);
   // o portal nunca entra em buscador nem em cache compartilhado
