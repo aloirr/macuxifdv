@@ -308,14 +308,15 @@ describe.skipIf(semBanco())('T-0211 — sessão do BKO e do portal por inativida
 
   describe('S6 Campo e Gestão não mudam (critério 4)', () => {
     for (const [app, email] of [['campo', EMAIL_VENDEDOR_A], ['gestao', 'supervisor@exemplo.com.br']] as const) {
-      it(`${app}: 2 h sem uso e 13 h de idade, com x-macuxi-uso: 1, continua (rota e refresh) sem fid, sem cabeçalho de expiração e sem nada gravado`, async () => {
+      it(`${app}: 2 h sem uso e 13 h de idade, com x-macuxi-uso: 1, continua (rota e refresh) sem inatividade/teto, sem cabeçalho de expiração e sem nada gravado`, async () => {
         const dispositivo = randomUUID();
         const r = await api.entrar(email, { app, dispositivo_id: dispositivo });
         expect(r.statusCode, r.body).toBe(200);
         const corpo = r.json() as Record<string, unknown>;
         expect(corpo).not.toHaveProperty('expira_inatividade_em');
         const acesso = String(corpo.access_token);
-        expect(claimsDe(acesso)).not.toHaveProperty('fid');
+        // P1 2A-04 (#1432): app leva fid para revogação imediata no logout, mas segue isento de inatividade e teto (canal app)
+        expect(typeof claimsDe(acesso).fid).toBe('string');
         const { rows } = await api.admin.query<{ familia_id: string }>('select familia_id::text from core.sessao where token_hash is not null and dispositivo_id = $1', [dispositivo]);
         const fid = rows[0]!.familia_id;
         await api.admin.query(`update core.sessao set created_at = now() - interval '13 hours', updated_at = now() - interval '2 hours' where familia_id = $1`, [fid]);
@@ -328,7 +329,7 @@ describe.skipIf(semBanco())('T-0211 — sessão do BKO e do portal por inativida
         expect(ref.statusCode, ref.body).toBe(200);
         const t = RefreshRespostaSchema.parse(ref.json());
         expect(ref.json()).not.toHaveProperty('expira_inatividade_em');
-        expect(claimsDe(t.access_token)).not.toHaveProperty('fid');
+        expect(claimsDe(t.access_token).fid).toBe(fid);
         expect((await h.rota(t.access_token, USO)).statusCode).toBe(200);
         expect((await h.continuar(t.access_token)).statusCode, 'Continuar não é do app').toBe(401);
         const linhas = await h.familia(fid);

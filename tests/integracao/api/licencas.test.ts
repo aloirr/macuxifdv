@@ -326,12 +326,13 @@ describe.skipIf(semBanco())('T-0003 C3.1/C3.2 — licença de módulo pela API r
     expect(naoExiste.statusCode).toBe(404);
   });
 
-  it('S0-055: licença nunca vai no JWT (payload só sub/tid/perfil/sv/iat/exp)', async () => {
+  it('S0-055: licença nunca vai no JWT (payload só sub/tid/perfil/sv/fid/iat/exp)', async () => {
     const s = await api.sessao('vendedor@exemplo.com.br');
     const payload = JSON.parse(Buffer.from(s.access_token.split('.')[1]!, 'base64url').toString('utf8')) as Record<string, unknown>;
-    // ADR 0032 §4 (T-0094): `sv` = versão da sessão (core.usuario.sessao_versao), número; não é licença nem dado pessoal
-    expect(Object.keys(payload).sort()).toEqual(['exp', 'iat', 'perfil', 'sub', 'sv', 'tid']);
+    // ADR 0032 §4 (T-0094) + P1 2A-04 (#1432): `sv` = versão da sessão, `fid` = UUID da família (revogação imediata no logout); nunca licença nem dado pessoal
+    expect(Object.keys(payload).sort()).toEqual(['exp', 'fid', 'iat', 'perfil', 'sub', 'sv', 'tid']);
     expect(typeof payload.sv).toBe('number');
+    expect(typeof payload.fid).toBe('string');
     expect(JSON.stringify(payload)).not.toMatch(/vendedor@|catalogo|modulos/);
   });
 });
