@@ -7,7 +7,7 @@
  */
 import { AvisoRodape, Botao, CabecalhoTela, CampoEscolha, CampoTexto, colors, Folha, Icon, RotuloSecao, faltaVisivel, type as t, useAvisoRodape, type FaltaDoCampo } from '@macuxi/ui/mobile';
 import { somenteDigitos } from '@macuxi/comum';
-import { useBloquearSaida, useMotorSync } from '@macuxi/platform-sdk/react';
+import { useAmbiente, useBloquearSaida, useMotorSync } from '@macuxi/platform-sdk/react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StatusBar, Text, View } from 'react-native';
@@ -55,7 +55,6 @@ export interface PropsFolhaNovoCliente extends PropsTelaNovoClientePreCadastro {
 }
 
 const vazioDoFormulario = (): ValoresPreCadastro => valoresDosDados({});
-const novoUuid = (): string => globalThis.crypto.randomUUID();
 
 /** A página do shell (`/m/novo-cliente`, fallback direto): lê `clienteId` da query e monta a tela. */
 export function PaginaNovoCliente() {
@@ -68,7 +67,7 @@ export function TelaNovoClientePreCadastro({ clienteId }: PropsTelaNovoClientePr
   const perfil = motor?.ambiente.usuario()?.perfil;
   // RN-CORE-78: sem usuário, ou com perfil que não pré-cadastra, a tela não abre (a página já é só do vendedor; a API revalida)
   if (!perfil || !podePreCadastrarCliente(perfil)) return null;
-  return <Formulario clienteId={clienteId} modo="pagina" />;
+  return <Formulario key={clienteId ?? 'novo'} clienteId={clienteId} modo="pagina" />;
 }
 
 /**
@@ -91,10 +90,11 @@ interface PropsFormularioInterno {
 
 function Formulario({ clienteId, modo, onFechar, onSalvo }: PropsFormularioInterno) {
   const { motor } = useMotorSync();
+  const ambiente = useAmbiente();
   const armazem = useMemo(() => motor?.armazenamentoDoModulo('core') ?? null, [motor]);
   const aviso = useAvisoRodape();
   // o UUID nasce no aparelho uma vez (ou é restaurado do rascunho SQLite para evitar duplicação); a correção usa o id do cliente (RN-CORE-78)
-  const [novoId, setNovoId] = useState<string>(() => novoUuid());
+  const [novoId, setNovoId] = useState<string>(() => clienteId ?? ambiente.novoId());
   const id = clienteId ?? novoId;
   const [base, setBase] = useState<BaseDaCorrecao | null>(null);
   // erros por campo da recusa: marcados desde a entrada; a marca de um campo sai quando o valor dele muda (spec §3.1)
