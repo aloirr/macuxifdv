@@ -101,7 +101,8 @@ export function arquivoGoogleServices(
 ): { googleServicesFile?: string } {
   const indicado = env.GOOGLE_SERVICES_JSON?.trim() || GOOGLE_SERVICES_PADRAO;
   const caminho = isAbsolute(indicado) ? indicado : resolve(raiz, indicado);
-  return existe(caminho) ? { googleServicesFile: caminho } : {};
+  if (!existe(caminho)) return {};
+  return { googleServicesFile: isAbsolute(indicado) ? caminho : indicado };
 }
 
 /**
