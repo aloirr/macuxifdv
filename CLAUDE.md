@@ -84,3 +84,12 @@ Alexandre definiu este padrão para os projetos atuais e novos do ecossistema Ma
 - Preservar escopo, testes, Guardiões, revisões e aprovações. Comprovar que a divisão cobre cada caso uma única vez, inclusive testes novos. Manter a verificação final obrigatória e bloquear falha, cancelamento ou ausência de qualquer etapa exigida para o escopo.
 - Cancelar somente execuções superadas do mesmo PR. Separar chaves de cache por ferramenta e grupo. Não reutilizar credenciais, dados de clientes ou resultados de outra revisão como evidência.
 - Manter publicação, migrações e deploy sob as autorizações próprias. Ao iniciar um projeto, incluir estas regras nas instruções do repositório e validar o CI no primeiro PR.
+
+## Paridade entre Macuxi Campo e Macuxi Gestão · 13/12/2026
+
+O Campo é a referência do Gestão em toda experiência equivalente. Antes de mudar uma tela, compare os dois aplicativos no mesmo estado e tamanho. Use os mesmos componentes e tokens para as cores, a tipografia, os ícones, as ações, os avisos e os espaçamentos. Confira também o comportamento do teclado, a rolagem, os pop-ups, a confirmação de saída, o retorno, a sincronização e a atualização. Corrija defeitos do Campo na origem, sem reproduzi-los no Gestão.
+
+- A barra principal comporta seis posições, contando Início. Quando os destinos autorizados ultrapassam seis, a sexta posição é Mais e abre a lista dos demais. Se todos couberem, dispense Mais. Não duplique essa lista no Perfil. Preserve o histórico de cada aba.
+- Filtre antes de distribuir. Licenças, perfil, ações, carteira e responsabilidades continuam valendo. Registre o motivo de cada diferença intencional. A identidade do aplicativo e seus indicadores próprios continuam distintos.
+- O servidor é definido pelo build. O aparelho determina a conectividade. Não ofereça troca de servidor ou simulação de desconexão ao usuário. Mostre a situação da sincronização uma vez por tela.
+- Toda mudança compartilhada inclui testes nas duas variantes e revisão de redundâncias, UX e marca. Compare vendedor, promotor, supervisor e gerente, com e sem excedente, em tela estreita e com texto ampliado. Mostre ao Alexandre as capturas reais para aprovação. Diferencie prévia local de evidência do Android e informe qualquer lacuna.
