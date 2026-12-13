@@ -263,7 +263,7 @@ export function ConteudoContasUnificadas({
 
   return (
     <div
-      className="flex min-w-0 max-w-full flex-col gap-4 pb-[calc(var(--mx-altura-rodape-legal,var(--faixa-rodape-altura,44px))+16px)]"
+      className="flex min-w-0 max-w-full flex-col gap-4"
       data-testid="contas.pagina"
     >
       <PageHeader title="Contas" />

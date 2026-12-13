@@ -115,30 +115,28 @@ describe('Plataforma › E-mail unificado (/config/email, T-0254)', () => {
     expect(() => PaginaSmtpLegada()).toThrow('REDIRECT:/config/email?aba=smtp');
   });
 
-  it('ACH-3B-07: next.config.ts e proxy.ts redirecionam /config/smtp via HTTP 307 antes do streaming/CSP', async () => {
+  it('ACH-3B-07 / ACH-REV-04: proxy.ts centraliza o HTTP 307 de /config/smtp com noindex e no-store sem interceptação prévia em next.config.ts', async () => {
     const nextConfig = (await import('@/next.config')).default;
-    const redirects = await nextConfig.redirects?.();
-    expect(redirects).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          source: '/config/smtp',
-          destination: '/config/email?aba=smtp',
-          permanent: false,
-        }),
-      ]),
-    );
+    const redirects = (await nextConfig.redirects?.()) ?? [];
+    expect(redirects.some((r) => r.source === '/config/smtp')).toBe(false);
 
     const { NextRequest } = await import('next/server');
     const { proxy } = await import('@/proxy');
-    for (const caminho of ['/config/smtp', '/config/smtp/']) {
-      const req = new NextRequest(`https://fdv.macuxifdv.com.br${caminho}`, {
-        headers: { host: 'fdv.macuxifdv.com.br' },
-      });
-      const res = proxy(req);
-      expect(res.status).toBe(307);
-      expect(res.headers.get('location')).toBe('https://fdv.macuxifdv.com.br/config/email?aba=smtp');
-      expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
-      expect(res.headers.get('cache-control')).toBe('no-store');
+    for (const [host, origemEsperada] of [
+      ['fdv.macuxifdv.com.br', 'https://fdv.macuxifdv.com.br'],
+      ['fdv.localhost', 'http://fdv.localhost:3100'],
+      ['localhost', 'http://bko:3100'],
+    ] as const) {
+      for (const caminho of ['/config/smtp', '/config/smtp/']) {
+        const req = new NextRequest(`http://bko:3100${caminho}`, {
+          headers: { host: 'bko:3100', 'x-forwarded-host': host },
+        });
+        const res = proxy(req);
+        expect(res.status, `${host}${caminho}`).toBe(307);
+        expect(res.headers.get('location'), `${host}${caminho}`).toBe(`${origemEsperada}/config/email?aba=smtp`);
+        expect(res.headers.get('x-robots-tag'), `${host}${caminho}`).toBe('noindex, nofollow');
+        expect(res.headers.get('cache-control'), `${host}${caminho}`).toBe('no-store');
+      }
     }
   });
 

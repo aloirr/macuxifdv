@@ -1009,7 +1009,7 @@ function NovaEmpresaComPlano({
   }
 
   return (
-    <div className="flex min-w-0 max-w-full flex-col gap-4 pb-[calc(var(--mx-altura-rodape-legal,var(--faixa-rodape-altura,44px))+24px)]">
+    <div className="flex min-w-0 max-w-full flex-col gap-4">
       {corpoFormulario}
       <div data-rodape className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
         {renderBarraBotoes()}

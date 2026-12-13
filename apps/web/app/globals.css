@@ -253,7 +253,7 @@ html:has([data-testid='rodape-legal']) {
 /* ACH-3B-04: proteção global contra overflow horizontal no shell BKO/Plataforma (390, 640 e 641 px).
    Garante min-width: 0 em flex/grid items e rolagem local em wrappers de tabela sem expandir o documento. */
 [data-testid='casca-bko'] main,
-[data-testid='casca-bko'] main > *,
+[data-testid='casca-bko'] main > :not(footer),
 [data-testid='casca-bko'] main section,
 [data-testid='casca-bko'] main form {
   min-width: 0;

@@ -98,7 +98,7 @@ export function CabecalhoBko({
       ) : <MarcaDoCabecalho empresa={empresa} logoCliente={logoCliente} />}
       {selo && <div className="hidden shrink-0 items-center min-[641px]:flex">{selo}</div>}
       <div className="ml-0.5 flex min-w-0 flex-1 items-center overflow-hidden sm:ml-3.5">
-        <p data-testid="cabecalho-bko.data" className="hidden min-h-4 max-w-full min-w-0 items-center overflow-hidden text-[13px] leading-4 font-semibold whitespace-pre sm:flex max-[640px]:hidden sm:min-h-5 sm:text-[15px] sm:leading-5">
+        <p data-testid="cabecalho-bko.data" className="hidden min-h-4 max-w-full min-w-0 items-center overflow-hidden text-[13px] leading-4 font-semibold whitespace-pre min-[641px]:flex min-[641px]:min-h-5 min-[641px]:text-[15px] min-[641px]:leading-5">
           {data && <span className="min-w-0 truncate">{data.longa}</span>}
         </p>
       </div>

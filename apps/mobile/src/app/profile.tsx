@@ -373,61 +373,40 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
         ) : null}
       </View>}
 
-      {mostrarServidorDireto ? (
+      {mostrarSuporte || mostrarServidorDireto ? (
         <View style={{ gap: 8 }}>
-          <SectionHeader title="Alterar servidor" />
-          <Card style={{ padding: 14, gap: 10 }}>
-            <TextInput testID="profile-server" value={url} onChangeText={setUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={ENTRADA_SERVIDOR} />
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Button label="Testar e salvar" variant="dark" style={{ flex: 1 }} onPress={() => void saveUrl()} />
-              <Button
-                label="Padrão"
-                variant="outline"
-                onPress={() => {
-                  setUrl(defaultApiUrl);
-                  setUrlMsg(null);
-                  void app.setApiUrl(null);
-                }}
-              />
-            </View>
-            <Text style={t.small}>{apiOverride ? `Personalizado. Padrão: ${defaultApiUrl}` : 'Usando o endereço padrão.'}</Text>
-            {urlMsg ? <Text style={[t.small, { color: urlMsg.ok ? colors.success : colors.danger }]}>{urlMsg.message}</Text> : null}
-          </Card>
+          <SectionHeader title={app.servidorEditavel ? 'Alterar servidor' : 'Servidor'} />
+          {!app.servidorEditavel ? (
+            <Card style={{ padding: 14, gap: 6 }}>
+              <Text testID="profile-server-fixo" selectable style={ENDERECO_SERVIDOR}>
+                {apiUrl}
+              </Text>
+              <Text style={t.small}>Endereço definido nesta versão do aplicativo.</Text>
+            </Card>
+          ) : (
+            <Card style={{ padding: 14, gap: 10 }}>
+              <TextInput testID="profile-server" value={url} onChangeText={setUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={ENTRADA_SERVIDOR} />
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Button label="Testar e salvar" variant="dark" style={{ flex: 1 }} onPress={() => void saveUrl()} />
+                <Button
+                  label="Padrão"
+                  variant="outline"
+                  onPress={() => {
+                    setUrl(defaultApiUrl);
+                    setUrlMsg(null);
+                    void app.setApiUrl(null);
+                  }}
+                />
+              </View>
+              <Text style={t.small}>{apiOverride ? `Personalizado. Padrão: ${defaultApiUrl}` : 'Usando o endereço padrão.'}</Text>
+              {urlMsg ? <Text style={[t.small, { color: urlMsg.ok ? colors.success : colors.danger }]}>{urlMsg.message}</Text> : null}
+            </Card>
+          )}
         </View>
       ) : null}
 
       {mostrarSuporte ? (
         <>
-          <View style={{ gap: 8 }}>
-            <SectionHeader title={app.servidorEditavel ? 'Alterar servidor' : 'Servidor'} />
-            {!app.servidorEditavel ? (
-              <Card style={{ padding: 14, gap: 6 }}>
-                <Text testID="profile-server-fixo" selectable style={ENDERECO_SERVIDOR}>
-                  {apiUrl}
-                </Text>
-                <Text style={t.small}>Endereço definido nesta versão do aplicativo.</Text>
-              </Card>
-            ) : (
-              <Card style={{ padding: 14, gap: 10 }}>
-                <TextInput testID="profile-server" value={url} onChangeText={setUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={ENTRADA_SERVIDOR} />
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <Button label="Testar e salvar" variant="dark" style={{ flex: 1 }} onPress={() => void saveUrl()} />
-                  <Button
-                    label="Padrão"
-                    variant="outline"
-                    onPress={() => {
-                      setUrl(defaultApiUrl);
-                      setUrlMsg(null);
-                      void app.setApiUrl(null);
-                    }}
-                  />
-                </View>
-                <Text style={t.small}>{apiOverride ? `Personalizado. Padrão: ${defaultApiUrl}` : 'Usando o endereço padrão.'}</Text>
-                {urlMsg ? <Text style={[t.small, { color: urlMsg.ok ? colors.success : colors.danger }]}>{urlMsg.message}</Text> : null}
-              </Card>
-            )}
-          </View>
-
           <View style={{ gap: 8 }}>
             <SectionHeader
               title="Diagnóstico"

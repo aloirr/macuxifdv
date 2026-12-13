@@ -57,7 +57,7 @@ describe('rodapé fixo da página no shell do BKO (T-0213)', () => {
     expect(css).toContain("[data-testid='casca-bko'] main:not(:has(footer))");
 
     const contas = de('components/portal/tela-contas-unificadas.tsx');
-    expect(contas).toContain('--mx-altura-rodape-legal');
+    expect(contas).not.toContain('pb-[calc(var(--mx-altura-rodape-legal');
     expect(contas).toContain('fixed inset-x-0 top-16 bottom-0 z-[60]');
 
     const janelaEmpresa = de('components/portal/janela-nova-empresa.tsx');
@@ -65,21 +65,23 @@ describe('rodapé fixo da página no shell do BKO (T-0213)', () => {
     expect(janelaEmpresa).toContain('max-[641px]:h-full');
     expect(janelaEmpresa).toContain('relative z-10');
     const passoEmpresa = de('components/portal/passo-empresa.tsx');
-    expect(passoEmpresa).toContain('--mx-altura-rodape-legal');
+    expect(passoEmpresa).not.toContain('pb-[calc(var(--mx-altura-rodape-legal');
     expect(passoEmpresa).not.toContain('max-[641px]:flex-1');
   });
 
-  it('ACH-3B-04: proteção global anti-overflow do shell BKO/Plataforma em 390, 640 e 641 px', () => {
+  it('ACH-3B-04 / ACH-REV-01 / ACH-REV-02: proteção global anti-overflow do shell BKO/Plataforma em 390, 640 e 641 px sem cortar footer', () => {
     const shell = de('components/casca-bko.tsx');
     expect(shell).toContain('data-testid="casca-bko"');
     expect(shell).toContain('overflow-x-clip');
+    expect(css).toContain("[data-testid='casca-bko'] main > :not(footer),");
+    expect(css).not.toContain("[data-testid='casca-bko'] main > *,");
     expect(css).toContain("[data-testid='casca-bko'] main :has(> table):not(table)");
     expect(css).toContain('overflow-x: auto;');
 
     const cab = de('components/cabecalho-bko.tsx');
     expect(cab).toContain('min-[641px]:inline-flex');
-    expect(cab).toContain('min-[641px]:flex');
-    expect(cab).toContain('max-[640px]:hidden');
+    expect(cab).toContain('min-[641px]:flex min-[641px]:min-h-5 min-[641px]:text-[15px] min-[641px]:leading-5');
+    expect(cab).not.toContain('max-[640px]:hidden');
 
     const menuUsuario = de('components/menu-usuario.tsx');
     expect(menuUsuario).toContain('min-[641px]:flex');
