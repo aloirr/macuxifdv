@@ -11,6 +11,7 @@ import { comTenant } from '@macuxi/db/teste';
 import { banco, semBanco } from '@macuxi/db/teste/estado';
 import { ErroHttpModulo, type AcessoBanco, type ClienteBanco } from '@macuxi/platform-sdk';
 import pg from 'pg';
+import { ZodError } from 'zod';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CODIGOS_AUTH, LoginSenhaRequestSchema } from '../contracts';
 import { contextoPublico, hashBarato, SEGREDO } from './apoio-teste';
@@ -126,6 +127,9 @@ describe.skipIf(semBanco())('Regressão DB (2A-01 e 2A-04): suspensão de empres
 
     // Sessão 2 (outro aparelho do mesmo usuário) segue ativa
     expect(await auth.autenticar({ authorization: `Bearer ${s2.access_token}` }, acesso, agora)).toMatchObject({ id: vendedorId, tenant_id: tenantId });
+
+    // T-0117 CK-05 (CSRF): logout com corpo vazio e sem Authorization: Bearer rejeita com ZodError (400 VALIDACAO na API)
+    await expect(auth.logout(contextoPublico({}, acesso, () => agora))).rejects.toBeInstanceOf(ZodError);
 
     // Logout da sessão 2 apenas via Bearer JWT (sem refresh_token no corpo)
     await auth.logout({ ...contextoPublico({}, acesso, () => agora), cabecalhos: { authorization: `Bearer ${s2.access_token}` } });
