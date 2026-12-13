@@ -139,5 +139,16 @@ describe('novo pedido de distribuidora no aparelho (T-0061)', () => {
     expect(p).not.toHaveProperty('frete');
     expect(p).not.toHaveProperty('acrescimo_pct');
     expect(p).not.toHaveProperty('endereco_entrega_id');
+    expect(p).not.toHaveProperty('observacao_entrega');
+  });
+
+  it('T-0165 (O1): montarPedido envia observacao (até 500) e observacao_entrega (até 500) em campos separados sem truncar a segunda', () => {
+    const obsPedido = 'P'.repeat(500);
+    const obsEntrega = 'E'.repeat(500);
+    const rascunho = { ...rascunhoVazio('c1'), lines: { a: 1 }, observacao: obsPedido, observacao_entrega: obsEntrega };
+    const { v } = prepararPedido({ ...base, rascunho });
+    const p = montarPedido({ id: '9f0c6b9e-6c3f-4b5f-8b3a-1f4a0f7d1c98', cliente: base.cliente, rascunho, v, semSinal: false, agora: '2026-11-02T12:00:00.000Z' });
+    expect(p.observacao).toBe(obsPedido);
+    expect(p.observacao_entrega).toBe(obsEntrega);
   });
 });

@@ -941,3 +941,16 @@ export function conteudoDoEnvio(payload: Record<string, unknown>): string {
   void _informativo;
   return jsonCanonico(resto);
 }
+
+/**
+ * T-0165 (O1): o push já transporta `observacao` (até 500) e `observacao_entrega` (até 500) separados; até existir coluna
+ * SQL dedicada em `vendedor.pedido`, junta os dois textos integrais na coluna `observacao` (`text`, sem corte de 500).
+ */
+export function combinarObservacoesParaPersistencia(
+  observacao: string | null | undefined,
+  observacaoEntrega: string | null | undefined,
+): string | null {
+  const pedido = observacao?.trim() ?? '';
+  const entrega = observacaoEntrega?.trim() ?? '';
+  return [pedido, entrega ? `Entrega: ${entrega}` : ''].filter(Boolean).join('\n') || null;
+}
