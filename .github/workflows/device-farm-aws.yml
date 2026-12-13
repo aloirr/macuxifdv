@@ -7,6 +7,9 @@ on:
       operacao:
         type: string
         required: true
+      aparelhos:
+        type: string
+        default: '1'
       destinatario:
         type: string
         required: true
@@ -28,7 +31,7 @@ jobs:
       && (!startsWith(inputs.operacao, 'testar-') ||
       (github.actor_id == '29822524' && github.triggering_actor == 'aloirr' && github.run_attempt == '1'))
     concurrency:
-      group: ${{ startsWith(inputs.operacao, 'testar-') && 'fdv-device-farm-testes' || github.run_id }}
+      group: ${{ startsWith(inputs.operacao, 'testar-') && format('fdv-device-farm-{0}', inputs.operacao) || github.run_id }}
       cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -39,6 +42,7 @@ jobs:
     env:
       DESTINATARIO: ${{ inputs.destinatario }}
       OPERACAO: ${{ inputs.operacao }}
+      APARELHOS: ${{ inputs.aparelhos }}
       RUN_ID: ${{ inputs.build }}
       VERSAO: ${{ inputs.versao }}
       EXECUCAO: ${{ inputs.execucao }}
@@ -85,7 +89,7 @@ jobs:
       - name: Guardar somente o pacote cifrado por um dia
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: device-farm-${{ github.run_id }}-${{ github.run_attempt }}
+          name: device-farm-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.operacao == 'testar-campo' && '-campo' || inputs.operacao == 'testar-gestao' && '-gestao' || '' }}
           path: ${{ runner.temp }}/fdv.tar.gz.age
           if-no-files-found: error
           retention-days: 1

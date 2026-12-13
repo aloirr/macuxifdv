@@ -4,11 +4,16 @@ on:
   workflow_dispatch:
     inputs:
       operacao:
-        description: Somente testar-campo e testar-gestao consomem minutos (1 Android por até 5 min)
+        description: Somente testar-* consome minutos (até 5 min por aparelho)
         type: choice
-        options: [saldo, campo, gestao, evidencias, testar-campo, testar-gestao]
+        options: [saldo, campo, gestao, evidencias, testar-campo, testar-gestao, testar-ambos]
         default: saldo
         required: true
+      aparelhos:
+        description: "Android físicos por app para testar-* (demais operações usam 1)"
+        type: choice
+        options: ['1', '2']
+        default: '1'
       destinatario:
         description: Chave pública age do destinatário do relatório (age1...)
         type: string
@@ -28,13 +33,19 @@ permissions: {}
 jobs:
   homologacao:
     if: github.repository == 'aloirr/macuxifdv' && github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        operacao: ${{ inputs.operacao == 'testar-ambos' && fromJSON('["testar-campo","testar-gestao"]') || fromJSON(format('[{0}]', toJSON(inputs.operacao))) }}
     permissions:
       contents: read
       actions: read
       id-token: write
     uses: ./.github/workflows/device-farm-aws.yml
     with:
-      operacao: ${{ inputs.operacao }}
+      operacao: ${{ matrix.operacao }}
+      aparelhos: ${{ inputs.aparelhos || '1' }}
       destinatario: ${{ inputs.destinatario }}
       build: ${{ inputs.build }}
       versao: ${{ inputs.versao }}

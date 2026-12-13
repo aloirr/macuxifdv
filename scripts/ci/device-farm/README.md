@@ -31,31 +31,33 @@ gh workflow run device-farm.yml --ref main -f operacao=saldo \
 
 1. **saldo** consulta `GetAccountSettings` e mostra os minutos de avaliação restantes e o total concedido. Saldo zero é válido. Se a AWS omitir a franquia ou a conta divergir, o job falha. O saldo é uma consulta instantânea e pode variar entre chamadas.
 2. **campo** ou **gestao** exige `build` e `versao`. Escolha uma execução manual verde de `android-build.yml` no main ou na tag da versão, com perfil `homologacao`. O job envia apenas o APK Homolog da variante selecionada e registra SHA-256 e ARN após o processamento pela AWS. O APK fica no projeto, sujeito à retenção do serviço.
-3. **evidencias** exige `execucao`, o ARN de uma execução já concluída nesse projeto. Use apenas dados fictícios. As imagens e os vídeos entram no pacote cifrado. O fluxo não inclui logs do aparelho nem URLs pré-assinadas.
+3. **evidencias** exige `execucao`, o ARN de uma execução já concluída nesse projeto. O fluxo procura o ARN completo em ListRuns do projeto e exige o estado COMPLETED. Use apenas dados fictícios. As imagens e os vídeos entram no pacote cifrado. O fluxo não inclui logs do aparelho nem URLs pré-assinadas.
 4. **testar-campo** ou **testar-gestao** usa os mesmos parâmetros e verificações de origem de **campo** ou **gestao**. Antes de executar, confirme que o APK usa homologação e dados fictícios. A operação envia o arquivo verificado pelo GitHub e agenda o teste apenas com o identificador desse envio. Não seleciona um upload pelo nome. Se GetUpload falhar, usa ListUploads no mesmo projeto e confere o ARN completo.
+5. **testar-ambos** dispara Campo e Gestão em paralelo, com os mesmos parâmetros de build e versão. Cada app tem seu próprio relatório cifrado e uma falha em um deles não cancela o outro.
 
-### Teste inicial em aparelho
+### Testes em aparelhos
 
-Só o titular `aloirr` pode disparar um teste em `main`. Uma automação autenticada como esse titular também pode dispará-lo. Não compartilhe seu token. O GitHub serializa os pedidos e o script recusa outra rodada enquanto houver uma execução ativa no projeto. O teste usa um único Android físico, grava vídeo e gera 40 eventos automáticos com o teste integrado da AWS (BUILTIN_FUZZ). O limite do job é cinco minutos. O teste não preenche credenciais nem percorre um roteiro de usuário autenticado.
+Só o titular `aloirr` pode disparar um teste em `main`. Uma automação autenticada como esse titular também pode dispará-lo. Não compartilhe seu token. O GitHub serializa pedidos por aplicativo. O projeto admite uma rodada de Campo e uma de Gestão simultâneas. O script verifica as execuções ativas antes e depois do envio. Ele recusa outra rodada do mesmo aplicativo ou uma execução ativa desconhecida.
 
-Com a chave criada acima, ajuste as variáveis BUILD e VERSAO para o APK de homologação aprovado e execute uma variante por vez.
+Escolha `aparelhos=1` (padrão) ou `aparelhos=2` por aplicativo. Para testar os dois apps em até quatro Android físicos, use o comando abaixo com a versão e o build aprovados. A AWS pode enfileirar os testes de acordo com a disponibilidade e as cotas da conta. Cada aparelho grava vídeo e recebe 40 eventos automáticos pelo BUILTIN_FUZZ, com limite de cinco minutos por aparelho. A rodada de quatro aparelhos pode usar 20 minutos de teste. O teste não preenche credenciais nem percorre um roteiro de usuário autenticado.
 
 ```bash
-gh workflow run device-farm.yml --ref main -f operacao=testar-campo \
+gh workflow run device-farm.yml --ref main -f operacao=testar-ambos -f aparelhos=2 \
   -f build="$BUILD" -f versao="$VERSAO" -f destinatario="$(age-keygen -y "$pasta/identidade")"
 ```
 
-O relatório cifrado informa o ARN do teste. O sucesso no Actions confirma o agendamento. Aguarde a conclusão no Device Farm para solicitar `evidencias`. Para consultar novamente o ARN, faça novo disparo manual com os mesmos dados. O fluxo procura o teste pelo nome derivado da variante, versão e build e reutiliza o registro enquanto a AWS o mantiver. Reexecuções do mesmo job ficam bloqueadas e a CLI não repete o pedido de agendamento automaticamente.
+O relatório cifrado informa o ARN do teste. O sucesso no Actions confirma o agendamento. Aguarde a conclusão no Device Farm para solicitar `evidencias` com cada ARN separadamente. Para consultar novamente o ARN e o resultado, faça novo disparo manual com os mesmos dados. O fluxo procura o teste pela variante, versão, build e quantidade de aparelhos e reutiliza o registro enquanto a AWS o mantiver. Os nomes anteriores continuam válidos para um aparelho. Mudar a quantidade inicia uma rodada diferente e pode consumir minutos. Reexecuções do mesmo job ficam bloqueadas e a CLI não repete o pedido de agendamento automaticamente.
 
-Como o repositório é público, o relatório de qualquer operação, inclusive saldo, vai apenas no arquivo cifrado `fdv.tar.gz.age`, disponível por um dia. Informe somente a chave pública em `destinatario`. Para ler o pacote, substitua `ID` pelo número da execução concluída deste workflow. Se a chave local for perdida, o conteúdo não poderá ser recuperado.
+Como o repositório é público, o relatório de qualquer operação, inclusive saldo, vai apenas no arquivo cifrado `fdv.tar.gz.age`, disponível por um dia. Informe somente a chave pública em `destinatario`. Para ler o pacote, substitua `ID` pelo número da execução concluída deste workflow. Para as operações de teste, defina SUFIXO como `-campo` ou `-gestao` e use um diretório de saída distinto por app. Para as outras operações, deixe SUFIXO vazio. Se a chave local for perdida, o conteúdo não poderá ser recuperado.
 
 ```bash
 execucao=ID
 tentativa=$(gh api "repos/aloirr/macuxifdv/actions/runs/$execucao" --jq .run_attempt)
-gh run download "$execucao" -n "device-farm-$execucao-$tentativa" -D "$pasta"
-age -d -i "$pasta/identidade" -o "$pasta/fdv.tar.gz" "$pasta/fdv.tar.gz.age" &&
-tar -xzf "$pasta/fdv.tar.gz" -C "$pasta" &&
-cat "$pasta/evidencias-fdv/relatorio.txt"
+saida=$(mktemp -d "$pasta/pacote-XXXXXX")
+gh run download "$execucao" -n "device-farm-$execucao-$tentativa${SUFIXO:-}" -D "$saida" &&
+age -d -i "$pasta/identidade" -o "$saida/fdv.tar.gz" "$saida/fdv.tar.gz.age" &&
+tar -xzf "$saida/fdv.tar.gz" -C "$saida" &&
+cat "$saida/evidencias-fdv/relatorio.txt"
 ```
 
 O fluxo exige pelo menos 60 minutos de avaliação antes do envio para teste e verifica o saldo novamente antes de agendar. Essa margem reduz o risco de cobrança. A AWS não oferece uma trava de gastos em ScheduleRun e outras execuções da conta podem consumir saldo durante a fila. A função continua proibida de abrir sessão remota, comprar ou renovar planos. Para suspender novos testes, restaure a política anterior na pilha e suspenda os disparos. A alteração de política não interrompe um teste em andamento.
