@@ -282,13 +282,16 @@ export function Panel({ title, aside, children, className, label }: { title?: Re
 export const CLASSE_ZEBRA_TABELA =
   '[&_tbody>tr]:bg-surface [&_tbody>tr]:transition-colors [&_tbody>tr:nth-child(even)]:bg-[var(--color-linha-alternada,#FBFAF8)] [&_tbody>tr:hover]:bg-ground [&_tbody>tr:hover>td:first-child]:shadow-[inset_3px_0_0_0_var(--color-grafico)]';
 
-/** Moldura opcional de tabela solta (fora de `Panel`/`section` que já possui borda própria); preserva rolagem horizontal em 390–641 px (ACH-3B-04). */
-export const CLASSE_MOLDURA_TABELA = 'min-w-0 max-w-full overflow-x-auto overflow-y-hidden rounded-lg border border-line bg-surface';
+/** Contêiner de rolagem horizontal das tabelas (`TableScroll` e `TabelaDados`), evitando estouro lateral em 390–641 px (ACH-3B-04). */
+export const CLASSE_ROLAGEM_TABELA = 'w-full min-w-0 max-w-full overflow-x-auto';
+
+/** Moldura opcional de tabela solta (fora de `Panel`/`section` que já possui borda própria); evita `overflow-hidden` travando rolagem horizontal em 390–641 px (ACH-3B-04). */
+export const CLASSE_MOLDURA_TABELA = 'overflow-y-hidden rounded-lg border border-line bg-surface';
 
 export function TableScroll({ children, minWidth }: { children: ReactNode; minWidth: number }) {
   const pronta = tabelaPronta(children);
   return (
-    <div className={cx('w-full min-w-0 max-w-full overflow-x-auto rounded-lg', CLASSE_ZEBRA_TABELA)}>
+    <div className={cx(CLASSE_ROLAGEM_TABELA, 'rounded-lg', CLASSE_ZEBRA_TABELA)}>
       {pronta ? (
         cloneElement(pronta, { style: estiloDaTabela(minWidth, pronta.props.style) })
       ) : (

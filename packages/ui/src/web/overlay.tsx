@@ -109,12 +109,13 @@ const MAX_LARGURA: Record<LarguraDoDialog, string> = {
 
 /**
  * Classes da caixa do popup; até 640 px é folha na largura toda. A janela de cadastro, até 640 px, é tela
- * cheia abaixo do topo de 52 px (sem cantos nem sombra; `h-dvh max-h-full` mantém o rodapé à vista com o teclado
- * do celular aberto sem ultrapassar o véu que inicia em `top-[52px]`).
+ * cheia abaixo do topo fixo do FDV (`CabecalhoBko`, `h-16` = `64 px`, preservando 100% do cabeçalho Azul noite,
+ * dos botões de `44 px` e da área de proteção da logo; sem cantos nem sombra; `h-dvh max-h-full` mantém o rodapé
+ * à vista com o teclado do celular aberto sem ultrapassar o véu que inicia em `top-16`).
  */
 export function classesDoDialog(largura: LarguraDoDialog = 'padrao'): string {
   if (largura === 'janela-media' || largura === 'janela-grande')
-    return `flex h-dvh max-h-full w-full flex-col overflow-hidden rounded-none bg-surface shadow-none outline-none ${MAX_LARGURA[largura]} min-[641px]:h-auto min-[641px]:max-h-[calc(100dvh-52px-4rem)] min-[641px]:rounded-2xl min-[641px]:shadow-xl`;
+    return `flex h-dvh max-h-full w-full flex-col overflow-hidden rounded-none bg-surface shadow-none outline-none ${MAX_LARGURA[largura]} min-[641px]:h-auto min-[641px]:max-h-[calc(100dvh-64px-4rem)] min-[641px]:rounded-2xl min-[641px]:shadow-xl`;
   return `flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-surface shadow-xl outline-none ${MAX_LARGURA[largura]} sm:rounded-2xl`;
 }
 

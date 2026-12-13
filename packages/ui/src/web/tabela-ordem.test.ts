@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { LARGURA_COLUNA_ACOES, ariaSortDaColuna, ordemInicialDaTabela, ordenarLinhas, proximaOrdem, type ColunaOrdenavel } from './tabela-dados';
 import { colunasDaListaCadastro, ordemInicialDaListaCadastro } from './lista-cadastro';
 import { TabelaDados } from './tabela-dados-componente';
-import { Badge, CLASSE_MOLDURA_TABELA, CLASSE_ZEBRA_TABELA, TableScroll, td, th, thNum } from './ui';
+import { Badge, CLASSE_MOLDURA_TABELA, CLASSE_ROLAGEM_TABELA, CLASSE_ZEBRA_TABELA, TableScroll, td, th, thNum } from './ui';
 
 interface Linha {
   nome: string;
@@ -227,10 +227,12 @@ describe('T-0235: Tabela Padrão Modelo 1 — Corporativo Denso em TabelaDados, 
     expect(html.replace(/<[^>]+>/g, '')).toBe('Ativo');
   });
 
-  it('ACH-3B-04: TabelaDados e CLASSE_MOLDURA_TABELA mantêm min-w-0 max-w-full overflow-x-auto sem overflow-hidden travando rolagem em 390–641 px', () => {
+  it('ACH-3B-04: TabelaDados reutiliza CLASSE_ROLAGEM_TABELA e compõe CLASSE_MOLDURA_TABELA sem duplicar rolagem nem colidir rounded', () => {
+    expect(CLASSE_ROLAGEM_TABELA).toBe('w-full min-w-0 max-w-full overflow-x-auto');
     const classesMoldura = CLASSE_MOLDURA_TABELA.split(/\s+/);
-    expect(classesMoldura).toEqual(expect.arrayContaining(['min-w-0', 'max-w-full', 'overflow-x-auto', 'overflow-y-hidden']));
+    expect(classesMoldura).toEqual(expect.arrayContaining(['overflow-y-hidden', 'rounded-lg', 'border', 'border-line', 'bg-surface']));
     expect(classesMoldura).not.toContain('overflow-hidden');
+    expect(classesMoldura).not.toContain('overflow-x-auto');
 
     for (const comMoldura of [false, true]) {
       const html = renderToStaticMarkup(
@@ -244,8 +246,19 @@ describe('T-0235: Tabela Padrão Modelo 1 — Corporativo Denso em TabelaDados, 
         }),
       );
       expect(html).toContain('class="@container/tabela w-full min-w-0 max-w-full"');
-      expect(html).toContain('w-full min-w-0 max-w-full overflow-x-auto');
-      expect(html).not.toContain('overflow-hidden');
+      const wrapperMatch = html.match(/<div class="@container\/tabela w-full min-w-0 max-w-full"><div class="([^"]+)">/);
+      expect(wrapperMatch).not.toBeNull();
+      const classesWrapper = wrapperMatch![1]!.split(/\s+/);
+      expect(classesWrapper).toEqual(expect.arrayContaining(CLASSE_ROLAGEM_TABELA.split(/\s+/)));
+      expect(new Set(classesWrapper).size).toBe(classesWrapper.length);
+      expect(classesWrapper).not.toContain('overflow-hidden');
+      if (comMoldura) {
+        expect(classesWrapper).toEqual(expect.arrayContaining(classesMoldura));
+        expect(classesWrapper).not.toContain('rounded-[10px]');
+      } else {
+        expect(classesWrapper).toContain('rounded-[10px]');
+        expect(classesWrapper).not.toContain('rounded-lg');
+      }
     }
   });
 });

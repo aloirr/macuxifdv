@@ -1,7 +1,7 @@
 import { createElement, type ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import { estiloDaTabela, tabelaPronta } from './tabela';
-import { TableScroll } from './ui';
+import { CLASSE_ROLAGEM_TABELA, TableScroll } from './ui';
 
 describe('TableScroll: tabela pronta ou miolo', () => {
   it('um <table> pronto como único filho é reaproveitado (sem tabela dentro de tabela)', () => {
@@ -50,10 +50,11 @@ describe('TableScroll: árvore final (sem react-dom; o componente chamado como f
     expect(miolo.map((m) => m.type)).toEqual(['thead', 'tbody']);
   });
 
-  it('ACH-3B-04: wrapper do TableScroll usa w-full min-w-0 max-w-full overflow-x-auto sem margem negativa -mx-1', () => {
+  it('ACH-3B-04: wrapper do TableScroll reutiliza CLASSE_ROLAGEM_TABELA sem margem negativa -mx-1 nem classes duplicadas', () => {
     const raiz = TableScroll({ children: [createElement('thead', { key: 'h' }), createElement('tbody', { key: 'b' })], minWidth: 720 }) as unknown as No;
     const classes = String(raiz.props.className).split(/\s+/);
-    expect(classes).toEqual(expect.arrayContaining(['w-full', 'min-w-0', 'max-w-full', 'overflow-x-auto']));
+    expect(classes).toEqual(expect.arrayContaining(CLASSE_ROLAGEM_TABELA.split(/\s+/)));
     expect(classes).not.toContain('-mx-1');
+    expect(new Set(classes).size).toBe(classes.length);
   });
 });
