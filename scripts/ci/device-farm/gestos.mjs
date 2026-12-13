@@ -30,11 +30,6 @@ export function gestos(enviar, post, esperar) {
     rota: (pacote, caminho) => comando('deepLink', destino(pacote, caminho)),
     zoom: async id => comando('pinchOpenGesture', { elementId: await elemento(id), percent: 0.55 }),
     segure: async (id, duration) => comando('longClickGesture', { elementId: await elemento(id), duration }),
-    marcado: async id => {
-      const estado = await enviar('GET', await esperar(id) + '/attribute/checked');
-      if (!['true', 'false'].includes(String(estado))) throw Error('Controle sem estado.');
-      return String(estado) === 'true';
-    },
     async toques(id, n) {
       const r = await retangulo(id);
       const actions = [{ type: 'pointerMove', duration: 0, x: Math.floor(r.x + r.width / 2), y: Math.floor(r.y + r.height / 2) }];

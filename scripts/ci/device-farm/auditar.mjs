@@ -71,19 +71,21 @@ export async function auditar(d, config, registrar, relatorio) {
           if (await d.procurar(a)) await executar(b);
           else relatorio.condicionais.push({ caso, passo });
           break;
-        case 'offline': offline(a); break;
-        case 'sem-sinal':
-          if (await d.marcado(a)) throw Error('Estado inicial inesperado.');
-          try {
-            await d.tocar(a);
-            if (!await d.marcado(a)) throw Error('Modo sem sinal indisponível.');
-            await executar(b);
-          } finally {
-            if (await d.pacote() !== pacote) throw Error('Foco perdido.');
-            if (await d.marcado(a)) await d.tocar(a);
-            if (await d.marcado(a)) throw Error('Restauração pendente.');
+        case 'offline': {
+          offline(a);
+          if (!b) break;
+          // A interface sozinha não comprova rede. Exigir novo GET interrompido ou
+          // respondido pelo HTTPS da sessão antes de aceitar a respectiva imagem.
+          const chave = a ? 'interrompidas' : 'respondidas';
+          const antes = config.consultasVersao[chave];
+          await d.tocar(b);
+          const ate = Math.min(limite ?? Infinity, Date.now() + 6500);
+          while (config.consultasVersao[chave] === antes) {
+            if (Date.now() >= ate) throw Error('Consulta de versão não comprovada.');
+            await pausa(100);
           }
           break;
+        }
         case 'foto':
           await registrar(caso + '-' + a, b, 6500, rota, caso);
           break;
