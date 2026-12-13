@@ -96,7 +96,7 @@ describe('textos', () => {
       aviso: null,
     });
     const semSinal = desenhoBotaoSincronizar({ semSinal: true, sincronizadoEm: null, naFila: 3 });
-    expect(semSinal).toEqual({ rotulo: 'Sem sinal', situacao: 'Ainda não sincronizado · 3 na fila', tom: 'neutro', aviso: 'Desligue o modo sem sinal para sincronizar' });
+    expect(semSinal).toEqual({ rotulo: 'Sem sinal', situacao: 'Ainda não sincronizado · 3 na fila', tom: 'neutro', aviso: 'Verifique sua conexão.' });
     // o rótulo cabe numa linha do botão (o Button corta em uma linha)
     expect(semSinal.rotulo.length).toBeLessThanOrEqual(12);
   });
@@ -111,7 +111,7 @@ describe('textos', () => {
     expect(desenhoBotaoSincronizar({ ...base, naFila: 2, avisoDados: 'Sincronize para ver as vendas' }).situacao).toBe('Sincronize para ver as vendas · 2 na fila');
     // sem sinal: o motivo continua na linha própria e o aviso de dados na linha de situação
     const semSinal = desenhoBotaoSincronizar({ ...base, semSinal: true, avisoDados: 'Dados de 06/11, 6h28' });
-    expect(semSinal).toMatchObject({ rotulo: 'Sem sinal', tom: 'atencao', aviso: 'Desligue o modo sem sinal para sincronizar' });
+    expect(semSinal).toMatchObject({ rotulo: 'Sem sinal', tom: 'atencao', aviso: 'Verifique sua conexão.' });
     // sem texto (null, undefined, vazio), nada muda; o aviso não repete "Sincronizar" (o botão logo acima já diz)
     for (const avisoDados of [null, undefined, '', '   ']) {
       expect(desenhoBotaoSincronizar({ ...base, avisoDados })).toEqual(desenhoBotaoSincronizar(base));
@@ -140,7 +140,7 @@ describe('textos', () => {
   it('rodapé das listas', () => {
     expect(rodapeAtualizacao(null)).toBe('Puxe para sincronizar');
     expect(rodapeAtualizacao(INICIO, 'America/Manaus')).toBe('Atualizado às 11:00 · puxe para sincronizar');
-    // modo sem sinal: só a hora, sem convidar a puxar (o puxar não sincroniza)
+    // sem conexão: só a hora, sem convidar a puxar (o puxar não sincroniza)
     expect(rodapeAtualizacao(INICIO, 'America/Manaus', { semSinal: true })).toBe('Atualizado às 11:00');
     expect(rodapeAtualizacao(null, 'America/Manaus', { semSinal: true })).toBe('Ainda não sincronizado');
     expect(rodapeAtualizacao(undefined, 'America/Manaus', { semSinal: true })).toBe('Ainda não sincronizado');
@@ -342,11 +342,19 @@ describe('desenhoSeloAtualizacao — R-20261120-062537: sem "Atualizando…" nem
     expect(desenhoSeloAtualizacao({ ...base, atualizadoEm: null })).toMatchObject({ texto: 'Sincronizar', rotuloAcessivel: 'Ainda não sincronizado' });
   });
 
-  it('sem sinal; com o modo ligado o toque abre o Perfil', () => {
-    const modo = desenhoSeloAtualizacao({ ...base, modoSemSinal: true });
-    expect(modo).toMatchObject({ estado: 'sem_sinal', texto: 'Sem sinal', tom: 'atencao', icone: 'alert', acao: 'perfil' });
-    expect(modo.rotuloAcessivel).toBe('Sem sinal. A lista mostra o que está no aparelho, atualizado às 11:00.');
-    expect(desenhoSeloAtualizacao({ ...base, semRede: true })).toMatchObject({ estado: 'sem_sinal', acao: 'sincronizar' });
+  it.each([
+    { modoSemSinal: false, semRede: true },
+    { modoSemSinal: true, semRede: false },
+    { modoSemSinal: true, semRede: true },
+  ])('RN-CORE-23: o toque tenta sincronizar mesmo sem sinal (%o)', (sinal) => {
+    const selo = desenhoSeloAtualizacao({ ...base, ...sinal });
+    expect(selo).toMatchObject({
+      estado: 'sem_sinal', texto: 'Sem sinal', tom: 'atencao', icone: 'alert',
+      acao: 'sincronizar', dica: 'Tenta sincronizar',
+    });
+    expect(selo.rotuloAcessivel).toBe('Sem sinal. A lista mostra o que está no aparelho, atualizado às 11:00.');
+    expect(desenhoSeloAtualizacao({ ...base, ...sinal, atualizadoEm: null }).rotuloAcessivel)
+      .toBe('Sem sinal. A lista mostra o que está no aparelho, ainda não sincronizado.');
   });
 
   it('o kit não tem mais os textos "Atualizando…" e "Sem resposta" do selo', () => {

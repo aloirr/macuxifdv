@@ -38,7 +38,7 @@ export interface ValorSincronizacao {
   naFila: number;
   /** O motor está sincronizando (qualquer motivo). */
   sincronizando: boolean;
-  /** Modo sem sinal ligado. */
+  /** Sem conexão. */
   semSinal: boolean;
   /** Fuso do tenant (exibição da hora). */
   tz: string;
@@ -208,23 +208,22 @@ function AnelSegurar({ cor, progresso }: { cor: string; progresso: number }) {
  * no Campo, a hora fica só no Início.
  *
  * Desenho: pílula de 32 dp (alvo de 44 dp com `hitSlop`), borda `line` e fundo `surface`; em "Sem sinal", fundo
- * `warningBg` e texto `warningInk` semibold. Com o modo sem sinal ligado, o toque abre o Perfil (`onAbrirPerfil`).
+ * `warningBg` e texto `warningInk` semibold. O toque tenta sincronizar.
  */
 export function SeloAtualizacao({
   testID = 'selo-atualizacao',
   semRede = false,
   onSincronizar,
-  onAbrirPerfil,
   atualizadoEm,
   tz,
   sobreFaixa = false,
 }: {
   testID?: string;
-  /** Aparelho sem rede (o modo sem sinal vem do provider). */
+  /** Falha de rede detectada na tela. */
   semRede?: boolean;
   /** Mesmo efeito do puxar para baixo (a tela passa `auto.puxar` + nova tentativa da consulta). */
   onSincronizar: () => void;
-  /** Modo sem sinal ligado: abre o Perfil. Sem ele, o toque tenta sincronizar. */
+  /** @deprecated Mantido para telas antigas. O selo sempre chama onSincronizar. */
   onAbrirPerfil?: () => void;
   /** Hora da última sincronização, quando não há provider (testes de tela). */
   atualizadoEm?: number | string | null;
@@ -244,7 +243,6 @@ export function SeloAtualizacao({
   });
   const atencao = d.tom === 'atencao';
   const cor = atencao ? colors.warningInk : sobreFaixa ? colors.faixaSub : colors.ink2;
-  const acao = d.acao === 'perfil' && !onAbrirPerfil ? 'sincronizar' : d.acao;
   return (
     <Pressionavel
       testID={testID}
@@ -252,7 +250,7 @@ export function SeloAtualizacao({
       accessibilityLabel={d.rotuloAcessivel}
       accessibilityHint={d.dica}
       hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-      onPress={() => (acao === 'perfil' ? onAbrirPerfil?.() : onSincronizar())}
+      onPress={() => onSincronizar()}
       style={[styles.selo, sobreFaixa && styles.seloFaixa, atencao && styles.seloAtencao]}>
       <Icon name={d.icone} size={14} color={cor} />
       <Text style={[t.small, styles.seloTexto, { color: cor }, atencao && { ...fonte.semibold }]} numberOfLines={1} testID={`${testID}-texto`}>

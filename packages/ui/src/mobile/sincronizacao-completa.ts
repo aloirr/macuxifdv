@@ -26,7 +26,7 @@ export const AVISO_INTERVALO_MS = 5_000;
 
 /** Linha abaixo da situação: em repouso e enquanto segura. */
 export const DICAS_SEGURAR = {
-  repouso: 'Segure 10 s para a sincronização completa',
+  repouso: 'Segure 10 s para atualizar tudo',
   segurando: 'Solte antes para atualizar só pedidos e clientes',
 } as const;
 
