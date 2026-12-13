@@ -66,9 +66,9 @@ export const rotaMonitor: RotaModulo = {
       );
       const { rows: extras } = await db.query<{ presos: number; retidos: number; parados_desde: Date | null }>(
         `select count(*) filter (where estado = 'enviado' and tentativas >= $2)::int as presos,
-                count(*) filter (where retencao_codigo is not null)::int as retidos,
+                count(*) filter (where retencao_codigo in ('mapeamento_ausente', 'mapeamento_ambiguo'))::int as retidos,
                 least(min(coalesce(enviado_em, aprovado_em)) filter (where estado = 'enviado' and tentativas >= $2),
-                      min(aprovado_em) filter (where retencao_codigo is not null)) as parados_desde
+                      min(aprovado_em) filter (where retencao_codigo in ('mapeamento_ausente', 'mapeamento_ambiguo'))) as parados_desde
            from integracao.pedido_fila_erp where tenant_id = $1 and deleted_at is null`,
         [tenantId, parametros.tentativasAlertaPedido],
       );

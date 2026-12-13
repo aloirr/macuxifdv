@@ -393,7 +393,18 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
           corpoTexto: JSON.stringify({
             itens: [
               { id: 'nf-homol', external_id: `${P}-NF-H`, cliente_external_id: `${P}-CLI-ERP-1`, numero: '1', serie: '1', ambiente: 'homologacao', conta_como_real: false, emitida_em: AGORA.toISOString(), total_cents: 1000 },
-              { id: 'nf-prod', external_id: `${P}-NF-P`, cliente_external_id: `${P}-CLI-ERP-1`, numero: '4401', serie: '1', ambiente: 'producao', pedido_uuid: PEDIDO_UUID, emitida_em: AGORA.toISOString(), valor_total_cents: 19900 },
+              {
+                id: 'nf-prod',
+                external_id: `${P}-NF-P`,
+                cliente_external_id: `${P}-CLI-ERP-1`,
+                numero: '4401',
+                serie: '1',
+                ambiente: 'producao',
+                pedido_uuid: PEDIDO_UUID,
+                emitida_em: AGORA.toISOString(),
+                valor_total_cents: 19900,
+                itens: [{ sequencia: 1, produto_external_id: `${P}-SKU-1`, produto_codigo: `${P}-SKU-1`, produto_nome: 'Filtro', unidade: 'UN', quantidade: 2, preco_unitario_cents: 9950, total_cents: 19900 }],
+              },
             ],
             proximo_cursor: null,
             tem_mais: false,
@@ -547,6 +558,16 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
     expect(nf.status).toBe('sincronizado');
     expect(nf.itensLidos).toBe(2);
     expect(nf.lotesCriados).toHaveLength(1);
+    const chamadasNf = chamadasHttp.filter((c) => c.metodo === 'GET' && c.url.includes('/v1/notas-fiscais'));
+    expect(chamadasNf.length).toBeGreaterThanOrEqual(1);
+    expect(chamadasNf.every((c) => c.url.includes('incluir_itens=true'))).toBe(true);
+    const evNota = publicados.find((e) => e.nome === 'integracao.nota.atualizado@1');
+    expect(evNota?.payload).toMatchObject({
+      registro: {
+        external_id: `${P}-NF-P`,
+        itens: [{ sequencia: 1, produto_external_id: `${P}-SKU-1`, quantidade: 2, total_cents: 19900 }],
+      },
+    });
     const retorno = () => consumidor.consultarRetornoPedido(ctxConsumidor(), { pedidoUuid: PEDIDO_UUID });
     expect(await retorno()).toEqual({ status: 'repetido', estadoAtual: 'faturado_total' });
     const notas = await admin.query(`select numero_nf, itens_json from integracao.pedido_faturamento_nota
