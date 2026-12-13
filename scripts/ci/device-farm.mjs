@@ -9,6 +9,7 @@ import { setTimeout as esperar } from 'node:timers/promises';
 import { nomeDoBuild } from '../../apps/mobile/src/lib/nome-build.ts';
 import { commitDaTag, erroDaOrigem, VERSAO_APP } from './apk-origem.mjs';
 import { pacoteAppium } from './device-farm/pacote.mjs';
+import { saude } from './device-farm/roteiro.mjs';
 
 const conta = '883332786767';
 const prefixo = `arn:aws:devicefarm:us-west-2:${conta}:`;
@@ -39,7 +40,7 @@ export function parametros(e) {
   if (['campo', 'gestao'].includes(variante) && !run && /^[1-9]\d{0,19}$/.test(build ?? '') && VERSAO_APP.test(versao ?? '')) {
     const nome = nomeDoBuild(variante, 'homologacao', versao);
     // Preserva o nome das rodadas de um aparelho para reconhecer execuções anteriores.
-    const teste = testar ? nome + '-build-' + build + (appium ? '-appium-v1' : '') + (quantidade === '2' ? '-2x' : '') : null;
+    const teste = testar ? nome + '-build-' + build + (appium ? '-appium-v2' : '') + (quantidade === '2' ? '-2x' : '') : null;
     return { nome, teste, variante, appium, aparelhos: Number(quantidade), arquivo: join(e.RUNNER_TEMP, 'apk-fdv', nome + '.apk') };
   }
   throw new Error('Parâmetros incompatíveis com a operação de homologação.');
@@ -161,7 +162,7 @@ function agendar(farm, projeto, id, { teste: nome, aparelhos }, appArn, resumo, 
   resumo(`Teste inicial agendado: ${arnExecucao(run?.arn, id)}. Consulte as evidências após a conclusão.`);
 }
 
-export async function executar(plano, resumo, api = aws, arquivoAws = transferir, pausa = esperar, temporario = process.env.RUNNER_TEMP) {
+export async function executar(plano, resumo, api = aws, arquivoAws = transferir, pausa = esperar, temporario = process.env.RUNNER_TEMP, consultar = fetch) {
   const farm = (...args) => api('devicefarm', ...args);
   const { accountSettings } = farm('get-account-settings');
   resumo(franquia(accountSettings));
@@ -202,6 +203,10 @@ export async function executar(plano, resumo, api = aws, arquivoAws = transferir
   }
 
   if (plano.teste && jaAgendado(farm, projeto, id, plano.teste, resumo)) return;
+  if (plano.appium) {
+    const { falha } = await saude(consultar);
+    if (falha) throw new Error('Appium sem agendamento. Homologação com ' + falha + '.');
+  }
   const hash = createHash('sha256');
   for await (const parte of createReadStream(plano.arquivo)) hash.update(parte);
   const nome = plano.nome + '.apk';

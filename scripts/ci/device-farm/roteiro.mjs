@@ -34,15 +34,38 @@ export function appium(requisitar = fetch) {
     throw new Error('Elemento esperado ausente.');
   }
   return {
-    async abrir(app, udid, conceder) {
+    async abrir(app, udid, conceder, appId) {
       const { sessionId } = await post('', { capabilities: { alwaysMatch: {
         platformName: 'Android', 'appium:automationName': 'UiAutomator2',
         'appium:app': app, 'appium:udid': udid, 'appium:deviceName': 'Android',
         'appium:autoGrantPermissions': conceder, 'appium:noReset': false, 'appium:enforceAppInstall': true,
+        'appium:autoLaunch': conceder,
         'appium:newCommandTimeout': 90,
       } } });
       if (!sessionId) throw new Error('Appium sem sessão.');
       sessao = '/' + encodeURIComponent(sessionId);
+      // Na primeira abertura o Android pode assumir o foco antes de a Activity
+      // aparecer. Só lançar o APK após receber uma sessão que possa tratar o diálogo.
+      if (!conceder) await post('/execute/sync', { script: 'mobile: activateApp', args: [{ appId }] });
+    },
+    async dispensarNotificacoes(variante) {
+      const controlador = await mobile('getCurrentPackage');
+      if (!['com.android.permissioncontroller', 'com.google.android.permissioncontroller'].includes(controlador))
+        return false;
+      const nome = variante === 'campo' ? 'Macuxi Campo' : 'Macuxi Gestão';
+      // Uma única consulta vincula a mensagem e o botão à janela de permissão.
+      // Nunca procurar só por "Negar" ou fechar alertas desconhecidos.
+      // Em alguns Android o pacote é do Google e os recursos ainda são do AOSP.
+      const recurso = id => '@package="' + controlador + '" and (@resource-id="com.android.permissioncontroller:id/' +
+        id + '" or @resource-id="com.google.android.permissioncontroller:id/' + id + '")';
+      const mensagem = '//*[' + recurso('permission_message') +
+        ' and contains(@text,"' + nome + '") and (contains(@text,"notifications") or contains(@text,"notificações"))]';
+      const itens = await post('/elements', {
+        using: 'xpath', value: '//*[' + recurso('permission_deny_button') + ' and count(' + mensagem + ')=1]',
+      });
+      if (itens.length !== 1 || !itens[0][elemento]) return false;
+      await post('/element/' + encodeURIComponent(itens[0][elemento]) + '/click');
+      return true;
     },
     async fechar() {
       if (sessao) await enviar('DELETE', '');
@@ -96,16 +119,24 @@ async function navegar(d, variante, registrar, relatorio) {
   }
 }
 
-// Esta consulta mede somente a conectividade do host de teste, não a do telefone.
+// Mede a conexão do runner ou do host de teste, nunca a do telefone.
 export async function saude(requisitar = fetch) {
   const inicio = Date.now();
+  let http = null;
+  const resultado = falha => ({ http, ms: Date.now() - inicio, falha });
   try {
     const r = await requisitar('https://api-homolog.macuxifdv.com.br/v1/saude', {
       redirect: 'error', signal: AbortSignal.timeout(6000),
     });
-    return { http: r.status, ms: Date.now() - inicio };
-  } catch {
-    return { http: null, ms: Date.now() - inicio };
+    http = r.status;
+    if (http !== 200) return resultado('HTTP ' + http);
+    const dados = await r.json();
+    if (dados?.ok !== true || dados.servico !== 'macuxi-api') return resultado('resposta inválida');
+    return resultado(dados.dependencias?.banco === 'ok' ? null : 'banco indisponível');
+  } catch (erro) {
+    if (erro?.name === 'TimeoutError') return resultado('tempo esgotado');
+    if (['ENOTFOUND', 'EAI_AGAIN'].includes(erro?.cause?.code)) return resultado('falha de DNS');
+    return resultado(http === null ? 'sem conexão' : 'resposta inválida');
   }
 }
 
@@ -129,9 +160,13 @@ export async function dirigir(d, config, gravar, relatorio) {
     // sessão com permissões pré-concedidas. Não interage com ajustes do aparelho.
     if (observarPermissoes) {
       relatorio.etapa = 'primeira-abertura';
-      await d.abrir(app, udid, false);
+      await d.abrir(app, udid, false, pacote);
       let observada = false;
       for (let i = 0; i < 15; i++) {
+        if (!relatorio.notificacoesRecusadas && await d.dispensarNotificacoes(variante)) {
+          relatorio.notificacoesRecusadas = true;
+          continue;
+        }
         if (await d.procurar('aviso-localizacao-agora-nao')) {
           observada = true;
           await registrar('localizacao');
@@ -147,7 +182,7 @@ export async function dirigir(d, config, gravar, relatorio) {
         if (await d.procurar('login.entrar')) break;
         await pausa(400);
       }
-      relatorio.permissoesObservadas = observada;
+      relatorio.permissoesObservadas = observada || Boolean(relatorio.notificacoesRecusadas);
       await d.fechar();
     }
     inicio = Date.now();

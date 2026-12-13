@@ -38,7 +38,8 @@ function simular(t) {
     assert.ok(Object.hasOwn(dados, cmd), 'Operação proibida ' + cmd);
     return dados[cmd];
   }
-  const rodar = p => executar(p, l => resumo.push(l), api, async (...a) => envio.push(a), async () => {}, dir);
+  const saudavel = () => Response.json({ ok: true, servico: 'macuxi-api', dependencias: { banco: 'ok' } });
+  const rodar = (p, consultar = saudavel) => executar(p, l => resumo.push(l), api, async (...a) => envio.push(a), async () => {}, dir, consultar);
   return { dir, chamadas, dados, resumo, envio, rodar, agendamentos };
 }
 
@@ -353,8 +354,8 @@ test('reconfere a outra variante depois do upload para evitar exceder a capacida
 
 test('Appium mantém o controle do titular e separa reenvio, variante e quantidade do teste aleatório', () => {
   const e = { ...autorizado, ROTEIRO: 'appium' };
-  assert.match(parametros(e).teste, /-appium-v1$/);
-  assert.match(parametros({ ...e, APARELHOS: '2' }).teste, /-appium-v1-2x$/);
+  assert.match(parametros(e).teste, /-appium-v2$/);
+  assert.match(parametros({ ...e, APARELHOS: '2' }).teste, /-appium-v2-2x$/);
   for (const dif of [{ OPERACAO: 'campo' }, { OPERACAO: 'saldo' }, { GITHUB_RUN_ATTEMPT: '2' },
     { GITHUB_ACTOR_ID: '42' }, { ROTEIRO: '../outro' }, { APARELHOS: '3' }])
     assert.throws(() => parametros({ ...e, ...dif }));
@@ -388,6 +389,27 @@ for (const op of ['testar-campo', 'testar-gestao']) {
     assert.equal(s.agendamentos.length, 1);
   });
 }
+
+test('Appium verifica a homologação antes de enviar arquivos ou consumir minutos', async t => {
+  const s = preparar(t, { ROTEIRO: 'appium' });
+  const falhas = [
+    [() => { throw new TypeError('privado', { cause: { code: 'ENOTFOUND' } }); }, /DNS/],
+    [() => { throw new DOMException('privado', 'TimeoutError'); }, /tempo/],
+    [() => new Response('privado', { status: 503 }), /503/],
+    [() => new Response('privado'), /inválida/],
+    [() => Response.json({ ok: true, servico: 'outro', dependencias: { banco: 'ok' } }), /inválida/],
+    [() => Response.json({ ok: true, servico: 'macuxi-api', dependencias: { banco: 'falha' } }), /banco/],
+  ];
+  for (const [consultar, motivo] of falhas) {
+    await assert.rejects(s.rodar(s.plano, consultar), motivo);
+  }
+  assert.ok(!s.chamadas.includes('create-upload'));
+  assert.equal(s.agendamentos.length, 0);
+  assert.doesNotMatch(s.resumo.join(' '), /privado/);
+  s.dados['list-runs'].runs.push({ name: s.plano.teste, arn: run, status: 'COMPLETED' });
+  await s.rodar(s.plano, () => assert.fail('consulta de resultado dispensa API'));
+  assert.match(s.resumo.at(-1), /Já agendado/);
+});
 
 test('Appium recusa a especificação quando a AWS devolve outro tipo, sem agendar', async t => {
   const s = preparar(t, { ROTEIRO: 'appium' });
