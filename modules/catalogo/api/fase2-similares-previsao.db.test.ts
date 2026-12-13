@@ -11,7 +11,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { criarConsumidorEstoqueDoErp, criarConsumidorProdutoNoDoErp, ReferenciaAusenteErp } from './consumidores-erp';
 import { consultaEstoqueFilial } from './estoque-filial';
-import { consultaSimilaresProduto } from './similares';
+import { consultaSimilaresProduto, rotaSimilaresProduto } from './similares';
 import { sqlPullPreco } from './sync';
 
 const A = DOIS_TENANTS.A.tenantId;
@@ -224,4 +224,69 @@ describe.skipIf(semBanco())('Catálogo Fase 2 (T-0245) × Postgres real: similar
       expect(pullEst.sql).toContain('oc_quantidade_escala4');
     });
   });
+
+  it('A-2C-02 (RN-CORE-04, RN-CAT-06, RN-CAT-05): rota /produtos/:id/similares bloqueia cliente fora da carteira (403), respeita tabela ativa/vigente sem precoFallback e oculta preço do promotor', async () => {
+    expect(rotaSimilaresProduto.carteira).toBe('filtrar_no_dominio');
+    await emTransacao(async (db) => {
+      const CLIENTE_V1 = '30000000-0000-4000-8000-000000000001';
+      const CLIENTE_INATIVA = '30000000-0000-4000-8000-000000000002';
+      const TAB_ATIVA = '40000000-0000-4000-8000-000000000001';
+      const TAB_INATIVA = '40000000-0000-4000-8000-000000000002';
+
+      await db.query(`insert into catalogo.produto_similar (tenant_id, produto_id, similar_produto_id, ordem, motivo, ativo) values (plataforma.tenant_atual(), $1, $2, 1, 'Equiv 1', true), (plataforma.tenant_atual(), $1, $3, 2, 'Equiv 2', true)`, [PROD_BASE, PROD_SIM_1, PROD_SIM_2]);
+      await db.query(`insert into catalogo.tabela_preco (id, tenant_id, codigo, nome, ativo) values ($1, plataforma.tenant_atual(), 'TAB-SIM-AT', 'Ativa', true), ($2, plataforma.tenant_atual(), 'TAB-SIM-IN', 'Inativa', false)`, [TAB_ATIVA, TAB_INATIVA]);
+      await db.query(`insert into catalogo.cliente_tabela_preco (tenant_id, cliente_id, tabela_preco_id) values (plataforma.tenant_atual(), $1, $2), (plataforma.tenant_atual(), $3, $4)`, [CLIENTE_V1, TAB_ATIVA, CLIENTE_INATIVA, TAB_INATIVA]);
+      // Na tabela ativa: PROD_SIM_1 vigente (4186 cents); PROD_SIM_2 NÃO está na tabela (e tem preco_venda_cents=2490 no Core que NÃO pode vazar!)
+      await db.query(
+        `insert into catalogo.tabela_preco_item (tenant_id, tabela_preco_id, produto_id, filial_id, preco_cents, vigencia_inicio, vigencia_fim)
+         values (plataforma.tenant_atual(), $1, $2, $3, 4186, '2026-12-01T00:00:00Z', '2026-12-31T00:00:00Z'),
+                (plataforma.tenant_atual(), $4, $2, $3, 9999, null, null)`,
+        [TAB_ATIVA, PROD_SIM_1, FILIAL_1, TAB_INATIVA],
+      );
+
+      const consultarCore = vi.fn().mockResolvedValue({
+        clientes: [],
+        usuarios: [],
+        produtos: [
+          { id: PROD_SIM_1, sku: 'FIL-0195', nome: 'Filtro 1', marca: 'Mann', unidade: 'UN', preco_venda_cents: 2540, ativo: true },
+          { id: PROD_SIM_2, sku: 'FIL-0201', nome: 'Filtro 2', marca: 'Mahle', unidade: 'UN', preco_venda_cents: 2490, ativo: true },
+        ],
+      });
+
+      const chamarRota = (perfil: 'vendedor' | 'promotor', carteira: Set<string> | 'tenant', clienteId: string, agoraIso = '2026-12-10T12:00:00Z') =>
+        rotaSimilaresProduto.executar({
+          usuario: { id: 'u1', tenant_id: A, perfil },
+          params: { id: PROD_BASE },
+          query: { filial_id: FILIAL_1, cliente_id: clienteId },
+          parametros: () => ({}),
+          agora: () => new Date(agoraIso),
+          carteira: async () => carteira,
+          comTenant: async (fn: (d: unknown, t: unknown) => Promise<unknown>) => fn(db, { consultar: consultarCore }),
+        } as never);
+
+      // RN-CORE-04: Vendedor 2 (sem CLIENTE_V1 na carteira) recebe 403 FORA_DA_CARTEIRA
+      await expect(chamarRota('vendedor', new Set(['30000000-0000-4000-8000-000000000099']), CLIENTE_V1)).rejects.toMatchObject({
+        status: 403,
+        codigo: 'FORA_DA_CARTEIRA',
+      });
+
+      // RN-CAT-06: Vendedor 1 (dono da carteira) recebe 4186 no item da tabela ativa e NULL no item fora da tabela (sem precoFallback!)
+      const okV1 = (await chamarRota('vendedor', new Set([CLIENTE_V1]), CLIENTE_V1)) as { similares: Array<{ produto_id: string; preco_cents: number | null }> };
+      expect(okV1.similares.find((s) => s.produto_id === PROD_SIM_1)?.preco_cents).toBe(4186);
+      expect(okV1.similares.find((s) => s.produto_id === PROD_SIM_2)?.preco_cents).toBeNull();
+
+      // RN-CAT-06: vigência vencida -> preco_cents: null (sem precoFallback)
+      const vencida = (await chamarRota('vendedor', new Set([CLIENTE_V1]), CLIENTE_V1, '2027-01-05T12:00:00Z')) as { similares: Array<{ produto_id: string; preco_cents: number | null }> };
+      expect(vencida.similares.every((s) => s.preco_cents === null)).toBe(true);
+
+      // RN-CAT-06: cliente vinculado a tabela INATIVA -> preco_cents: null (sem precoFallback)
+      const tabInativa = (await chamarRota('vendedor', new Set([CLIENTE_INATIVA]), CLIENTE_INATIVA)) as { similares: Array<{ produto_id: string; preco_cents: number | null }> };
+      expect(tabInativa.similares.every((s) => s.preco_cents === null)).toBe(true);
+
+      // RN-CAT-05: promotor mesmo com cliente na carteira e tabela ativa recebe preco_cents: null
+      const promotor = (await chamarRota('promotor', new Set([CLIENTE_V1]), CLIENTE_V1)) as { similares: Array<{ produto_id: string; preco_cents: number | null }> };
+      expect(promotor.similares.every((s) => s.preco_cents === null)).toBe(true);
+    });
+  });
 });
+

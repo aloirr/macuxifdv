@@ -1113,3 +1113,82 @@ describe('GET|PUT /v1/catalogo/parametros — limite da Aplicação (RN-CAT-11)'
     expect(parametrosGravados).toEqual([]);
   });
 });
+
+describe('Regressão A-2C-01 e A-2C-05: cache em vitrine/hierarquia/filtros e ocultação imediata de inativos', () => {
+  it('A-2C-01: GET /produtos, /hierarquia e /filtros usam produtosEmCache() e a vitrine lê preço/saldo só dos itens da página', async () => {
+    let chamouProdutosDireto = 0;
+    let chamouEmCache = 0;
+    const precosRecebidos: number[] = [];
+    const saldosRecebidos: number[] = [];
+    const fabricaComEspiao: DependenciasRotas['repositorio'] = (ctx, db, tx) => {
+      const base = memoria.fabrica(ctx, db, tx);
+      return {
+        ...base,
+        async produtos() {
+          chamouProdutosDireto++;
+          return base.produtos();
+        },
+        async produtosEmCache() {
+          chamouEmCache++;
+          return base.produtos();
+        },
+        async precos(clienteId, produtoIds, filialId) {
+          precosRecebidos.push(produtoIds.length);
+          return base.precos(clienteId, produtoIds, filialId);
+        },
+        async saldos(produtoIds) {
+          saldosRecebidos.push(produtoIds.length);
+          return base.saldos(produtoIds);
+        },
+        async saldosPositivos(produtoIds) {
+          return base.saldos(produtoIds);
+        },
+      };
+    };
+    const { rota } = montar({ repositorio: fabricaComEspiao });
+    const v = await chamar<PaginaVitrine>(rota('GET', 'produtos'), usuario('vendedor'), { query: { customer_id: CLIENTE_VAREJO, limit: '3', offset: '0' } });
+    const h = await chamar<RespostaHierarquia>(rota('GET', 'hierarquia'), usuario('vendedor'));
+    const f = await chamar<FiltrosCatalogo>(rota('GET', 'filtros'), usuario('vendedor'));
+    expect(v.status).toBe(200);
+    expect(v.corpo.items).toHaveLength(3);
+    expect(h.status).toBe(200);
+    expect(f.status).toBe(200);
+    expect(f.corpo.brands.length).toBeGreaterThan(0);
+    expect(chamouProdutosDireto).toBe(0);
+    expect(chamouEmCache).toBe(3);
+    // Vitrine paginou antes de carregar preço e saldo completo (apenas os 3 itens da página)
+    expect(precosRecebidos).toEqual([3]);
+    expect(saldosRecebidos).toEqual([3]);
+  });
+
+  it('A-2C-05 (RN-CAT-01): produto recém-inativado no Core desaparece imediatamente da busca online e dispara aposGravar', async () => {
+    const inativados = new Set<string>();
+    const descartes: string[] = [];
+    const cafeId = idProdutoDemo('CAF-500');
+    const fabrica: DependenciasRotas['repositorio'] = (ctx, db, tx) => {
+      const base = memoria.fabrica(ctx, db, tx);
+      return {
+        ...base,
+        async produtosEmCache() {
+          // Simula retrato em RAM que ainda tem o produto como ativo: true
+          return base.produtos();
+        },
+        async ativosNoCore(ids) {
+          return new Set(ids.filter((id) => !inativados.has(id)));
+        },
+      };
+    };
+    const { rota } = montar({ repositorio: fabrica, aposGravar: (t) => descartes.push(t) });
+    const antes = await chamar<RespostaBusca>(rota('GET', 'busca'), usuario('vendedor'), { query: { q: 'CAF-500' } });
+    expect(antes.status).toBe(200);
+    expect(antes.corpo.total).toBe(1);
+    // Inativa no Core sem invalidar o retrato manualmente
+    inativados.add(cafeId);
+    const depois = await chamar<RespostaBusca>(rota('GET', 'busca'), usuario('vendedor'), { query: { q: 'CAF-500' } });
+    expect(depois.status).toBe(200);
+    expect(depois.corpo.total).toBe(0);
+    expect(depois.corpo.items).toEqual([]);
+    expect(descartes).toEqual([TENANT_A]);
+  });
+});
+

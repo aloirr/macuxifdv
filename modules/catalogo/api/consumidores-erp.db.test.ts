@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { manifest } from '../manifest';
 import { criarConsumidorTabelaEscalonadaDoErp, criarConsumidorCatalogoNoDoErp, criarConsumidorEstoqueDoErp, criarConsumidorPrecoDoErp, criarConsumidorProdutoNoDoErp, ReferenciaAusenteErp, type ResolverFilial, type ResolverProdutos } from './consumidores-erp';
 import { moduloApi } from './index';
+import { criarRepositorioPostgres, esquecerRetratoCatalogo, SEM_MARCAS } from './repositorio-postgres';
 
 const A = DOIS_TENANTS.A;
 const B = DOIS_TENANTS.B;
@@ -805,4 +806,26 @@ describe.skipIf(semBanco())('Catálogo T-0066 × Postgres: consumidores de preç
       concB,
     );
   });
+
+  it('A-2C-05: consumidor de integracao.produto.atualizado@1 (inativação) invalida o retrato do catálogo do tenant imediatamente', async () => {
+    esquecerRetratoCatalogo();
+    let ativo = true;
+    const lerRetrato = async () => {
+      const ctx = { usuario: { id: 'u1', tenant_id: A.tenantId, perfil: 'vendedor' } } as never;
+      const dbFake = { query: async (sql: string) => ({ rows: /tabela_preco_item/.test(sql) ? [{ produto_id: PROD }] : [] }) } as never;
+      const txFake = { consultar: async () => ({ clientes: [], usuarios: [], produtos: [{ id: PROD, sku: 'SKU-1', nome: 'Produto 1', unidade: 'UN', ativo }] }) } as never;
+      return criarRepositorioPostgres({ marcas: SEM_MARCAS })(ctx, dbFake, txFake).produtosEmCache!();
+    };
+    expect((await lerRetrato())[0]!.ativo).toBe(true);
+    ativo = false;
+    // Antes do evento do ERP, o retrato ainda guarda ativo=true
+    expect((await lerRetrato())[0]!.ativo).toBe(true);
+    // Evento de inativação do ERP passa pelo consumidor do Catálogo e descarta o retrato imediatamente
+    await emTransacao(A.tenantId, async (t) => {
+      await t.entregar(produtoNo, { lote_id: '11111111-1111-4111-8111-111111111111', entidade: 'produto', external_id: 'P-1', acao: 'inativado', hash: 'h-inativ', ocorrido_em: '2026-11-04T12:00:00Z' });
+    });
+    expect((await lerRetrato())[0]!.ativo).toBe(false);
+    esquecerRetratoCatalogo();
+  });
 });
+
