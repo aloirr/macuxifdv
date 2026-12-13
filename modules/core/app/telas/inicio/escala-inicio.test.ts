@@ -22,6 +22,17 @@ describe('R-20261114-153500: escala do Início', () => {
     }
   }
 
+  it('320 dp distribui os seis indicadores em três pares e prevê a segunda linha da saudação', () => {
+    const base = { kit: KIT, largura: 320, altura: 640, fontScale: 1, topo: 24, base: 24 };
+    expect(escalaInicio(base).colunasProdutividade).toBe(2);
+    expect(escalaInicio({ ...base, largura: 390 }).colunasProdutividade).toBe(3);
+    expect(escalaInicio({ ...base, largura: 390, fontScale: 1.6 }).colunasProdutividade).toBe(2);
+    const t = tamanhosParaFator(1, 1, KIT);
+    const curta = alturaDoPainel(t, { ...base, saudacao: 'Olá', frase: 'Bom trabalho' });
+    const longa = alturaDoPainel(t, { ...base, saudacao: 'Boa tarde, Supervisor', frase: 'Bom trabalho' });
+    expect(longa).toBeGreaterThan(curta);
+  });
+
   it('telas altas ficam na escala cheia (fator 1) e a baixa encolhe', () => {
     expect(escalaInicio({ kit: KIT, largura: 412, altura: 915, fontScale: 1, topo: 24, base: 24, frase: FRASE }).fator).toBe(1);
     expect(escalaInicio({ kit: KIT, largura: 360, altura: 640, fontScale: 1.15, topo: 24, base: 24, frase: FRASE }).fator).toBeLessThan(1);
