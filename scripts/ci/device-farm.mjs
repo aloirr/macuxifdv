@@ -1,5 +1,5 @@
-// Somente homologação. A AWS não oferece "usar só a franquia" em ScheduleRun.
-// Não se deduz autorização para reservar aparelho a partir do saldo informado.
+// Somente APKs de homologação. A AWS não oferece "usar só a franquia" em ScheduleRun.
+// Só as duas operações manuais de teste podem consumir minutos.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, createReadStream, createWriteStream, lstatSync, mkdirSync, openAsBlob } from 'node:fs';
@@ -24,9 +24,13 @@ export function parametros(e) {
     const ids = run.slice((prefixo + 'run:').length).split('/');
     if (ids.length === 2 && ids.every(id => uuid.test(id))) return { run };
   }
-  if (['campo', 'gestao'].includes(op) && !run && /^[1-9]\d{0,19}$/.test(build ?? '') && VERSAO_APP.test(versao ?? '')) {
-    const nome = nomeDoBuild(op, 'homologacao', versao);
-    return { nome, arquivo: join(e.RUNNER_TEMP, 'apk-fdv', nome + '.apk') };
+  const testar = op === 'testar-campo' || op === 'testar-gestao';
+  if (testar && (e.GITHUB_ACTOR_ID !== '29822524' || e.GITHUB_TRIGGERING_ACTOR !== 'aloirr' || e.GITHUB_RUN_ATTEMPT !== '1'))
+    throw new Error('Teste em aparelho exige disparo original do titular do repositório.');
+  const variante = testar ? op.slice(7) : op;
+  if (['campo', 'gestao'].includes(variante) && !run && /^[1-9]\d{0,19}$/.test(build ?? '') && VERSAO_APP.test(versao ?? '')) {
+    const nome = nomeDoBuild(variante, 'homologacao', versao);
+    return { nome, teste: testar ? nome + '-build-' + build : null, arquivo: join(e.RUNNER_TEMP, 'apk-fdv', nome + '.apk') };
   }
   throw new Error('Parâmetros incompatíveis com a operação de homologação.');
 }
@@ -61,9 +65,12 @@ export function conferir(e, { nome, arquivo }, github = gh) {
 function aws(servico, comando, ...args) {
   try {
     return JSON.parse(execFileSync('aws', [servico, comando, ...args, '--region', 'us-west-2', '--output', 'json', '--no-cli-pager'],
-      { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }));
-  } catch {
-    throw new Error(`Falha em ${servico} ${comando}. Confira a pilha, a função IAM e a região.`);
+      { env: comando === 'schedule-run' ? { ...process.env, AWS_MAX_ATTEMPTS: '1' } : process.env,
+        encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }));
+  } catch (erro) {
+    // Nunca imprimir stderr, que pode conter endereços temporários e a identificação da conta.
+    const codigo = /An error occurred \(([A-Za-z]{2,60})\)/.exec(erro.stderr ?? '')?.[1];
+    throw new Error(`Falha em ${servico} ${comando}${codigo ? ' (' + codigo + ')' : ''}. Confira a pilha, a função IAM e a região.`);
   }
 }
 
@@ -72,7 +79,7 @@ export function franquia(settings) {
   const { total, remaining } = settings.trialMinutes ?? {};
   if (![total, remaining].every(Number.isFinite) || remaining < 0 || remaining > total)
     throw new Error('A AWS não confirmou a franquia. Saldo desconhecido.');
-  return `Franquia restante: ${remaining} de ${total} minutos. Nenhum aparelho reservado.`;
+  return `Franquia restante: ${remaining} de ${total} minutos.`;
 }
 
 // A URL pré-assinada nunca passa pela linha de comando, pelo resumo ou pelos artefatos.
@@ -90,9 +97,50 @@ async function transferir(url, destino, apk) {
   }
 }
 
+function validarFranquia(settings) {
+  franquia(settings);
+  if (settings.trialMinutes.remaining < 60) throw new Error('Margem de franquia insuficiente para testar.');
+}
+
+function arnExecucao(arn, id) {
+  const inicio = prefixo + 'run:' + id + '/';
+  if (!arn?.startsWith(inicio) || !uuid.test(arn.slice(inicio.length))) throw new Error('ARN da execução inválido.');
+  return arn;
+}
+
+// O nome é estável entre disparos. O GitHub serializa a seção de agendamento.
+function jaAgendado(farm, projeto, id, nome, resumo) {
+  const { runs } = farm('list-runs', '--arn', projeto);
+  const anterior = runs.find(r => r.name === nome);
+  if (anterior) {
+    resumo(`Já agendado: ${arnExecucao(anterior.arn, id)} (${anterior.status}).`);
+    return true;
+  }
+  if (runs.some(r => r.status !== 'COMPLETED')) throw new Error('Já existe um teste em andamento neste projeto.');
+  return false;
+}
+
+function agendar(farm, projeto, id, nome, appArn, resumo) {
+  if (jaAgendado(farm, projeto, id, nome, resumo)) return;
+  validarFranquia(farm('get-account-settings').accountSettings);
+  const pedido = {
+    projectArn: projeto, appArn, name: nome,
+    deviceSelectionConfiguration: { maxDevices: 1, filters: [
+      { attribute: 'PLATFORM', operator: 'EQUALS', values: ['ANDROID'] },
+      { attribute: 'DEVICE_TYPE', operator: 'EQUALS', values: ['PHYSICAL'] },
+    ] },
+    executionConfiguration: { jobTimeoutMinutes: 5, videoCapture: true, accountsCleanup: true, appPackagesCleanup: true },
+    test: { type: 'BUILTIN_FUZZ', parameters: { event_count: '40', throttle: '800', seed: '86' } },
+  };
+  const { run } = farm('schedule-run', '--cli-input-json', JSON.stringify(pedido));
+  resumo(`Teste inicial agendado: ${arnExecucao(run?.arn, id)}. Consulte as evidências após a conclusão.`);
+}
+
 export async function executar(plano, resumo, api = aws, arquivoAws = transferir, pausa = esperar, temporario = process.env.RUNNER_TEMP) {
   const farm = (...args) => api('devicefarm', ...args);
-  resumo(franquia(farm('get-account-settings').accountSettings));
+  const { accountSettings } = farm('get-account-settings');
+  resumo(franquia(accountSettings));
+  if (plano.teste) validarFranquia(accountSettings);
   if (!plano.run && !plano.nome) return;
   const pilha = api('cloudformation', 'describe-stacks', '--stack-name', 'macuxi-fdv-device-farm');
   const projeto = pilha.Stacks[0].Outputs.find(o => o.OutputKey === 'ProjetoArn')?.OutputValue;
@@ -120,6 +168,7 @@ export async function executar(plano, resumo, api = aws, arquivoAws = transferir
     return;
   }
 
+  if (plano.teste && jaAgendado(farm, projeto, id, plano.teste, resumo)) return;
   const hash = createHash('sha256');
   for await (const parte of createReadStream(plano.arquivo)) hash.update(parte);
   const nome = plano.nome + '.apk';
@@ -127,11 +176,28 @@ export async function executar(plano, resumo, api = aws, arquivoAws = transferir
   const inicio = prefixo + 'upload:' + id + '/';
   if (!upload?.arn?.startsWith(inicio) || !uuid.test(upload.arn.slice(inicio.length))) throw new Error('Upload de outro projeto.');
   await arquivoAws(upload.url, null, plano.arquivo);
+  let listar = false;
   for (let i = 0; i < 48; i++) {
-    const atual = farm('get-upload', '--arn', upload.arn).upload;
+    let atual;
+    if (!listar) {
+      try {
+        atual = farm('get-upload', '--arn', upload.arn).upload;
+      } catch {
+        listar = true;
+      }
+    }
+    if (listar) {
+      const { uploads } = farm('list-uploads', '--arn', projeto, '--type', 'ANDROID_APP');
+      atual = uploads.find(u => u.arn === upload.arn);
+      if (!atual) {
+        await pausa(5000);
+        continue;
+      }
+    }
     if (atual?.arn !== upload.arn || atual.type !== 'ANDROID_APP') throw new Error('Upload divergente.');
     if (atual.status === 'SUCCEEDED') {
       resumo(`${nome} — SHA-256 ${hash.digest('hex')} — ${upload.arn}`);
+      if (plano.teste) agendar(farm, projeto, id, plano.teste, upload.arn, resumo);
       return;
     }
     if (!['INITIALIZED', 'PROCESSING'].includes(atual.status)) throw new Error('APK recusado pelo Device Farm.');

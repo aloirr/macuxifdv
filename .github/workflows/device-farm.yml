@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       operacao:
-        description: Operação sem reservar aparelho
+        description: Somente testar-campo e testar-gestao consomem minutos (1 Android por até 5 min)
         type: choice
-        options: [saldo, campo, gestao, evidencias]
+        options: [saldo, campo, gestao, evidencias, testar-campo, testar-gestao]
         default: saldo
         required: true
       destinatario:
@@ -14,10 +14,10 @@ on:
         type: string
         required: true
       build:
-        description: Para Campo ou Gestão, ID do android-build de homologação
+        description: Para envio ou teste, ID do android-build de homologação
         type: string
       versao:
-        description: Para Campo ou Gestão, versão X.Y.Z
+        description: Para envio ou teste, versão X.Y.Z
         type: string
       execucao:
         description: Para evidências, ARN de uma execução já concluída

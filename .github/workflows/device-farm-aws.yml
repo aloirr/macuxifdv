@@ -25,6 +25,11 @@ jobs:
       github.repository == 'aloirr/macuxifdv' && github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch' &&
       github.workflow_ref == 'aloirr/macuxifdv/.github/workflows/device-farm.yml@refs/heads/main'
+      && (!startsWith(inputs.operacao, 'testar-') ||
+      (github.actor_id == '29822524' && github.triggering_actor == 'aloirr' && github.run_attempt == '1'))
+    concurrency:
+      group: ${{ startsWith(inputs.operacao, 'testar-') && 'fdv-device-farm-testes' || github.run_id }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     permissions:
@@ -70,7 +75,7 @@ jobs:
           role-session-name: FDV-${{ github.run_id }}-${{ github.run_attempt }}
           role-duration-seconds: 900
           unset-current-credentials: true
-      - name: Consultar franquia e executar a operação sem alocar dispositivos
+      - name: Consultar franquia e executar a operação de homologação
         run: node scripts/ci/device-farm.mjs aws
       - name: Cifrar o relatório e as evidências
         working-directory: ${{ runner.temp }}
