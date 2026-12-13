@@ -11,7 +11,7 @@
  * - Zero cruzamento de tabelas entre bancos: `Servidor SMTP` consome `/v1/plataforma/smtp/*` do FDV;
  *   as demais abas apontam diretamente para o painel central de e-mail corporativo e Webmail oficiais.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { StatusSmtp } from '@macuxi/platform-sdk';
 import {
   Abas,
@@ -61,6 +61,10 @@ export function ConteudoEmailPlataforma({
 }: PropsTelaEmailPlataforma) {
   const [aba, setAba] = useState<AbaEmailPlataforma>(abaInicial);
 
+  useEffect(() => {
+    setAba(abaInicial);
+  }, [abaInicial]);
+
   return (
     <div data-testid="portal-email" className="flex min-w-0 flex-1 flex-col gap-5">
       <PageHeader title="E-mail" />
@@ -75,35 +79,41 @@ export function ConteudoEmailPlataforma({
       />
 
       <PainelAba idBase="plataforma-email" id="contas" ativo={aba === 'contas'}>
-        <CartaoPainelCentral
-          testId="email.painel.contas"
-          titulo="Contas e caixas"
-          descricao="Gerencie contas pessoais, caixas compartilhadas, ativações de usuários e assinaturas no painel central de e-mail corporativo."
-          destinoPainel={`${URL_PAINEL_EMAIL_CENTRAL}?aba=contas`}
-          exibirWebmail
-        />
+        {aba === 'contas' && (
+          <CartaoPainelCentral
+            testId="email.painel.contas"
+            titulo="Contas e caixas"
+            descricao="Gerencie contas pessoais, caixas compartilhadas, ativações de usuários e assinaturas no painel central de e-mail corporativo."
+            destinoPainel={`${URL_PAINEL_EMAIL_CENTRAL}?aba=contas`}
+            exibirWebmail
+          />
+        )}
       </PainelAba>
 
       <PainelAba idBase="plataforma-email" id="dominio" ativo={aba === 'dominio'}>
-        <CartaoPainelCentral
-          testId="email.painel.dominio"
-          titulo="Domínio e DNS"
-          descricao="Configure o domínio raiz, subdomínios por empresa, credenciais e validação dos registros DNS no painel central de e-mail."
-          destinoPainel={`${URL_PAINEL_EMAIL_CENTRAL}?aba=dominio`}
-        />
+        {aba === 'dominio' && (
+          <CartaoPainelCentral
+            testId="email.painel.dominio"
+            titulo="Domínio e DNS"
+            descricao="Configure o domínio raiz, subdomínios por empresa, credenciais e validação dos registros DNS no painel central de e-mail."
+            destinoPainel={`${URL_PAINEL_EMAIL_CENTRAL}?aba=dominio`}
+          />
+        )}
       </PainelAba>
 
       <PainelAba idBase="plataforma-email" id="smtp" ativo={aba === 'smtp'}>
-        <TelaSmtp modo="plataforma" embutido statusInicial={statusSmtpInicial} />
+        {aba === 'smtp' && <TelaSmtp modo="plataforma" embutido statusInicial={statusSmtpInicial} />}
       </PainelAba>
 
       <PainelAba idBase="plataforma-email" id="entregas" ativo={aba === 'entregas'}>
-        <CartaoPainelCentral
-          testId="email.painel.entregas"
-          titulo="Entregas"
-          descricao="Acompanhe métricas de envio, entregas e rejeições dos últimos 30 dias no painel central de e-mail."
-          destinoPainel={`${URL_PAINEL_EMAIL_CENTRAL}?aba=entregas`}
-        />
+        {aba === 'entregas' && (
+          <CartaoPainelCentral
+            testId="email.painel.entregas"
+            titulo="Entregas"
+            descricao="Acompanhe métricas de envio, entregas e rejeições dos últimos 30 dias no painel central de e-mail."
+            destinoPainel={`${URL_PAINEL_EMAIL_CENTRAL}?aba=entregas`}
+          />
+        )}
       </PainelAba>
     </div>
   );

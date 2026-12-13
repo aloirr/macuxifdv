@@ -88,7 +88,8 @@ describe('Painel Servidor SMTP — layout MENOS É MAIS, Regra F12, campos obrig
 
     // 2 KPIs horizontais enxutos (sem redundância com os campos do formulário)
     expect(html).toContain('data-testid="smtp.kpis"');
-    expect(html).toContain('sm:grid-cols-2');
+    expect(html).toContain('class="grid grid-cols-2 gap-3"');
+    expect(html).not.toContain('sm:grid-cols-2');
     expect(html).toContain('Status do envio');
     expect(html).toContain('Último teste');
     expect(html).not.toContain('Servidor atual');

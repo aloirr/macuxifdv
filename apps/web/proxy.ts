@@ -22,6 +22,16 @@ function comCsp(cabecalhos: Headers, csp: string): Headers {
   return h;
 }
 
+/** Origem pública canônica para redirecionamentos do portal/BKO. */
+function origemDoPortal(request: NextRequest, host: string | null, forcarHostCanonico: boolean): string {
+  if (forcarHostCanonico || host === 'fdv.macuxifdv.com.br' || host === 'fdv.localhost') {
+    return host?.endsWith('.localhost')
+      ? `${request.nextUrl.protocol}//fdv.localhost${request.nextUrl.port ? ':' + request.nextUrl.port : ''}`
+      : 'https://fdv.macuxifdv.com.br';
+  }
+  return request.nextUrl.origin;
+}
+
 export function proxy(request: NextRequest) {
   const host = hostDaRequisicao(request.headers.get('host'), request.headers.get('x-forwarded-host'));
   const caminho = request.nextUrl.pathname;
@@ -46,14 +56,17 @@ export function proxy(request: NextRequest) {
       const retorno = caminhoInternoDoLogin(request.nextUrl.searchParams.get('next'));
       busca = retorno ? `?${new URLSearchParams({ next: retorno })}` : '';
     }
-    let origem = request.nextUrl.origin;
-    if (antigo || host === 'fdv.macuxifdv.com.br' || host === 'fdv.localhost') {
-      origem = host?.endsWith('.localhost')
-        ? `${request.nextUrl.protocol}//fdv.localhost${request.nextUrl.port ? ':' + request.nextUrl.port : ''}`
-        : 'https://fdv.macuxifdv.com.br';
-    }
+    const origem = origemDoPortal(request, host, antigo);
     const resposta = NextResponse.redirect(origem + destino + busca, antigo || caminho !== '/' ? 308 : 307);
     if (ehPaginaDeConvite(caminho)) protegerConvite(resposta);
+    return resposta;
+  }
+  // ACH-3B-07 / ACH-REV-04: rota legada `/config/smtp` redireciona no proxy com HTTP 307 + noindex/no-store antes do streaming com `connection()` + CSP.
+  if (caminho.toLowerCase().replace(/\/$/, '') === '/config/smtp') {
+    const origem = origemDoPortal(request, host, false);
+    const resposta = NextResponse.redirect(`${origem}/config/email?aba=smtp`, 307);
+    resposta.headers.set('x-robots-tag', 'noindex, nofollow');
+    resposta.headers.set('cache-control', 'no-store');
     return resposta;
   }
   const csp = exigeCspDoPortal(caminho) ? politicaDoPortal(novoNonce(), process.env.NODE_ENV === 'development') : null;

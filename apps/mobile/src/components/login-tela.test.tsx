@@ -46,12 +46,13 @@ vi.mock('expo-router', () => ({ router: { replace: () => undefined } }));
 vi.mock('@macuxi/ui/mobile', () => ({
   // a cor vira o nome do token: o teste lê qual token cada texto usa
   colors: new Proxy({}, { get: (_, k) => String(k) }),
+  ESTILO_CAMPO: { entrada: {} },
   fonte: new Proxy({}, { get: () => ({}) }),
   radius: new Proxy({}, { get: () => 8 }),
   type: new Proxy({}, { get: () => ({}) }),
   initials: (n: string) => n.slice(0, 2),
   Banner: host('p'),
-  Button: ({ label }: { label: string }) => createElement('button', null, label),
+  Button: ({ label, testID }: { label: string; testID?: string }) => createElement('button', { 'data-testid': testID }, label),
   Card: host('section'),
   Icon: ({ color }: Props) => createElement('i', { 'data-cor': color }),
   Screen: host('main'),
@@ -128,7 +129,10 @@ vi.mock('@/state/plataforma', () => ({
     semFilial: sim.semFilial,
     offline: false,
     apiUrl: 'http://api/v1',
+    defaultApiUrl: 'http://api/v1',
     apiOverride: null,
+    setApiUrl: async () => undefined,
+    testApiUrl: async () => ({ ok: true, message: 'OK', testado: 'http://api/v1/saude' }),
     loginComSenha: (c: unknown) => sim.login(c),
     pedirSenha: async () => undefined,
     trocarSenha: async () => undefined,
@@ -231,16 +235,27 @@ describe('T-0209: login real só com e-mail e senha (ADR 0078, RN-CORE-32)', () 
     html();
     expect(Object.keys(sim.crie.at(-1)!).filter((k) => /codigo|empresa/i.test(k))).toEqual([]);
   });
-  it('a entrada não tem "Avançado" nem campo de servidor, em nenhum build (o servidor vem do build)', () => {
+  it('a entrada não tem "Avançado" nem campo de servidor em development/producao (o servidor vem do build)', () => {
     for (const perfil of ['development', 'producao']) {
       sim.perfilBuild = perfil;
       for (const modo of ['real', 'demo'] as const) {
         sim.modo = modo;
         const m = html();
-        expect(m).not.toMatch(/Avançado|Servidor|login\.avancado|server-input|edit-server/);
+        expect(m).not.toMatch(/Avançado|Servidor|Alterar servidor|login\.avancado|login\.alterar-servidor|server-input|edit-server/);
         expect(m).not.toMatch(/[Cc]ódigo da empresa/);
       }
     }
+  });
+  it('1A-01: em homologacao exibe o botão Alterar servidor no Login para apontar a API isolada, mantendo producao travada', () => {
+    sim.perfilBuild = 'homologacao';
+    const homolog = html();
+    expect(homolog).toContain('data-testid="login.alterar-servidor"');
+    expect(homolog).toContain('Alterar servidor');
+
+    sim.perfilBuild = 'producao';
+    const prod = html();
+    expect(prod).not.toContain('login.alterar-servidor');
+    expect(prod).not.toContain('Alterar servidor');
   });
 });
 

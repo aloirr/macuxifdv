@@ -88,6 +88,8 @@ const sim = vi.hoisted(() => ({
   vibracoes: 0,
   offline: false,
   modoSessao: 'v1' as 'v1' | 'demo',
+  perfilBuild: 'producao' as 'producao' | 'homologacao' | 'desenvolvimento',
+  servidorEditavel: false,
   trocarChamadas: [] as Array<{ senha_atual: string; senha_nova: string }>,
   trocarImpl: (async () => undefined) as (c: { senha_atual: string; senha_nova: string }) => Promise<void>,
 }));
@@ -294,7 +296,7 @@ vi.mock('@/components/verificar-atualizacao', () => ({ BotaoVerificarAtualizacao
 vi.mock('@/components/acima-do-teclado', () => ({ AcimaDoTeclado: ({ children }: { children?: ReactNode }) => createElement('div', null, children) }));
 vi.mock('@/lib/abas', () => ({ abasDaVariante: () => ({ perfil: [] }) }));
 vi.mock('@/lib/variante', () => ({ varianteAtual: () => 'campo' }));
-vi.mock('@/services/device', () => ({ perfilBuildAtual: () => 'producao' }));
+vi.mock('@/services/device', () => ({ perfilBuildAtual: () => sim.perfilBuild }));
 vi.mock('@/services/diagnostico', () => ({ useDiagnosticoNuvem: () => false }));
 vi.mock('@/services/erros', () => ({ lerUltimoErro: async () => null }));
 vi.mock('@/services/saida-android', () => ({ lerSaidasDoAndroid: () => [] }));
@@ -312,7 +314,7 @@ vi.mock('@/state/plataforma', () => ({
     apiUrl: 'https://api.macuxifdv.com.br',
     apiOverride: null,
     defaultApiUrl: 'https://api.macuxifdv.com.br',
-    servidorEditavel: false,
+    servidorEditavel: sim.servidorEditavel,
     perfil: 'vendedor' as const,
     visao: { navegacao: [] },
     falhaSync: null,
@@ -354,6 +356,8 @@ beforeEach(() => {
   sim.vibracoes = 0;
   sim.offline = false;
   sim.modoSessao = 'v1';
+  sim.perfilBuild = 'producao';
+  sim.servidorEditavel = false;
   sim.trocarChamadas = [];
   sim.trocarImpl = async () => undefined;
 });
@@ -532,5 +536,17 @@ describe('APP-UI-04 — Trocar senha em Folha modal sobre Perfil (profile.tsx)',
     const html = renderToStaticMarkup(createElement(TrocarSenhaScreen));
     expect(html).toContain('data-testid="trocar-senha.tela"');
     expect(html).toContain('data-testid="trocar-senha.salvar"');
+  });
+
+  it('1A-01: em homologação exibe Alterar servidor (profile-server) diretamente no Perfil do Campo; em produção permanece oculto', () => {
+    const prod = renderPerfil();
+    expect(prod).not.toContain('data-testid="profile-server"');
+
+    hooks.resetar();
+    sim.perfilBuild = 'homologacao';
+    sim.servidorEditavel = true;
+    const homolog = renderPerfil();
+    expect(homolog).toContain('Alterar servidor');
+    expect(homolog).toContain('data-testid="profile-server"');
   });
 });

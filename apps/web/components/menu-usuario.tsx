@@ -169,7 +169,7 @@ export function MenuUsuario({ identidade, onSair, trocarSenha, onAbrirPerfil, fo
           }
         }}
         className={cx(
-          'flex min-h-11 max-w-[min(320px,60vw)] items-center gap-2.5 rounded-full p-[3px] text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 sm:rounded-md sm:py-1 sm:pr-2 sm:pl-1',
+          'flex min-h-11 min-w-0 max-w-[min(200px,34vw)] items-center gap-2.5 rounded-full p-[3px] text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 min-[641px]:rounded-md min-[641px]:py-1 min-[641px]:pr-2 min-[641px]:pl-1 md:max-w-[min(320px,60vw)]',
           'border border-white/40 text-white hover:bg-white/10 focus-visible:outline-white',
           aberto && 'bg-white/10',
         )}
@@ -177,8 +177,8 @@ export function MenuUsuario({ identidade, onSair, trocarSenha, onAbrirPerfil, fo
         <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-neutral-soft text-[13px] font-bold text-accent-ink">
           {fotoUrl ? <img src={fotoUrl} alt="" className="h-full w-full object-cover" /> : iniciais(titulo)}
         </span>
-        {/* abaixo de 640 px só o círculo com foto ou iniciais (nome e papel vão no rótulo do botão e em Ver perfil) */}
-        <span className="hidden min-w-0 flex-col sm:flex">
+        {/* até 640 px só o círculo com foto ou iniciais (nome e papel vão no rótulo do botão e em Ver perfil) */}
+        <span className="hidden min-w-0 flex-col min-[641px]:flex">
           <span data-testid="menu-usuario.titulo" className="truncate text-[15px] leading-5 font-semibold">
             {titulo}
           </span>
@@ -193,7 +193,7 @@ export function MenuUsuario({ identidade, onSair, trocarSenha, onAbrirPerfil, fo
             </span>
           )}
         </span>
-        <IconChevronDown size={16} aria-hidden className={cx('hidden shrink-0 transition-transform sm:block', aberto && 'rotate-180')} />
+        <IconChevronDown size={16} aria-hidden className={cx('hidden shrink-0 transition-transform min-[641px]:block', aberto && 'rotate-180')} />
       </button>
       {aberto && (
         <div

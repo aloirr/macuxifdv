@@ -265,6 +265,7 @@ export function erroExigeSenhaSmtp(e: unknown): boolean {
 // ---------- Cliente HTTP (Setup via cookie/token + Plataforma via Bearer) ----------
 
 const TIMEOUT_SMTP_MS = 45_000;
+const TIMEOUT_SMTP_LEITURA_MS = 15_000;
 
 async function chamarRotaSetup<T>(
   metodo: 'GET' | 'POST',
@@ -305,9 +306,17 @@ async function chamarRotaSetup<T>(
 
 export function lerStatusSmtp(modo: ModoPainelSmtp, tokenSetup?: string | null): Promise<StatusSmtp> {
   if (modo === 'setup') {
-    return chamarRotaSetup('GET', ROTAS_SETUP_PROXY.smtp, { schema: StatusSmtpSchema, tokenSetup });
+    return chamarRotaSetup('GET', ROTAS_SETUP_PROXY.smtp, {
+      schema: StatusSmtpSchema,
+      tokenSetup,
+      timeoutMs: TIMEOUT_SMTP_LEITURA_MS,
+    });
   }
-  return chamarPortal(ROTAS_PORTAL.smtpStatus, { schema: StatusSmtpSchema, uso: true });
+  return chamarPortal(ROTAS_PORTAL.smtpStatus, {
+    schema: StatusSmtpSchema,
+    uso: true,
+    timeoutMs: TIMEOUT_SMTP_LEITURA_MS,
+  });
 }
 
 export function testarConexaoSmtp(

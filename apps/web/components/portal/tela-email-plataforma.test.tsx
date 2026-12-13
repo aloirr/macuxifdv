@@ -115,6 +115,48 @@ describe('Plataforma › E-mail unificado (/config/email, T-0254)', () => {
     expect(() => PaginaSmtpLegada()).toThrow('REDIRECT:/config/email?aba=smtp');
   });
 
+  it('ACH-3B-07 / ACH-REV-04: proxy.ts centraliza o HTTP 307 de /config/smtp com noindex e no-store sem interceptação prévia em next.config.ts', async () => {
+    const nextConfig = (await import('@/next.config')).default;
+    const redirects = (await nextConfig.redirects?.()) ?? [];
+    expect(redirects.some((r) => r.source === '/config/smtp')).toBe(false);
+
+    const { NextRequest } = await import('next/server');
+    const { proxy } = await import('@/proxy');
+    for (const [host, origemEsperada] of [
+      ['fdv.macuxifdv.com.br', 'https://fdv.macuxifdv.com.br'],
+      ['fdv.localhost', 'http://fdv.localhost:3100'],
+      ['localhost', 'http://bko:3100'],
+    ] as const) {
+      for (const caminho of ['/config/smtp', '/config/smtp/']) {
+        const req = new NextRequest(`http://bko:3100${caminho}`, {
+          headers: { host: 'bko:3100', 'x-forwarded-host': host },
+        });
+        const res = proxy(req);
+        expect(res.status, `${host}${caminho}`).toBe(307);
+        expect(res.headers.get('location'), `${host}${caminho}`).toBe(`${origemEsperada}/config/email?aba=smtp`);
+        expect(res.headers.get('x-robots-tag'), `${host}${caminho}`).toBe('noindex, nofollow');
+        expect(res.headers.get('cache-control'), `${host}${caminho}`).toBe('no-store');
+      }
+    }
+  });
+
+  it('ACH-3B-07: monta apenas o conteúdo e o RodapeFixo da aba ativa e usa timeout explícito na leitura SMTP', () => {
+    const htmlSmtp = renderizar(
+      <ConteudoEmailPlataforma abaInicial="smtp" statusSmtpInicial={STATUS_SMTP_TESTE} />,
+    );
+    expect(htmlSmtp).toContain('data-testid="smtp.rodape"');
+    expect(htmlSmtp).not.toContain('data-testid="email.painel.contas.rodape"');
+    expect(htmlSmtp).not.toContain('data-testid="email.painel.dominio.rodape"');
+    expect(htmlSmtp).not.toContain('data-testid="email.painel.entregas.rodape"');
+
+    const fonteSmtp = readFileSync(join(__dirname, 'tela-smtp.tsx'), 'utf8');
+    expect(fonteSmtp).toContain('const STATUS_SMTP_PADRAO: StatusSmtp');
+    expect(fonteSmtp).toContain('status={q.data ?? STATUS_SMTP_PADRAO}');
+
+    const fonteLib = readFileSync(join(__dirname, '../../lib/portal-smtp.ts'), 'utf8');
+    expect(fonteLib).toContain('TIMEOUT_SMTP_LEITURA_MS');
+  });
+
   it('cumpre regras de design-de-marca: zero cor literal e zero <button> fora do <Button> canônico', () => {
     const fonte = readFileSync(join(__dirname, 'tela-email-plataforma.tsx'), 'utf8');
     expect(fonte).not.toMatch(/#[0-9A-Fa-f]{3,8}\b/);

@@ -120,7 +120,7 @@ export function MolduraPopupNovaEmpresa({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-ink/45 min-[641px]:items-center min-[641px]:p-8">
+    <div className="fixed inset-x-0 top-16 bottom-0 z-[60] flex items-stretch justify-center bg-ink/45 min-[641px]:inset-0 min-[641px]:items-center min-[641px]:p-8">
       <div
         ref={ref}
         role="dialog"
@@ -129,7 +129,7 @@ export function MolduraPopupNovaEmpresa({
         tabIndex={-1}
         data-testid={testId}
         data-janela="grande"
-        className={classesDoDialog(larguraDaJanela('grande'))}
+        className={cx(classesDoDialog(larguraDaJanela('grande')), 'max-[641px]:h-full')}
       >
         <CabecalhoDoDialog
           id={id}
@@ -141,13 +141,13 @@ export function MolduraPopupNovaEmpresa({
         />
         <div
           data-corpo
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-line px-6 py-5 text-[15px] text-ink max-[641px]:p-4"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-line px-6 py-5 text-[15px] text-ink max-[641px]:p-4 max-[641px]:pb-6"
         >
           {children}
         </div>
         <div
           data-rodape
-          className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-line bg-surface px-6 py-3.5 max-[641px]:px-4 max-[641px]:pt-3 max-[641px]:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+          className="relative z-10 flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-line bg-surface px-6 py-3.5 max-[641px]:px-4 max-[641px]:pt-3 max-[641px]:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
         >
           {rodape(pedirFechar)}
         </div>

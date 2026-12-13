@@ -40,6 +40,11 @@ export function perfilBuildAtual(): PerfilBuild {
   return lerPerfilBuild({ EXPO_PUBLIC_PERFIL_BUILD: process.env.EXPO_PUBLIC_PERFIL_BUILD }, __DEV__);
 }
 
+/** Variáveis públicas do build ligadas à alteração de servidor (1A-01). */
+export function envServidorDoBuild() {
+  return { EXPO_PUBLIC_PERMITIR_ALTERAR_SERVIDOR: process.env.EXPO_PUBLIC_PERMITIR_ALTERAR_SERVIDOR };
+}
+
 export function platformDefaultApiUrl(): string {
   const w = globalThis as { location?: { hostname?: string } };
   const c = Constants as unknown as { expoConfig?: { hostUri?: string } | null; expoGoConfig?: { debuggerHost?: string } | null; linkingUri?: string };

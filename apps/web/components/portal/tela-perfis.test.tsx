@@ -140,4 +140,19 @@ describe('P1-3: TelaPerfis e ModalEditarPerfil (Plataforma › Perfis, prints 01
     expect(html).toContain('perfis.sem-acesso');
     expect(html).not.toContain('perfis.tabela');
   });
+
+  it('ACH-3B-04: exibe cartões até 640 px (min-[641px]:hidden) e tabela só em > 640 px com minWidth <= 600 sem overflow em 640/641 px', () => {
+    const qc = new QueryClient();
+    qc.setQueryData(CHAVE_PERFIS, DADOS);
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={qc}>
+        <TelaPerfis />
+      </QueryClientProvider>,
+    );
+    expect(html).toContain('min-[641px]:block');
+    expect(html).toContain('min-[641px]:hidden');
+    expect(html).not.toContain('sm:block');
+    expect(html).not.toContain('sm:hidden');
+    expect(html).toContain('min-width:560px');
+  });
 });

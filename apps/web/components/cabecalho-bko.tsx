@@ -90,15 +90,15 @@ export function CabecalhoBko({
   return (
     <header data-testid="cabecalho-bko" className="fixed inset-x-0 top-0 z-40 box-border flex h-16 w-full max-w-full items-center gap-2 overflow-x-clip bg-faixa pr-3 pl-2 text-white sm:gap-3.5 sm:pr-4">
       {acaoMenu}
-      {marcaEstreita && !logoCliente && <div className="flex shrink-0 sm:hidden">{marcaEstreita}</div>}
+      {marcaEstreita && !logoCliente && <div className="flex shrink-0 min-[641px]:hidden">{marcaEstreita}</div>}
       {inicio ? (
-        <Link href={inicio} aria-label="Ir para o Início" className={cx('min-h-11 shrink-0 items-center rounded-sm', marcaEstreita && !logoCliente ? 'hidden sm:inline-flex' : 'inline-flex', FOCO)}>
+        <Link href={inicio} aria-label="Ir para o Início" className={cx('min-h-11 shrink-0 items-center rounded-sm', marcaEstreita && !logoCliente ? 'hidden min-[641px]:inline-flex' : 'inline-flex', FOCO)}>
           <MarcaDoCabecalho empresa={empresa} logoCliente={logoCliente} />
         </Link>
       ) : <MarcaDoCabecalho empresa={empresa} logoCliente={logoCliente} />}
-      {selo && <div className="flex shrink-0 items-center">{selo}</div>}
+      {selo && <div className="hidden shrink-0 items-center min-[641px]:flex">{selo}</div>}
       <div className="ml-0.5 flex min-w-0 flex-1 items-center overflow-hidden sm:ml-3.5">
-        <p data-testid="cabecalho-bko.data" className="hidden min-h-4 max-w-full min-w-0 items-center overflow-hidden text-[13px] leading-4 font-semibold whitespace-pre sm:flex sm:min-h-5 sm:text-[15px] sm:leading-5">
+        <p data-testid="cabecalho-bko.data" className="hidden min-h-4 max-w-full min-w-0 items-center overflow-hidden text-[13px] leading-4 font-semibold whitespace-pre min-[641px]:flex min-[641px]:min-h-5 min-[641px]:text-[15px] min-[641px]:leading-5">
           {data && <span className="min-w-0 truncate">{data.longa}</span>}
         </p>
       </div>

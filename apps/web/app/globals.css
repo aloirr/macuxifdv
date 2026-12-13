@@ -221,14 +221,53 @@
 /* rodapé fixo */
 :root {
   --menu-lateral-largura: 0px;
+  --faixa-rodape-altura: 44px;
+  --mx-altura-rodape-legal: 44px;
+  --mx-altura-rodape-legal-celular: 120px;
   --rodape-fixo-altura: calc(57px + max(12px, env(safe-area-inset-bottom)));
   --rodape-fixo-reserva: calc(var(--rodape-fixo-altura) + 16px);
+}
+
+@media (max-width: 640px) {
+  :root {
+    --faixa-rodape-altura: var(--mx-altura-rodape-legal-celular);
+    --mx-altura-rodape-legal: var(--mx-altura-rodape-legal-celular);
+  }
 }
 
 @media (min-width: 48rem) {
   :root {
     --rodape-fixo-altura: calc(55px + max(12px, env(safe-area-inset-bottom)));
   }
+}
+
+/* ACH-3B-08: evita que o rodapé legal fixo cubra inputs/botões ao rolar ou focar no fim da página */
+html:has([data-testid='rodape-legal']) {
+  scroll-padding-bottom: calc(var(--mx-altura-rodape-legal, var(--faixa-rodape-altura, 44px)) + var(--rodape-fixo-altura, 64px) + 16px);
+}
+
+[data-testid='casca-bko'] main:not(:has(footer)) {
+  padding-bottom: calc(var(--mx-altura-rodape-legal, var(--faixa-rodape-altura, 44px)) + 24px);
+}
+
+/* ACH-3B-04: proteção global contra overflow horizontal no shell BKO/Plataforma (390, 640 e 641 px).
+   Garante min-width: 0 em flex/grid items e rolagem local em wrappers de tabela sem expandir o documento. */
+[data-testid='casca-bko'] main,
+[data-testid='casca-bko'] main > :not(footer),
+[data-testid='casca-bko'] main section,
+[data-testid='casca-bko'] main form {
+  min-width: 0;
+  max-width: 100%;
+}
+
+[data-testid='casca-bko'] main [class*='grid'] > *,
+[data-testid='casca-bko'] main [class*='flex'] > * {
+  min-width: 0;
+}
+
+[data-testid='casca-bko'] main :has(> table):not(table) {
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 /* ---------- mapa de rotas (Leaflet) ---------- */
