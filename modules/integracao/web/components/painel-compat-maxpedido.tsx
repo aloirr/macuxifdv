@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Painel da aba `Compatibilidade maxPedido (Plug-and-Play)` em `Empresa › Integração` (ADR 0092 §9).
+ * Painel da aba `Compatibilidade ERP legado` em `Empresa › Integração` (ADR 0092 §9).
  * Fiel 100% à simulação aprovada (1366 px, 1920 px e 390 px):
  * - Faixa de conexão em 1 linha limpa (URL única Entrada/Saída + Copiar, Login, Último login);
  * - 4 KPIs compactos ocupando 100% da largura (Última carga, Endpoints ativos, Endpoints passivos, Pedidos retornados hoje);
@@ -155,7 +155,7 @@ export function PainelCompatMaxPedido({
   };
 
   if (qStatus.isPending) {
-    return <LoadingBlock label="Carregando compatibilidade maxPedido…" />;
+    return <LoadingBlock label="Carregando compatibilidade ERP legado…" />;
   }
 
   if (qStatus.isError) {

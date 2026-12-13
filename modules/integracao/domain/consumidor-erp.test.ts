@@ -3,13 +3,14 @@
  * (ADR 0089 §§3.1–3.3; RN-INT-27, RN-INT-28, RN-INT-29, RN-INT-31, RN-INT-32).
  */
 import { describe, expect, it } from 'vitest';
-import { EVENTO_ERP_PRODUTO_ATUALIZADO, ProdutoPayload, type ClienteParaErp, type PedidoParaErp } from '../contracts';
+import { EVENTO_ERP_PRODUTO_ATUALIZADO, ProdutoPayload, ProdutoUnidadePayload, type ClienteParaErp, type PedidoParaErp } from '../contracts';
 import {
   avaliarElegibilidadeDeltaErp,
   cadenciaEfetivaRecursoErp,
   calcularBackoffConsumidorErp,
   calcularProximoWatermarkErp,
   classificarErroHttpErp,
+  extrairClienteUuidPreCadastro,
   montarIdempotencyKeyCancelarPedidoErp,
   montarIdempotencyKeyPedidoErp,
   montarIdempotencyKeyPreCadastroErp,
@@ -75,6 +76,76 @@ describe('RN-INT-29: tradutor canônico ERP REST (ADR 0027) -> pipeline único d
         fator: 12,
       },
     });
+  });
+
+  it('Regressão 2B-01 / RN-INT-29: normaliza ean/caixa_master_ean/unidade.ean "SEM GTIN" (case-insensitive, espaços) ou vazio para null e valida em ProdutoPayload', () => {
+    const casosSemGtin = ['SEM GTIN', '  sem gtin  ', 'Sem  Gtin', '', '   '];
+    for (const [i, valor] of casosSemGtin.entries()) {
+      const traduzidos = traduzirRegistroErpRestParaHub(
+        'produtos',
+        {
+          id: `erp-prod-gtin-${i}`,
+          external_id: `SKU-GTIN-${i}`,
+          sku: `SKU-GTIN-${i}`,
+          nome: `Produto Sem GTIN ${i}`,
+          unidade: 'UN',
+          ean: valor,
+          caixa_master_ean: valor,
+          updated_at: '2026-12-04T14:55:00.000Z',
+          ativo: true,
+          unidades: [
+            { external_id: `SKU-GTIN-${i}:CX`, unidade: 'CX', fator: 6, ean: valor, updated_at: '2026-12-04T14:55:00.000Z' },
+          ],
+        },
+        AGORA_ISO,
+      );
+
+      expect(traduzidos).toHaveLength(2);
+      expect(traduzidos[0]!.registro.ean).toBeNull();
+      expect(traduzidos[0]!.registro.caixa_master_ean).toBeNull();
+      expect(traduzidos[1]!.registro.ean).toBeNull();
+
+      const validadoProduto = ProdutoPayload.safeParse(traduzidos[0]!.registro);
+      expect(validadoProduto.success).toBe(true);
+      if (validadoProduto.success) {
+        expect(validadoProduto.data.ean).toBeNull();
+        expect(validadoProduto.data.caixa_master_ean).toBeNull();
+      }
+      const validadoUnidade = ProdutoUnidadePayload.safeParse(traduzidos[1]!.registro);
+      expect(validadoUnidade.success).toBe(true);
+      if (validadoUnidade.success) expect(validadoUnidade.data.ean).toBeNull();
+    }
+
+    // GTIN válido em fallback quando ean="SEM GTIN" é preservado; EAN numérico válido é preservado com trim
+    const comFallbackGtin = traduzirRegistroErpRestParaHub(
+      'produtos',
+      {
+        external_id: 'SKU-GTIN-OK',
+        sku: 'SKU-GTIN-OK',
+        nome: 'Produto Com GTIN',
+        unidade: 'UN',
+        ean: 'SEM GTIN',
+        gtin: ' 7891234567890 ',
+        updated_at: '2026-12-04T14:55:00.000Z',
+      },
+      AGORA_ISO,
+    );
+    expect(ProdutoPayload.parse(comFallbackGtin[0]!.registro).ean).toBe('7891234567890');
+
+    // EAN inválido real (não é SEM GTIN nem vazio) continua sendo rejeitado pelo contrato
+    const eanInvalido = traduzirRegistroErpRestParaHub(
+      'produtos',
+      {
+        external_id: 'SKU-EAN-INV',
+        sku: 'SKU-EAN-INV',
+        nome: 'Produto EAN Inválido',
+        unidade: 'UN',
+        ean: '12345',
+        updated_at: '2026-12-04T14:55:00.000Z',
+      },
+      AGORA_ISO,
+    );
+    expect(ProdutoPayload.safeParse(eanInvalido[0]!.registro).success).toBe(false);
   });
 
   it('RN-INT-29: preserva arvore_catalogo em produtos, aplica fallback em categoria, ignora recurso catalogo e preserva no evento de produto sem strip', () => {
@@ -409,6 +480,52 @@ describe('RN-INT-31: envio ativo FDV -> Macuxi ERP e tradução de retornos', ()
     });
 
     expect(traduzirRetornoPreCadastroRestParaHub(CLIENTE_UUID, { status: 'pendente' }, AGORA_ISO)).toBeNull();
+  });
+
+  it('Regressão 2B-04 / RN-INT-31: retorno de pré-cadastro prioriza cliente_external_id sobre cliente_id (UUID), faz fallback quando ausente/vazio e extrai clienteUuid de :rN', () => {
+    const ERP_CLIENTE_UUID = '99999999-9999-4999-8999-999999999999';
+
+    // Quando ERP devolve cliente_id (UUID) + cliente_external_id ('CLI-123'), grava 'CLI-123'
+    const comExtId = traduzirRetornoPreCadastroRestParaHub(
+      CLIENTE_UUID,
+      {
+        status: 'vinculado',
+        cliente_id: ERP_CLIENTE_UUID,
+        cliente_external_id: 'CLI-123',
+        revisao: 1,
+        updated_at: AGORA_ISO,
+      },
+      AGORA_ISO,
+    );
+    expect(comExtId).toEqual({
+      versao_contrato: 'v1',
+      cliente_uuid: CLIENTE_UUID,
+      status: 'vinculado',
+      external_id: 'CLI-123',
+      revisao: 1,
+      ocorrido_em: AGORA_ISO,
+    });
+
+    // Quando cliente_external_id é null ou string vazia/espaços, cai no fallback cliente_id (UUID)
+    for (const vazio of [null, undefined, '', '   ']) {
+      const fallback = traduzirRetornoPreCadastroRestParaHub(
+        CLIENTE_UUID,
+        {
+          status: 'aprovado',
+          cliente_id: ERP_CLIENTE_UUID,
+          cliente_external_id: vazio,
+          updated_at: AGORA_ISO,
+        },
+        AGORA_ISO,
+      );
+      expect(fallback?.status).toBe('vinculado');
+      expect(fallback && 'external_id' in fallback ? fallback.external_id : null).toBe(ERP_CLIENTE_UUID);
+    }
+
+    // Extração de clienteUuid puro a partir de external_id com ou sem revisão :rN
+    expect(extrairClienteUuidPreCadastro(CLIENTE_UUID)).toBe(CLIENTE_UUID);
+    expect(extrairClienteUuidPreCadastro(`${CLIENTE_UUID}:r2`)).toBe(CLIENTE_UUID);
+    expect(extrairClienteUuidPreCadastro('nao-eh-uuid')).toBeNull();
   });
 
   it('RN-INT-31: retorna null via safeParse quando retorno de pedido ou pré-cadastro viola contrato Zod', () => {

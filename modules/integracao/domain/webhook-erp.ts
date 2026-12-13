@@ -271,12 +271,14 @@ export function resolverAcaoWebhookErp(eventoNome: string, payload?: unknown): A
         pedidoId: id,
         pedidoUuid: externalId ?? textoLimpo(dados.pedido_uuid),
       };
-    case 'pre_cadastro':
+    case 'pre_cadastro': {
+      const extSemRev = externalId ? externalId.replace(/:r\d+$/i, '') : null;
       return {
         tipo: 'sincronizar_pre_cadastro_retorno',
         preCadastroId: id,
-        clienteUuid: externalId ?? textoLimpo(dados.cliente_uuid),
+        clienteUuid: textoLimpo(dados.cliente_uuid) ?? extSemRev,
       };
+    }
     case 'recurso': {
       const pedidoUuid = def.consultarPedidoSeVinculado
         ? (textoLimpo(dados.pedido_uuid) ?? textoLimpo(dados.pedido_external_id))

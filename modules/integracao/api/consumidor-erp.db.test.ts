@@ -32,7 +32,7 @@ import { criarRotasConexaoErp } from './bko-conexao-erp';
 import { rotaAlterarModo } from './bko-modo';
 import { carregarChavesConexaoErp } from './cifra-conexao-erp';
 import type { PortaHttpErp } from './cliente-http-erp';
-import { criarConsumidorErp, IDENTIFICADOR_CONECTOR_CONSUMIDOR_ERP } from './consumidor-erp';
+import { criarConsumidorErp, IDENTIFICADOR_CONECTOR_CONSUMIDOR_ERP, type ContextoConsumidorErp } from './consumidor-erp';
 
 const A = DOIS_TENANTS.A;
 const B = DOIS_TENANTS.B;
@@ -920,5 +920,300 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
       expect(item.mensagem.length).toBeGreaterThan(0);
       expect(item.ocorrido_em).toBeTruthy();
     }
+  });
+
+  it('Regressão 2B-01 (PG16 real): produto com ean "SEM GTIN" é aceito como null e evita rejeição em cascata de preços e estoque', async () => {
+    const { ctxMon } = await prepararMonitor();
+    const skuSemGtin = `${P}-SKU-SEMGTIN`;
+    const filialExt = `${P}-FIL-GTIN`;
+
+    const portaHttp: PortaHttpErp = async (req) => {
+      if (req.url.includes('/v1/filiais')) {
+        return {
+          status: 200,
+          cabecalhos: {},
+          corpoTexto: JSON.stringify({
+            itens: [
+              {
+                id: 'f-gtin',
+                external_id: filialExt,
+                codigo: `FG${P.slice(-4)}`,
+                nome: 'Filial Teste GTIN',
+                cnpj: '45723174000110',
+                logradouro: 'Rua A',
+                numero: '1',
+                bairro: 'Centro',
+                cep: '69000-000',
+                cidade: 'Manaus',
+                uf: 'AM',
+                ativo: true,
+                updated_at: AGORA.toISOString(),
+              },
+            ],
+            proximo_cursor: null,
+            tem_mais: false,
+            servidor_em: AGORA.toISOString(),
+          }),
+        };
+      }
+      if (req.url.includes('/v1/produtos')) {
+        return {
+          status: 200,
+          cabecalhos: {},
+          corpoTexto: JSON.stringify({
+            itens: [
+              {
+                id: 'p-sem-gtin',
+                external_id: skuSemGtin,
+                sku: skuSemGtin,
+                ean: 'SEM GTIN',
+                caixa_master_ean: '  sem gtin ',
+                nome: 'Filtro Óleo Sem GTIN',
+                unidade: 'UN',
+                ativo: true,
+                updated_at: AGORA.toISOString(),
+              },
+            ],
+            proximo_cursor: null,
+            tem_mais: false,
+            servidor_em: AGORA.toISOString(),
+          }),
+        };
+      }
+      if (req.url.includes('/v1/precos')) {
+        return {
+          status: 200,
+          cabecalhos: {},
+          corpoTexto: JSON.stringify({
+            itens: [
+              {
+                id: 'pr-sem-gtin',
+                external_id: `${P}-PRC-GTIN`,
+                tabela_external_id: `${P}-TAB-1`,
+                tabela_nome: 'Tabela Padrão',
+                vigencia_inicio: '2026-12-01',
+                produto_external_id: skuSemGtin,
+                filial_external_id: filialExt,
+                preco_cents: 4590,
+                unidade: 'UN',
+                ativo: true,
+                updated_at: AGORA.toISOString(),
+              },
+            ],
+            proximo_cursor: null,
+            tem_mais: false,
+            servidor_em: AGORA.toISOString(),
+          }),
+        };
+      }
+      if (req.url.includes('/v1/estoque')) {
+        return {
+          status: 200,
+          cabecalhos: {},
+          corpoTexto: JSON.stringify({
+            itens: [
+              {
+                id: 'est-sem-gtin',
+                external_id: `${P}-EST-GTIN`,
+                filial_external_id: filialExt,
+                produto_external_id: skuSemGtin,
+                saldo: 25,
+                ativo: true,
+                updated_at: AGORA.toISOString(),
+              },
+            ],
+            proximo_cursor: null,
+            tem_mais: false,
+            servidor_em: AGORA.toISOString(),
+          }),
+        };
+      }
+      return { status: 200, cabecalhos: {}, corpoTexto: JSON.stringify({ itens: [], proximo_cursor: null, tem_mais: false, servidor_em: AGORA.toISOString() }) };
+    };
+
+    const ctxComUnidade: ContextoConsumidorErp = {
+      ...ctxMon,
+      consultar: (async (def: { nome: string }) => {
+        if (def.nome === 'core.medidas@1') return { medidas: [{ sigla: 'UN', ativo: true }] };
+        return { resultados: [], filiais: [], por_external_id: [], medidas: [], formas: [] };
+      }) as never,
+    };
+
+    const consumidor = criarConsumidorErp({ chaves: CHAVES, portaHttp });
+    expect((await consumidor.sincronizarRecursoDelta(ctxComUnidade, 'filiais', { forcar: true })).status).toBe('sincronizado');
+    expect((await consumidor.sincronizarRecursoDelta(ctxComUnidade, 'produtos', { forcar: true })).status).toBe('sincronizado');
+    expect((await consumidor.sincronizarRecursoDelta(ctxComUnidade, 'precos', { forcar: true })).status).toBe('sincronizado');
+    expect((await consumidor.sincronizarRecursoDelta(ctxComUnidade, 'estoque', { forcar: true })).status).toBe('sincronizado');
+
+    const { rows: prodRows } = await admin.query<{ external_id: string; payload: { ean: string | null; caixa_master_ean: string | null } }>(
+      `select external_id, payload from integracao.registro_atual
+        where tenant_id = $1 and entidade = 'produto' and external_id = $2 and deleted_at is null`,
+      [A.tenantId, skuSemGtin],
+    );
+    expect(prodRows).toHaveLength(1);
+    expect(prodRows[0]!.payload.ean).toBeNull();
+    expect(prodRows[0]!.payload.caixa_master_ean).toBeNull();
+
+    const { rows: dependentes } = await admin.query<{ entidade: string; external_id: string }>(
+      `select entidade, external_id from integracao.registro_atual
+        where tenant_id = $1 and external_id = any($2::text[]) and deleted_at is null order by entidade`,
+      [A.tenantId, [`${P}-PRC-GTIN`, `${P}-EST-GTIN`]],
+    );
+    expect(dependentes).toEqual([
+      { entidade: 'estoque', external_id: `${P}-EST-GTIN` },
+      { entidade: 'preco', external_id: `${P}-PRC-GTIN` },
+    ]);
+  });
+
+  it('Regressão 2B-04 (PG16 real): retorno de pré-cadastro com cliente_external_id grava código externo (não UUID) e delta seguinte de clientes converge para o mesmo external_id sem duplicar', async () => {
+    const { ctxMon } = await prepararMonitor();
+    const preUuid = randomUUID();
+    const erpClienteUuid = randomUUID();
+    const cliExternalId = `${P}-CLI-123`;
+    const eventosPublicados: Array<{ nome: string; payload: Record<string, unknown> }> = [];
+
+    const ctxComEventos: ContextoConsumidorErp = {
+      ...ctxMon,
+      comTenant: (fn) =>
+        comTenant(pool, A.tenantId, (db) =>
+          fn(
+            db,
+            {
+              publicar: async (def: { nome: string }, payload: unknown) => {
+                eventosPublicados.push({ nome: def.nome, payload: payload as Record<string, unknown> });
+                return {} as never;
+              },
+              consultar: async () => ({ resultados: [], filiais: [], medidas: [], formas: [] }) as never,
+              auditar: async () => undefined,
+            } as never,
+          ),
+        ),
+    };
+
+    // Insere pré-cadastro pendente na fila e envia ao ERP (fluxo completo real)
+    await comTenant(pool, A.tenantId, async (db) => {
+      await db.query(
+        `insert into integracao.cliente_fila_erp (tenant_id, cliente_uuid, estado, payload, recebido_em, revisao)
+         values ($1, $2, 'pendente', $3::jsonb, $4::timestamptz, 1)`,
+        [
+          A.tenantId,
+          preUuid,
+          JSON.stringify({
+            cliente_uuid: preUuid,
+            recebido_em: AGORA.toISOString(),
+            razao_social: 'Auto Peças Convergente Ltda',
+            documento: '11222333000181',
+            vendedor_external_id: `${P}-VEN-2B04`,
+          }),
+          AGORA.toISOString(),
+        ],
+      );
+    });
+
+    const portaHttp: PortaHttpErp = async (req) => {
+      if (req.metodo === 'POST' && req.url.endsWith('/v1/pre-cadastros')) {
+        return {
+          status: 201,
+          cabecalhos: {},
+          corpoTexto: JSON.stringify({ id: 'erp-pre-2b04', external_id: preUuid, status: 'pendente' }),
+        };
+      }
+      if (req.metodo === 'GET' && req.url.includes('/v1/pre-cadastros/erp-pre-2b04')) {
+        // Resposta real do ERP após PR #1761: devolve external_id (sem cliente_uuid), cliente_id (UUID) e cliente_external_id
+        return {
+          status: 200,
+          cabecalhos: {},
+          corpoTexto: JSON.stringify({
+            id: 'erp-pre-2b04',
+            external_id: preUuid,
+            status: 'vinculado',
+            cliente_id: erpClienteUuid,
+            cliente_external_id: cliExternalId,
+            updated_at: AGORA.toISOString(),
+          }),
+        };
+      }
+      if (req.metodo === 'GET' && req.url.includes('/v1/vendedores')) {
+        return {
+          status: 200,
+          cabecalhos: {},
+          corpoTexto: JSON.stringify({
+            itens: [
+              {
+                id: 'v-2b04',
+                external_id: `${P}-VEN-2B04`,
+                nome: 'Vendedor 2B04',
+                ativo: true,
+                updated_at: AGORA.toISOString(),
+              },
+            ],
+            proximo_cursor: null,
+            tem_mais: false,
+            servidor_em: AGORA.toISOString(),
+          }),
+        };
+      }
+      if (req.metodo === 'GET' && req.url.includes('/v1/clientes')) {
+        // Delta seguinte de clientes do ERP traz o MESMO cliente com id=UUID e external_id='...-CLI-123'
+        return {
+          status: 200,
+          cabecalhos: {},
+          corpoTexto: JSON.stringify({
+            itens: [
+              {
+                id: erpClienteUuid,
+                external_id: cliExternalId,
+                razao_social: 'Auto Peças Convergente Ltda',
+                documento: '11222333000181',
+                vendedor_external_id: `${P}-VEN-2B04`,
+                ativo: true,
+                updated_at: AGORA.toISOString(),
+              },
+            ],
+            proximo_cursor: null,
+            tem_mais: false,
+            servidor_em: AGORA.toISOString(),
+          }),
+        };
+      }
+      return { status: 200, cabecalhos: {}, corpoTexto: JSON.stringify({ itens: [], proximo_cursor: null, tem_mais: false, servidor_em: AGORA.toISOString() }) };
+    };
+
+    const consumidor = criarConsumidorErp({ chaves: CHAVES, portaHttp });
+
+    // 1) Envia pré-cadastro pendente ao ERP e depois consulta retorno (via preCadastroErpId, igual webhook fino do ERP)
+    const enviado = await consumidor.enviarPreCadastrosPendentes(ctxComEventos);
+    expect(enviado).toMatchObject({ enviados: 1, decididosImediatos: 0, rejeitados: 0 });
+
+    const ret = await consumidor.consultarRetornoPreCadastro(ctxComEventos, { preCadastroErpId: 'erp-pre-2b04' });
+    expect(ret).toEqual({ status: 'aplicado', estadoAtual: 'vinculado' });
+
+    const { rows: filaRows } = await admin.query<{ estado: string; external_id: string | null }>(
+      `select estado, external_id from integracao.cliente_fila_erp where tenant_id = $1 and cliente_uuid = $2`,
+      [A.tenantId, preUuid],
+    );
+    expect(filaRows[0]).toEqual({ estado: 'vinculado', external_id: cliExternalId });
+    expect(filaRows[0]!.external_id).not.toBe(erpClienteUuid);
+
+    const evRetorno = eventosPublicados.find((e) => e.nome === 'integracao.cliente.retorno_erp@1');
+    expect(evRetorno?.payload).toMatchObject({
+      cliente_id: preUuid,
+      status: 'vinculado',
+      external_id: cliExternalId,
+    });
+
+    // 2) Delta seguinte de clientes converge para o MESMO external_id (`cliExternalId`), sem criar registro com UUID
+    expect((await consumidor.sincronizarRecursoDelta(ctxComEventos, 'vendedores', { forcar: true })).status).toBe('sincronizado');
+    expect((await consumidor.sincronizarRecursoDelta(ctxComEventos, 'clientes', { forcar: true })).status).toBe('sincronizado');
+
+    const { rows: clientesHub } = await admin.query<{ external_id: string }>(
+      `select external_id from integracao.registro_atual
+        where tenant_id = $1 and entidade = 'cliente' and external_id in ($2, $3) and deleted_at is null`,
+      [A.tenantId, cliExternalId, erpClienteUuid],
+    );
+    expect(clientesHub).toEqual([{ external_id: cliExternalId }]);
+
+    // Limpeza local do registro de cliente_fila_erp criado com UUID aleatório
+    await admin.query('delete from integracao.cliente_fila_erp where tenant_id = $1 and cliente_uuid = $2', [A.tenantId, preUuid]);
   });
 });

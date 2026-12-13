@@ -5,6 +5,7 @@ import {
   RECURSOS_MATRIZ_OPERACIONAIS_FDV,
   alternarEscopoMatrizFdv,
   contarChavesFdvTexto,
+  contarIntegracoesFdvTexto,
   copiarTextoParaAreaTransferencia,
   escoposEfetivosDaCredencial,
   filtrarChavesFdv,
@@ -365,5 +366,11 @@ describe('api-rest-fdv (lógica pura da Fase 4 — T-0227)', () => {
       todos: false,
       parcial: true,
     });
+  });
+
+  it('ACH-3B-03: contarIntegracoesFdvTexto exibe contador enxuto "N integrações" sem redundância', () => {
+    expect(contarIntegracoesFdvTexto([])).toBe('0 integrações');
+    expect(contarIntegracoesFdvTexto([{ ativo: true }])).toBe('1 integração');
+    expect(contarIntegracoesFdvTexto([{ ativo: true }, { ativo: false }])).toBe('2 integrações');
   });
 });

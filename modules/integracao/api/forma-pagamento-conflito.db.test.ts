@@ -462,5 +462,98 @@ describe.skipIf(semBanco())(
         `${P}-FP-MANUAL-ERP`,
       ]);
     });
+
+    it('Regressão 1D-03 (PG16 real): forma_pagamento inativa no Hub (ausente do Vendedor) não bloqueia nova forma ativa de external_id distinto, e conflito real não trava formas válidas nem o cursor do Hub', async () => {
+      await limpar();
+      const codReuso = `REU${P.slice(-6)}`;
+      const codConf = `CNF${P.slice(-6)}`;
+      const codValida = `VAL${P.slice(-6)}`;
+
+      // 1) Forma antiga chega já inativa (ativo: false) no Hub e não existe em vendedor.forma_pagamento
+      const loteInativa = await novoLote(A.tenantId, A.integracao.conector, 'forma_pagamento', [
+        {
+          external_id: `${P}-FP-INATIVA`,
+          codigo: codReuso,
+          nome: 'Forma Antiga Inativa',
+          ordem: 1,
+          ativo: false,
+          alterado_em: em(-90_000),
+        },
+      ]);
+      await aplicar(A, loteInativa, 'forma_pagamento');
+      expect(await resumoLote(A.tenantId, loteInativa)).toMatchObject({ status: 'concluido', com_erro: 0 });
+
+      // 2) Nova forma ativa com external_id distinto e MESMO código deve ser aceita sem falso conflito
+      eventos = [];
+      const loteNovaAtiva = await novoLote(A.tenantId, A.integracao.conector, 'forma_pagamento', [
+        {
+          external_id: `${P}-FP-NOVA-ATIVA`,
+          codigo: codReuso,
+          nome: 'Forma Nova Ativa',
+          ordem: 1,
+          ativo: true,
+          alterado_em: em(-80_000),
+        },
+      ]);
+      await aplicar(A, loteNovaAtiva, 'forma_pagamento');
+      expect(await resumoLote(A.tenantId, loteNovaAtiva)).toEqual({
+        status: 'concluido',
+        novas: 1,
+        atualizadas: 0,
+        com_erro: 0,
+      });
+      expect(await errosDoLote(A.tenantId, loteNovaAtiva)).toEqual([]);
+      expect(nomes('integracao.forma_pagamento.atualizado@1').map((e) => e.payload.external_id)).toEqual([
+        `${P}-FP-NOVA-ATIVA`,
+      ]);
+
+      // 3) Em lote misto com conflito real de código + forma válida, a conflitante vai para lote_linha_erro
+      //    enquanto as válidas entram normalmente e o cursor da entidade avança sem travar
+      eventos = [];
+      const tsValida = em(-10_000);
+      const loteMisto = await novoLote(A.tenantId, A.integracao.conector, 'forma_pagamento', [
+        {
+          external_id: `${P}-FP-CONF-1`,
+          codigo: codConf,
+          nome: 'Forma 1',
+          ordem: 2,
+          ativo: true,
+          alterado_em: em(-30_000),
+        },
+        {
+          external_id: `${P}-FP-CONF-2`,
+          codigo: codConf,
+          nome: 'Forma 2 Duplicada',
+          ordem: 3,
+          ativo: true,
+          alterado_em: em(-20_000),
+        },
+        {
+          external_id: `${P}-FP-VALIDA`,
+          codigo: codValida,
+          nome: 'Forma Válida Posterior',
+          ordem: 4,
+          ativo: true,
+          alterado_em: tsValida,
+        },
+      ]);
+      await aplicar(A, loteMisto, 'forma_pagamento');
+      expect(await resumoLote(A.tenantId, loteMisto)).toEqual({
+        status: 'concluido_com_erros',
+        novas: 2,
+        atualizadas: 0,
+        com_erro: 1,
+      });
+      expect(nomes('integracao.forma_pagamento.atualizado@1').map((e) => e.payload.external_id)).toEqual([
+        `${P}-FP-CONF-1`,
+        `${P}-FP-VALIDA`,
+      ]);
+      const { rows: curRows } = await admin.query<{ cursor_external_id: string }>(
+        `select cursor_external_id from integracao.cursor_entidade
+          where tenant_id = $1 and conector_id = $2 and entidade = 'forma_pagamento' and deleted_at is null`,
+        [A.tenantId, A.integracao.conector],
+      );
+      expect(curRows[0]?.cursor_external_id).toBe(`${P}-FP-VALIDA`);
+    });
   },
 );

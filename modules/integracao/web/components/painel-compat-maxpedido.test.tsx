@@ -1,8 +1,12 @@
 /**
- * Testes SSR/marca do Painel Compatibilidade maxPedido (Plug-and-Play) e das abas de modo em ControlesIntegracaoEmpresa (ADR 0092).
+ * Testes SSR/marca do Painel Compatibilidade ERP legado e das abas de modo em ControlesIntegracaoEmpresa (ADR 0092 / ACH-3B-03).
  * Confere 100% da simulação aprovada: zero badge verde, zero preset, zero texto de bastidores, zero "Macuxi ERP",
+ * zero marca de concorrente (`maxPedido`) ou jargão `(Plug-and-Play)` em textos visíveis,
  * faixa URL única + Copiar, 4 KPIs, filtro segmentado (Todos | Ativos | Passivos), Tabela Modelo 1 e barra única no rodapé.
  */
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -67,8 +71,21 @@ const statusAtivo: CompatModoStatusResposta = {
   ],
 };
 
-describe('PainelCompatMaxPedido & ControlesIntegracaoEmpresa — fidelidade à simulação aprovada (ADR 0092)', () => {
-  it('renderiza a aba Compatibilidade maxPedido (Plug-and-Play) com URL única, 4 KPIs, filtros Todos/Ativos/Passivos, tabela e barra única no rodapé', () => {
+function listarArquivosWebNaoTeste(dir: string): string[] {
+  const saida: string[] = [];
+  for (const entrada of readdirSync(dir, { withFileTypes: true })) {
+    const caminho = join(dir, entrada.name);
+    if (entrada.isDirectory()) {
+      saida.push(...listarArquivosWebNaoTeste(caminho));
+    } else if (/\.(ts|tsx)$/.test(entrada.name) && !/\.test\.tsx?$/.test(entrada.name)) {
+      saida.push(caminho);
+    }
+  }
+  return saida;
+}
+
+describe('PainelCompatMaxPedido & ControlesIntegracaoEmpresa — fidelidade à simulação aprovada (ADR 0092 / ACH-3B-03)', () => {
+  it('renderiza a aba Compatibilidade ERP legado com URL única, 4 KPIs, filtros Todos/Ativos/Passivos, tabela e barra única no rodapé', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     qc.setQueryData(['integracao', 'escopo-1', 'compat-status'], statusAtivo);
 
@@ -101,9 +118,10 @@ describe('PainelCompatMaxPedido & ControlesIntegracaoEmpresa — fidelidade à s
     expect(html).not.toContain('Macuxi ERP');
     expect(html).not.toContain('selo-ativa');
     expect(html).not.toContain('badge-verde');
+    expect(html).not.toMatch(/Plug-and-Play/i);
   });
 
-  it('renderiza as 4 abas padrão de integração em ControlesIntegracaoEmpresa (API do FDV, API do ERP, Conector local e Compatibilidade maxPedido)', () => {
+  it('ACH-3B-03: renderiza as 4 abas padrão (Compatibilidade ERP legado), estado de carregamento sem maxPedido e zero marca de terceiro nos textos visíveis de modules/integracao/web/**', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     qc.setQueryData(['integracao', 'escopo-2', 'conectores'], []);
     qc.setQueryData(['integracao', 'escopo-2', 'compat-status'], statusAtivo);
@@ -127,8 +145,41 @@ describe('PainelCompatMaxPedido & ControlesIntegracaoEmpresa — fidelidade à s
     expect(html).toContain('API do FDV');
     expect(html).toContain('API do ERP');
     expect(html).toContain('Conector local');
-    expect(html).toContain('Compatibilidade maxPedido (Plug-and-Play)');
+    expect(html).toContain('Compatibilidade ERP legado');
     expect(html).toContain('Monitor de Compatibilidade');
     expect(html).not.toMatch(/Macuxi ERP/i);
+    expect(html).not.toMatch(/Plug-and-Play/i);
+    // Texto visível fora da URL técnica de API não cita a marca do concorrente
+    const textoVisivelSemUrl = html.replace(/https:\/\/[^\s<"]+/g, '').replace(/<[^>]+>/g, ' ');
+    expect(textoVisivelSemUrl).not.toMatch(/maxpedido/i);
+
+    // Estado de carregamento também não cita marca de concorrente
+    const qcLoading = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const htmlCarregando = renderToStaticMarkup(
+      <QueryClientProvider client={qcLoading}>
+        <ToastProvider>
+          <PainelCompatMaxPedido
+            escopo="escopo-loading"
+            operacoes={criarOperacoesStub(statusAtivo)}
+            fuso="America/Manaus"
+            mensagemDoErro={(e) => String(e)}
+          />
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+    expect(htmlCarregando).toContain('Carregando compatibilidade ERP legado…');
+    expect(htmlCarregando).not.toMatch(/maxpedido/i);
+
+    // Guarda estática em todo modules/integracao/web/**: zero texto visível JSX/label/placeholder/title com maxPedido ou Plug-and-Play
+    const raizWeb = join(dirname(fileURLToPath(import.meta.url)), '..');
+    for (const arq of listarArquivosWebNaoTeste(raizWeb)) {
+      const conteudo = readFileSync(arq, 'utf8');
+      // Remove comentários e identificadores internos de import/tipo/flag/testid/rota para inspecionar texto visível
+      const textosJsx = [...conteudo.matchAll(/>([^<>{}]+)</g)].map((m) => m[1] ?? '');
+      const labelsTexto = [...conteudo.matchAll(/(?:label|title|placeholder|aria-label)\s*=\s*"([^"]+)"/g)].map((m) => m[1] ?? '');
+      for (const trecho of [...textosJsx, ...labelsTexto]) {
+        expect(trecho, `marca/jargão proibido em ${arq}`).not.toMatch(/maxpedido|plug-and-play/i);
+      }
+    }
   });
 });

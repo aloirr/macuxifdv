@@ -212,15 +212,18 @@ describe('página de Integração da empresa no BKO (4 abas padrão e 100% agnó
     expect(paginas.find((p) => p.caminho === 'integracao')).toBeUndefined();
   });
 
-  it('renderiza as 4 abas padrão (API do FDV, API do ERP, Conector local, Compatibilidade maxPedido), tabela Modelo 1, selo só na exceção e zero Macuxi ERP', () => {
+  it('renderiza as 4 abas padrão (API do FDV, API do ERP, Conector local, Compatibilidade ERP legado), tabela Modelo 1, selo só na exceção e zero Macuxi ERP/maxPedido', () => {
     const html = tela('admin');
-    // 100% agnóstico — zero menção a Macuxi ERP
+    // 100% agnóstico — zero menção a Macuxi ERP ou marca de concorrente
     expect(html).not.toMatch(/Macuxi ERP/i);
+    expect(html).not.toMatch(/Plug-and-Play/i);
+    expect(html.replace(/<[^>]+>/g, ' ')).not.toMatch(/maxpedido/i);
     expect(html).toContain('data-testid="integracao.abas-modo"');
     expect(html).toContain('API do FDV');
     expect(html).toContain('API do ERP');
     expect(html).toContain('Conector local');
-    expect(html).toContain('Compatibilidade maxPedido (Plug-and-Play)');
+    expect(html).toContain('Compatibilidade ERP legado');
+    expect(html).toContain('2 integrações');
     expect(html).toContain('data-testid="integracao.aba-api"');
     expect(html).toContain('data-testid="integracao.aba-api-erp"');
 
@@ -251,10 +254,10 @@ describe('página de Integração da empresa no BKO (4 abas padrão e 100% agnó
     expect(html).not.toContain('integracao.trocar-chave.erp-conector-matriz');
     expect(html).not.toContain('integracao.revogar.erp-conector-matriz');
 
-    // Barra inferior na aba API do FDV (RodapeFixo): + Nova integração, Baixar Conector e Atualizar
+    // Barra inferior na aba API do FDV (RodapeFixo): + Novo, Baixar Conector e Atualizar
     expect(html).toContain('data-testid="integracao.rodape-pagina"');
     expect(html).toContain('integracao.nova-chave');
-    expect(html).toContain('+ Nova integração');
+    expect(html).toContain('+ Novo');
     expect(html).toContain('integracao.abrir-baixar-conector');
     expect(html).toContain('Baixar Conector');
     expect(html).toContain('data-testid="empresa-integracao.atualizar"');
@@ -320,10 +323,10 @@ describe('página de Integração da empresa no BKO (4 abas padrão e 100% agnó
     expect(htmlConfigurada).toContain('Editar');
     expect(htmlConfigurada).toContain('Rotacionar segredo');
     expect(htmlConfigurada).toContain('Desativar conexão');
-    // Oculta o rodapé + Nova integração na aba API do ERP
+    // Oculta o rodapé + Novo na aba API do ERP
     expect(htmlConfigurada).not.toContain('data-testid="integracao.rodape-pagina"');
     expect(htmlConfigurada).not.toContain('data-testid="integracao.nova-chave"');
-    expect(htmlConfigurada).not.toContain('+ Nova integração');
+    expect(htmlConfigurada).not.toContain('+ Novo');
     // Zero menção a Macuxi ERP
     expect(htmlConfigurada).not.toMatch(/Macuxi ERP/i);
 
