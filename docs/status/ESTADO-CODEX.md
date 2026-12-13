@@ -1,12 +1,14 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **12/12/2026 18h45 (Manaus, UTC−4)**.
+Atualizado em **12/12/2026 22h13 (Manaus, UTC−4)**.
 
 ## AWS Device Farm para Campo e Gestão
 
-Alexandre autorizou a integração pelo GitHub Actions com OIDC sem iniciar testes pagos. O lote de engenharia `dc865518` inclui a pilha dedicada, a leitura de saldo da AWS, o envio dos APKs de homologação e a coleta cifrada de evidências. A função nega agendamento, acesso remoto, compra e renovação. Nenhum dispositivo foi alocado.
+O fluxo manual via GitHub Actions e OIDC está ativo. O [PR #1424](https://github.com/aloirr/macuxifdv/pull/1424) introduziu o roteiro Appium. A primeira rodada com os APKs de homologação v1.0.86 usou dois Android por variante. Em três aparelhos foi possível validar os campos vazios, abrir a recuperação de senha e voltar à entrada. O login já indicava indisponibilidade da API. No outro Campo, o vídeo termina a primeira abertura com a permissão de notificações do Android na tela. As duas execuções falharam. Não houve autenticação.
 
-O fluxo depende de autorização nominal para o merge de governança, da criação da pilha `macuxi-fdv-device-farm` em Oregon e da primeira conferência de saldo no main. Procedimento em `scripts/ci/device-farm/README.md` no lote de engenharia. O saldo permanece desconhecido. A auditoria visual dos APKs em aparelho real segue pendente.
+O [PR #1425](https://github.com/aloirr/macuxifdv/pull/1425) trata a permissão de notificações e verifica a saúde da API e do banco antes de agendar uma nova execução Appium. Os pacotes de Campo e Gestão passaram por sete etapas cada com servidor W3C simulado. A validação física da revisão v2 segue pendente.
+
+O DNS público de `api-homolog.macuxifdv.com.br` retornou `NXDOMAIN`. Antes de repetir o teste, confirmar o destino isolado, HTTPS e `/v1/saude`. O fluxo padrão da AWS termina na entrada. As consultas internas exigem contas fictícias em ambiente isolado conforme o [procedimento](../../scripts/ci/device-farm/README.md). Preservar a separação de produção e verificar a franquia antes de usar aparelhos.
 
 ## Nova rodada da Thathy • cadastros, pedido e operação das telas
 
