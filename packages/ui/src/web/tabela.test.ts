@@ -49,4 +49,11 @@ describe('TableScroll: árvore final (sem react-dom; o componente chamado como f
     const miolo = t.props.children as No[];
     expect(miolo.map((m) => m.type)).toEqual(['thead', 'tbody']);
   });
+
+  it('ACH-3B-04: wrapper do TableScroll usa w-full min-w-0 max-w-full overflow-x-auto sem margem negativa -mx-1', () => {
+    const raiz = TableScroll({ children: [createElement('thead', { key: 'h' }), createElement('tbody', { key: 'b' })], minWidth: 720 }) as unknown as No;
+    const classes = String(raiz.props.className).split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining(['w-full', 'min-w-0', 'max-w-full', 'overflow-x-auto']));
+    expect(classes).not.toContain('-mx-1');
+  });
 });

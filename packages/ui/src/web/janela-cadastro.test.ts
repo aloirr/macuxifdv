@@ -1,6 +1,8 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { acaoAoFechar, focoInicialDaJanela, larguraDaJanela, SELETORES_DO_FOCO_DA_JANELA, textoDeSalvo } from './janela-cadastro';
-import { CabecalhoDoDialog, classesDoDialog, ConfirmarPerigo, type CaixaDoFoco } from './overlay';
+import { acaoAoFechar, ALTURA_TOPO_JANELA_PX, CLASSE_VEU_JANELA, focoInicialDaJanela, larguraDaJanela, SELETORES_DO_FOCO_DA_JANELA, textoDeSalvo } from './janela-cadastro';
+import { CabecalhoDoDialog, classesDoDialog, ConfirmarPerigo, JanelaCadastro, type CaixaDoFoco } from './overlay';
 
 const lista = (c: string) => c.split(/\s+/);
 
@@ -10,10 +12,10 @@ describe('JanelaCadastro: tamanho', () => {
     expect(lista(classesDoDialog(larguraDaJanela('media')))).toContain('sm:max-w-[640px]');
     expect(lista(classesDoDialog(larguraDaJanela('grande')))).toContain('sm:max-w-[960px]');
   });
-  it('até 640 px: tela cheia, sem cantos nem sombra; a partir de 641 px: cartão com a sombra do Dialog', () => {
+  it('até 640 px: tela cheia abaixo do topo de 52 px, sem cantos nem sombra; a partir de 641 px: cartão com a sombra do Dialog', () => {
     for (const t of ['media', 'grande'] as const) {
       const c = lista(classesDoDialog(larguraDaJanela(t)));
-      expect(c).toEqual(expect.arrayContaining(['h-dvh', 'w-full', 'rounded-none', 'shadow-none', 'min-[641px]:h-auto', 'min-[641px]:rounded-2xl', 'min-[641px]:shadow-xl']));
+      expect(c).toEqual(expect.arrayContaining(['h-dvh', 'max-h-full', 'w-full', 'rounded-none', 'shadow-none', 'min-[641px]:h-auto', 'min-[641px]:max-h-[calc(100dvh-52px-4rem)]', 'min-[641px]:rounded-2xl', 'min-[641px]:shadow-xl']));
       expect(c).not.toContain('rounded-t-2xl');
     }
   });
@@ -102,5 +104,97 @@ describe('ConfirmarPerigo (Descartar e ConfirmarExclusao)', () => {
     expect(acao?.props.variant).toBe('danger');
     expect(cancelar?.props.variant).toBeUndefined();
     for (const b of [acao, cancelar]) expect(lista(String(b?.props.className))).toContain('max-sm:h-11');
+  });
+});
+
+// ACH-3B-05 e UX-3C-03 (paridade 1:1 com o ERP, Regra Fixa #8 e #9): véu abaixo da barra superior de 52 px e rodapé à esquerda em <= 640 px.
+describe('JanelaCadastro: posicionamento abaixo do topo de 52 px e rodapé em <= 640 px (ACH-3B-05, UX-3C-03)', () => {
+  it('CLASSE_VEU_JANELA inicia em top-[52px], jamais usa inset-0 e aplica véu escuro apenas a partir de 641 px', () => {
+    expect(ALTURA_TOPO_JANELA_PX).toBe(52);
+    const c = lista(CLASSE_VEU_JANELA);
+    expect(c).toEqual(
+      expect.arrayContaining([
+        'fixed',
+        'inset-x-0',
+        'top-[52px]',
+        'bottom-0',
+        'bg-surface',
+        'min-[641px]:items-center',
+        'min-[641px]:bg-ink/45',
+        'min-[641px]:p-8',
+      ]),
+    );
+    expect(c).not.toContain('inset-0');
+    expect(c).not.toContain('bg-ink/45');
+  });
+
+  it('renderiza JanelaCadastro com top-[52px] (jamais inset-0 cobrindo o topo) preservando a barra superior de 52 px em média e grande', () => {
+    for (const tamanho of ['media', 'grande'] as const) {
+      const html = renderToStaticMarkup(
+        createElement(JanelaCadastro, {
+          open: true,
+          titulo: 'Novo cliente',
+          subtitulo: 'Cadastro comercial',
+          tamanho,
+          aoSalvar: () => undefined,
+          onClose: () => undefined,
+          testId: 'cliente.janela',
+          children: createElement('input', { name: 'nome' }),
+        }),
+      );
+
+      // O véu da janela começa abaixo dos 52 px do topo (tanto em <= 640 px quanto no desktop >= 641 px)
+      const veuMatch = html.match(/<div data-veu-janela="" class="([^"]+)"/);
+      expect(veuMatch).not.toBeNull();
+      const classesVeu = lista(veuMatch![1]!);
+      expect(classesVeu).toEqual(expect.arrayContaining(['fixed', 'inset-x-0', 'top-[52px]', 'bottom-0', 'bg-surface', 'min-[641px]:bg-ink/45']));
+      expect(classesVeu).not.toContain('inset-0');
+
+      // Caixa dialog respeita a altura abaixo do topo de 52 px e cabeçalho mantém Azul noite + ← Voltar (44 px) em <= 640 px
+      expect(html).toContain('role="dialog"');
+      expect(html).toContain('max-h-full');
+      expect(html).toContain('min-[641px]:max-h-[calc(100dvh-52px-4rem)]');
+      expect(html).toContain('data-fechar-voltar="true"');
+      expect(html).toContain('← Voltar');
+      expect(html).toContain('max-[641px]:bg-faixa');
+      expect(html).toContain('max-[641px]:min-h-[44px]');
+    }
+  });
+
+  it('UX-3C-03: rodapé mantém Salvar e Cancelar juntos à esquerda em <= 640 px (44 px de altura, sem flex-1 nem w-full 50/50)', () => {
+    const html = renderToStaticMarkup(
+      createElement(JanelaCadastro, {
+        open: true,
+        titulo: 'Editar cliente',
+        tamanho: 'media',
+        aoSalvar: () => undefined,
+        onClose: () => undefined,
+        testId: 'cliente.janela',
+        children: createElement('input', { name: 'nome' }),
+      }),
+    );
+
+    const rodape = html.slice(html.indexOf('data-rodape'));
+    expect(rodape).toContain('justify-start');
+    expect(rodape).toContain('data-testid="cliente.janela.salvar"');
+    expect(rodape).toContain('data-testid="cliente.janela.cancelar"');
+    expect(rodape.indexOf('cliente.janela.salvar')).toBeLessThan(rodape.indexOf('cliente.janela.cancelar'));
+    expect(rodape).toContain('max-[641px]:h-11');
+    expect(rodape).not.toContain('max-[641px]:flex-1');
+    expect(rodape).not.toContain('max-[641px]:w-full');
+  });
+
+  it('quando open=false não renderiza nada', () => {
+    const html = renderToStaticMarkup(
+      createElement(JanelaCadastro, {
+        open: false,
+        titulo: 'Novo cliente',
+        tamanho: 'media',
+        aoSalvar: () => undefined,
+        onClose: () => undefined,
+        children: createElement('input', { name: 'nome' }),
+      }),
+    );
+    expect(html).toBe('');
   });
 });

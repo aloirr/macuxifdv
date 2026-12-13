@@ -226,4 +226,26 @@ describe('T-0235: Tabela Padrão Modelo 1 — Corporativo Denso em TabelaDados, 
     expect(html).toContain('bg-success');
     expect(html.replace(/<[^>]+>/g, '')).toBe('Ativo');
   });
+
+  it('ACH-3B-04: TabelaDados e CLASSE_MOLDURA_TABELA mantêm min-w-0 max-w-full overflow-x-auto sem overflow-hidden travando rolagem em 390–641 px', () => {
+    const classesMoldura = CLASSE_MOLDURA_TABELA.split(/\s+/);
+    expect(classesMoldura).toEqual(expect.arrayContaining(['min-w-0', 'max-w-full', 'overflow-x-auto', 'overflow-y-hidden']));
+    expect(classesMoldura).not.toContain('overflow-hidden');
+
+    for (const comMoldura of [false, true]) {
+      const html = renderToStaticMarkup(
+        createElement(TabelaDados<Linha>, {
+          rotulo: 'Tabelas de preço',
+          testId: 'tabelas-preco',
+          linhas,
+          chave: (l) => l.nome,
+          comMoldura,
+          colunas: [{ id: 'nome', titulo: 'Nome', celula: (l) => l.nome }],
+        }),
+      );
+      expect(html).toContain('class="@container/tabela w-full min-w-0 max-w-full"');
+      expect(html).toContain('w-full min-w-0 max-w-full overflow-x-auto');
+      expect(html).not.toContain('overflow-hidden');
+    }
+  });
 });

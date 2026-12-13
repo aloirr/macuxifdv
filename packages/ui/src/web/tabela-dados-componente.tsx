@@ -149,7 +149,7 @@ export function TabelaDados<T>({
     );
   }
   return (
-    <div className="@container/tabela w-full min-w-0">
+    <div className="@container/tabela w-full min-w-0 max-w-full">
       {ocultasOrdenaveis.length > 0 && (
         <div role="group" aria-labelledby={rotuloOrdemId} className={cx('flex flex-wrap items-center gap-x-2', classeOcultaOrdem(maiorPrioridadeOculta))}>
           <span id={rotuloOrdemId} className="text-[13px] font-semibold text-ink-2">
@@ -162,7 +162,7 @@ export function TabelaDados<T>({
           ))}
         </div>
       )}
-      <div className={cx('overflow-x-auto rounded-[10px]', CLASSE_ZEBRA_TABELA, comMoldura && CLASSE_MOLDURA_TABELA)}>
+      <div className={cx('w-full min-w-0 max-w-full overflow-x-auto rounded-[10px]', CLASSE_ZEBRA_TABELA, comMoldura && CLASSE_MOLDURA_TABELA)}>
         <table className="w-full table-auto border-collapse text-[13px]" data-testid={testId}>
           <caption className="sr-only">{rotulo}</caption>
           <thead>

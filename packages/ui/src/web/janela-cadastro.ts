@@ -4,6 +4,16 @@
  */
 import type { CaixaDoFoco, LarguraDoDialog } from './overlay';
 
+/** Altura da barra superior preservada acima da `JanelaCadastro` (paridade 1:1 com o ERP, Regra Fixa #8 e #9). */
+export const ALTURA_TOPO_JANELA_PX = 52;
+
+/**
+ * Véu da `JanelaCadastro`: inicia abaixo da barra superior de 52 px (`top-[52px]`, jamais `inset-0`),
+ * mantendo o topo Azul noite e a logo Macuxi 100% visíveis em <= 640 px e sem escurecer o topo no desktop.
+ */
+export const CLASSE_VEU_JANELA =
+  'fixed inset-x-0 top-[52px] bottom-0 z-50 flex items-stretch justify-center bg-surface min-[641px]:items-center min-[641px]:bg-ink/45 min-[641px]:p-8';
+
 /** `media` = 640 px (uma coluna, pares curtos lado a lado); `grande` = 960 px (abas ou lista dentro, campos em 2 colunas). */
 export type TamanhoDaJanela = 'media' | 'grande';
 
