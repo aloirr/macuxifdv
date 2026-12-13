@@ -25,7 +25,7 @@ function simular(t) {
     'get-project': { project: { arn: projeto } },
     'create-upload': { upload: { arn, url: 'url-temporaria' } },
     'get-upload': { upload: { arn, type: 'ANDROID_APP', status: 'SUCCEEDED' } },
-    'get-run': { run: { arn: run, status: 'COMPLETED' } },
+    'list-runs': { runs: [{ arn: run, status: 'COMPLETED' }] },
   };
   function api(servico, cmd, ...args) {
     chamadas.push(cmd);
@@ -99,9 +99,9 @@ test('evidências só de execução concluída do projeto, sem nomes externos ne
   const s = simular(t);
   const p = parametros({ ...env, OPERACAO: 'evidencias', EXECUCAO: run });
   await assert.rejects(s.rodar({ run: run.replace(id, id.replaceAll('1', '2')) }), /outro projeto/);
-  s.dados['get-run'].run.status = 'RUNNING';
+  s.dados['list-runs'].runs[0].status = 'RUNNING';
   await assert.rejects(s.rodar(p), /concluída/);
-  s.dados['get-run'].run.status = 'COMPLETED';
+  s.dados['list-runs'].runs[0].status = 'COMPLETED';
   await s.rodar(p);
   assert.deepEqual(s.envio.map(a => a[1]), ['1.png', '2.mp4'].map(n => join(s.dir, 'evidencias-fdv', n)));
 });
@@ -137,9 +137,9 @@ test('IAM permite agendar só no projeto, sem acesso remoto, compras nem credenc
   const yml = ler('../../.github/workflows/device-farm-aws.yml');
   assert.match(yml, /id-token: write/);
   assert.ok(yml.includes("github.actor_id == '29822524' && github.triggering_actor == 'aloirr' && github.run_attempt == '1'"));
-  assert.ok(yml.includes("startsWith(inputs.operacao, 'testar-') && 'fdv-device-farm-testes'"));
+  assert.ok(yml.includes("startsWith(inputs.operacao, 'testar-') && format('fdv-device-farm-{0}', inputs.operacao)"));
   const manual = ler('../../.github/workflows/device-farm.yml');
-  assert.match(manual, /options: \[saldo, campo, gestao, evidencias, testar-campo, testar-gestao\]/);
+  assert.match(manual, /options: \[saldo, campo, gestao, evidencias, testar-campo, testar-gestao, testar-ambos\]/);
   assert.match(manual, /default: saldo/);
   assert.ok(yml.includes('role-to-assume: arn:aws:iam::' + conta + ':role/' + role.RoleName));
   assert.doesNotMatch(yml + ler('../../.github/workflows/device-farm.yml'), /secrets\.|aws-access-key|aws-secret-access|schedule-run|create-remote-access-session/i);
@@ -270,4 +270,77 @@ test('upload rejeitado ou ARN de outra conta não liberam o fluxo', async t => {
   const outro = preparar(t);
   outro.dados['schedule-run'].run.arn = run.replace(conta, '123456789012');
   await assert.rejects(outro.rodar(outro.plano), /ARN/);
+});
+
+for (const [variante, outra] of [['campo', 'Gestao'], ['gestao', 'Campo']]) {
+  test('dois Android no ' + variante + ' enquanto o outro app ocupa dois', async t => {
+    const s = preparar(t, { OPERACAO: 'testar-' + variante, APARELHOS: '2' });
+    s.dados['list-runs'].runs.push({ name: outra + '-Homolog-v1.0.86-build-49042156792-2x',
+      status: 'RUNNING', deviceSelectionResult: { maxDevices: 2 }, totalJobs: 2 });
+    await s.rodar(s.plano);
+    const pedido = JSON.parse(s.agendamentos[0][1]);
+    assert.equal(pedido.deviceSelectionConfiguration.maxDevices, 2);
+    assert.equal(pedido.executionConfiguration.jobTimeoutMinutes, 5);
+    assert.match(pedido.name, /-2x$/);
+    s.dados['list-runs'].runs.push({ name: pedido.name, arn: run, status: 'PENDING' });
+    await s.rodar(s.plano);
+    assert.equal(s.agendamentos.length, 1);
+    assert.equal(s.envio.length, 1);
+  });
+}
+
+test('não aceita mais de dois aparelhos por aplicativo nem amplia operações de consulta', () => {
+  for (const APARELHOS of ['0', '3', '1.5', '-1', '02', '2x', '2;teste'])
+    assert.throws(() => parametros({ ...autorizado, APARELHOS }));
+  assert.throws(() => parametros({ ...env, APARELHOS: '2' }));
+  assert.equal(parametros({ ...autorizado, APARELHOS: '1' }).teste, 'Campo-Homolog-v1.0.86-build-49042156792');
+});
+
+test('bloqueia a mesma variante ativa, mais de dois aparelhos no outro app e limites desconhecidos', async t => {
+  for (const anterior of [
+    { name: 'Campo-Homolog-v1.0.86-build-888', totalJobs: 1 },
+    { name: 'Gestao-Homolog-v1.0.86-build-888', totalJobs: 3 },
+    { name: 'Gestao-Homolog-v1.0.86-build-888', totalJobs: 0 },
+    { name: 'Gestao-Homolog-v1.0.86-build-888', deviceSelectionResult: { maxDevices: 4 }, totalJobs: 1 },
+  ]) {
+    const s = preparar(t, { APARELHOS: '2' });
+    s.dados['list-runs'].runs = [{ ...anterior, status: 'PENDING' }];
+    await assert.rejects(s.rodar(s.plano), /andamento/);
+    assert.equal(s.envio.length, 0);
+  }
+});
+
+test('a matriz dispara os dois apps de forma independente e guarda pacotes distintos', () => {
+  const ler = nome => readFileSync(new URL('../../.github/workflows/' + nome + '.yml', import.meta.url), 'utf8');
+  const matriz = ler('device-farm');
+  assert.match(matriz, /fail-fast: false\s+max-parallel: 2/);
+  assert.ok(matriz.includes(`inputs.operacao == 'testar-ambos' && fromJSON('["testar-campo","testar-gestao"]')`));
+  assert.ok(matriz.includes('operacao: ${{ matrix.operacao }}'));
+  assert.ok(matriz.includes("options: ['1', '2']"));
+  const job = ler('device-farm-aws');
+  assert.ok(job.includes('APARELHOS: ${{ inputs.aparelhos }}'));
+  assert.match(job, /name: device-farm-.*'testar-campo' && '-campo'.*'testar-gestao' && '-gestao'/);
+});
+
+test('evidências localizam apenas o ARN exato em ListRuns, inclusive com dois aparelhos', async t => {
+  const s = simular(t);
+  s.dados['list-runs'] = { runs: [{ arn: run + '1', status: 'COMPLETED', result: 'PASSED' }] };
+  await assert.rejects(s.rodar({ run }), /concluída/);
+  assert.equal(s.envio.length, 0);
+  s.dados['list-runs'].runs.push({ arn: run, status: 'COMPLETED', result: 'FAILED', totalJobs: 2 });
+  await s.rodar({ run });
+  assert.match(s.resumo.at(-1), /FAILED.*2 aparelhos/);
+  assert.equal(s.envio.length, 2);
+  assert.ok(!s.chamadas.includes('get-run'));
+});
+
+test('reconfere a outra variante depois do upload para evitar exceder a capacidade', async t => {
+  const s = preparar(t, { APARELHOS: '2' });
+  let consultas = 0;
+  Object.defineProperty(s.dados, 'list-runs', { get: () => ({ runs: consultas++ ? [
+    { name: 'Gestao-Homolog-v1.0.86-build-888', totalJobs: 3, status: 'RUNNING' },
+  ] : [] }) });
+  await assert.rejects(s.rodar(s.plano), /andamento/);
+  assert.equal(s.envio.length, 1);
+  assert.equal(s.agendamentos.length, 0);
 });
