@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as pausa } from 'node:timers/promises';
-import { iniciar, saude } from './roteiro.mjs';
+import { iniciar, observarLoginLocal, saude } from './roteiro.mjs';
 
 import { distribuir, selecionar } from './plano.mjs';
 import { arquivoPdf, documento } from './documento.mjs';
@@ -109,6 +109,8 @@ async function executar() {
       console.log('API, PostgreSQL, login e sincronização validados para ' + api.perfil + '.');
       return;
     }
+    // A validação do runner terminou em outro processo. Só conta o login do APK.
+    observarLoginLocal(servidor, estado);
     etapa = 'conexão com o Android';
     execFileSync('adb', [...conexao, '--no-rebind', 'tcp:18443', 'tcp:18443'], { timeout: 10000, stdio: 'ignore' });
     ligado = true;

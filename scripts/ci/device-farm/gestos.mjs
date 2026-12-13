@@ -12,6 +12,13 @@ export function destino(pacote, caminho) {
 }
 
 export function seletor(id) {
+  // Uma consulta à árvore visível. Não ler o valor dos campos nem clicar no controle.
+  if (id === 'servidor-exposto') return [
+    '@resource-id="login.alterar-servidor"', 'starts-with(@resource-id,"login.servidor-")',
+    'starts-with(@resource-id,"profile-server")', 'starts-with(@text,"Alterar servidor")',
+    'starts-with(@content-desc,"Alterar servidor")', '@text="Testar e salvar"',
+    'starts-with(@text,"https://")', 'starts-with(@text,"http://")',
+  ].join(' or ');
   const texto = id.slice(id.indexOf(':') + 1);
   if (!texto || /["\r\n]/.test(texto)) throw Error('Seletor inválido.');
   if (id.startsWith('campo:')) return '@class="android.widget.EditText" and @content-desc="' + texto + '"';
