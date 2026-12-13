@@ -40,7 +40,7 @@ export interface OpcoesAgendadorSync {
   sincronizar: (motivo: MotivoSync, entidades?: readonly string[]) => Promise<unknown>;
   /** Instante (ms) da última sincronização concluída (`sincronizado_em` do motor) ou null. */
   ultimaSincronizacao: () => number | null;
-  /** Sessão aberta, carga inicial feita e sinal (modo sem sinal desligado). Sem isso, nenhuma automática. */
+  /** Sessão aberta, carga inicial feita e conexão. Sem isso, nenhuma automática. */
   podeSincronizar: () => boolean;
   /** `false` = o app abriu sem precisar sincronizar já (ex.: acabou de fazer a carga inicial). Padrão: true. */
   sincronizarAoAbrir?: boolean;
@@ -226,13 +226,13 @@ export function desenhoBotaoSincronizar(s: {
     rotulo: s.semSinal ? 'Sem sinal' : 'Sincronizar',
     situacao: avisoDados ? `${avisoDados} · ${s.naFila} na fila` : textoUltimaSincronizacao(s.sincronizadoEm, s.naFila, s.tz),
     tom: avisoDados ? 'atencao' : 'neutro',
-    aviso: s.semSinal ? 'Desligue o modo sem sinal para sincronizar' : null,
+    aviso: s.semSinal ? 'Verifique sua conexão.' : null,
   };
 }
 
 /**
  * Rodapé das listas: "Atualizado às hh:mm · puxe para sincronizar" (toque dentro do intervalo mínimo não muda nada, R-20261115-125500).
- * Modo sem sinal (T-0071, revisão de UX): só a hora, sem o convite a puxar (o puxar não sincroniza; a tela mostra o motivo).
+ * Sem conexão (T-0071, revisão de UX): só a hora, sem o convite a puxar (o puxar não sincroniza; a tela mostra o motivo).
  */
 export function rodapeAtualizacao(atualizadoEm: number | string | Date | null | undefined, tz?: string, opcoes: { semSinal?: boolean } = {}): string {
   const semHora = atualizadoEm === null || atualizadoEm === undefined || atualizadoEm === '';
@@ -261,14 +261,14 @@ export interface DesenhoSeloAtualizacao {
 
 /**
  * Desenho do selo: a hora da última sincronização ou "Sem sinal".
- * Sem sinal com o modo sem sinal ligado, o toque abre o Perfil; sem rede, o toque tenta sincronizar.
+ * O toque sempre tenta sincronizar, inclusive após uma falha de conexão.
  */
 export function desenhoSeloAtualizacao(s: {
   atualizadoEm: number | string | Date | null | undefined;
   tz?: string;
-  /** Modo sem sinal ligado no Perfil. */
+  /** Indicação de falta de conexão recebida do provedor. */
   modoSemSinal: boolean;
-  /** Aparelho sem rede (com o modo sem sinal desligado). */
+  /** Falha de rede detectada na tela. */
   semRede: boolean;
 }): DesenhoSeloAtualizacao {
   const semHora = s.atualizadoEm === null || s.atualizadoEm === undefined || s.atualizadoEm === '';
@@ -281,8 +281,8 @@ export function desenhoSeloAtualizacao(s: {
       tom: 'atencao',
       icone: 'alert',
       rotuloAcessivel: `Sem sinal. A lista mostra o que está no aparelho${daHora}.`,
-      dica: s.modoSemSinal ? 'Abre o Perfil para desligar o modo sem sinal' : 'Tenta sincronizar',
-      acao: s.modoSemSinal ? 'perfil' : 'sincronizar',
+      dica: 'Tenta sincronizar',
+      acao: 'sincronizar',
     };
   }
   return {
