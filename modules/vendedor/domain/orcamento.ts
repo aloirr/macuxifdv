@@ -273,6 +273,7 @@ export interface OrcamentoParaPedido {
   /** RN-VEN-45: o % do prazo gravado no orçamento; o Transformar leva o mesmo, para a API manter o retrato (0 = sem acréscimo ou desconto) */
   prazo_percentual_ajuste?: number;
   observacao: string | null;
+  observacao_entrega?: string | null;
   visita_id: string | null;
   frete?: FreteParaCopia | null;
   endereco_entrega_id?: string | null;
@@ -333,6 +334,7 @@ export function pedidoDoOrcamento(o: OrcamentoParaPedido, novoId: string, criado
     condicao_pagamento_id: o.condicao_pagamento_id,
     ...(o.forma_pagamento_id && o.prazo_pagamento_id ? { forma_pagamento_id: o.forma_pagamento_id, prazo_pagamento_id: o.prazo_pagamento_id, ...(o.prazo_percentual_ajuste ? { prazo_percentual_ajuste: o.prazo_percentual_ajuste } : {}) } : {}),
     observacao: o.observacao,
+    ...(o.observacao_entrega ? { observacao_entrega: o.observacao_entrega } : {}),
     visita_id: o.visita_id,
     created_offline_at: criadoEm,
     items: copiarItens(o.itens),

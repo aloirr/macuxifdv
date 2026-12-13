@@ -557,5 +557,18 @@ describe('T-0159: PDF final (proposta 2) com filial de faturamento, Marca, Emb. 
       expect(html).toMatch(/\.totalbox \.lin \.vt \{ font-weight: 600; font-size: 26px/);
       expect(html).toMatch(/tbody tr:last-child td \{ border-bottom: 1\.5px solid #16202A/);
     });
+    it('T-0165 (O1): pdfDoPedido desdobra observação combinada do servidor quando observacao_entrega vem ausente', () => {
+      const html = buildOrderPdfHtml(
+        pdfDoPedido(detalhe({ observacao: 'Nota fiscal em 2 vias\nEntrega: Recepção B', observacao_entrega: null })),
+        'customer',
+        ctx,
+      );
+      expect(html).toContain('<div class="r">Observação do pedido</div><b>Nota fiscal em 2 vias</b>');
+      expect(html).toContain('<div class="r">Observação da entrega</div><b>Recepção B</b>');
+
+      const porOrderNote = pdfDoPedido(detalhe({ observacao: undefined, order_note: 'Nota fiscal em 2 vias\nEntrega: Recepção B' }));
+      expect(porOrderNote.observacao).toBe('Nota fiscal em 2 vias');
+      expect(porOrderNote.observacao_entrega).toBe('Recepção B');
+    });
   });
 });

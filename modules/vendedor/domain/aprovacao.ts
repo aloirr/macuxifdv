@@ -954,3 +954,27 @@ export function combinarObservacoesParaPersistencia(
   const entrega = observacaoEntrega?.trim() ?? '';
   return [pedido, entrega ? `Entrega: ${entrega}` : ''].filter(Boolean).join('\n') || null;
 }
+
+const PREFIXO_OBSERVACAO_ENTREGA = 'Entrega: ';
+
+/**
+ * T-0165 (O1): operação inversa de `combinarObservacoesParaPersistencia` para edição, duplicação, conversão e PDF
+ * quando a linha veio da coluna combinada `vendedor.pedido.observacao` (ou de payload legado).
+ */
+export function separarObservacoesCombinadas(
+  combinada: string | null | undefined,
+): { observacao: string | null; observacao_entrega: string | null } {
+  const texto = combinada?.trim() ?? '';
+  if (!texto) return { observacao: null, observacao_entrega: null };
+  if (texto.startsWith(PREFIXO_OBSERVACAO_ENTREGA)) {
+    return { observacao: null, observacao_entrega: texto.slice(PREFIXO_OBSERVACAO_ENTREGA.length).trim() || null };
+  }
+  const idx = texto.lastIndexOf(`\n${PREFIXO_OBSERVACAO_ENTREGA}`);
+  if (idx !== -1) {
+    return {
+      observacao: texto.slice(0, idx).trim() || null,
+      observacao_entrega: texto.slice(idx + 1 + PREFIXO_OBSERVACAO_ENTREGA.length).trim() || null,
+    };
+  }
+  return { observacao: texto, observacao_entrega: null };
+}

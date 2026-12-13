@@ -333,3 +333,37 @@ describe('RN-VEN-45 (T-0188): % do prazo do orçamento do servidor, a mesma cont
     expect(p).toMatchObject({ prazo_percentual_ajuste: 2.5 });
   });
 });
+
+describe('T-0165 (O1): observacao e observacao_entrega preservadas na cópia, edição, conversão e duplicação', () => {
+  const cat = [P(CAFE, 1890)];
+  it('fila: copiaDoPayload e rascunhoDaCopia mantêm observacao_entrega ao editar ou duplicar pedido/orçamento', () => {
+    const payload = PedidoPush.parse({
+      id: U(955),
+      customer_id: U(100),
+      discount_pct: 0,
+      payment_terms: '28 dias',
+      observacao: 'Ligar antes',
+      observacao_entrega: 'Descarregar nos fundos',
+      items: [{ product_id: CAFE, quantity: 2 }],
+    });
+    const copia = copiaDoPayload(payload, { observacao: null });
+    expect(copia).toMatchObject({ observacao: 'Ligar antes', observacao_entrega: 'Descarregar nos fundos' });
+    const r = rascunhoDaCopia(copia, cat, { manterAplicacao: true }).rascunho;
+    expect(r).toMatchObject({ observacao: 'Ligar antes', observacao_entrega: 'Descarregar nos fundos' });
+  });
+
+  it('servidor: copiaDoDetalhe desdobra observação combinada de até 500+500 chars sem truncar e propaga na conversão', () => {
+    const obsPedido = 'P'.repeat(500);
+    const obsEntrega = 'E'.repeat(500);
+    const combinada = `${obsPedido}\nEntrega: ${obsEntrega}`;
+    const copia = copiaDoDetalhe(detalhe(), { condicaoId: null, observacao: combinada, transportadoras });
+    expect(copia.observacao).toBe(obsPedido);
+    expect(copia.observacao_entrega).toBe(obsEntrega);
+    const r = rascunhoDaCopia(copia, [P(AGUA, 1790), P(CAFE, 1890), P(GAS, 11780)], { manterAplicacao: true }).rascunho;
+    expect(r.observacao).toBe(obsPedido);
+    expect(r.observacao_entrega).toBe(obsEntrega);
+    const convertido = pedidoDaConversao(detalhe(), { ...extra, observacao: combinada });
+    expect(convertido).toMatchObject({ observacao: obsPedido, observacao_entrega: obsEntrega });
+    expect(PedidoPush.safeParse(convertido).success).toBe(true);
+  });
+});
