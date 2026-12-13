@@ -43,7 +43,7 @@ import { CAMINHOS_REDIGIDOS_LOG, diagnosticosLigados, lerConfigSyncPacotes, sync
 import { criarAgendadorConsumidorErp, lerIntervaloConsumidorErpMs, SQL_EXISTE_CONSUMIDOR_ERP } from './consumidor-erp-agendador';
 import { criarWorkerDiagnosticos, SQL_EXISTE_0058 } from './diagnosticos-worker';
 import { criarBancoApp } from './banco';
-import { criarDespachante, LOTE_PADRAO, MAX_TENTATIVAS_PADRAO, verificarPapelWorker } from './despachante';
+import { CONCORRENCIA_PADRAO, criarDespachante, LOTE_PADRAO, MAX_TENTATIVAS_PADRAO, verificarPapelWorker } from './despachante';
 import { criarCifraEmail, criarDespachanteEmail, criarTransporteDaConfig, descreverConfigEmail, lerConfigEmail } from './email';
 import { MODULOS_API } from './modulos';
 import { mensagemSegura, serializarErro } from './log-seguro';
@@ -83,7 +83,7 @@ const cfg = lerConfigApp(); // carrega o .env (raiz e db/); fora do local não e
 const poolWorker = new pg.Pool({ connectionString: urlWorker(cfg), max: 3, options: '-c statement_timeout=30000' });
 const poolApp = new pg.Pool({
   connectionString: urlApp(cfg),
-  max: Number(process.env.MACUXI_DESPACHANTE_POOL ?? 4),
+  max: Number(process.env.MACUXI_DESPACHANTE_POOL ?? 8),
   options: '-c idle_in_transaction_session_timeout=60000 -c statement_timeout=30000',
 });
 const app = criarBancoApp(poolApp);
@@ -96,6 +96,7 @@ async function principal(): Promise<void> {
     app,
     modulos: MODULOS_API,
     lote: Number(process.env.MACUXI_DESPACHANTE_LOTE ?? LOTE_PADRAO),
+    concorrencia: Number(process.env.MACUXI_DESPACHANTE_CONCORRENCIA ?? CONCORRENCIA_PADRAO),
     log: {
       info: (o, msg) => log.info(o, msg),
       warn: (o, msg) => log.warn(o, msg),

@@ -63,8 +63,10 @@ export interface OpcoesDespachante {
    */
   licencasNoTenant?: (tenantId: string) => Promise<LicencasTenant>;
   agora?: () => Date;
-  /** Eventos por ciclo (padrão 20). Os handlers rodam em sequência enquanto o lote fica travado. */
+  /** Eventos por ciclo (padrão 100). Dentro de cada tenant a ordem `(ocorrido_em, id)` é preservada. */
   lote?: number;
+  /** Máximo de tenants processados em paralelo dentro do mesmo lote (padrão 4). */
+  concorrencia?: number;
   /** Tentativas até o evento parar (padrão 10). */
   maxTentativas?: number;
   /** Espera (ms) depois da n-ésima tentativa com falha (padrão `esperaPadrao`). */
@@ -83,7 +85,8 @@ export interface ResumoCiclo {
   entregas: number;
 }
 
-export const LOTE_PADRAO = 20;
+export const LOTE_PADRAO = 100;
+export const CONCORRENCIA_PADRAO = 4;
 export const MAX_TENTATIVAS_PADRAO = 10;
 const ESPERA_BASE_MS = 5_000;
 const ESPERA_TETO_MS = 15 * 60_000;
@@ -161,6 +164,12 @@ async function marcarPublicado(c: ClienteWorker, id: string): Promise<void> {
   await c.query('update plataforma.evento set publicado_em = now(), tentativas = tentativas + 1, ultimo_erro = null where id = $1', [id]);
 }
 
+/** Marca todos os eventos concluídos do lote em um único UPDATE (reduz round-trips na drenagem em massa — 1D-02). */
+async function marcarPublicadosEmLote(c: ClienteWorker, ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await c.query('update plataforma.evento set publicado_em = now(), tentativas = tentativas + 1, ultimo_erro = null where id = any($1::uuid[])', [ids]);
+}
+
 /** Alguma falha: `tentativas + 1` e `ultimo_erro`; devolve as tentativas depois da soma. */
 async function marcarFalha(c: ClienteWorker, id: string, falhas: readonly string[]): Promise<number> {
   const r = await c.query<{ tentativas: number }>('update plataforma.evento set tentativas = tentativas + 1, ultimo_erro = $2 where id = $1 returning tentativas', [
@@ -188,7 +197,8 @@ export function nomesConsumidos(modulos: readonly ModuloApi[]): string[] {
 
 export function criarDespachante(op: OpcoesDespachante) {
   const relogio = op.agora ?? (() => new Date());
-  const lote = op.lote ?? LOTE_PADRAO;
+  const lote = Number.isFinite(op.lote) ? Math.max(1, Math.trunc(op.lote!)) : LOTE_PADRAO;
+  const concorrencia = Number.isFinite(op.concorrencia) ? Math.max(1, Math.trunc(op.concorrencia!)) : CONCORRENCIA_PADRAO;
   const maxTentativas = op.maxTentativas ?? MAX_TENTATIVAS_PADRAO;
   const espera = op.espera ?? esperaPadrao;
   const log = op.log ?? semLog;
@@ -324,7 +334,7 @@ export function criarDespachante(op: OpcoesDespachante) {
     return undefined;
   }
 
-  /** Um ciclo: lê um lote, entrega e marca. Erro de banco do worker sobe (o lote desfaz e volta no próximo ciclo). */
+  /** Um ciclo: lê um lote, entrega (paralelo entre tenants distintos, ordenado dentro de cada tenant) e marca. */
   async function ciclo(): Promise<ResumoCiclo> {
     const resumo: ResumoCiclo = { lidos: 0, publicados: 0, comFalha: 0, entregas: 0 };
     if (nomes.length === 0) return resumo;
@@ -336,27 +346,66 @@ export function criarDespachante(op: OpcoesDespachante) {
       await c.query('begin');
       const linhas = (await c.query<LinhaEvento>(SQL_LOTE, [nomes, maxTentativas, [...emEspera.keys()], lote])).rows;
       resumo.lidos = linhas.length;
-      const tenantsDoCiclo = new Map<string, TenantDoCiclo>();
+      if (linhas.length === 0) {
+        await c.query('commit');
+        return resumo;
+      }
+
+      // Agrupa por tenant preservando a ordem `(ocorrido_em, id)` dentro de cada tenant (1D-02)
+      const porTenant = new Map<string, LinhaEvento[]>();
       for (const l of linhas) {
-        const env = envelopeDe(l);
-        let falhas: string[];
+        const lista = porTenant.get(l.tenant_id);
+        if (lista) lista.push(l);
+        else porTenant.set(l.tenant_id, [l]);
+      }
+
+      const publicadosIds: string[] = [];
+      const falhasDoLote: Array<{ linha: LinhaEvento; falhas: string[] }> = [];
+
+      const processarGrupoTenant = async (tenantId: string, eventosTenant: readonly LinhaEvento[]): Promise<void> => {
+        let t: TenantDoCiclo | undefined;
+        let erroLicencas: string | undefined;
         try {
-          let t = tenantsDoCiclo.get(l.tenant_id);
-          if (!t) {
-            t = await tenantDoCiclo(l.tenant_id);
-            tenantsDoCiclo.set(l.tenant_id, t);
-          }
-          const r = await entregar(env, t);
-          falhas = r.falhas;
-          resumo.entregas += r.entregas;
+          t = await tenantDoCiclo(tenantId);
         } catch (e) {
-          falhas = [`licencas: ${mensagemDe(e)}`];
+          erroLicencas = `licencas: ${mensagemDe(e)}`;
         }
-        if (falhas.length === 0) {
-          await marcarPublicado(c, l.id);
-          resumo.publicados += 1;
-          continue;
+        for (const l of eventosTenant) {
+          if (erroLicencas || !t) {
+            falhasDoLote.push({ linha: l, falhas: [erroLicencas ?? 'licencas: erro desconhecido'] });
+            continue;
+          }
+          const r = await entregar(envelopeDe(l), t);
+          resumo.entregas += r.entregas;
+          if (r.falhas.length === 0) {
+            publicadosIds.push(l.id);
+          } else {
+            falhasDoLote.push({ linha: l, falhas: r.falhas });
+          }
         }
+      };
+
+      const grupos = [...porTenant.entries()];
+      const limiteParalelo = Math.min(concorrencia, grupos.length);
+      if (limiteParalelo <= 1) {
+        for (const [tenantId, eventosTenant] of grupos) {
+          await processarGrupoTenant(tenantId, eventosTenant);
+        }
+      } else {
+        let idx = 0;
+        const trabalhadores = Array.from({ length: limiteParalelo }, async () => {
+          while (idx < grupos.length) {
+            const atual = grupos[idx++]!;
+            await processarGrupoTenant(atual[0], atual[1]);
+          }
+        });
+        await Promise.all(trabalhadores);
+      }
+
+      await marcarPublicadosEmLote(c, publicadosIds);
+      resumo.publicados = publicadosIds.length;
+
+      for (const { linha: l, falhas } of falhasDoLote) {
         const t = await marcarFalha(c, l.id, falhas);
         resumo.comFalha += 1;
         const campos = { tenant_id: l.tenant_id, evento: l.nome, evento_id: l.id, request_id: l.request_id, tentativas: t };
@@ -465,13 +514,14 @@ export function criarDespachante(op: OpcoesDespachante) {
     /** Ids em espera (testes e diagnóstico). */
     emEspera: (): ReadonlyMap<string, number> => emEspera,
     /**
-     * Laço do processo: ciclo; lote cheio → próximo ciclo já; senão espera `intervaloMs` (padrão 1 s).
+     * Laço do processo: ciclo; lote cheio → próximo ciclo imediatamente (`setImmediate`); senão espera `intervaloMs` (padrão 1 s).
      * Erro do ciclo (banco fora) é logado e o laço continua.
      */
     iniciar(o: { intervaloMs?: number } = {}): { parar(): Promise<void> } {
       const intervalo = o.intervaloMs ?? 1_000;
       let ativo = true;
       let timer: ReturnType<typeof setTimeout> | undefined;
+      let imediato: ReturnType<typeof setImmediate> | undefined;
       let atual: Promise<void> = Promise.resolve();
       const passo = async (): Promise<void> => {
         let cheio = false;
@@ -480,12 +530,24 @@ export function criarDespachante(op: OpcoesDespachante) {
         } catch (e) {
           log.error({ erro: mensagemDe(e) }, 'ciclo do despachante falhou');
         }
-        if (ativo) timer = setTimeout(() => (atual = passo()), cheio ? 0 : intervalo);
+        if (!ativo) return;
+        if (cheio) {
+          imediato = setImmediate(() => {
+            imediato = undefined;
+            atual = passo();
+          });
+        } else {
+          timer = setTimeout(() => {
+            timer = undefined;
+            atual = passo();
+          }, intervalo);
+        }
       };
       atual = passo();
       return {
         async parar() {
           ativo = false;
+          if (imediato) clearImmediate(imediato);
           if (timer) clearTimeout(timer);
           await atual;
         },
