@@ -11,8 +11,7 @@ import { router } from 'expo-router';
 import type { ComponentType } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import type { AbaShell } from '@/lib/abas';
-import { abrirAba } from '@/lib/historico-telas';
+import type { AbasDoShell } from '@/lib/abas';
 import { ordenarCards } from '@/lib/inicio';
 
 /**
@@ -39,30 +38,22 @@ export function CardsDoInicio() {
 }
 
 /**
- * Menu do Perfil: as páginas que não couberam na barra do Gestão (`paginas`, Mc161 A, R-20261119-212852; vazio no Campo),
- * com o rótulo e o ícone da página, e depois os atalhos do slot `menu.itens` dos módulos (`/m/<caminho>`).
+ * O shell já filtra os atalhos por licença, perfil e ação. Uma página que já tem aba não ganha um
+ * segundo acesso na mesma lista. Sem aba Mais, os atalhos restantes ficam acessíveis no Perfil.
  */
-export function ItensDoMenu({ paginas = [] }: { paginas?: readonly AbaShell[] }) {
-  const itens = useExtensoes<ItemMenu>('menu.itens');
-  if (itens.length === 0 && paginas.length === 0) return null;
-  const linha = { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14 } as const;
+export function ItensDoMenu({ abas }: { abas: AbasDoShell }) {
+  const destinos = new Set([...abas.barra, ...abas.mais].map((aba) => aba.href));
+  const itens = useExtensoes<ItemMenu>('menu.itens').filter(({ payload }) => {
+    const destino = `/m/${payload.caminho.replace(/^\/+/, '')}`;
+    if (destinos.has(destino)) return false;
+    destinos.add(destino);
+    return true;
+  });
+  if (itens.length === 0) return null;
   return (
     <View style={{ gap: 8 }} testID="menu-itens">
-      <SectionHeader title="Mais" />
+      <SectionHeader title="Atalhos" />
       <Card>
-        {paginas.map((aba) => (
-          <Pressable
-            key={aba.href}
-            testID={aba.testID.replace(/^tab-/, 'perfil-')}
-            accessibilityRole="button"
-            accessibilityLabel={aba.label}
-            onPress={() => router.navigate(abrirAba(aba.href, false) as never)}
-            style={linha}>
-            <Icon name={aba.icon} size={20} color={colors.ink2} />
-            <Text style={[t.bodyStrong, { flex: 1 }]}>{aba.label}</Text>
-            <Icon name="chevron" size={16} color={colors.ink2} />
-          </Pressable>
-        ))}
         {itens.map(({ modulo, id, payload }) => (
           <Pressable
             key={`${modulo}:${id}`}

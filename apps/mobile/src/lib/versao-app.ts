@@ -100,7 +100,7 @@ export function guardadaDaResposta(
   const r = AppVersaoPublicadaV3Schema.safeParse(corpo);
   if (!r.success || r.data.variante !== variante) return null;
   const continua =
-    marca.anterior?.bloqueada_pelo_servidor === true && versaoValida(marca.instalada) && haVersaoNova(marca.instalada, r.data.versao);
+    marca.anterior?.variante === variante && marca.anterior.bloqueada_pelo_servidor && versaoValida(marca.instalada) && haVersaoNova(marca.instalada, r.data.versao);
   return {
     variante,
     versao: r.data.versao,
@@ -180,7 +180,7 @@ export function juntarGuardada(
   disco: VersaoPublicadaGuardada | null,
 ): VersaoPublicadaGuardada | null {
   if (!disco) return memoria;
-  if (memoria?.versao === disco.versao && memoria.bloqueada_pelo_servidor && !disco.bloqueada_pelo_servidor)
+  if (memoria?.variante === disco.variante && memoria.versao === disco.versao && memoria.bloqueada_pelo_servidor && !disco.bloqueada_pelo_servidor)
     return { ...disco, bloqueada_pelo_servidor: true };
   return disco;
 }
@@ -226,7 +226,7 @@ export function telaDeBloqueioNaEntrada(c: { mostrando: boolean; bloqueada: bool
   return c.entrada ? c.bloqueada : c.mostrando;
 }
 
-/** O 426 recebido no Campo bloqueia o Início. Nas demais rotas, o aviso fica visível sem desmontar o formulário. */
+/** O 426 da variante instalada bloqueia o Início. Nas demais rotas, o aviso fica visível sem desmontar o formulário. */
 export function avisoDuranteUso(
   guardada: VersaoPublicadaGuardada | null,
   instalada: string | null | undefined,
@@ -235,7 +235,7 @@ export function avisoDuranteUso(
   resolvendo: boolean,
   entrada?: { bloqueioNaEntrada: boolean; rotaJaEmUso: boolean },
 ): 'nenhum' | 'aviso' | 'bloqueio' {
-  if (variante !== 'campo' || resolvendo || !guardada || !versaoValida(instalada) || !haVersaoNova(instalada, guardada.versao)) return 'nenhum';
+  if (resolvendo || !guardada || guardada.variante !== variante || !versaoValida(instalada) || !haVersaoNova(instalada, guardada.versao)) return 'nenhum';
   if (entrada?.bloqueioNaEntrada) return rota !== '/' && entrada.rotaJaEmUso ? 'aviso' : 'bloqueio';
   if (!guardada.bloqueada_pelo_servidor) return 'nenhum';
   return rota === '/' ? 'bloqueio' : 'aviso';

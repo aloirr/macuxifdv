@@ -8,16 +8,16 @@
  *   de dado antigo (RD-0008). Sem o cartão de Recados (RD-0249): o sino é o único acesso.
  * Tudo sai do aparelho (offline-first). Puxar para baixo = Sincronizar (RN-CORE-23 item 5). Nenhum timer.
  */
-import { TelaInicioCampo, useInicio } from '@macuxi/core/app';
+import { MolduraInicio, TelaInicioCampo, useInicio } from '@macuxi/core/app';
 import { useMotorSync, useVisaoShell } from '@macuxi/platform-sdk/react';
-import { Banner, BotaoSincronizar, colors, firstName, Loading, Screen, useAtualizacaoAutomatica } from '@macuxi/ui/mobile';
+import { Banner, colors, firstName, Loading } from '@macuxi/ui/mobile';
 import { router } from 'expo-router';
 import { View } from 'react-native';
 
 import { useCorDaFaixaNoFoco } from '@/components/area-segura';
 import { AvisoPosLogin } from '@/components/aviso-pos-login';
 import { CardsDoInicio } from '@/components/extensoes-shell';
-import { BoasVindas, EquipeAgora, MetaDoMes } from '@/components/inicio';
+import { EquipeAgora, MetaDoMes } from '@/components/inicio';
 import { Sino } from '@/components/sino';
 import { avisoDosDados, dataDoCabecalho, textoVisitasHoje, visitasDaEquipe } from '@/lib/inicio';
 import { varianteAtual } from '@/lib/variante';
@@ -53,7 +53,7 @@ function InicioCampo() {
   return (
     <TelaInicioCampo
       // o `novos` que a tela passa é o mesmo `sino.total` do Core; o sino lê a contagem única do layout (`ProvedorContagemSino`)
-      sino={() => <Sino testID="inicio-sino" />}
+      sino={() => <Sino testID="inicio-sino" sobreFaixa />}
       onAbrirPerformance={() => navegar('/m/performance')}
       onPerfil={abrirPerfil}
       avisos={<AvisoModuloDesativado />}
@@ -62,11 +62,12 @@ function InicioCampo() {
 }
 
 function InicioGestao() {
+  useCorDaFaixaNoFoco(colors.faixa);
   const { sessao, me } = usePlataforma();
   const visaoShell = useVisaoShell();
   const inicio = useInicio();
   const tz = me?.tenant.timezone ?? sessao?.tenant?.fuso ?? 'America/Manaus';
-  const auto = useAtualizacaoAutomatica({ tz });
+  const nome = sessao?.user.name ?? '';
 
   if (!inicio) return <Loading />;
 
@@ -76,36 +77,31 @@ function InicioGestao() {
   const semVendas = inicio.sem_realizado.length > 0;
 
   return (
-    <Screen testID="inicio" refreshing={auto.puxando} onRefresh={auto.puxar} contentStyle={{ flexGrow: 1 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <View style={{ flex: 1 }}>
-          <BoasVindas
-            data={dataDoCabecalho(new Date(), tz, equipe ? nomeEquipe : null)}
-            saudacao={nomeado(inicio.saudacao, firstName(sessao?.user.name ?? ''))}
-            visitas={textoVisitasHoje(equipe ? visitasDaEquipe(inicio.equipe_agora) : inicio.rota, inicio.dia_util)}
-            onPerfil={abrirPerfil}
-          />
-        </View>
-        {/* T-0170: o sino do shell (o Início não usa o CabecalhoTela do kit) */}
-        <Sino testID="inicio-sino" />
-      </View>
-      <AvisoModuloDesativado />
-
-      <MetaDoMes metas={inicio.metas} pronto={inicio.meta_hoje} equipe={equipe} semVendas={semVendas} />
-      <CardsDoInicio />
-      {equipe ? (
-        <EquipeAgora
-          membros={inicio.equipe_agora ?? []}
-          tz={tz}
-          onAbrir={visaoShell.pagina('equipe-membro') ? (id) => navegar(`/m/equipe-membro?id=${encodeURIComponent(id)}`) : null}
-        />
-      ) : null}
-
-      {/* o Sincronizar fica no pé da tela quando sobra espaço (referência), e logo depois dos blocos quando rola */}
-      <View style={{ flex: 1, minHeight: 4 }} />
-      {/* RD-0008: aviso único de dado antigo, na linha de situação do Sincronizar (kit, docs/design/inicio.md §1.5) */}
-      <BotaoSincronizar testID="inicio-sincronizar" avisoDados={avisoDosDados(inicio, tz)} />
-    </Screen>
+    <MolduraInicio
+      nome={nome}
+      saudacao={nomeado(inicio.saudacao, firstName(nome))}
+      data={dataDoCabecalho(new Date(), tz, equipe ? nomeEquipe : null)}
+      detalhe={textoVisitasHoje(equipe ? visitasDaEquipe(inicio.equipe_agora) : inicio.rota, inicio.dia_util)}
+      sino={<Sino testID="inicio-sino" sobreFaixa />}
+      onPerfil={abrirPerfil}
+      avisoDados={avisoDosDados(inicio, tz)}
+    >
+      {(esc) => (
+        <>
+          <AvisoModuloDesativado />
+          <MetaDoMes fontes={esc.fonte} metas={inicio.metas} pronto={inicio.meta_hoje} equipe={equipe} semVendas={semVendas} />
+          <CardsDoInicio />
+          {equipe ? (
+            <EquipeAgora
+              tamanhoTitulo={esc.fonte.h2}
+              membros={inicio.equipe_agora ?? []}
+              tz={tz}
+              onAbrir={visaoShell.pagina('equipe-membro') ? (id) => navegar(`/m/equipe-membro?id=${encodeURIComponent(id)}`) : null}
+            />
+          ) : null}
+        </>
+      )}
+    </MolduraInicio>
   );
 }
 

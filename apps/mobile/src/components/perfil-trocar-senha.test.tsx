@@ -85,6 +85,10 @@ const sim = vi.hoisted(() => ({
   rotasReplace: [] as string[],
   folha: null as null | Record<string, unknown>,
   avisoRodape: null as null | Record<string, unknown>,
+  origem: undefined as undefined | string,
+  comMais: false,
+  comAtalhos: false,
+  saidas: 0,
   vibracoes: 0,
   variante: 'campo' as 'campo' | 'gestao',
   motor: {} as Partial<EstadoMotorSync>,
@@ -141,6 +145,7 @@ vi.mock('react-native-svg', () => import('@/teste/nativo-vazio').then((m) => m.m
 vi.mock('expo-constants', () => ({ default: { expoConfig: { version: '1.0.50' } } }));
 vi.mock('expo-router', () => ({
   Redirect: ({ href }: { href: string }) => createElement('div', { 'data-testid': 'redirect', 'data-href': href }),
+  useLocalSearchParams: () => ({ origem: sim.origem }),
   useFocusEffect: () => undefined,
   router: {
     push: (r: string) => {
@@ -149,6 +154,7 @@ vi.mock('expo-router', () => ({
     replace: (r: string) => {
       sim.rotasReplace.push(r);
     },
+    navigate: (rota: string) => sim.rotasPush.push(rota),
     back: () => undefined,
     canGoBack: () => true,
   },
@@ -200,9 +206,9 @@ vi.mock('@macuxi/ui/mobile', () => {
       return createElement('button', { 'data-testid': testID, disabled: Boolean(desligado || ocupado) }, rotulo);
     },
     BotaoSincronizar: ({ testID }: { testID?: string }) => createElement('button', { 'data-testid': testID }, 'Sincronizar'),
-    Button: ({ label, testID, onPress }: { label: string; testID?: string; onPress?: () => void }) => {
+    Button: ({ label, testID, variant, onPress }: { variant?: string; label: string; testID?: string; onPress?: () => void }) => {
       if (testID && onPress) sim.toques[testID] = onPress;
-      return createElement('button', { 'data-testid': testID }, label);
+      return createElement('button', { 'data-testid': testID, 'data-variant': variant }, label);
     },
     CampoSenha: ({
       rotulo,
@@ -243,9 +249,12 @@ vi.mock('@macuxi/ui/mobile', () => {
     Pressionavel: host('button'),
     ProgressBar: () => createElement('progress'),
     RegrasDaSenha: ({ testID }: { testID?: string }) => createElement('ul', { 'data-testid': testID }),
-    Screen: ({ children, testID, rodape }: { children?: ReactNode; testID?: string; rodape?: ReactNode }) =>
-      createElement('main', { 'data-testid': testID }, children, rodape),
-    SectionHeader: ({ title }: { title: string }) => createElement('h2', null, title),
+    Screen: ({ children, testID, rodape, cabecalho }: { cabecalho?: { voltar?: { label: string; fallback: string } }; children?: ReactNode; testID?: string; rodape?: ReactNode }) =>
+      createElement('main', { 'data-testid': testID, 'data-voltar': cabecalho?.voltar?.label, 'data-fallback': cabecalho?.voltar?.fallback }, children, createElement('footer', null, rodape)),
+    SectionHeader: ({ title, rightTestID, onRightPress }: { title: string; rightTestID?: string; onRightPress?: () => void }) => {
+      if (rightTestID && onRightPress) sim.toques[rightTestID] = onRightPress;
+      return createElement('h2', null, title);
+    },
   };
   return new Proxy(simulado, {
     get: (alvo, chave) => (chave in alvo ? alvo[chave] : chave === 'then' ? undefined : vazio),
@@ -268,6 +277,9 @@ function reactHooksState(): [
 }
 
 vi.mock('@macuxi/platform-sdk/react', () => ({
+  useExtensoes: (slot: string) => sim.comAtalhos && slot === 'menu.itens' ? ['clientes', 'especial'].map((caminho) => ({
+    modulo: 'core', id: caminho, payload: { caminho, testID: `atalho-${caminho}`, rotulo: caminho },
+  })) : [],
   useMotorSync: () => ({
     motor: null,
     estado: {
@@ -291,10 +303,9 @@ vi.mock('@macuxi/platform-sdk/react', () => ({
 
 vi.mock('@/components/aviso-pos-login', () => ({ AvisoAoVoltar: () => null }));
 vi.mock('@/components/enviar-diagnostico', () => ({ EnviarDiagnostico: () => null }));
-vi.mock('@/components/extensoes-shell', () => ({ ItensDoMenu: () => null }));
-vi.mock('@/components/verificar-atualizacao', () => ({ BotaoVerificarAtualizacao: () => null }));
+vi.mock('@/components/verificar-atualizacao', () => ({ BotaoVerificarAtualizacao: () => createElement('button', null, 'Verificar atualização') }));
 vi.mock('@/components/acima-do-teclado', () => ({ AcimaDoTeclado: ({ children }: { children?: ReactNode }) => createElement('div', null, children) }));
-vi.mock('@/lib/abas', () => ({ abasDaVariante: () => ({ perfil: [] }) }));
+vi.mock('@/lib/abas', () => ({ abasDaVariante: () => ({ barra: [{ href: '/m/clientes' }], mais: sim.comMais ? [{ href: '/m/alertas' }] : [] }) }));
 vi.mock('@/lib/variante', () => ({ varianteAtual: () => sim.variante }));
 vi.mock('@/services/device', () => ({ perfilBuildAtual: () => sim.perfilBuild }));
 vi.mock('@/services/diagnostico', () => ({ useDiagnosticoNuvem: () => false }));
@@ -313,14 +324,14 @@ vi.mock('@/state/plataforma', () => ({
     ambiente: { online: () => true },
     perfil: 'vendedor' as const,
     visao: { navegacao: [] },
-    falhaSync: null,
+    falhaSync: { mensagem: 'Erro em https://api.exemplo.invalid/v1', quando: '2026-12-13T10:00:00Z', etapa: 'carga' },
     segundoPlano: null,
-    armazenamento: { modo: 'sqlite' as const, arquivo: 'fdv.db', migrado: true, motivo: null },
+    armazenamento: { tipo: 'erro', arquivo: 'fdv.db', detalhe: 'Falha antiga em https://api.exemplo.invalid/v1.' },
     trocarMinhaSenhaNoApp: async (corpo: { senha_atual: string; senha_nova: string }) => {
       sim.trocarChamadas.push(corpo);
       await sim.trocarImpl(corpo);
     },
-    logout: async () => undefined,
+    logout: async () => { sim.saidas++; },
   }),
 }));
 
@@ -346,6 +357,10 @@ beforeEach(() => {
   sim.rotasReplace = [];
   sim.folha = null;
   sim.avisoRodape = null;
+  sim.origem = undefined;
+  sim.comMais = false;
+  sim.comAtalhos = false;
+  sim.saidas = 0;
   sim.vibracoes = 0;
   sim.motor = {};
   sim.variante = 'campo';
@@ -359,11 +374,14 @@ describe.each(['campo', 'gestao'] as const)('Perfil — %s (RN-CORE-23)', (varia
   beforeEach(() => { sim.variante = variante; });
 
   it('mantém só o botão compartilhado com seu resumo e não expõe simulação, inclusive no suporte', () => {
-    let html = renderPerfil();
-    if (variante === 'campo') {
-      for (let i = 0; i < 7; i++) sim.toques['versao-app']!();
-      html = renderPerfil();
-    }
+    const inicial = renderPerfil();
+    expect(inicial).not.toMatch(/Diagnóstico|menu-itens|Sair \/ trocar/);
+    expect(inicial).toContain(variante === 'campo' ? 'Versão do Campo 1.0.50' : 'Versão do Gestão 1.0.50');
+    expect(inicial).toMatch(/<footer>.*Verificar atualização.*Meus módulos.*data-testid="logout" data-variant="outline">Sair ou trocar usuário.*<\/footer>/);
+    for (let i = 0; i < 6; i++) sim.toques['versao-app']!();
+    expect(renderPerfil()).not.toContain('Diagnóstico');
+    sim.toques['versao-app']!();
+    const html = renderPerfil();
     expect(html).toContain('Diagnóstico');
     expect(html.match(/data-testid="sync-now"/g)).toHaveLength(1);
     expect(html).not.toMatch(/offline-switch|sem sinal|Sincronização|last-sync|Última sincronização|outbox-card|Fila do aparelho|Nada pendente/);
@@ -374,6 +392,42 @@ describe.each(['campo', 'gestao'] as const)('Perfil — %s (RN-CORE-23)', (varia
     id: 'teste', modulo: 'core', criado_em: '2026-12-13T12:00:00Z', tentativas: 1, situacao: 'falhou',
     ultima_tentativa_em: null, ultimo_erro: 'Envio recusado', codigo: null,
   } as const;
+
+  it('oferece só atalhos adicionais quando não há Mais e não duplica o menu quando há', () => {
+    sim.comAtalhos = true;
+    const html = renderPerfil();
+    expect(html).toContain('Atalhos');
+    expect(html).not.toContain('atalho-clientes');
+    sim.toques['atalho-especial']!();
+    expect(sim.rotasPush).toEqual(['/m/especial']);
+    sim.comMais = true;
+    expect(renderPerfil()).not.toMatch(/Atalhos|menu-itens|atalho-especial|>Mais</);
+  });
+
+  it('Voltar identifica a origem real e não envia para um Mais sem páginas', () => {
+    sim.comMais = true;
+    expect(renderPerfil()).toContain('data-voltar="Início" data-fallback="/"');
+    sim.origem = 'mais';
+    expect(renderPerfil()).toContain('data-voltar="Mais" data-fallback="/mais"');
+    sim.comMais = false;
+    expect(renderPerfil()).toContain('data-voltar="Início" data-fallback="/"');
+  });
+
+  it('só sai após confirmação se houver foto na fila, sem apagar o item', async () => {
+    sim.motor = { arquivos: [{ ...falha, tipo: 'image/jpeg', rotulo: 'Foto da fachada', caminho: 'foto.jpg', enviado_em: null }] };
+    renderPerfil();
+    sim.toques.logout!();
+    const html = renderPerfil();
+    expect(sim.saidas).toBe(0);
+    expect(html).toContain('Os envios pendentes ficam neste aparelho e serão retomados quando Lucas entrar de novo.');
+    expect(html).not.toContain('1 item na fila');
+    expect(html).toContain('data-variant="danger">Sair mesmo assim');
+    sim.toques.logout!();
+    await Promise.resolve();
+    expect(sim.saidas).toBe(1);
+    expect(sim.rotasReplace).toEqual(['/login']);
+    expect(sim.motor.arquivos).toHaveLength(1);
+  });
 
   it('uma foto com falha mantém sua ação sem cartão vazio ou segunda contagem', () => {
     sim.motor = { arquivos: [{ ...falha, tipo: 'image/jpeg', rotulo: 'Foto da fachada', caminho: 'foto.jpg', enviado_em: null }] };
@@ -596,12 +650,20 @@ describe('APP-UI-04 — Trocar senha em Folha modal sobre Perfil (profile.tsx)',
       sim.perfilBuild = perfil;
       const proibidos = /profile-server|Alterar servidor|Testar e salvar|api\.macuxifdv|>Servidor</;
       expect(renderPerfil()).not.toMatch(proibidos);
-      if (variante === 'campo') {
-        for (let i = 0; i < 7; i++) sim.toques['versao-app']!();
-      }
+      for (let i = 0; i < 7; i++) sim.toques['versao-app']!();
       const suporte = renderPerfil();
       expect(suporte).toContain('Diagnóstico');
       expect(suporte).not.toMatch(proibidos);
+      expect(suporte.includes('Diagnóstico de carga')).toBe(perfil === 'desenvolvimento');
+      expect(suporte.includes(' · Homologação')).toBe(perfil === 'homologacao');
+      expect(suporte.includes(' · Desenvolvimento')).toBe(perfil === 'desenvolvimento');
+      sim.toques['diagnostico-alternar']!();
+      const aberto = renderPerfil();
+      expect(aberto).toContain('diagnostico-sync');
+      expect(aberto).not.toMatch(proibidos);
+      expect(aberto).not.toMatch(/https?:|api\.exemplo|servidor-input|profile-server/);
+      for (let i = 0; i < 7; i++) sim.toques['versao-app']!();
+      expect(renderPerfil()).not.toContain('Diagnóstico');
     }
   });
 });

@@ -651,7 +651,7 @@ function usePlataformaValor() {
       aplicarGuardada(versaoGuardada);
       appBloqueadoRef.current = appBloqueadoRef.current || estaBloqueada(versaoPublicadaRef.current, appInstalado()?.versao, new Date());
       // Na abertura fria, uma rota profunda ainda não é um formulário em edição.
-      if (variante === 'campo' && appBloqueadoRef.current) {
+      if (appBloqueadoRef.current) {
         telaBloqueioRef.current = true;
         setTelaBloqueio(true);
       }
@@ -677,7 +677,7 @@ function usePlataformaValor() {
     return () => {
       vivo = false;
     };
-  }, [abrirMotor, aplicarGuardada, conferirPermissoes, modo, apiUrl, variante]);
+  }, [abrirMotor, aplicarGuardada, conferirPermissoes, modo, apiUrl]);
 
   /** Módulos efetivos a cada sync (licença checada no servidor por requisição — RN-CORE-01/02). */
   const atualizarModulos = useCallback(async () => {

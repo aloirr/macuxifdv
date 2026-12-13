@@ -2,7 +2,7 @@
  * T-0034: abas da barra inferior a partir da visão do shell (módulo efetivo = manifesto + licença + perfil + ação).
  * Páginas de exemplo com os rótulos que os manifestos REAIS declaram (`apps.<variante>.abas`), montadas no
  * `criarShell` real: nenhuma aba sem licença ou perfil, o promotor nunca vê aba de pedido (RN-PRO-01) e,
- * passando do limite, o excedente vai para "Mais" no Campo e para o menu do Perfil no Gestão (Mc161 A).
+ * passando do limite, o excedente vai para "Mais" nas duas variantes.
  */
 import { criarShell, definirModuloShell, modulosEfetivos, type ItemNavegacao, type ModuloId, type ModuloShell, type PaginaShell, type Perfil } from '@macuxi/platform-sdk';
 import { describe, expect, it } from 'vitest';
@@ -32,8 +32,8 @@ const MODULOS: ModuloShell<string>[] = MANIFESTOS_INSTALADOS.map((m) =>
 
 function rotulos(variante: 'campo' | 'gestao', perfil: Perfil, licenciados: ModuloId[], doPerfil: ModuloId[]) {
   const ativos = modulosEfetivos({ manifestos: MANIFESTOS_INSTALADOS, ativosNoTenant: licenciados, doPerfil });
-  const { barra, mais, perfil: noPerfil } = abasDaVariante(criarShell(variante, MODULOS).montar({ perfil, modulosAtivos: ativos }).navegacao, variante);
-  return { barra: barra.map((a) => a.label), mais: mais.map((a) => a.label), todas: [...barra, ...mais, ...noPerfil].map((a) => a.label) };
+  const { barra, mais } = abasDaVariante(criarShell(variante, MODULOS).montar({ perfil, modulosAtivos: ativos }).navegacao, variante);
+  return { barra: barra.map((a) => a.label), mais: mais.map((a) => a.label), todas: [...barra, ...mais].map((a) => a.label) };
 }
 
 const TODOS: ModuloId[] = ['core', 'catalogo', 'vendedor', 'promotor', 'gestor', 'pesquisa', 'treinamento'];
@@ -68,13 +68,12 @@ describe('T-0034 — abas do shell mobile', () => {
     expect(MAX_ABAS_POR_VARIANTE).toEqual({ campo: 6, gestao: 6 });
     const item = (modulo: string, id: string, rotulo: string) => ({ modulo, id, caminho: id, rotulo, icone: 'file' }) as unknown as ItemNavegacao<unknown>;
     const nav = [item('gestor', 'equipe', 'Equipe'), item('core', 'rota-gestao', 'Rota'), item('gestor', 'aprovacoes', 'Aprovações'), item('core', 'clientes', 'Clientes'), item('gestor', 'alertas', 'Alertas')];
-    const { barra, mais, perfil } = abasDaVariante(nav, 'gestao');
+    const { barra, mais } = abasDaVariante(nav, 'gestao');
     expect(barra.map((a) => a.label)).toEqual(['Início', 'Equipe', 'Rota', 'Aprovações', 'Clientes', 'Alertas']);
     expect(mais).toEqual([]);
-    expect(perfil).toEqual([]);
   });
 
-  it('Mc161 A (R-20261119-212852): o Gestão nunca tem "Mais"; Alertas fica em 6º e o excedente vai para o menu do Perfil', () => {
+  it('Gestão com excedente: Mais reúne Alertas e demais páginas na ordem de prioridade', () => {
     const item = (modulo: string, id: string, rotulo: string, icone = 'file') => ({ modulo, id, caminho: id, rotulo, icone }) as unknown as ItemNavegacao<unknown>;
     // a navegação do shell vem pela `ordem` das páginas: Equipe 10, Rota 20, Aprovações 20, Clientes 30, Pedidos 40,
     // Catálogo 60, Alertas sem ordem (100) e Pesquisas
@@ -87,30 +86,35 @@ describe('T-0034 — abas do shell mobile', () => {
       item('catalogo', 'catalogo', 'Catálogo', 'search'),
       item('gestor', 'alertas', 'Alertas'),
       item('pesquisa', 'pesquisas', 'Pesquisas'),
+      item('treinamento', 'treinar', 'Treinar'),
     ];
-    const { barra, mais, perfil } = abasDaVariante(nav, 'gestao');
-    expect(barra.map((a) => a.label)).toEqual(['Início', 'Equipe', 'Rota', 'Aprovações', 'Clientes', 'Alertas']);
-    expect(barra.map((a) => a.testID)).not.toContain('tab-mais');
-    expect(mais).toEqual([]);
-    // no Perfil, com o rótulo, o ícone e o endereço da página
-    expect(perfil.map((a) => [a.label, a.icon, a.href])).toEqual([
+    const { barra, mais } = abasDaVariante(nav, 'gestao');
+    expect(barra.map((a) => a.label)).toEqual(['Início', 'Equipe', 'Rota', 'Aprovações', 'Clientes', 'Mais']);
+    expect(barra.at(-1)?.testID).toBe('tab-mais');
+    expect(mais.map((a) => [a.label, a.icon, a.href])).toEqual([
+      ['Alertas', 'file', '/m/alertas'],
       ['Pedidos', 'clipboard', '/m/pedidos'],
       ['Catálogo', 'search', '/m/catalogo'],
       ['Pesquisas', 'file', '/m/pesquisas'],
+      ['Treinar', 'file', '/m/treinar'],
     ]);
-    // sem a licença do Gestor, Equipe, Aprovações e Alertas saem e as vagas vão para as próximas pela `ordem`
-    const semGestor = abasDaVariante(nav.filter((n) => n.modulo !== 'gestor'), 'gestao');
+    // sem as licenças do Gestor e de Treinamento, Equipe, Aprovações e Alertas saem e as vagas vão para as próximas pela `ordem`
+    const semGestor = abasDaVariante(nav.filter((n) => n.modulo !== 'gestor' && n.modulo !== 'treinamento'), 'gestao');
     expect(semGestor.barra.map((a) => a.label)).toEqual(['Início', 'Rota', 'Clientes', 'Pedidos', 'Catálogo', 'Pesquisas']);
-    expect(semGestor.perfil).toEqual([]);
+    expect(semGestor.mais).toEqual([]);
+    const abas = abasDaVariante(nav, 'gestao');
+    expect(abaAcesa(abas, '/m/detalhe', { aba: '/m/alertas', origem: 'mais' })?.href).toBe(HREF_MAIS);
+    expect(abaAcesa(abas, '/m/detalhe', { aba: '/m/clientes', origem: 'inicio' })?.href).toBe('/m/clientes');
+    expect(new Set([...barra, ...mais].map((a) => a.href)).size).toBe(nav.length + 2);
+    expect(abas).not.toHaveProperty('perfil');
   });
 
   it('Mc161 A: o Campo segue com o "Mais" e sem itens no Perfil', () => {
     const item = (id: string, rotulo: string) => ({ modulo: 'core', id, caminho: id, rotulo, icone: 'file' }) as unknown as ItemNavegacao<unknown>;
     const nav = [item('rota', 'Rota'), item('clientes', 'Clientes'), item('pedidos', 'Pedidos'), item('performance', 'Performance'), item('catalogo', 'Catálogo'), item('pesquisas', 'Pesquisas')];
-    const { barra, mais, perfil } = abasDaVariante(nav, 'campo');
+    const { barra, mais } = abasDaVariante(nav, 'campo');
     expect(barra.map((a) => a.label)).toEqual(['Início', 'Rota', 'Clientes', 'Pedidos', 'Performance', 'Mais']);
     expect(mais.map((a) => a.label)).toEqual(['Catálogo', 'Pesquisas']);
-    expect(perfil).toEqual([]);
   });
 
   it('MC-0160 (R-20261119-201449): a aba usa o ícone `equipe` declarado pela página; Clientes segue com `users`', () => {

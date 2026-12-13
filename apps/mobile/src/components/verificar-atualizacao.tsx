@@ -49,7 +49,6 @@ export function BotaoVerificarAtualizacao({ testID = 'verificar-atualizacao' }: 
       ) : (
         <Button
           testID={`${testID}-botao`}
-          variant={varianteAtual() === 'campo' ? 'dark' : 'outline'}
           label={verificando ? TEXTOS_ATUALIZACAO.verificando : TEXTOS_ATUALIZACAO.verificar}
           disabled={verificando}
           onPress={() => void verificar()}
