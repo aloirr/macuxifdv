@@ -408,7 +408,7 @@ export function RoutesPage() {
 
   const temRota = routes.some((r) => r.stops.length > 0);
   return (
-    <>
+    <div className="flex min-w-0 flex-1 flex-col gap-4 pb-2">
       <PageHeader title="Roteirização" />
 
       <fieldset disabled={!!previa} className="m-0 min-w-0 border-0 p-0">
@@ -629,6 +629,6 @@ export function RoutesPage() {
       >
         <p className="m-0 text-[13px] text-ink">{confirmacaoDialog?.mensagem}</p>
       </Dialog>
-    </>
+    </div>
   );
 }

@@ -18,8 +18,8 @@ const url = (qs: string) => new URLSearchParams(qs);
 const TUDO = { podeNovo: true, podeEditar: true } as const;
 
 describe('RN-CORE-78: janela do pré-cadastro do BKO (T-0213)', () => {
-  it('RN-CORE-78 / T-0237: abas Dados (7) e Endereço (6) cobrem as 13 colunas do formulário sem repetir', () => {
-    expect(ABAS_DA_JANELA.map((a) => [a.id, a.rotulo, a.colunas.length])).toEqual([['dados', 'Dados', 7], ['endereco', 'Endereço', 6]]);
+  it('RN-CORE-78 / T-0237 / ACH-3B-17: abas Dados cadastrais (7) e Endereço (6) cobrem as 13 colunas do formulário sem repetir', () => {
+    expect(ABAS_DA_JANELA.map((a) => [a.id, a.rotulo, a.colunas.length])).toEqual([['dados', 'Dados cadastrais', 7], ['endereco', 'Endereço', 6]]);
     const todas = ABAS_DA_JANELA.flatMap((a) => a.colunas);
     expect([...todas].sort()).toEqual([...COLUNAS_FORMULARIO].sort());
   });
