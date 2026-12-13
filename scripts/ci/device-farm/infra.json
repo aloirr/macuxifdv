@@ -52,7 +52,7 @@
               },
               {
                 "Effect": "Allow",
-                "Action": ["devicefarm:GetProject", "devicefarm:CreateUpload", "devicefarm:ListUploads", "devicefarm:ListRuns", "devicefarm:ScheduleRun"],
+                "Action": ["devicefarm:GetProject", "devicefarm:CreateUpload", "devicefarm:ListUploads", "devicefarm:ListRuns", "devicefarm:ListArtifacts", "devicefarm:ScheduleRun"],
                 "Resource": { "Fn::GetAtt": ["Projeto", "Arn"] }
               },
               {
