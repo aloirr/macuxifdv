@@ -14,9 +14,8 @@
  * (`producao` no eas.json), que decide se o login tem o campo Servidor (`src/lib/endereco-do-build.ts`). No `expo start`
  * local valem as variáveis de quem roda o Metro (sem a flag, o bundle de desenvolvimento edita o servidor).
  * Ícone e splash por variante (marca v1, T-0172; arquivos de docs/marca/ativos/2026-11-12-v1/): Campo no Azul noite
- * `#1E3350` (logo negativo) e Gestão no Pérola `#F8F6F1` (logo positivo); monocromático e notificação iguais nas duas,
- * cor da notificação `#1E3350`. A tela de entrada do JS (`components/tela-entrada.tsx`) repete o fundo e o logo da splash
- * no mesmo lugar e no mesmo tamanho (`LARGURA_LOGO_ENTRADA`), para a passagem não ter corte.
+ * no ícone e na abertura. O Gestão usa Pérola apenas no ícone do lançador. Na abertura, os dois apps usam o logo negativo
+ * sobre Azul noite e ícones de status claros. A entrada do JS mantém o fundo, a posição e o tamanho da splash.
  * Versão (T-0109): `version` vem de `scripts/eas/versao.json` (fonte única, igual nas duas variantes e em todos os
  * perfis) e o `android.versionCode` não fica aqui: o android-build o deriva da versão ou recebe do input. Nome do build (`Campo-Oficial-v1.0.0`) em `src/lib/nome-build.ts`.
  * Base copiada do app.json da Fase M.
@@ -40,9 +39,8 @@ interface DadosVariante {
   icone: string;
   iconeFrente: string;
   iconeFundo: string;
-  /** Fundo do ícone adaptativo e da splash. */
+  /** Fundo do ícone adaptativo do lançador. */
   fundo: string;
-  splash: string;
 }
 
 /** Azul noite e Pérola da marca v1 (docs/marca/manual.md §3). */
@@ -64,7 +62,6 @@ const VARIANTES: Record<Variante, DadosVariante> = {
     iconeFrente: './assets/images/icone-campo-frente.png',
     iconeFundo: './assets/images/icone-campo-fundo.png',
     fundo: AZUL_NOITE,
-    splash: './assets/images/splash-campo.png',
   },
   gestao: {
     nome: 'Macuxi Gestão',
@@ -74,7 +71,6 @@ const VARIANTES: Record<Variante, DadosVariante> = {
     iconeFrente: './assets/images/icone-gestao-frente.png',
     iconeFundo: './assets/images/icone-gestao-fundo.png',
     fundo: PEROLA,
-    splash: './assets/images/splash-gestao.png',
   },
 };
 
@@ -175,7 +171,8 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
     web: { output: 'single', favicon: './assets/images/favicon.png', name: v.nome },
     plugins: [
       'expo-router',
-      ['expo-splash-screen', { backgroundColor: v.fundo, image: v.splash, imageWidth: LARGURA_LOGO_SPLASH }],
+      ['expo-splash-screen', { backgroundColor: AZUL_NOITE, image: './assets/images/splash-campo.png', imageWidth: LARGURA_LOGO_SPLASH }],
+      ['expo-status-bar', { style: 'light' }],
       [
         'expo-location',
         {

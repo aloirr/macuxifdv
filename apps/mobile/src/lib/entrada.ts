@@ -4,7 +4,7 @@
  *
  * - A splash nativa (app.config.ts) e esta tela têm o mesmo fundo e o mesmo logo, no mesmo tamanho e no centro: a passagem
  *   da splash para a sincronização não tem corte. As cores são do kit (`temaDaEntrada` do `@macuxi/ui`, do designer-ux):
- *   Campo no Azul noite com o logo negativo, Gestão no Pérola com o logo positivo.
+ *   Campo e Gestão no Azul noite com o logo negativo e ícones de status claros.
  * - Antes do login, só o que não precisa de usuário: atualizar o app (a passagem dos dados do aparelho depois da
  *   atualização) e conferir o servidor. Sem nada a fazer, só o logo.
  * - Depois do login, as etapas nomeadas da carga (RN-CORE-48: `progressoDaEntrada` do `@macuxi/core/app`, contrato

@@ -135,6 +135,9 @@ describe('cor da faixa da barra de status (pedido de 14/11/2026, manual da marca
   it('rota com cabeçalho (Catálogo): faixa Azul noite e ícones claros', () => {
     expect(faixaNa('/m/catalogo')).toEqual({ fundo: FAIXA, barra: 'light' });
   });
+  it('sincronização já nasce com a faixa Azul noite e ícones claros, antes dos efeitos da tela', () => {
+    expect(faixaNa('/sync')).toEqual({ fundo: FAIXA, barra: 'light' });
+  });
   it('Início ("/") sem tela pintando: Pérola e ícones escuros', () => {
     expect(faixaNa('/')).toEqual({ fundo: PEROLA, barra: 'dark' });
   });
@@ -147,8 +150,8 @@ describe('cor da faixa da barra de status (pedido de 14/11/2026, manual da marca
 });
 
 describe('rotaComFaixa', () => {
-  it('só Início, login, sincronização e os visores (foto e PDF) ficam sem faixa', () => {
-    expect(ROTAS_SEM_FAIXA).toEqual(['/', '/login', '/sync', '/foto', '/pdf']);
+  it('só Início, login e os visores (foto e PDF) ficam sem faixa', () => {
+    expect(ROTAS_SEM_FAIXA).toEqual(['/', '/login', '/foto', '/pdf']);
     for (const r of ROTAS_SEM_FAIXA) expect(rotaComFaixa(r)).toBe(false);
     expect(rotaComFaixa('/login/')).toBe(false);
   });

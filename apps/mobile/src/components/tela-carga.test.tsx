@@ -20,6 +20,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { deveSincronizar, type MotivoSync } from '@/lib/carga';
 import { MANIFESTOS_INSTALADOS } from '@/lib/instalados';
+import { LOGO_EMPILHADO_NEGATIVO, svgParaDesenho } from '@/lib/logo-marca';
 
 /** Uma linha do tempo só: o instante "agora" do teste (a carga termina 1 s antes). */
 const AGORA = Date.parse('2026-11-02T13:10:00.000Z');
@@ -72,8 +73,8 @@ vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => undefined }) },
 }));
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 48, left: 0, right: 0 }) }));
-vi.mock('react-native-svg', () => ({ SvgXml: () => createElement('svg') }));
-vi.mock('expo-status-bar', () => ({ StatusBar: () => null }));
+vi.mock('react-native-svg', () => ({ SvgXml: ({ xml }: { xml: string }) => createElement('svg', { 'data-negativo': xml === svgParaDesenho(LOGO_EMPILHADO_NEGATIVO) }) }));
+vi.mock('expo-status-bar', () => ({ StatusBar: ({ style }: { style: string }) => createElement('div', { 'data-status': style }) }));
 vi.mock('@/components/area-segura', () => ({ useFaixaSuperior: () => 24, useCorDaFaixa: () => undefined }));
 vi.mock('expo-router', () => ({
   Redirect: ({ href }: { href: string }) => createElement('a', { 'data-redirect': href }),
@@ -81,13 +82,13 @@ vi.mock('expo-router', () => ({
   useLocalSearchParams: () => sim.params,
 }));
 /** Kit simulado. O resto do kit (usado pelas telas do Core, carregadas junto com o `@macuxi/core/app`) vira um vazio. */
-vi.mock('@macuxi/ui/mobile', () => {
+vi.mock('@macuxi/ui/mobile', async () => {
+  const { temaDaEntrada } = await import('@macuxi/ui/mobile/puro');
   const vazio: unknown = new Proxy(() => null, { get: (_alvo, chave) => (chave === 'then' ? undefined : vazio) });
   return new Proxy(
     {
       fonte: new Proxy({}, { get: () => ({}) }),
-      // Campo no Azul noite (logo negativo), Gestão no Pérola (positivo); as cores não importam aqui
-      temaDaEntrada: (v: string) => new Proxy({}, { get: (_alvo, chave) => (chave === 'logo' ? (v === 'campo' ? 'negativo' : 'positivo') : '#000') }),
+      temaDaEntrada,
       firstName: (n: string) => n.split(' ')[0],
       Icon: () => createElement('i'),
       useReduzirMovimento: () => true,
@@ -429,6 +430,22 @@ describe('Antes do login, aviso e "Você sabia?" não aparecem (T-0181, estados 
     expect(texto(html)).not.toMatch(/Não desligue|Você sabia/);
   };
 
+  it.each(['campo', 'gestao'] as const)('%s conserva o logo negativo e os ícones claros da abertura até a carga e o erro', (variante) => {
+    sim.variante = variante;
+    sim.perfil = variante === 'campo' ? 'vendedor' : 'supervisor';
+    const abertura = renderToStaticMarkup(createElement(TelaEntrada, { variante, sobreposta: true }));
+    sim.estado = { ...ESTADO_INICIAL, sincronizando: true, progresso: 0.4 };
+    const carga = montar();
+    expect(carga).toContain('entrada-pct');
+    sim.estado = { ...ESTADO_INICIAL, erro: 'Sem sinal' };
+    const erro = montar();
+    expect(erro).toContain('tentar-de-novo');
+    for (const html of [abertura, carga, erro]) {
+      expect(html).toContain('data-negativo="true"');
+      expect(html).toContain('data-status="light"');
+    }
+  });
+
   it('estado 1 (abertura sem nada a fazer): só o nome do app no rodapé', () => {
     for (const variante of ['campo', 'gestao'] as const) {
       const html = renderToStaticMarkup(createElement(TelaEntrada, { variante, sobreposta: true, nomeDoApp: 'Macuxi Campo' }));
@@ -480,11 +497,11 @@ describe('Carga na tela de entrada — logo da empresa (T-0182, variação A)', 
     expect(html).toContain('entrada-etapa-1-atual');
   });
 
-  it('Gestão com logo: a placa ganha a borda (Pérola)', () => {
+  it('Gestão com logo: a placa mantém o contraste sem borda sobre o Azul noite', () => {
     sim.variante = 'gestao';
     sim.perfil = 'supervisor';
     sim.empresa = { nome: 'Exemplo Norte', logo: { uri: 'file:///x.png', proporcao: 1 }, soLogoDoCliente: false };
-    expect(montar()).toContain('data-borda="true"');
+    expect(montar()).toContain('data-borda="false"');
   });
 
   it('item 15: logomarca do Macuxi oculta e a logo guardada: só a placa do cliente, sem o logo Macuxi nem o filete', () => {

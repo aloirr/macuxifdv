@@ -5,8 +5,9 @@
 import { readFileSync } from 'node:fs';
 
 import { MEDIDAS_FRASE_CARGA } from '@macuxi/ui/mobile/puro';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import configDoApp from '../../app.config';
 import {
   alturaDoAviso,
   alturaDoBlocoFrase,
@@ -48,13 +49,23 @@ function tamanhoPng(caminho: URL): { largura: number; altura: number } {
 }
 
 describe('logo da entrada × splash nativa', () => {
-  it('mesma largura do app.config.ts e mesma proporção das splash-*.png', () => {
-    const config = readFileSync(new URL('../../app.config.ts', import.meta.url), 'utf8');
-    expect(config).toContain(`const LARGURA_LOGO_SPLASH = ${LARGURA_LOGO_ENTRADA};`);
-    for (const v of ['campo', 'gestao']) {
-      const { largura, altura } = tamanhoPng(new URL(`../../assets/images/splash-${v}.png`, import.meta.url));
-      expect(largura / altura).toBeCloseTo(PROPORCAO_LOGO_EMPILHADO, 2);
-    }
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each(['campo', 'gestao'] as const)('%s abre no Azul noite com o mesmo logo negativo de 136 dp, preservando o lançador', (variante) => {
+    vi.stubEnv('APP_VARIANT', variante);
+    const config = configDoApp({ projectRoot: '/inexistente', staticConfigPath: null, packageJsonPath: null, config: {} });
+    const image = './assets/images/splash-campo.png';
+    expect(config.plugins).toContainEqual(['expo-splash-screen', { backgroundColor: '#1E3350', image, imageWidth: LARGURA_LOGO_ENTRADA }]);
+    expect(config.plugins).toContainEqual(['expo-status-bar', { style: 'light' }]);
+    const { largura, altura } = tamanhoPng(new URL(`../../${image}`, import.meta.url));
+    expect(largura / altura).toBeCloseTo(PROPORCAO_LOGO_EMPILHADO, 2);
+    expect(config.scheme).toBe(`macuxi${variante}`);
+    expect(config.icon).toBe(`./assets/images/icone-${variante}.png`);
+    expect(config.android?.adaptiveIcon).toMatchObject({
+      backgroundColor: variante === 'campo' ? '#1E3350' : '#F8F6F1',
+      foregroundImage: `./assets/images/icone-${variante}-frente.png`,
+      backgroundImage: `./assets/images/icone-${variante}-fundo.png`,
+    });
   });
 
   it('o logo fica no centro da janela', () => {
