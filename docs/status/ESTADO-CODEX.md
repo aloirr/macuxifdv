@@ -1,6 +1,12 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **12/12/2026 22h13 (Manaus, UTC−4)**.
+Atualizado em **13/12/2026 06h57 (Manaus, UTC−4)**.
+
+## Auditoria 12/12/2026 P0/P1 — 8/8 PRs no `main` (`c16bd3ef`)
+
+- **Destravamento autorizado (13/12/2026 06h18 Manaus):** execução cancelada `#49058110562` excluída via API; Guardião liberou o `main` verde.
+- **PRs mesclados por squash (1 PR por dono, CI verde, revisões `LIBERADO`):** `#1428` (`banco-dados`, P0 `2A-01`), `#1432` (`modulo-core`, P0 `2A-01`, P1 `2A-04`/`1D-01`), `#1429` (`modulo-vendedor`, P0 `2B-00`), `#1431` (`modulo-catalogo`, P0 `A-2C-01`, P1 `A-2C-02..05`), `#1433` (`modulo-integracao`, P1 `2B-01`/`2B-04`/`1D-03`/`ACH-3B-03`), `#1430` (`designer-ux`, P1 `ACH-3B-05`/`UX-3C-03`/`ACH-3B-04`), `#1434` (`engenheiro-apps`, P1 `ACH-3B-07`/`08`/`04`/`1A-01`) e `#1435` (`engenheiro-software`, P0 `2A-05`, P1 `2B-03`/`1D-02`).
+- **Próxima etapa:** aguardar preparo/publicação do Macuxi ERP `v0.3.87` primeiro (ADR 0003) e autorização do Alexandre para disparar `producao-liberar v1.0.87` do FDV.
 
 ## AWS Device Farm para Campo e Gestão
 
