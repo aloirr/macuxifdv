@@ -808,7 +808,7 @@ export function useVendedor() {
         return atualizado ? { kind: 'server', order: atualizado } : { kind: 'local' };
       }
       if (v1) throw new Error('Pedido já recebido pelo servidor não é editado. Duplique-o para fazer um novo.');
-      if (!ambiente.online()) throw new Error('Modo sem sinal ligado: desligue no Perfil para salvar');
+      if (!ambiente.online()) throw new Error(TEXTO_SEM_SINAL_PARA_SALVAR);
       const corpo: UpdateOrderRequest = { customer_id: cliente.id, discount_pct: rascunho.discount_pct, payment_terms: rascunho.payment_terms, items: itens };
       let order: OrderDetail;
       try {
