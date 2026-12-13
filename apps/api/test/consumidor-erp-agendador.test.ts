@@ -25,6 +25,7 @@ import {
   criarAgendadorConsumidorErp,
   INTERVALO_CONSUMIDOR_ERP_PADRAO_MS,
   lerIntervaloConsumidorErpMs,
+  LIMITE_POLLING_RETORNOS_PADRAO,
   RECURSOS_DELTA_CONSUMIDOR_ERP,
 } from '../src/consumidor-erp-agendador';
 import type { LicencasTenant } from '../src/licencas';
@@ -46,22 +47,29 @@ function criarBancoFake(
     webhookAtivoPorTenant?: Readonly<Record<string, boolean>>;
     preCadastrosEnviadosPorTenant?: Readonly<Record<string, readonly string[]>>;
     pedidosAbertosPorTenant?: Readonly<Record<string, readonly string[]>>;
+    limitesConsultados?: number[];
   } = {},
 ): AcessoBanco {
   return {
     comTenant: async (tenantId, fn) => {
       const db = {
-        query: vi.fn(async (sql: string) => {
+        query: vi.fn(async (sql: string, params?: readonly unknown[]) => {
           if (sql.includes('from integracao.empresa_modo')) {
             const modo = elegiveis[tenantId] ?? null;
             const webhook_ativo = extras.webhookAtivoPorTenant?.[tenantId] ?? false;
             return modo ? { rows: [{ modo, webhook_ativo }], rowCount: 1 } : { rows: [], rowCount: 0 };
           }
           if (sql.includes('from integracao.cliente_fila_erp')) {
+            if (extras.limitesConsultados && params?.[1] !== undefined) {
+              extras.limitesConsultados.push(Number(params[1]));
+            }
             const ids = extras.preCadastrosEnviadosPorTenant?.[tenantId] ?? [];
             return { rows: ids.map((cliente_uuid) => ({ cliente_uuid })), rowCount: ids.length };
           }
           if (sql.includes('from integracao.pedido_fila_erp')) {
+            if (extras.limitesConsultados && params?.[1] !== undefined) {
+              extras.limitesConsultados.push(Number(params[1]));
+            }
             const ids = extras.pedidosAbertosPorTenant?.[tenantId] ?? [];
             return { rows: ids.map((pedido_uuid) => ({ pedido_uuid })), rowCount: ids.length };
           }
@@ -402,4 +410,45 @@ describe('T-0227 Fase 3B: agendador do Consumidor REST do Macuxi ERP', () => {
     expect(consumidor.consultarRetornoPedido).toHaveBeenCalledTimes(1);
     expect(consumidor.consultarRetornoPedido).toHaveBeenCalledWith(expect.objectContaining({ tenantId: T1 }), { pedidoUuid: ped1 });
   });
+
+  it.each(['HTTP_429', 'HTTP_503', 'TIMEOUT'] as const)(
+    'interrompe polling de retornos no 1º item em erro transitório/rate-limit (%s) e usa padrão quando limitePollingRetornos é NaN',
+    async (codigoErro) => {
+      const cli1 = '00000000-0000-4000-8000-000000000301';
+      const cli2 = '00000000-0000-4000-8000-000000000302';
+      const ped1 = '00000000-0000-4000-8000-000000000401';
+      const limitesConsultados: number[] = [];
+      const consumidor = criarConsumidorStub();
+      vi.mocked(consumidor.consultarRetornoPreCadastro).mockResolvedValue({ status: 'erro', codigoErro });
+
+      const agendador = criarAgendadorConsumidorErp({
+        app: criarBancoFake(
+          { [T1]: 'consumidor_erp_rest' },
+          {
+            webhookAtivoPorTenant: { [T1]: false },
+            preCadastrosEnviadosPorTenant: { [T1]: [cli1, cli2] },
+            pedidosAbertosPorTenant: { [T1]: [ped1] },
+            limitesConsultados,
+          },
+        ),
+        modulos: modulosMinimos,
+        tenantsAtivos: async () => [T1],
+        licencasNoTenant: licencasComIntegracao,
+        chaves: CHAVES,
+        consumidor,
+        limitePollingRetornos: Number.NaN,
+      });
+
+      const resumo = await agendador.ciclo();
+      expect(resumo.falhas).toBe(0);
+      expect(resumo.preCadastrosRetornosAplicados).toBe(0);
+      expect(resumo.pedidosRetornosAplicados).toBe(0);
+      // limitePollingRetornos: NaN caiu para LIMITE_POLLING_RETORNOS_PADRAO (50) nas duas queries
+      expect(limitesConsultados).toEqual([LIMITE_POLLING_RETORNOS_PADRAO, LIMITE_POLLING_RETORNOS_PADRAO]);
+      // Interrompeu no 1º item: não chamou o 2º pré-cadastro nem iniciou o polling de pedidos
+      expect(consumidor.consultarRetornoPreCadastro).toHaveBeenCalledTimes(1);
+      expect(consumidor.consultarRetornoPreCadastro).toHaveBeenCalledWith(expect.objectContaining({ tenantId: T1 }), { clienteUuid: cli1 });
+      expect(consumidor.consultarRetornoPedido).not.toHaveBeenCalled();
+    },
+  );
 });

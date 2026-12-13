@@ -81,8 +81,10 @@ describe.skipIf(semBanco())('despachante da outbox × Postgres (T-0022, ADR 0007
     });
   const modulos = [definirModuloApi({ manifesto: core }), consumidorApi('vendedor'), consumidorApi('promotor')];
 
-  const novoDespachante = (relogio: { agora: Date }, extra: { maxTentativas?: number } = {}) =>
-    criarDespachante({ worker: poolWorker, app, modulos, agora: () => relogio.agora, ...extra });
+  const novoDespachante = (
+    relogio: { agora: Date },
+    extra: { maxTentativas?: number; concorrencia?: number; lote?: number } = {},
+  ) => criarDespachante({ worker: poolWorker, app, modulos, agora: () => relogio.agora, ...extra });
 
   const publicar = async (tenant: string, payload: { marca: string; falhar?: number }) => {
     const id = randomUUID();
@@ -276,5 +278,17 @@ describe.skipIf(semBanco())('despachante da outbox × Postgres (T-0022, ADR 0007
     for (const id of [...idsA, ...idsB]) {
       expect((await evento(id)).publicado_em).not.toBeNull();
     }
+  });
+
+  it('usa padrões seguros quando concorrencia ou lote são NaN (zero loop infinito)', async () => {
+    const eA = await publicar(A, { marca: 'nan-a' });
+    const eB = await publicar(B, { marca: 'nan-b' });
+    const d = novoDespachante({ agora: new Date('2026-10-31T14:00:00Z') }, { concorrencia: Number.NaN, lote: Number.NaN });
+    const resumo = await d.ciclo();
+    expect(resumo.lidos).toBe(2);
+    expect(resumo.publicados).toBe(2);
+    expect(resumo.comFalha).toBe(0);
+    expect((await evento(eA)).publicado_em).not.toBeNull();
+    expect((await evento(eB)).publicado_em).not.toBeNull();
   });
 });

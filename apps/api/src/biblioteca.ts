@@ -325,22 +325,38 @@ export function registrarRotasBibliotecaESuporte(app: FastifyInstance, deps: Opc
     return segredo;
   };
 
-  const verificarContaAtivaNoBanco = async (decoded: TokenBibliotecaDecodificado): Promise<boolean> => {
-    if (!deps.banco || !decoded.origem) return true;
-    const tipo = decoded.origem === 'superadmin' ? 'super_admin' : 'usuario';
+  type IdentidadeSessaoBanco = {
+    encontrada?: boolean;
+    nome?: string;
+    email?: string;
+    empresa_nome?: string;
+    perfil?: string;
+  };
+
+  const consultarIdentidadeSessao = async (
+    tipo: 'usuario' | 'super_admin',
+    id: string,
+  ): Promise<IdentidadeSessaoBanco> => {
+    if (!deps.banco) return { encontrada: false };
     try {
       const res = await deps.banco.semTenant(async (c) => {
-        const r = await c.query<{ d?: { encontrada?: boolean } }>(
+        const r = await c.query<{ d?: IdentidadeSessaoBanco }>(
           'select plataforma.suporte_identidade_sessao($1, $2::uuid) as d',
-          [tipo, decoded.usuario.id],
+          [tipo, id],
         );
         return r.rows[0]?.d;
       });
-      if (res && typeof res.encontrada === 'boolean') return res.encontrada;
-      return true;
+      return res?.encontrada === true ? res : { encontrada: false };
     } catch {
-      return true;
+      return { encontrada: false };
     }
+  };
+
+  const verificarContaAtivaNoBanco = async (decoded: TokenBibliotecaDecodificado): Promise<boolean> => {
+    if (!decoded.origem) return true;
+    const tipo = decoded.origem === 'superadmin' ? 'super_admin' : 'usuario';
+    const res = await consultarIdentidadeSessao(tipo, decoded.usuario.id);
+    return res.encontrada === true;
   };
 
   const autenticarTokenBiblioteca = async (token: string, segredo: string): Promise<BibliotecaUsuario | null> => {
@@ -579,28 +595,6 @@ export function registrarRotasBibliotecaESuporte(app: FastifyInstance, deps: Opc
 
     const entrada = SuporteChamadoEntrada.parse(req.body);
 
-    type IdentidadeSessaoBanco = {
-      encontrada?: boolean;
-      nome?: string;
-      email?: string;
-      empresa_nome?: string;
-      perfil?: string;
-    };
-
-    const resolverNoBanco = async (tipo: 'usuario' | 'super_admin', id: string): Promise<IdentidadeSessaoBanco> => {
-      try {
-        return await deps.banco!.semTenant(async (c) => {
-          const r = await c.query<{ d: IdentidadeSessaoBanco }>(
-            'select plataforma.suporte_identidade_sessao($1, $2::uuid) as d',
-            [tipo, id],
-          );
-          return r.rows[0]?.d ?? { encontrada: false };
-        });
-      } catch {
-        return { encontrada: false };
-      }
-    };
-
     // Resolve identidade autoritativa a partir da sessão autenticada (Biblioteca, BKO ou Portal)
     let usuarioNome = '';
     let usuarioEmail = '';
@@ -617,7 +611,7 @@ export function registrarRotasBibliotecaESuporte(app: FastifyInstance, deps: Opc
     } else {
       const bko = deps.verificarTokenBko ? await deps.verificarTokenBko(token).catch(() => null) : null;
       if (bko) {
-        const noBanco = await resolverNoBanco('usuario', bko.usuarioId);
+        const noBanco = await consultarIdentidadeSessao('usuario', bko.usuarioId);
         if (noBanco.encontrada && noBanco.email) {
           usuarioNome = noBanco.nome || noBanco.email.split('@')[0]!;
           usuarioEmail = noBanco.email;
@@ -633,7 +627,7 @@ export function registrarRotasBibliotecaESuporte(app: FastifyInstance, deps: Opc
         const portal = await deps.autenticarPortal(req).catch(() => null);
         if (!portal) throw new ErroHttp(401, 'SESSAO_INVALIDA', 'Sessão inválida ou expirada.');
         if (portal.tipo === 'super_admin') {
-          const noBanco = await resolverNoBanco('super_admin', portal.id);
+          const noBanco = await consultarIdentidadeSessao('super_admin', portal.id);
           if (noBanco.encontrada && noBanco.email) {
             usuarioNome = noBanco.nome || noBanco.email.split('@')[0]!;
             usuarioEmail = noBanco.email;
@@ -641,7 +635,7 @@ export function registrarRotasBibliotecaESuporte(app: FastifyInstance, deps: Opc
             perfil = noBanco.perfil || 'superadmin';
           }
         } else if (portal.empresa?.usuario_id) {
-          const noBanco = await resolverNoBanco('usuario', portal.empresa.usuario_id);
+          const noBanco = await consultarIdentidadeSessao('usuario', portal.empresa.usuario_id);
           if (noBanco.encontrada && noBanco.email) {
             usuarioNome = noBanco.nome || noBanco.email.split('@')[0]!;
             usuarioEmail = noBanco.email;

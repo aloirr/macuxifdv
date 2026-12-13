@@ -102,6 +102,13 @@ const CODIGOS_PAUSA_CONEXAO = new Set([
   'CONEXAO_SUBSTITUIDA',
 ]);
 
+function deveInterromperPollingRetorno(codigoErro?: string): boolean {
+  if (!codigoErro) return false;
+  if (CODIGOS_PAUSA_CONEXAO.has(codigoErro)) return true;
+  if (codigoErro === 'HTTP_429' || codigoErro.startsWith('HTTP_5')) return true;
+  return codigoErro === 'TIMEOUT' || codigoErro === 'ERRO_REDE' || codigoErro.startsWith('REDE');
+}
+
 type RecursoDeltaErp = Exclude<RecursoAlinhadoErp, 'pedidos' | 'pre-cadastros' | 'enderecos'>;
 const ehRecursoDelta = (r: RecursoAlinhadoErp): r is RecursoDeltaErp =>
   r !== 'pedidos' && r !== 'pre-cadastros' && r !== 'enderecos';
@@ -197,7 +204,9 @@ export function criarAgendadorConsumidorErp(op: OpcoesAgendadorConsumidorErp) {
   const fonteLicencas = op.licencasNoTenant ?? ((tenantId: string) => licencasDoTenantNoBanco(tenantId, op.app));
   const envSegredos = op.envSegredos ?? (() => process.env);
   const intervaloPadrao = op.intervaloMs ?? INTERVALO_CONSUMIDOR_ERP_PADRAO_MS;
-  const limiteRetornos = Math.max(1, Math.trunc(op.limitePollingRetornos ?? LIMITE_POLLING_RETORNOS_PADRAO));
+  const limiteRetornos = Number.isFinite(op.limitePollingRetornos)
+    ? Math.max(1, Math.trunc(op.limitePollingRetornos!))
+    : LIMITE_POLLING_RETORNOS_PADRAO;
 
   const resolverChaves = (): ChavesSegredos | null => {
     if (op.chaves === null) return null;
@@ -320,40 +329,48 @@ export function criarAgendadorConsumidorErp(op: OpcoesAgendadorConsumidorErp) {
         };
       });
 
-      for (const clienteUuid of preCadastrosPendentes) {
-        try {
-          const retPre = await consumidor.consultarRetornoPreCadastro(ctx, { clienteUuid });
-          if (retPre.status === 'aplicado') {
-            preCadastrosRetornosAplicados += 1;
-          } else if (retPre.status === 'erro' && retPre.codigoErro && CODIGOS_PAUSA_CONEXAO.has(retPre.codigoErro)) {
-            interromperTenant = true;
-            break;
-          }
-        } catch (e) {
-          logTenant.warn(
-            { recurso: 'pre-cadastros', cliente_uuid: clienteUuid, erro: mensagemSegura(e) },
-            'falha ao consultar retorno de pré-cadastro no polling',
-          );
-        }
-      }
-
-      if (!interromperTenant) {
-        for (const pedidoUuid of pedidosPendentes) {
+      const executarPollingRetornos = async (
+        recurso: 'pre-cadastros' | 'pedidos',
+        ids: readonly string[],
+        campoId: 'cliente_uuid' | 'pedido_uuid',
+        mensagemErro: string,
+        consultar: (id: string) => Promise<{ status: string; codigoErro?: string }>,
+      ): Promise<number> => {
+        let aplicados = 0;
+        for (const id of ids) {
           try {
-            const retPed = await consumidor.consultarRetornoPedido(ctx, { pedidoUuid });
-            if (retPed.status === 'aplicado') {
-              pedidosRetornosAplicados += 1;
-            } else if (retPed.status === 'erro' && retPed.codigoErro && CODIGOS_PAUSA_CONEXAO.has(retPed.codigoErro)) {
+            const ret = await consultar(id);
+            if (ret.status === 'aplicado') {
+              aplicados += 1;
+            } else if (ret.status === 'erro' && deveInterromperPollingRetorno(ret.codigoErro)) {
               interromperTenant = true;
               break;
             }
           } catch (e) {
-            logTenant.warn(
-              { recurso: 'pedidos', pedido_uuid: pedidoUuid, erro: mensagemSegura(e) },
-              'falha ao consultar retorno de pedido no polling',
-            );
+            logTenant.warn({ recurso, [campoId]: id, erro: mensagemSegura(e) }, mensagemErro);
+            interromperTenant = true;
+            break;
           }
         }
+        return aplicados;
+      };
+
+      preCadastrosRetornosAplicados = await executarPollingRetornos(
+        'pre-cadastros',
+        preCadastrosPendentes,
+        'cliente_uuid',
+        'falha ao consultar retorno de pré-cadastro no polling',
+        (clienteUuid) => consumidor.consultarRetornoPreCadastro(ctx, { clienteUuid }),
+      );
+
+      if (!interromperTenant) {
+        pedidosRetornosAplicados = await executarPollingRetornos(
+          'pedidos',
+          pedidosPendentes,
+          'pedido_uuid',
+          'falha ao consultar retorno de pedido no polling',
+          (pedidoUuid) => consumidor.consultarRetornoPedido(ctx, { pedidoUuid }),
+        );
       }
     }
 

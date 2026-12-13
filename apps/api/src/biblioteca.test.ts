@@ -420,4 +420,71 @@ describe('API Biblioteca e Suporte (unitário)', () => {
     expect(recuperacoes).toEqual(['ana@empresa.macuxifdv.com.br']);
     await app.close();
   });
+
+  it('falha fechado (401) quando suporte_identidade_sessao lança erro de banco ou devolve resposta inválida', async () => {
+    const app = Fastify();
+    let modoSessao: 'ok' | 'erro_banco' | 'invalida' = 'ok';
+    const bancoMock = {
+      semTenant: async <T,>(fn: (c: { query: (sql: string) => Promise<{ rows: unknown[] }> }) => Promise<T>) =>
+        fn({
+          query: async (sql: string) => {
+            if (sql.includes('suporte_identidade_sessao')) {
+              if (modoSessao === 'erro_banco') throw new Error('falha de conexão com o banco');
+              if (modoSessao === 'invalida') return { rows: [{ d: {} }] };
+              return { rows: [{ d: { encontrada: true, email: 'ana@empresa.macuxifdv.com.br' } }] };
+            }
+            return {
+              rows: [
+                {
+                  d: {
+                    encontrada: true,
+                    origem: 'usuario',
+                    id: '00000000-0000-4000-8000-000000000013',
+                    nome: 'Ana FailClosed',
+                    email: 'ana@empresa.macuxifdv.com.br',
+                    perfil: 'vendedor',
+                    empresa_nome: 'Empresa Teste',
+                    senha_hash: 'hash-ana',
+                    pode_tecnico: false,
+                  },
+                },
+              ],
+            };
+          },
+        }),
+    };
+    registrarRotasBibliotecaESuporte(app, {
+      banco: bancoMock as never,
+      validarSenha: (senha, hash) => senha === 'Senha@2026' && hash === 'hash-ana',
+      segredoJwt: () => SEGREDO,
+    });
+
+    const login = await app.inject({
+      method: 'POST',
+      url: '/v1/biblioteca/auth/login',
+      payload: { email: 'ana@empresa.macuxifdv.com.br', senha: 'Senha@2026' },
+    });
+    expect(login.statusCode).toBe(200);
+    const { token } = login.json<{ token: string }>();
+
+    // Erro de banco em suporte_identidade_sessao deve bloquear com 401 (fail-closed)
+    modoSessao = 'erro_banco';
+    const resErro = await app.inject({
+      method: 'GET',
+      url: '/v1/biblioteca/eu',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(resErro.statusCode).toBe(401);
+
+    // Resposta sem `encontrada: true` também deve bloquear com 401
+    modoSessao = 'invalida';
+    const resInvalida = await app.inject({
+      method: 'GET',
+      url: '/v1/biblioteca/eu',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(resInvalida.statusCode).toBe(401);
+
+    await app.close();
+  });
 });

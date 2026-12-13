@@ -197,8 +197,8 @@ export function nomesConsumidos(modulos: readonly ModuloApi[]): string[] {
 
 export function criarDespachante(op: OpcoesDespachante) {
   const relogio = op.agora ?? (() => new Date());
-  const lote = op.lote ?? LOTE_PADRAO;
-  const concorrencia = Math.max(1, Math.trunc(op.concorrencia ?? CONCORRENCIA_PADRAO));
+  const lote = Number.isFinite(op.lote) ? Math.max(1, Math.trunc(op.lote!)) : LOTE_PADRAO;
+  const concorrencia = Number.isFinite(op.concorrencia) ? Math.max(1, Math.trunc(op.concorrencia!)) : CONCORRENCIA_PADRAO;
   const maxTentativas = op.maxTentativas ?? MAX_TENTATIVAS_PADRAO;
   const espera = op.espera ?? esperaPadrao;
   const log = op.log ?? semLog;
