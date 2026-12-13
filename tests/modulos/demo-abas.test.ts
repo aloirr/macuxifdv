@@ -1,6 +1,6 @@
 /**
- * T-0028 — abas que o shell mobile monta na demo (licenças lidas do seed: hoje core, catálogo, vendedor e promotor; o
- * gestor ainda não). O shell (`criarShell` do platform-sdk) recebe os manifestos e as páginas que cada módulo declara em
+ * T-0028 — abas que o shell mobile monta na demo com as licenças lidas dos seeds.
+ * O shell (`criarShell` do platform-sdk) recebe os manifestos e as páginas que cada módulo declara em
  * `modules/<m>/app/index.ts` (`moduloApp.paginas`). As telas importam React Native, que não roda no Node: as páginas
  * são lidas do FONTE (id, navegacao e apps), como no shells.test.ts, e montadas no `criarShell` real.
  * Matriz: tests/plano/demo-matriz.md (D-C00 e D-G00..D-G01).
@@ -9,8 +9,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { criarShell, modulosEfetivos, type Manifesto, type ModuloShell, type Perfil } from '@macuxi/platform-sdk';
 import { describe, expect, it } from 'vitest';
-import { abasDaVariante, MAX_ABAS_POR_VARIANTE } from '../../apps/mobile/src/lib/abas';
+import { abasDaVariante, MAX_ABAS_POR_VARIANTE, type AbaShell } from '../../apps/mobile/src/lib/abas';
 import { MANIFESTOS_INSTALADOS } from '../../apps/mobile/src/lib/instalados';
+import { montarModuloApp as montarPesquisa } from '../../modules/pesquisa/app/registro';
 
 const RAIZ = join(__dirname, '..', '..');
 
@@ -65,17 +66,20 @@ function paginasDoFonte(modulo: string): PaginaFonte[] {
   });
 }
 
-const MODULOS: ModuloShell<string>[] = MANIFESTOS_INSTALADOS.map((m) => ({
-  manifesto: m,
-  paginas: paginasDoFonte(m.id).map((p) => ({ ...p, componente: p.id })),
-}));
+// Pesquisa registra suas páginas indiretamente. Use o registro real com identificadores no lugar das telas nativas.
+const pesquisa = montarPesquisa<string>({ pesquisas: 'P', responder: 'R', abaCliente: 'A', etapaCheckout: 'E', cardInicio: 'CardPesquisas' }, () => true);
+const MODULOS: ModuloShell<string>[] = MANIFESTOS_INSTALADOS.map((m) =>
+  m.id === 'pesquisa' ? pesquisa : { manifesto: m, paginas: paginasDoFonte(m.id).map((p) => ({ ...p, componente: p.id })) },
+);
 
 /** Abas da variante para o perfil; `extra` = módulos ligados além da demo (tenant e perfil), como o admin faria no BKO. */
-function abas(variante: 'campo' | 'gestao', perfil: Perfil, extra: string[] = []): string[] {
+function navegacao(variante: Variante, perfil: Perfil, extra: string[] = []) {
   const shell = criarShell<string>(variante, MODULOS);
   const ativos = modulosEfetivos({ manifestos: MANIFESTOS_INSTALADOS as Manifesto[], ativosNoTenant: [...LICENCIADOS_DEMO, ...extra] as never, doPerfil: [...(DO_PERFIL[perfil] ?? []), ...extra] as never });
-  return shell.montar({ perfil, modulosAtivos: ativos }).navegacao.map((n) => n.rotulo);
+  return shell.montar({ perfil, modulosAtivos: ativos }).navegacao;
 }
+
+const abas = (variante: Variante, perfil: Perfil, extra: string[] = []) => navegacao(variante, perfil, extra).map((n) => n.rotulo);
 
 /**
  * T-0052 (Catálogo, PR #45 + 2ª etapa): a aba Catálogo entra quando `modules/catalogo/app/index.ts` declarar a página com
@@ -109,12 +113,6 @@ describe('T-0028 — abas do app na demo (shell real, páginas do fonte)', () =>
     expect(p).not.toContain('Pedidos');
   });
 
-  /** Navegação do shell (páginas com `navegacao` dos módulos efetivos da demo + `extra`), entrada do `abasDaVariante` da barra. */
-  const navegacao = (variante: Variante, perfil: Perfil, extra: string[] = []) => {
-    const ativos = modulosEfetivos({ manifestos: MANIFESTOS_INSTALADOS as Manifesto[], ativosNoTenant: [...LICENCIADOS_DEMO, ...extra] as never, doPerfil: [...(DO_PERFIL[perfil] ?? []), ...extra] as never });
-    return criarShell<string>(variante, MODULOS).montar({ perfil, modulosAtivos: ativos }).navegacao;
-  };
-
   it(`D-C00a (T-0170${ROTA_NO_GESTAO ? ', T-0187 P6 A' : ''}): o Campo tem 6 posições e o Gestão ${ROTA_NO_GESTAO ? 'também 6' : 'segue com 5'}; Metas não está na barra nem no "Mais"`, () => {
     expect(MAX_ABAS_POR_VARIANTE).toEqual({ campo: 6, gestao: ROTA_NO_GESTAO ? 6 : 5 });
     const { barra, mais } = abasDaVariante(navegacao('campo', 'vendedor'), 'campo');
@@ -123,16 +121,46 @@ describe('T-0028 — abas do app na demo (shell real, páginas do fonte)', () =>
     expect(abasDaVariante(navegacao('gestao', 'supervisor'), 'gestao').barra.length).toBeLessThanOrEqual(MAX_ABAS_POR_VARIANTE.gestao);
   });
 
-  // Mc161 A (R-20261119-212852, T-0187 P6 A; apps/mobile/src/lib/abas.ts `PRIORIDADE_DA_BARRA` e `EXCEDENTE_POR_VARIANTE`): no
-  // Gestão a barra tem as 6 posições fixas (Início · Equipe · Rota · Aprovações · Clientes · Alertas), sem "Mais"; o excedente
-  // (Catálogo, Pedidos...) vai para o menu do Perfil. O Gestor entra pelo `extra` para valer com ou sem ele no seed da demo.
-  it('D-C00d (Mc161 A): no Gestão a barra da supervisora tem as 6 abas fixas e não tem "Mais"; o excedente vai para o Perfil', () => {
-    const { barra, mais, perfil } = abasDaVariante(navegacao('gestao', 'supervisor', ['gestor']), 'gestao');
-    expect(barra.map((a) => a.label)).toEqual(['Início', 'Equipe', 'Rota', 'Aprovações', 'Clientes', 'Alertas']);
-    expect(barra.map((a) => a.label)).not.toContain('Mais');
-    expect(mais).toEqual([]);
-    expect((perfil ?? []).map((a) => a.label)).toContain('Pedidos');
-    expect((perfil ?? []).map((a) => a.label)).not.toContain('Mais');
+  // A apresentação do excedente é testada em apps/mobile/src/lib/abas.test.ts. Aqui conferimos todas as
+  // entradas dos módulos efetivos, inclusive as que não cabem nas seis posições da barra.
+  it.each([
+    ['campo', 'vendedor'],
+    ['campo', 'promotor'],
+    ['gestao', 'supervisor'],
+    ['gestao', 'gerente'],
+  ] as const)('D-C00d: %s do %s mantém cada destino licenciado uma única vez', (variante, perfil) => {
+    const nav = navegacao(variante, perfil, ['pesquisa', 'gestor']);
+    const resultado = abasDaVariante(nav, variante);
+    const grupos: AbaShell[][] = Object.values(resultado);
+    const destinos = grupos.flat().filter((a) => a.modulo !== null);
+    const rotulos = destinos.map((a) => a.label);
+    expect(nav.length + 1).toBeGreaterThan(6);
+    expect(resultado.barra).toHaveLength(6);
+    expect(resultado.barra[0]?.label).toBe('Início');
+    expect(destinos.map((a) => a.href).sort()).toEqual(nav.map((n) => `/m/${n.caminho}`).sort());
+    expect(new Set(destinos.map((a) => a.href)).size).toBe(nav.length);
+    expect(rotulos).toContain('Pesquisas');
+    expect(rotulos).toContain('Catálogo');
+    expect(rotulos.includes('Pedidos')).toBe(perfil !== 'promotor');
+    if (variante === 'gestao') {
+      expect(resultado.barra.slice(0, 5).map((a) => a.label)).toEqual(['Início', 'Equipe', 'Rota', 'Aprovações', 'Clientes']);
+      expect(rotulos).toContain('Alertas');
+    } else {
+      for (const aba of ABAS_GESTOR) expect(rotulos).not.toContain(aba);
+    }
+  });
+
+  it.each(['supervisor', 'gerente'] as const)('D-C00e: sem Catálogo, %s mantém Alertas na sexta posição e perde Pedidos por dependência', (perfil) => {
+    const modulosAtivos = modulosEfetivos({
+      manifestos: MANIFESTOS_INSTALADOS,
+      ativosNoTenant: ['core', 'gestor', 'catalogo', 'vendedor'],
+      doPerfil: ['core', 'gestor', 'catalogo', 'vendedor'],
+      removidosDoUsuario: ['catalogo'],
+    });
+    const nav = criarShell('gestao', MODULOS).montar({ perfil, modulosAtivos }).navegacao;
+    const resultado = abasDaVariante(nav, 'gestao');
+    expect(resultado.barra.map((a) => a.label)).toEqual(['Início', 'Equipe', 'Rota', 'Aprovações', 'Clientes', 'Alertas']);
+    expect(Object.values(resultado).flat()).toHaveLength(6);
   });
 
   seLoja(`D-C00b${LOJA_NA_DEMO ? '' : ' NÃO EXISTE'}: o promotor tem a aba Loja (trade: gôndola, share, preço, ruptura; T-0056) e continua sem Pedidos`, () => {
