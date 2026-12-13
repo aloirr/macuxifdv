@@ -5,7 +5,8 @@
  * (`teste/memoria.ts`); este SQL é conferido com o banco quando a migração existir.
  * Nada daqui entra em log (e-mail e hash são dado pessoal/segredo).
  */
-import { ErroHttpModulo, type AcessoBanco, type ClienteBanco, type Perfil } from '@macuxi/platform-sdk';
+import { ErroHttpModulo, SESSAO_WEB, type AcessoBanco, type ClienteBanco, type Perfil } from '@macuxi/platform-sdk';
+import { tetoDaSessaoWebHoras } from '../domain/sessao-inatividade';
 
 /** Aparelho que pertence a outro tenant/usuário (FK 23503, unicidade 23505, RLS 42501): erro de cliente, não 500. */
 const CODIGOS_APARELHO_INVALIDO = new Set(['23503', '23505', '42501']);
@@ -298,15 +299,30 @@ export function repositorioTenantSql(db: ClienteBanco): RepositorioTenant {
     async revogarSessoesExcedentes(usuarioId, maxManter, agora) {
       await db.query(
         `with familias_vivas as (
-           select familia_id
-             from core.sessao
-            where usuario_id = $1
-              and usado_em is null
-              and revogado_em is null
-              and deleted_at is null
-              and expira_em > $3
-            group by familia_id
-            order by max(created_at) desc, familia_id desc
+           select s.familia_id
+             from core.sessao s
+            where s.usuario_id = $1
+              and s.usado_em is null
+              and s.revogado_em is null
+              and s.deleted_at is null
+              and s.expira_em > $3
+              and (
+                s.canal <> 'web'
+                or (
+                  s.iniciada_em is not null
+                  and s.iniciada_em + make_interval(hours => $4::int) > $3
+                  and (
+                    select max(m.ultimo_uso_em)
+                      from core.sessao m
+                     where m.familia_id = s.familia_id
+                       and m.canal = 'web'
+                       and m.revogado_em is null
+                       and m.deleted_at is null
+                  ) + make_interval(mins => $5::int) >= $3
+                )
+              )
+            group by s.familia_id
+            order by max(s.created_at) desc, s.familia_id desc
             offset $2
          )
          update core.sessao
@@ -314,7 +330,7 @@ export function repositorioTenantSql(db: ClienteBanco): RepositorioTenant {
           where usuario_id = $1
             and revogado_em is null
             and familia_id in (select familia_id from familias_vivas)`,
-        [usuarioId, Math.max(0, maxManter), agora],
+        [usuarioId, Math.max(0, maxManter), agora, tetoDaSessaoWebHoras('bko'), SESSAO_WEB.inatividadeMin],
       );
     },
     async trocarSenha(usuarioId, senhaHash, agora) {

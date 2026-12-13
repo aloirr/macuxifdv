@@ -144,6 +144,9 @@ export function etapaDaEntidade(perfil: string | null | undefined, modulos: read
   if (lista.some((e) => e.id === alvo)) return alvo;
   const base = gestao ? GESTAO : CAMPO;
   const pos = base.findIndex((e) => e.id === alvo);
+  if (!gestao && alvo === 'pedidos_metas') {
+    for (let i = pos + 1; i < base.length; i++) if (lista.some((e) => e.id === base[i]!.id)) return base[i]!.id;
+  }
   for (let i = pos - 1; i >= 0; i--) if (lista.some((e) => e.id === base[i]!.id)) return base[i]!.id;
   return 'envio';
 }

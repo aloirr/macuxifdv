@@ -193,6 +193,20 @@ describe('RN nova da entrada antecipada (ADR 0054): entra quando Clientes e rota
     expect(essencial({ entidade: 'produto', modulo: 'core' })).toBe(false);
     expect(essencial({ entidade: 'tabela_preco', modulo: 'catalogo' })).toBe(false);
   });
+  it('RN-PRO-01 + RN-CORE-62: promotor sem etapa de pedidos avança meta/notificação/parâmetro para Fotos e materiais e libera após Clientes e rota', () => {
+    const essencial = essencialDaEntrada('promotor', modulosCampo);
+    expect(etapaDaEntidade('promotor', modulosCampo, { entidade: 'meta', modulo: 'core' })).toBe('fotos_materiais');
+    expect(etapaDaEntidade('promotor', modulosCampo, { entidade: 'parametro', modulo: 'core' })).toBe('fotos_materiais');
+    expect(etapaDaEntidade('promotor', modulosCampo, { entidade: 'core-rv', modulo: 'core' })).toBe('fotos_materiais');
+    expect(essencial({ entidade: 'cliente', modulo: 'core' })).toBe(true);
+    expect(essencial({ entidade: 'rota', modulo: 'core' })).toBe(true);
+    expect(essencial({ entidade: 'cliente_visita_resumo', modulo: 'core' })).toBe(true);
+    expect(essencial({ entidade: 'meta', modulo: 'core' })).toBe(false);
+    expect(essencial({ entidade: 'notificacao', modulo: 'core' })).toBe(false);
+    expect(essencial({ entidade: 'parametro', modulo: 'core' })).toBe(false);
+    expect(essencial({ entidade: 'core-rv', modulo: 'core' })).toBe(false);
+    expect(essencial({ entidade: 'pedido', modulo: 'vendedor' })).toBe(false);
+  });
   it('RN nova da entrada antecipada: essenciais da Gestão são envio e Equipe; Aprovações (catálogo) não', () => {
     const essencial = essencialDaEntrada('supervisor', ['core', 'vendedor', 'gestor']);
     expect(essencial({ entidade: 'painel_vendedor_dia', modulo: 'gestor' })).toBe(true);

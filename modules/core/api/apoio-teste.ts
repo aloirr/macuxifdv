@@ -166,19 +166,33 @@ export function fabricaEmMemoria(e: EstadoMemoria): FabricaRepositorios {
           for (const s of sessoes()) if (s.familia_id === familia && !s.revogado_em) s.revogado_em = agora;
         },
         revogarSessoesExcedentes: async (usuarioId, maxManter, agora) => {
+          const { estadoDaSessaoWeb, tetoDaSessaoWebHoras } = await import('../domain/sessao-inatividade');
+          const tetoHoras = tetoDaSessaoWebHoras('bko');
           const vivas: string[] = [];
           for (let i = e.sessoes.length - 1; i >= 0; i--) {
             const s = e.sessoes[i]!;
             if (
-              s.tenant_id === tenantId &&
-              s.usuario_id === usuarioId &&
-              !s.usado_em &&
-              !s.revogado_em &&
-              s.expira_em.getTime() > agora.getTime() &&
-              !vivas.includes(s.familia_id)
+              s.tenant_id !== tenantId ||
+              s.usuario_id !== usuarioId ||
+              s.usado_em ||
+              s.revogado_em ||
+              s.expira_em.getTime() <= agora.getTime() ||
+              vivas.includes(s.familia_id)
             ) {
-              vivas.push(s.familia_id);
+              continue;
             }
+            if (s.canal === 'web') {
+              let ultimoUso = s.ultimo_uso_em ?? null;
+              for (const x of e.sessoes) {
+                if (x.tenant_id === tenantId && x.familia_id === s.familia_id && x.canal === 'web' && !x.revogado_em && x.ultimo_uso_em) {
+                  if (!ultimoUso || x.ultimo_uso_em.getTime() > ultimoUso.getTime()) ultimoUso = x.ultimo_uso_em;
+                }
+              }
+              if (!s.iniciada_em || !ultimoUso || estadoDaSessaoWeb({ iniciadaEm: s.iniciada_em, ultimoUsoEm: ultimoUso, agora, tetoHoras }) !== 'viva') {
+                continue;
+              }
+            }
+            vivas.push(s.familia_id);
           }
           const excedentes = new Set(vivas.slice(Math.max(0, maxManter)));
           if (excedentes.size === 0) return;
