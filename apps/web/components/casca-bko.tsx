@@ -68,7 +68,7 @@ export function CascaBko({
         />
         {!aberta && (
           <div className="relative z-30 hidden w-(--menu-lateral-largura) shrink-0 bg-ink pt-16 md:block">
-            <nav aria-label="Menu do backoffice" data-testid="menu-bko" className="sticky top-16 z-30 flex max-h-[calc(100vh-4rem-var(--faixa-rodape-altura,0px))] flex-col overflow-y-auto px-3 pt-3.5 pb-3 text-white">
+            <nav aria-label="Menu do backoffice" data-testid="menu-bko" className="sticky top-16 z-30 flex h-[calc(100vh-4rem-var(--faixa-rodape-altura,0px))] flex-col overflow-y-auto px-3 pt-3.5 pb-3 text-white">
               {seletor ? <div className="mb-3">{seletor}</div> : <SeletorEmpresaLateral empresa={empresa} codigo={codigoEmpresa} />}
               <NavLink item={home} active={ativo === inicio} recuo={false} />
               <MenuLateral grupos={grupos} ativo={ativo} />

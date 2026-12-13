@@ -119,6 +119,13 @@ describe('T-0209, T-0204 e T-0220: entrada só com e-mail e senha, com o rodapé
     // T-0220: sem o prefixo /config (as páginas legais abrem iguais em todo host)
     expect(html).toMatch(/href="\/termos"[^>]*data-testid="rodape-legal-termos"/);
     expect(html).toMatch(/href="\/privacidade"[^>]*data-testid="rodape-legal-privacidade"/);
+    expect(html).toContain('acesso-publico');
+  });
+
+  it('ACH-3B-11: build web resolve NEXT_PUBLIC_VERSAO a partir de MACUXI_VERSAO ou tag git quando não definida', async () => {
+    const { versaoDoBuildFdv } = await import('../next.config');
+    expect(versaoDoBuildFdv({ MACUXI_VERSAO: 'v1.0.87' })).toBe('1.0.87');
+    expect(versaoDoBuildFdv({ NEXT_PUBLIC_VERSAO: '1.0.88', MACUXI_VERSAO: 'v1.0.87' })).toBe('1.0.88');
   });
 });
 
