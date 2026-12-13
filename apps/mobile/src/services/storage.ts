@@ -7,7 +7,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 export const keys = {
   settings: 'fv:settings',
   session: 'fv:session',
-  offline: 'fv:offline',
   user: (userId: string, name: 'cache' | 'products' | 'extras' | 'outbox' | 'drafts' | 'visits') => `fv:u:${userId}:${name}`,
 };
 

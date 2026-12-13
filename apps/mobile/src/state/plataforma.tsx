@@ -1,6 +1,6 @@
 /**
  * Estado de PLATAFORMA do app (substitui o `app-store.tsx` monolítico da Fase M — ADR 0003, desenho
- * T-0001 §13): sessão, servidor, modo sem sinal, módulos efetivos e o motor de sync do platform-sdk.
+ * T-0001 §13): sessão, servidor, módulos efetivos e o motor de sync do platform-sdk.
  *
  * O que era de pedido, visita, rascunho e carteira NÃO mora mais aqui: cada módulo registra entidades
  * e etapas de sync em `modules/<m>/app` (`moduloApp`) e guarda o próprio estado no armazenamento do
@@ -8,7 +8,7 @@
  *
  * Telas de módulo acessam isto por `@macuxi/platform-sdk/react` (`useMotorSync`, `usePode`,
  * `useVisaoShell`, `useAmbiente`/`useHttp`) — o shell monta o `ShellProvider` em app/_layout.tsx.
- * O AMBIENTE do aparelho (HTTP com a sessão, sinal, UUID, usuário — `services/ambiente.ts`) vai ao motor
+ * O AMBIENTE do aparelho (HTTP com a sessão, UUID, usuário — `services/ambiente.ts`) vai ao motor
  * (etapas recebem `ctx.http`) e ao `ShellProvider` (telas). Nenhum módulo recebe ambiente por outra via.
  *
  * Sessão (T-0003 F2): na API real (padrão) o login é o do Core (`entrarComSenha`: e-mail + senha; T-0209, ADR 0078),
@@ -271,8 +271,6 @@ function usePlataformaValor() {
 
   const [sessao, setSessao] = useState<Sessao | null>(null);
   const sessaoRef = useRef<Sessao | null>(null);
-  const [offline, setOfflineState] = useState(false);
-  const offlineRef = useRef(false);
   const [me, setMe] = useState<Me | null>(null);
   const [motor, setMotor] = useState<MotorSync | null>(null);
   const motorRef = useRef<MotorSync | null>(null);
@@ -479,7 +477,7 @@ function usePlataformaValor() {
     [modo],
   );
 
-  /** Ambiente do aparelho para módulos: um só por instância do app (lê sessão, servidor e sinal por ref). */
+  /** Ambiente do aparelho para módulos: um só por instância do app (lê sessão e servidor por ref). */
   const ambiente = useMemo<AmbienteAparelho>(
     () =>
       criarAmbienteDoAparelho({
@@ -490,7 +488,7 @@ function usePlataformaValor() {
         logoDaEmpresa: () => dataUriDaLogoGuardada(logoEmpresaRef.current),
         // ADR 0076 D6 (T-0196): quantidade fracionária liberada pela API, da versão publicada guardada (vale sem sinal)
         fracaoLiberada: () => fracaoLiberadaDa(versaoPublicadaRef.current),
-        online: () => !offlineRef.current && sessaoRef.current !== null,
+        online: () => sessaoRef.current !== null,
         usuario: () => {
           const s = sessaoRef.current;
           const u = s?.user;
@@ -508,13 +506,13 @@ function usePlataformaValor() {
   );
 
   // T-0097 (a): a miniatura do catálogo que está no armazenamento da plataforma (`/v1/arquivos/<id>`) é baixada pelo shell com
-  // o token da sessão (lê a sessão e o sinal por ref) e aberta do cache do app; sem sessão ou sem sinal fica vazia
+  // o token da sessão (lê a sessão por ref) e aberta do cache do app; sem sessão ou sem sinal fica vazia
   useEffect(
-    () => ligarResolvedorMiniatura(api, () => !offlineRef.current && sessaoRef.current !== null),
+    () => ligarResolvedorMiniatura(api, () => sessaoRef.current !== null),
     [api],
   );
   // T-0147: o visualizador da foto do PDV baixa com o mesmo token e o mesmo sinal (só em memória)
-  useEffect(() => ligarFonteFotoPdv(api, () => !offlineRef.current && sessaoRef.current !== null), [api]);
+  useEffect(() => ligarFonteFotoPdv(api, () => sessaoRef.current !== null), [api]);
 
   /** Etapa de plataforma: perfil/tenant do usuário (`GET /v1/me`), guardado no armazenamento do core. */
   const etapaMe = useMemo<EtapaSync>(
@@ -586,7 +584,8 @@ function usePlataformaValor() {
         shell,
         modo,
         api,
-        online: () => !offlineRef.current,
+        // A conexão é verificada pelo transporte em cada tentativa.
+        online: ambiente.online,
         ambiente,
         // `GET /v1/me` é do mock-api; na API real o perfil e o tenant vêm do login
         etapasExtras: modo === 'demo' ? [etapaMe] : [],
@@ -645,12 +644,13 @@ function usePlataformaValor() {
     // T-0144: o processo anterior caiu fora do React (erro nativo, memória, travamento)? O motivo do Android vai ao Diagnóstico
     void registrarSaidaAnterior();
     (async () => {
-      const [, settings, guardada, off, tokens, , falha, ultimoSegundoPlano, versaoGuardada] = await Promise.all([
+      // O modo de teste antigo não participa da abertura nem da tarefa em segundo plano.
+      void AsyncStorage.removeItem('fv:offline').catch(() => undefined);
+      const [, settings, guardada, tokens, , falha, ultimoSegundoPlano, versaoGuardada] = await Promise.all([
         // T-0145: as permissões são conferidas a cada abertura, antes do login e da sincronização; as que faltam, pedidas direto
         conferirPermissoes(true).catch(() => false),
         readJson<{ apiUrl?: string | null }>(keys.settings),
         readJson<SessaoGuardada>(keys.session),
-        readJson<boolean>(keys.offline),
         lerTokens(),
         // T-0209 (ADR 0078 D4): o código da empresa não é mais lembrado; a chave antiga sai sem mexer na sessão guardada
         apagarChaveLegadaDoCodigo((k) => AsyncStorage.removeItem(k)),
@@ -679,8 +679,7 @@ function usePlataformaValor() {
         setApiOverride(salvo);
         apiUrlRef.current = salvo;
       }
-      offlineRef.current = Boolean(off);
-      setOfflineState(Boolean(off));
+
       // saídas feitas sem sinal (logout offline): tenta de novo agora, sem segurar a abertura
       if (modo === 'v1') void reenviarSaidasPendentes(apiUrlRef.current).catch(() => undefined);
       if (sess) {
@@ -750,7 +749,7 @@ function usePlataformaValor() {
           if (modo === 'v1') void atualizarFrasesDaCarga(api());
           await atualizarModulos();
         };
-        return rodarSync(pedido, m, { modo, offline: offlineRef.current, atualizarModulos: modulosEFrases, emCurso });
+        return rodarSync(pedido, m, { modo, atualizarModulos: modulosEFrases, emCurso });
       })().finally(() => {
         travaSync.sair('sincronizacao');
         if (syncEmCursoRef.current === p) {
@@ -765,7 +764,7 @@ function usePlataformaValor() {
     [api, atualizarModulos, modo],
   );
 
-  /** Sincronização completa (segurar 10 s no Sincronizar, tela de carga, modo sem sinal desligado): envia a fila e puxa tudo. */
+  /** Sincronização completa (segurar 10 s no Sincronizar, tela de carga): envia a fila e puxa tudo. */
   const sincronizar = useCallback((): Promise<boolean> => executarSync({ tipo: 'completa' }), [executarSync]);
 
   /** Sincroniza só se faz sentido agora (`deveSincronizar`): não reinicia a carga em andamento nem a que acabou de terminar. */
@@ -773,8 +772,6 @@ function usePlataformaValor() {
     (motivo: MotivoSync): Promise<boolean> | null => {
       const m = motorRef.current;
       if (!m) return null;
-      // sem sinal: só a tela de carga tenta (o motor registra o erro e a tela oferece desligar o modo sem sinal)
-      if (offlineRef.current && motivo !== 'tela-carga') return null;
       const ok = deveSincronizar(motivo, {
         estado: m.estado(),
         emCurso: syncEmCursoRef.current !== null,
@@ -1189,7 +1186,7 @@ function usePlataformaValor() {
 
   /** `GET /v1/app/versao?contrato=3` (pública): guarda a resposta; sem sinal ou fora do contrato, vale a guardada. */
   const consultarVersao = useCallback(async () => {
-    if (offlineRef.current || modo !== 'v1') return;
+    if (modo !== 'v1') return;
     const { caminho, query } = caminhoDaRota(variante);
     try {
       const r = await api().request<unknown>('GET', caminho, { query, timeoutMs: 8000 });
@@ -1204,7 +1201,7 @@ function usePlataformaValor() {
    * `aviso` ou sem versão guardada (o servidor decide); com `atual` ou `bloqueada`, nenhuma chamada a cada primeiro plano.
    */
   const avisarVersao = useCallback(async () => {
-    if (offlineRef.current || modo !== 'v1' || !sessaoRef.current || appBloqueadoRef.current) return;
+    if (modo !== 'v1' || !sessaoRef.current || appBloqueadoRef.current) return;
     if (!deveAvisarVersao(versaoPublicadaRef.current, appInstalado()?.versao, new Date())) return;
     await api()
       .request('POST', semPrefixoV1(ROTA_CORE_APP_AVISO_VERSAO), { body: {}, timeoutMs: 8000 })
@@ -1232,20 +1229,17 @@ function usePlataformaValor() {
     return () => sub.remove();
   }, [ready]);
 
-  /** Visão e "Modo sem sinal" lidos pelo portão (que existe uma vez por app); atualizados depois de montados, mais abaixo. */
+  /** Visão lida pelo portão (que existe uma vez por app); atualizada depois de montados, mais abaixo. */
   const visaoRef = useRef<VisaoShell<ComponenteTela> | null>(null);
-  const setOfflineRef = useRef<(valor: boolean) => Promise<void>>(() => Promise.resolve());
 
   /**
    * Portão do D8 (a): a tela de bloqueio e a folha "Versão X.Y.Z disponível" contam a fila, os "Não aceito" e as pendências
    * dos módulos (gancho do SDK `visao.pendenciasParaAtualizar`, sobre a BASE do armazenamento do motor) e só oferecem o link
-   * com os três em zero. Lê sessão, motor, visão e sinal por ref (uma instância por app).
+   * com os três em zero. Lê sessão, motor, visão por ref (uma instância por app).
    */
   const portaoAtualizacao = useMemo<PortaoAtualizacao>(() => {
     return criarPortaoAtualizacao({
       temSessao: () => sessaoRef.current !== null && motorRef.current !== null,
-      modoSemSinal: () => offlineRef.current,
-      desligarModoSemSinal: () => setOfflineRef.current(false),
       async contar() {
         const m = motorRef.current;
         const base = armazenamentoRef.current?.armazenamento;
@@ -1263,7 +1257,7 @@ function usePlataformaValor() {
       },
       async enviar() {
         const m = motorRef.current;
-        if (!m || offlineRef.current) return 'sem_sinal';
+        if (!m) return 'sem_sinal';
         try {
           await api().request('GET', rotaDeSaude(modo), { timeoutMs: 5000 });
         } catch (e) {
@@ -1276,7 +1270,6 @@ function usePlataformaValor() {
       // T-0221: no canal `loja` (AAB da Play Store) o botão abre a página do app na loja, sem o POST do APK
       ...downloadDoCanal(canalAtual(), pacoteAtual(), {
         async pedirLinkApk() {
-          if (offlineRef.current) return { tipo: 'sem_sinal' };
           try {
             const r = await api().request<{ url?: unknown }>('POST', semPrefixoV1(ROTA_CORE_APP_APK), { body: {}, timeoutMs: 12_000 });
             const url = r.data?.url;
@@ -1346,20 +1339,6 @@ function usePlataformaValor() {
     [modo],
   );
 
-  const setOffline = useCallback(
-    async (valor: boolean) => {
-      offlineRef.current = valor;
-      setOfflineState(valor);
-      await writeJson(keys.offline, valor);
-      if (!valor) {
-        await enviarFila();
-        void sincronizar();
-      }
-    },
-    [enviarFila, sincronizar],
-  );
-  setOfflineRef.current = setOffline;
-
   // ---------- RN-CORE-23: agendador único do app (nenhum timer de consulta abaixo de 15 min) ----------
   useEffect(() => {
     if (!motor) return;
@@ -1374,11 +1353,10 @@ function usePlataformaValor() {
         const ms = em ? Date.parse(em) : NaN;
         return Number.isFinite(ms) ? ms : null;
       },
-      // automática só depois da carga inicial (antes dela, quem sincroniza é a tela de carga), com sessão e sinal
+      // automática só depois da carga inicial (antes dela, quem sincroniza é a tela de carga), com sessão
       podeSincronizar: () =>
         permissoesOkRef.current &&
         !appBloqueadoRef.current &&
-        !offlineRef.current &&
         sessaoRef.current !== null &&
         motorRef.current === m &&
         m.estado().sincronizado_em !== null,
@@ -1409,7 +1387,7 @@ function usePlataformaValor() {
       if (!pendente() || AppState.currentState !== 'active') return;
       timerFila = setTimeout(() => {
         timerFila = null;
-        if (offlineRef.current || m.estado().sincronizando || m.estado().enviando) {
+        if (m.estado().sincronizando || m.estado().enviando) {
           armarFila();
           return;
         }
@@ -1439,7 +1417,7 @@ function usePlataformaValor() {
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'active') {
         // voltou ao app: envia a fila na hora (não consulta nada) e o agendador decide a verificação (30 min)
-        if (!offlineRef.current && !m.estado().sincronizando) void m.enviar().catch(() => undefined);
+        if (!m.estado().sincronizando) void m.enviar().catch(() => undefined);
         tentativasFila = 0;
         armarFila();
         ag.primeiroPlano();
@@ -1469,7 +1447,7 @@ function usePlataformaValor() {
     if (!motor || !diagnosticoNuvem) return;
     return ligarEnvioDeDiagnosticos({
       api,
-      online: () => !offlineRef.current && sessaoRef.current !== null,
+      online: () => sessaoRef.current !== null,
       dono: () => {
         const s = sessaoRef.current;
         return s ? { usuarioId: s.user.id, tenantId: s.tenant?.id ?? null } : null;
@@ -1494,7 +1472,7 @@ function usePlataformaValor() {
           setOcultarMarcaMacuxi(ocultarMarcaMacuxiDosParametros(parametrosCore));
         }
         if (!tenantId) return;
-        const l = await atualizarLogoDaEmpresa(porta, { tenantId, empresa, online: !offlineRef.current });
+        const l = await atualizarLogoDaEmpresa(porta, { tenantId, empresa, online: ambiente.online() });
         if (vivo && motorRef.current === motor) setLogoEmpresa(logoDoTenant(l, sessaoRef.current?.tenant?.id));
       });
     };
@@ -1509,7 +1487,7 @@ function usePlataformaValor() {
       vivo = false;
       semEstado();
     };
-  }, [motor, api]);
+  }, [motor, api, ambiente]);
 
   /**
    * Logo da empresa para as telas: `file://` da cópia e a proporção guardada (a placa nasce do tamanho certo). `soLogoDoCliente`
@@ -1611,9 +1589,9 @@ function usePlataformaValor() {
     [shell, perfil, modulosAtivos],
   );
   visaoRef.current = visao;
-  /** Mesmo ambiente com identidade nova quando sinal/sessão mudam: telas que leem `online()` re-renderizam. */
-  // `offline` e `sessao` entram só nas dependências, para trocar a identidade (as funções leem por ref)
-  const ambienteTela = useMemo<AmbienteAparelho>(() => ({ ...ambiente }), [ambiente, offline, sessao]);
+  /** Mesmo ambiente com identidade nova quando a sessão muda: telas que leem `online()` re-renderizam. */
+  // `sessao` entra só nas dependências, para trocar a identidade (as funções leem por ref)
+  const ambienteTela = useMemo<AmbienteAparelho>(() => ({ ...ambiente }), [ambiente, sessao]);
 
   return {
     ready,
@@ -1631,7 +1609,6 @@ function usePlataformaValor() {
     me,
     avisoLogin,
     semFilial,
-    offline,
     motor,
     ambiente: ambienteTela,
     visao,
@@ -1644,7 +1621,6 @@ function usePlataformaValor() {
     logout,
     setApiUrl,
     testApiUrl,
-    setOffline,
     sincronizar,
     sincronizarSeNecessario,
     agendador,

@@ -3,7 +3,7 @@
  * Testa `ProfileScreen` (`apps/mobile/src/app/profile.tsx`) integrado à `FolhaTrocarSenha` real de `@macuxi/core/app`:
  * 1. Toque em `perfil.trocar-senha` abre `FolhaTrocarSenha` sobre o Perfil sem chamar `router.push('/trocar-senha')`;
  * 2. Fluxo de sucesso valida, chama `trocarMinhaSenhaNoApp`, fecha a folha, vibra leve e exibe `AvisoRodape` ("Senha trocada.");
- * 3. Sem conexão (`offline: true`) exibe aviso claro na folha (`TEXTOS_TROCAR_SENHA.semInternet`);
+ * 3. Erro de rede no envio exibe aviso claro na folha (`TEXTOS_TROCAR_SENHA.semInternet`);
  * 4. `Esqueci a senha` (`aoEsqueci`) fecha a folha e navega para `/esqueci-senha`;
  * 5. `Folha` usa `evitarTeclado`, rodapé fixo F12 (Salvar à esquerda, Cancelar à direita) e Voltar Android / X / Cancelar fecham limpo preservando o Perfil;
  * 6. Rota direta `/trocar-senha` (`apps/mobile/src/app/trocar-senha.tsx`) permanece íntegra como fallback.
@@ -86,7 +86,8 @@ const sim = vi.hoisted(() => ({
   folha: null as null | Record<string, unknown>,
   avisoRodape: null as null | Record<string, unknown>,
   vibracoes: 0,
-  offline: false,
+  variante: 'campo' as 'campo' | 'gestao',
+  motor: {} as Partial<EstadoMotorSync>,
   modoSessao: 'v1' as 'v1' | 'demo',
   perfilBuild: 'producao' as 'producao' | 'homologacao' | 'desenvolvimento',
   servidorEditavel: false,
@@ -285,6 +286,7 @@ vi.mock('@macuxi/platform-sdk/react', () => ({
       avisos: [],
       arquivos: [],
       carga: CARGA_VAZIA,
+      ...sim.motor,
     } satisfies EstadoMotorSync,
   }),
 }));
@@ -295,7 +297,7 @@ vi.mock('@/components/extensoes-shell', () => ({ ItensDoMenu: () => null }));
 vi.mock('@/components/verificar-atualizacao', () => ({ BotaoVerificarAtualizacao: () => null }));
 vi.mock('@/components/acima-do-teclado', () => ({ AcimaDoTeclado: ({ children }: { children?: ReactNode }) => createElement('div', null, children) }));
 vi.mock('@/lib/abas', () => ({ abasDaVariante: () => ({ perfil: [] }) }));
-vi.mock('@/lib/variante', () => ({ varianteAtual: () => 'campo' }));
+vi.mock('@/lib/variante', () => ({ varianteAtual: () => sim.variante }));
 vi.mock('@/services/device', () => ({ perfilBuildAtual: () => sim.perfilBuild }));
 vi.mock('@/services/diagnostico', () => ({ useDiagnosticoNuvem: () => false }));
 vi.mock('@/services/erros', () => ({ lerUltimoErro: async () => null }));
@@ -310,7 +312,7 @@ vi.mock('@/state/plataforma', () => ({
       modo: sim.modoSessao,
     },
     me: null,
-    offline: sim.offline,
+    ambiente: { online: () => true },
     apiUrl: 'https://api.macuxifdv.com.br',
     apiOverride: null,
     defaultApiUrl: 'https://api.macuxifdv.com.br',
@@ -325,7 +327,6 @@ vi.mock('@/state/plataforma', () => ({
       await sim.trocarImpl(corpo);
     },
     logout: async () => undefined,
-    setOffline: async () => undefined,
     testApiUrl: async () => ({ ok: true, message: 'ok' }),
     setApiUrl: async () => undefined,
   }),
@@ -354,12 +355,58 @@ beforeEach(() => {
   sim.folha = null;
   sim.avisoRodape = null;
   sim.vibracoes = 0;
-  sim.offline = false;
+  sim.motor = {};
+  sim.variante = 'campo';
   sim.modoSessao = 'v1';
   sim.perfilBuild = 'producao';
   sim.servidorEditavel = false;
   sim.trocarChamadas = [];
   sim.trocarImpl = async () => undefined;
+});
+
+describe.each(['campo', 'gestao'] as const)('Perfil — %s (RN-CORE-23)', (variante) => {
+  beforeEach(() => { sim.variante = variante; });
+
+  it('mantém só o botão compartilhado com seu resumo e não expõe simulação, inclusive no suporte', () => {
+    let html = renderPerfil();
+    if (variante === 'campo') {
+      for (let i = 0; i < 7; i++) sim.toques['versao-app']!();
+      html = renderPerfil();
+    }
+    expect(html).toContain('Diagnóstico');
+    expect(html.match(/data-testid="sync-now"/g)).toHaveLength(1);
+    expect(html).not.toMatch(/offline-switch|sem sinal|Sincronização|last-sync|Última sincronização|outbox-card|Fila do aparelho|Nada pendente/);
+    expect(html).toContain('data-testid="logout"');
+  });
+
+  const falha = {
+    id: 'teste', modulo: 'core', criado_em: '2026-12-13T12:00:00Z', tentativas: 1, situacao: 'falhou',
+    ultima_tentativa_em: null, ultimo_erro: 'Envio recusado', codigo: null,
+  } as const;
+
+  it('uma foto com falha mantém sua ação sem cartão vazio ou segunda contagem', () => {
+    sim.motor = { arquivos: [{ ...falha, tipo: 'image/jpeg', rotulo: 'Foto da fachada', caminho: 'foto.jpg', enviado_em: null }] };
+    const html = renderPerfil();
+    expect(html).toContain('Foto da fachada');
+    expect(html).toContain('Envio recusado');
+    expect(html).toContain('descartar-foto-teste');
+    expect(html).not.toMatch(/outbox-card|Fotos pendentes: 1/);
+  });
+
+  it('preserva falhas, descarte e progresso do motor', () => {
+    sim.motor = {
+      erro: 'Sem conexão com o servidor',
+      fila: [{ ...falha, entidade: 'cliente', operacao: 'upsert', payload: {}, rotulo: 'Pré-cadastro', detalhe: '' }],
+    };
+    const html = renderPerfil();
+    expect(html).toContain('sync-erro');
+    expect(html).toContain('descartar-teste');
+    expect(html).toContain('Pré-cadastro');
+    sim.motor = { ...sim.motor, sincronizando: true, progresso: 0.45 };
+    const andamento = renderPerfil();
+    expect(andamento).toContain('45%');
+    expect(andamento).not.toContain('sync-erro');
+  });
 });
 
 describe('APP-UI-04 — Trocar senha em Folha modal sobre Perfil (profile.tsx)', () => {
@@ -443,17 +490,12 @@ describe('APP-UI-04 — Trocar senha em Folha modal sobre Perfil (profile.tsx)',
     expect(html).toContain('data-testid="trocar-senha.regras"');
   });
 
-  it('sem conexão exibe aviso claro na folha antes mesmo de salvar e também em falha de rede no envio', async () => {
-    sim.offline = true;
+  it('após falha real de conexão, permite salvar de novo mesmo com erro anterior no motor', async () => {
+    sim.motor = { erro: 'Sem conexão com o servidor' };
     renderPerfil();
     sim.toques['perfil.trocar-senha']!();
-    const htmlOffline = renderPerfil();
+    expect(renderPerfil()).not.toContain('data-testid="trocar-senha.aviso"');
 
-    expect(htmlOffline).toContain('data-testid="trocar-senha.aviso"');
-    expect(htmlOffline).toContain(TEXTOS_TROCAR_SENHA.semInternet);
-
-    // Online na tela, mas o envio falha sem conexão (status 0)
-    sim.offline = false;
     sim.trocarImpl = async () => {
       throw { status: 0 };
     };
@@ -472,6 +514,14 @@ describe('APP-UI-04 — Trocar senha em Folha modal sobre Perfil (profile.tsx)',
     expect(sim.avisoRodape?.visivel).toBe(false);
     expect(htmlErroRede).toContain('data-testid="trocar-senha.aviso"');
     expect(htmlErroRede).toContain(TEXTOS_TROCAR_SENHA.semInternet);
+
+    sim.trocarImpl = async () => undefined;
+    sim.toques['trocar-senha.salvar']!();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(renderPerfil()).toContain(TEXTOS_TROCAR_SENHA.trocada);
+    expect(sim.trocarChamadas).toHaveLength(2);
+    expect(sim.folha?.visivel).toBe(false);
   });
 
   it('aoEsqueci fecha a folha limpa e navega para /esqueci-senha', () => {

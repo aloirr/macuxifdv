@@ -17,8 +17,6 @@ function portaoNoCanal(canal: CanalBuild, pacote: string, abrirUrl: (url: string
   const abrir = vi.fn(abrirUrl);
   const portao = criarPortaoAtualizacao({
     temSessao: () => true,
-    modoSemSinal: () => false,
-    desligarModoSemSinal: async () => undefined,
     contar: async () => ZERO,
     enviar: async () => 'ok',
     ...downloadDoCanal(canal, pacote, { pedirLinkApk, abrirUrl: abrir }),
@@ -99,7 +97,7 @@ describe('portão de atualização por canal', () => {
 });
 
 describe('textos do portão por canal (revisão de UX C1, RD-4005)', () => {
-  const base = { modoSemSinal: false, temSessao: true, envio: 'parado' as const, link: 'parado' as const, versao: '1.0.40' };
+  const base = { temSessao: true, envio: 'parado' as const, link: 'parado' as const, versao: '1.0.40' };
   const c = (x: Partial<ContagemAtualizacao>): ContagemAtualizacao => ({ ...ZERO, ...x });
 
   it('apk: sem mudança (reinstalar, instalar por cima, baixar a versão)', () => {

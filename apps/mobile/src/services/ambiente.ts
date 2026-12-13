@@ -1,6 +1,6 @@
 /**
  * Ambiente do aparelho entregue aos módulos (platform-sdk `AmbienteAparelho`, T-0001 A3): HTTP com a sessão
- * sobre o `ApiClient`, modo sem sinal, UUID do aparelho, GPS do momento (`posicaoAgora`, RD-0046) e usuário logado. Chega às etapas de sync (`ctx`) e às
+ * sobre o `ApiClient`, UUID do aparelho, GPS do momento (`posicaoAgora`, RD-0046) e usuário logado. Chega às etapas de sync (`ctx`) e às
  * telas (`useAmbiente()` / `useHttp()`); os módulos nunca importam `apps/*`. RD-0088: também o visor de foto comum
  * (`abrirFoto`, services/visor-foto.ts), em tela cheia com zoom, para qualquer módulo abrir uma foto. ADR 0076 D6 (T-0196):
  * `fracaoLiberada()`, lido da última versão publicada guardada (vale sem sinal).
@@ -15,7 +15,7 @@ import { posicaoAgora, uuid } from './device';
 export interface FontesAmbiente {
   /** Cliente da API com a URL do servidor e o token da sessão atuais. */
   api: () => ApiClient;
-  /** Modo sem sinal desligado e sessão aberta. */
+  /** Sessão aberta para consultar o servidor. */
   online: () => boolean;
   usuario: () => UsuarioAmbiente | null;
   /** Visor de foto comum do shell (RD-0088); `false` = fonte recusada e nada abriu. */

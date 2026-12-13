@@ -182,10 +182,10 @@ describe('rótulos da entrada', () => {
   });
 
   it('erro: "Sem internet" quando falta sinal; senão "Parou"', () => {
-    expect(erroDeSinal('Sem sinal: a sincronização fica para quando a conexão voltar.', false)).toBe(true);
-    expect(erroDeSinal('HTTP 500', true)).toBe(true);
-    expect(erroDeSinal('HTTP 500', false)).toBe(false);
-    expect(erroDeSinal(null, false)).toBe(false);
+    expect(erroDeSinal('Sem sinal: a sincronização fica para quando a conexão voltar.')).toBe(true);
+    expect(erroDeSinal('Network request failed')).toBe(true);
+    expect(erroDeSinal('HTTP 500')).toBe(false);
+    expect(erroDeSinal(null)).toBe(false);
     expect(textoDoErro(etapa, 5, true)).toBe('Sem internet na etapa 2 de 5');
     expect(textoDoErro(etapa, 5, false)).toBe('Parou na etapa 2 de 5');
   });

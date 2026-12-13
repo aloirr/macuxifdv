@@ -127,7 +127,6 @@ vi.mock('@/state/plataforma', () => ({
     perfilBuild: sim.perfilBuild,
     avisoLogin: sim.avisoLogin,
     semFilial: sim.semFilial,
-    offline: false,
     apiUrl: 'http://api/v1',
     defaultApiUrl: 'http://api/v1',
     apiOverride: null,

@@ -28,7 +28,7 @@ const ESPERA_REGISTRO_PUSH_MS = 4_000;
 export function SincronizacaoDoShell({ children }: { children: ReactNode }) {
   const app = usePlataforma();
   const { estado } = useMotorSync();
-  const { agendador, estadoAgendador, offline, sessao, me, modo, ambiente, sincronizar } = app;
+  const { agendador, estadoAgendador, sessao, me, modo, ambiente, sincronizar } = app;
   const reduzir = useReduzirMovimento();
   const tz = me?.tenant.timezone ?? sessao?.tenant?.fuso ?? 'America/Manaus';
   const naFila = estado.fila.length + estado.arquivos.filter((a) => a.situacao !== 'enviado').length;
@@ -61,14 +61,15 @@ export function SincronizacaoDoShell({ children }: { children: ReactNode }) {
             sincronizadoEm: estado.sincronizado_em,
             naFila,
             sincronizando: estado.sincronizando,
-            semSinal: offline,
+            // A trava manual do kit não se aplica. Falhas de rede deixam o botão livre para tentar de novo.
+            semSinal: false,
             tz,
             sincronizarCompleta: () => popup.abrir(),
             vibrar: (forca) => vibrarSegurar(forca, reduzir),
             completaEmCurso: emCurso,
           }
         : null,
-    [agendador, estadoAgendador, estado.sincronizado_em, estado.sincronizando, naFila, offline, tz, popup, reduzir, emCurso],
+    [agendador, estadoAgendador, estado.sincronizado_em, estado.sincronizando, naFila, tz, popup, reduzir, emCurso],
   );
 
   // ---------- push: ouvintes (app aberto) ----------
@@ -92,7 +93,7 @@ export function SincronizacaoDoShell({ children }: { children: ReactNode }) {
   // ---------- push: registro do token (uma vez por sessão, só na API real) ----------
   const usuarioId = sessao?.user.id ?? null;
   const cargaFeita = estado.sincronizado_em !== null;
-  // `ambiente` muda de identidade com o sinal; o registro só precisa rodar de novo com outro usuário (lido por ref)
+  // O registro só precisa rodar de novo com outro usuário (lido por ref)
   const httpRef = useRef(ambiente.http);
   httpRef.current = ambiente.http;
   useEffect(() => {

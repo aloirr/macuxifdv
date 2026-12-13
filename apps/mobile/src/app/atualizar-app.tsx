@@ -2,7 +2,7 @@
  * Rota `/atualizar-app` (T-0195, ADR 0070 §D7; especificação docs/design/t0195-atualizacao-obrigatoria.md §2.1 e §5.2): a folha
  * "Versão X.Y.Z disponível" que o toque no aviso do sininho (e no push dele) abre nas primeiras 24 h. O conteúdo é o mesmo
  * bloco da tela de bloqueio (o portão de nada se perde vale aqui também). Toque fora, Fechar e Voltar do Android fecham; o app
- * segue liberado. "Abrir…" fecha a folha e navega; "Desligar modo sem sinal" desliga e fica na folha.
+ * segue liberado. "Abrir…" fecha a folha e navega.
  * A rota é a `ROTA_TELA_ATUALIZAR_APP` do Core (`modules/core/contracts/app-atualizacao.ts`).
  */
 import { tituloAvisoVersaoApp } from '@macuxi/core/contracts';

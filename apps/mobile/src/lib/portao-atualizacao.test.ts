@@ -82,33 +82,28 @@ async function aparelhoComFila(api: Api) {
 /** O portão como a plataforma o monta (`state/plataforma.tsx`), sobre o motor real. */
 function portaoSobre(
   motor: MotorSync,
-  o: { rascunhos?: () => number; semSinal?: () => boolean; modoSemSinal?: { ligado: boolean }; sessao?: { ok: boolean } } = {},
+  o: { rascunhos?: () => number; semSinal?: () => boolean; sessao?: { ok: boolean } } = {},
 ) {
   const descartar = vi.spyOn(motor, 'descartar');
   const descartarArquivo = vi.spyOn(motor, 'descartarArquivo');
   const enviar = vi.spyOn(motor, 'enviar');
   const pedirLink = vi.fn(async () => ({ tipo: 'ok' as const, url: URL_APK }));
   const abrirNoNavegador = vi.fn(async (_url: string) => undefined);
-  const desligarModoSemSinal = vi.fn(async () => {
-    if (o.modoSemSinal) o.modoSemSinal.ligado = false;
-  });
   const portao = criarPortaoAtualizacao({
     temSessao: () => o.sessao?.ok ?? true,
-    modoSemSinal: () => o.modoSemSinal?.ligado ?? false,
-    desligarModoSemSinal,
     contar: async () => {
       const n = o.rascunhos?.() ?? 0;
       return contarParaAtualizar(motor.estado(), n > 0 ? [{ total: n, href: '/m/rascunhos' }] : []);
     },
     async enviar(): Promise<ResultadoEnvioAtualizacao> {
-      if (o.semSinal?.() || o.modoSemSinal?.ligado) return 'sem_sinal';
+      if (o.semSinal?.()) return 'sem_sinal';
       await motor.enviar({ incluirFalhos: false });
       return 'ok';
     },
     pedirLink,
     abrirNoNavegador,
   });
-  return { portao, descartar, descartarArquivo, enviar, pedirLink, abrirNoNavegador, desligarModoSemSinal };
+  return { portao, descartar, descartarArquivo, enviar, pedirLink, abrirNoNavegador };
 }
 
 const telaDo = (p: PortaoAtualizacao, versao = '1.0.34') => telaDoPortao(p.estado(), versao);
@@ -246,41 +241,28 @@ describe('T-0195 critério principal: bloqueio ativo com pedido, orçamento e pr
   });
 });
 
-describe('modo sem sinal ligado (§5.1, prioridade 1)', () => {
-  it('nada é tentado por baixo; "Desligar modo sem sinal" desliga e já envia; a fila fica intacta', async () => {
-    const { motor } = await aparelhoComFila(async (_m, _c, opts) => ({
-      status: 200,
-      data: { resultados: (opts?.body as { itens: { id: string }[] }).itens.map((i) => ({ id: i.id, status: 'aceito' })) },
-    }));
-    const modo = { ligado: true };
-    const t = portaoSobre(motor, { modoSemSinal: modo });
-    await t.portao.entrar();
-    expect(t.enviar).not.toHaveBeenCalled();
-    expect(motor.estado().fila).toHaveLength(3);
-    expect(telaDo(t.portao)).toEqual({
-      estado: 'modo_sem_sinal',
-      texto: 'Antes de reinstalar, envie o que está neste aparelho. Não desinstale o app.',
-      linha: null,
-      principal: { rotulo: 'Desligar modo sem sinal', acao: 'desligar_modo_sem_sinal', ocupado: false },
-      suporte: false,
-    });
-    // "Enviar agora" à força com o modo ligado: nada sai
-    await t.portao.enviarAgora();
-    expect(t.enviar).not.toHaveBeenCalled();
-
-    const vistos: string[] = [];
-    t.portao.assinar((e) => vistos.push(telaDoPortao(e, '1.0.34').estado + (e.desligando ? ':ocupado' : '')));
-    await t.portao.desligarModoSemSinal();
-    expect(t.desligarModoSemSinal).toHaveBeenCalledTimes(1);
-    expect(vistos[0]).toBe('modo_sem_sinal:ocupado');
-    expect(vistos).toContain('enviando');
-    expect(motor.estado().fila).toEqual([]);
-    expect(telaDo(t.portao).estado).toBe('pronto');
-  });
+it('reconexão com a atualização obrigatória aberta envia a fila sem apagar nem duplicar itens', async () => {
+  let rede = false;
+  const { motor } = await aparelhoComFila(async (_m, _c, opts) => ({
+    status: 200,
+    data: { resultados: (opts?.body as { itens: { id: string }[] }).itens.map((i) => ({ id: i.id, status: 'aceito' })) },
+  }));
+  const t = portaoSobre(motor, { semSinal: () => !rede });
+  await t.portao.entrar();
+  expect(telaDo(t.portao).estado).toBe('sem_sinal_fila');
+  expect(motor.estado().fila).toHaveLength(3);
+  await t.portao.baixar();
+  expect(t.pedirLink).not.toHaveBeenCalled();
+  rede = true;
+  await Promise.all([t.portao.enviarAgora(), t.portao.enviarAgora()]);
+  expect(t.enviar).toHaveBeenCalledTimes(1);
+  expect(t.descartar).not.toHaveBeenCalled();
+  expect(motor.estado().fila).toEqual([]);
+  expect(telaDo(t.portao).estado).toBe('pronto');
 });
 
 describe('contagem e estados da tela (docs/design/t0195-atualizacao-obrigatoria.md §3.3 e §5.2)', () => {
-  const base = { modoSemSinal: false, temSessao: true, envio: 'parado', link: 'parado', versao: '1.0.34' } as const;
+  const base = { temSessao: true, envio: 'parado', link: 'parado', versao: '1.0.34' } as const;
   const c = (x: Partial<ContagemAtualizacao>): ContagemAtualizacao => ({ pendentes: 0, ...SEM, ...x });
 
   it('conta comandos e arquivos: pendente; falhou e modulo_inativo como "Não aceito"; enviado e aceito não contam', () => {
@@ -364,8 +346,6 @@ describe('contagem e estados da tela (docs/design/t0195-atualizacao-obrigatoria.
     });
     const portao = criarPortaoAtualizacao({
       temSessao: () => true,
-      modoSemSinal: () => false,
-      desligarModoSemSinal: async () => undefined,
       contar: async () => contarParaAtualizar({ fila: [], arquivos: [] }, []),
       enviar: async () => 'ok',
       pedirLink: async () => ({ tipo: 'erro' }),
@@ -379,8 +359,6 @@ describe('contagem e estados da tela (docs/design/t0195-atualizacao-obrigatoria.
     const pedirLink = vi.fn(async () => ({ tipo: 'ok' as const, url: URL_APK }));
     const portao = criarPortaoAtualizacao({
       temSessao: () => true,
-      modoSemSinal: () => false,
-      desligarModoSemSinal: async () => undefined,
       contar: async () => contarParaAtualizar({ fila: [], arquivos: [] }, gancho),
       enviar: async () => 'ok',
       pedirLink,
@@ -400,20 +378,17 @@ describe('contagem e estados da tela (docs/design/t0195-atualizacao-obrigatoria.
     expect(portao.estado().link).toBe('parado');
   });
 
-  it('o botão do link nunca aparece com contagem acima de zero, sem sessão ou com o modo sem sinal, em nenhum estado', () => {
+  it('o botão do link nunca aparece com contagem acima de zero ou sem sessão, em nenhum estado', () => {
     for (const envio of ['parado', 'enviando', 'erro', 'sem_sinal'] as const)
       for (const link of ['parado', 'gerando', 'erro', 'sem_sinal'] as const) {
         for (const x of [{ pendentes: 2 }, { naoAceitos: 1 }, { rascunhos: 3 }])
           expect(telaDaAtualizacao({ ...base, envio, link, contagem: c(x) }).principal.acao).not.toBe('baixar');
         expect(telaDaAtualizacao({ ...base, envio, link, temSessao: false, contagem: c({}) }).principal.acao).not.toBe('baixar');
-        expect(telaDaAtualizacao({ ...base, envio, link, modoSemSinal: true, contagem: c({}) }).principal.acao).not.toBe('baixar');
       }
   });
 
-  it('prioridade: modo sem sinal > sem sessão > pendentes > não aceito > rascunhos', () => {
+  it('prioridade: sem sessão > pendentes > não aceito > rascunhos', () => {
     const tudo = c({ pendentes: 1, naoAceitos: 1, rascunhos: 1 });
-    expect(telaDaAtualizacao({ ...base, modoSemSinal: true, temSessao: false, contagem: tudo }).estado).toBe('modo_sem_sinal');
-    expect(telaDaAtualizacao({ ...base, modoSemSinal: true, desligando: true, contagem: tudo }).principal.ocupado).toBe(true);
     expect(telaDaAtualizacao({ ...base, temSessao: false, contagem: tudo })).toMatchObject({ estado: 'sem_sessao', linha: null, principal: { rotulo: 'Entrar', acao: 'entrar' } });
     expect(telaDaAtualizacao({ ...base, contagem: tudo }).estado).toBe('fila');
     expect(telaDaAtualizacao({ ...base, contagem: c({ naoAceitos: 1, rascunhos: 1 }) }).estado).toBe('nao_aceitos');

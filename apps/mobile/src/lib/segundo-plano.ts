@@ -2,7 +2,7 @@
  * ADR 0017 §3 (T-0059): sincronização incremental em segundo plano (`expo-background-task`, WorkManager no Android).
  * Regras, puras e testadas em Node (a parte do Expo fica em `services/segundo-plano.ts`):
  * - tarefa `macuxi-sync-delta`, intervalo mínimo de 15 min; só com rede (restrição do WorkManager + conferência aqui);
- * - nunca roda sem `sincronizado_em` (a carga inicial só roda com o app aberto), com o modo sem sinal ligado, sem sessão
+ * - nunca roda sem `sincronizado_em` (a carga inicial só roda com o app aberto), sem sessão
  *   guardada, sem sessão válida (a renovação do token falhou: não faz nada e o app pede login na próxima abertura) nem com
  *   o aparelho bloqueado (RN-CORE-15: o 423 limpa o aparelho e a tarefa para);
  * - orçamento de 60 s: passou disso, a tarefa termina; o que já foi gravado vale (cursor por página) e a próxima continua;
@@ -35,7 +35,6 @@ export const LIMITE_DA_PASSADA_CORTADA_MS = 2 * 60_000;
 
 /** Por que a tarefa não sincronizou (vai para o Diagnóstico; nada aparece ao usuário). */
 export type MotivoPulo =
-  | 'modo-sem-sinal'
   | 'sem-sessao'
   | 'sem-carga'
   | 'sessao-invalida'
@@ -74,8 +73,8 @@ export interface MotorSegundoPlano {
 export interface DepsTarefaSegundoPlano {
   agora(): number;
   orcamentoMs?: number;
-  /** Modo sem sinal ligado pelo usuário (nada sai do aparelho). */
-  modoSemSinal(): Promise<boolean>;
+  /** @deprecated Apenas para consumidores antigos. A tarefa usa o resultado da tentativa real. */
+  modoSemSinal?(): Promise<boolean>;
   /** O app está aberto neste processo com a sessão e o motor: a tarefa usa o mesmo motor. */
   motorDoApp(): MotorSegundoPlano | null;
   /** Usuário da sessão guardada no aparelho (sessão do modo deste build e com tokens), ou `null`. */
@@ -134,7 +133,6 @@ export async function executarTarefaSegundoPlano(d: DepsTarefaSegundoPlano): Pro
   /** Passada cortada que não parou: a trava é solta quando ela parar (ou no limite), não no `finally`. */
   let soltarDepois: Promise<unknown> | null = null;
   try {
-    if (await d.modoSemSinal()) return fim({ resultado: 'pulado', motivo: 'modo-sem-sinal' });
     if (d.permissoesLiberadas && !(await d.permissoesLiberadas())) return fim({ resultado: 'pulado', motivo: 'sem-permissao' });
     if (d.esperar) await d.esperar(d.esperaInicialMs ?? ESPERA_INICIAL_MS);
     if (d.appEmPrimeiroPlano?.()) return fim({ resultado: 'pulado', motivo: 'app-aberto' });
@@ -194,7 +192,6 @@ export async function executarTarefaSegundoPlano(d: DepsTarefaSegundoPlano): Pro
 /** Linha do Diagnóstico do Perfil (técnica, para o suporte). */
 export function textoDoResultado(r: ResultadoSegundoPlano): string {
   const motivo: Record<MotivoPulo, string> = {
-    'modo-sem-sinal': 'modo sem sinal ligado',
     'sem-sessao': 'sem sessão no aparelho',
     'sem-carga': 'carga inicial ainda não concluída',
     'sessao-invalida': 'sessão expirada (entrar de novo)',
@@ -212,7 +209,7 @@ export function textoDoResultado(r: ResultadoSegundoPlano): string {
       : r.resultado === 'parcial'
         ? 'parcial (tempo esgotado)'
         : r.resultado === 'pulado'
-          ? `não rodou: ${r.motivo ? motivo[r.motivo] : 'sem motivo'}`
+          ? `não rodou: ${(r.motivo && motivo[r.motivo]) ?? 'sem motivo'}`
           : 'falhou';
   return `${base} · ${Math.round(r.duracao_ms / 100) / 10} s${r.sem_tela ? ' · app fechado' : ''}${r.mensagem ? `\n${r.mensagem}` : ''}`;
 }

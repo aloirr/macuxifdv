@@ -7,8 +7,8 @@
  * - "Não aceito": itens recusados pelo servidor (`falhou`) e os de módulo desativado (`modulo_inativo`), que não saem sozinhos;
  * - pendências dos módulos (rascunhos do Vendedor), pelo gancho do SDK `visao.pendenciasParaAtualizar` (ADR 0070 §D8); gancho
  *   com erro ou pendência sem tela que a resolva = estado de erro do download (nunca "nada pendente" nem rascunho inventado).
- * O botão "Baixar a versão X.Y.Z" ("Atualizar na Play Store" no canal `loja`) só existe com as três em zero, com sessão e com o modo sem sinal desligado. Antes disso a
- * única ação é a que zera a contagem da vez (desligar o modo sem sinal, entrar, enviar ou abrir SÓ a tela que resolve). Nada
+ * O botão "Baixar a versão X.Y.Z" ("Atualizar na Play Store" no canal `loja`) só existe com as três em zero, com sessão. Antes disso a
+ * única ação é a que zera a contagem da vez (entrar, enviar ou abrir SÓ a tela que resolve). Nada
  * é apagado aqui: descartar é decisão do vendedor, na tela do item. O link do APK é pedido a cada toque
  * (`POST /v1/core/app/apk`) e só passa para o navegador; nunca é guardado.
  *
@@ -43,7 +43,6 @@ export const TEXTOS_ATUALIZACAO_APP = {
   tentarDeNovo: 'Tentar de novo',
   baixar: (versao: string) => `Baixar a versão ${versao}`,
   suporte: 'Enviar o detalhe ao suporte',
-  desligarModoSemSinal: 'Desligar modo sem sinal',
   entrar: 'Entrar',
   abrirNaoAceitos: (n: number) => (n === 1 ? 'Abrir o não aceito' : 'Abrir os não aceitos'),
   abrirRascunhos: (n: number) => (n === 1 ? 'Abrir o rascunho' : 'Abrir os rascunhos'),
@@ -202,10 +201,6 @@ type EnvioAtualizacao = 'parado' | 'enviando' | 'erro' | 'sem_sinal';
 type LinkAtualizacao = 'parado' | 'gerando' | 'erro' | 'sem_sinal';
 
 interface SituacaoDoPortao {
-  /** Chave "Modo sem sinal" do Perfil (`fv:offline`) ligada. */
-  modoSemSinal: boolean;
-  /** Desligando o modo sem sinal (principal ocupado). */
-  desligando?: boolean;
   temSessao: boolean;
   /** `null` = ainda contando (a primeira contagem da vez não terminou). */
   contagem: ContagemAtualizacao | null;
@@ -218,7 +213,6 @@ interface SituacaoDoPortao {
 }
 
 type EstadoTelaAtualizacao =
-  | 'modo_sem_sinal'
   | 'sem_sessao'
   | 'contando'
   | 'fila'
@@ -237,7 +231,7 @@ type LinhaDeEstado =
   | { tipo: 'banner'; tom: 'warning' | 'danger'; icone: 'wifiOff' | 'alert'; texto: string; anunciar: boolean }
   | null;
 
-type AcaoDaTelaAtualizacao = 'desligar_modo_sem_sinal' | 'entrar' | 'enviar' | 'abrir_nao_aceitos' | 'abrir_rascunhos' | 'baixar';
+type AcaoDaTelaAtualizacao = 'entrar' | 'enviar' | 'abrir_nao_aceitos' | 'abrir_rascunhos' | 'baixar';
 /** As ações que abrem outra tela (o resto o portão resolve no lugar). */
 export type AcaoQueAbre = 'entrar' | 'abrir_nao_aceitos' | 'abrir_rascunhos';
 
@@ -253,7 +247,7 @@ interface TelaAtualizacao {
   suporte: boolean;
 }
 
-/** Estado da tela (§3.3 e §5.1): modo sem sinal, sessão, fila, "Não aceito", rascunhos e, só com tudo em zero, o download. */
+/** Estado da tela (§3.3 e §5.1): sessão, fila, "Não aceito", rascunhos e, só com tudo em zero, o download. */
 export function telaDaAtualizacao(s: SituacaoDoPortao): TelaAtualizacao {
   const T = textosDoPortao(s.canal ?? 'apk');
   const sem = (estado: EstadoTelaAtualizacao, texto: string, rotulo: string, acao: AcaoDaTelaAtualizacao, ocupado = false): TelaAtualizacao => ({
@@ -264,7 +258,6 @@ export function telaDaAtualizacao(s: SituacaoDoPortao): TelaAtualizacao {
     suporte: false,
   });
   // §5.1: um estado por vez, um só principal; só a contagem do estado da vez aparece
-  if (s.modoSemSinal) return sem('modo_sem_sinal', T.textoEnviar, T.desligarModoSemSinal, 'desligar_modo_sem_sinal', s.desligando === true);
   if (!s.temSessao) return sem('sem_sessao', T.textoEnviar, T.entrar, 'entrar');
   // até a primeira contagem: nenhum número (nem pendente fictício) e o principal ocupado
   if (!s.contagem) return sem('contando', T.textoEnviar, T.enviarAgora, 'enviar', true);
@@ -308,10 +301,6 @@ type ResultadoLinkAtualizacao = { tipo: 'ok'; url: string } | { tipo: 'sem_sinal
 interface DependenciasPortao {
   /** Sessão com o motor aberto (a mesma leitura na tela de bloqueio e na folha). */
   temSessao(): boolean;
-  /** Chave "Modo sem sinal" (`fv:offline`) ligada. */
-  modoSemSinal(): boolean;
-  /** Desliga a chave (a plataforma já começa o envio da fila). */
-  desligarModoSemSinal(): Promise<void>;
   /** Contagem sobre o aparelho (motor e pendências dos módulos); não altera nada. */
   contar(): Promise<ContagemAtualizacao>;
   /** `motor.enviar({ incluirFalhos: false })` com a leitura do sinal (o "Não aceito" não é reenviado sozinho). */
@@ -324,8 +313,6 @@ interface DependenciasPortao {
 
 export interface EstadoPortao {
   temSessao: boolean;
-  modoSemSinal: boolean;
-  desligando: boolean;
   /** `null` = ainda contando. */
   contagem: ContagemAtualizacao | null;
   envio: EnvioAtualizacao;
@@ -340,9 +327,7 @@ export interface PortaoAtualizacao {
   entrar(): Promise<void>;
   /** "Enviar agora" / "Tentar de novo" do envio. */
   enviarAgora(): Promise<void>;
-  /** "Desligar modo sem sinal": desliga a chave e já envia (ou passa ao próximo estado da prioridade). */
-  desligarModoSemSinal(): Promise<void>;
-  /** Recontagem (a fila mudou por fora, a sessão ou a chave do modo sem sinal mudou). */
+  /** Recontagem (a fila mudou por fora, a sessão mudou). */
   recontar(): Promise<void>;
   /** "Baixar a versão X.Y.Z": reconta antes; só com sessão, sinal e as três contagens em zero pede o link e o abre. */
   baixar(): Promise<void>;
@@ -353,8 +338,6 @@ export interface PortaoAtualizacao {
 export function telaDoPortao(e: EstadoPortao, versao: string, canal: CanalBuild = 'apk'): TelaAtualizacao {
   return telaDaAtualizacao({
     canal,
-    modoSemSinal: e.modoSemSinal,
-    desligando: e.desligando,
     temSessao: e.temSessao,
     contagem: e.contagem,
     envio: e.envio,
@@ -367,8 +350,6 @@ export function criarPortaoAtualizacao(dep: DependenciasPortao): PortaoAtualizac
   // começa "contando": até a 1ª contagem, nenhum número e nenhum botão do link
   let estado: EstadoPortao = {
     temSessao: dep.temSessao(),
-    modoSemSinal: dep.modoSemSinal(),
-    desligando: false,
     contagem: null,
     envio: 'parado',
     link: 'parado',
@@ -376,12 +357,11 @@ export function criarPortaoAtualizacao(dep: DependenciasPortao): PortaoAtualizac
   };
   const ouvintes = new Set<(e: EstadoPortao) => void>();
   const mudar = (parcial: Partial<EstadoPortao>) => {
-    estado = { ...estado, temSessao: dep.temSessao(), modoSemSinal: dep.modoSemSinal(), ...parcial };
+    estado = { ...estado, temSessao: dep.temSessao(), ...parcial };
     for (const o of ouvintes) o(estado);
   };
   let envioEmCurso: Promise<void> | null = null;
   let linkEmCurso = false;
-  let desligandoEmCurso: Promise<void> | null = null;
 
   /** A contagem com o detalhe do erro das pendências (se houver) para o suporte. */
   const comContagem = (contagem: ContagemAtualizacao): Partial<EstadoPortao> =>
@@ -393,8 +373,7 @@ export function criarPortaoAtualizacao(dep: DependenciasPortao): PortaoAtualizac
   const enviarAgora = (): Promise<void> => {
     if (envioEmCurso) return envioEmCurso;
     envioEmCurso = (async () => {
-      // sem sessão nada sai; com o modo sem sinal ligado, a ação da vez é desligá-lo (nada é tentado por baixo)
-      if (!dep.temSessao() || dep.modoSemSinal()) return mudar({});
+      if (!dep.temSessao()) return mudar({});
       mudar({ envio: 'enviando', link: 'parado' });
       let r: ResultadoEnvioAtualizacao;
       try {
@@ -413,7 +392,7 @@ export function criarPortaoAtualizacao(dep: DependenciasPortao): PortaoAtualizac
 
   const entrar = async () => {
     await recontar();
-    if (estado.temSessao && !estado.modoSemSinal && (estado.contagem?.pendentes ?? 0) > 0) await enviarAgora();
+    if (estado.temSessao && (estado.contagem?.pendentes ?? 0) > 0) await enviarAgora();
   };
 
   return {
@@ -421,21 +400,6 @@ export function criarPortaoAtualizacao(dep: DependenciasPortao): PortaoAtualizac
     entrar,
     enviarAgora,
     recontar,
-    desligarModoSemSinal() {
-      if (desligandoEmCurso) return desligandoEmCurso;
-      desligandoEmCurso = (async () => {
-        mudar({ desligando: true });
-        try {
-          await dep.desligarModoSemSinal();
-        } finally {
-          mudar({ desligando: false });
-        }
-        await entrar();
-      })().finally(() => {
-        desligandoEmCurso = null;
-      });
-      return desligandoEmCurso;
-    },
     async baixar() {
       if (linkEmCurso || envioEmCurso) return;
       linkEmCurso = true;
@@ -445,7 +409,7 @@ export function criarPortaoAtualizacao(dep: DependenciasPortao): PortaoAtualizac
         // pendências ainda lá, o erro do download continua
         const c = estado.contagem;
         if (c?.pendenciasComErro != null) return mudar({ link: 'erro' });
-        if (!estado.temSessao || estado.modoSemSinal || !c || !podeBaixar(c)) return;
+        if (!estado.temSessao || !c || !podeBaixar(c)) return;
         mudar({ link: 'gerando' });
         let r: ResultadoLinkAtualizacao;
         try {

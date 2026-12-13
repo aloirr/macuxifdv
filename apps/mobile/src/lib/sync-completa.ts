@@ -5,10 +5,10 @@
  *
  * - PARCIAL (toque, puxar para baixo e selo ↻ das listas: o motivo `manual` do agendador): envio com os itens que falharam e
  *   `motor.sincronizar({ modo: 'parcial' })` (ADR 0057: o motor envia a fila e puxa só as entidades marcadas `parcial`).
- * - COMPLETA (segurar 10 s, tela de carga, "Tentar de novo", desligar o modo sem sinal): envio com os falhos, módulos
+ * - COMPLETA (segurar 10 s, tela de carga, "Tentar de novo"): envio com os falhos, módulos
  *   efetivos e `motor.sincronizar({ modo: 'completa' })` (tudo do zero; o motor espera a sincronização em curso).
  * - LEVE (automática e aviso do servidor): `sincronizarNovidades` (só o que mudou), como antes.
- * Demonstração (sem novidades) e modo sem sinal: o comportamento de antes (manual = completa; sem sinal = `sincronizar`).
+ * Na demonstração sem novidades, o toque continua chamando a completa.
  */
 import type { EtapaEntrada, ProgressoEntrada } from '@macuxi/core/contracts';
 import type { MotorSync } from '@macuxi/platform-sdk';
@@ -31,7 +31,6 @@ export type MotorDoSync = Pick<MotorSync, 'enviar' | 'sincronizar' | 'sincroniza
 
 export interface ContextoDoSync {
   modo: 'v1' | 'demo' | string;
-  offline: boolean;
   /** `GET /v1/me/modulos` e `aplicarModulosAtivos` (só na completa). Falha calada: o motor registra o erro no pull. */
   atualizarModulos: () => Promise<void>;
   /** A sincronização do shell em curso quando a completa foi pedida (a completa espera ela antes do envio e dos módulos). */
@@ -42,7 +41,6 @@ export interface ContextoDoSync {
 export async function rodarSync(pedido: PedidoSync, m: MotorDoSync, c: ContextoDoSync): Promise<boolean> {
   // cobre só os passos do shell (envio e módulos); a passada do motor já espera a em curso sozinha
   if (c.emCurso) await c.emCurso.catch(() => false);
-  if (c.offline) return m.sincronizar();
   if (c.modo === 'v1' && pedido.tipo === 'leve')
     return m.sincronizarNovidades(pedido.entidades ? { entidades: pedido.entidades } : {});
   // spec rota-catalogo-perfil §4: a parcial e a completa reenviam também os itens que falharam (o motor só envia os pendentes)

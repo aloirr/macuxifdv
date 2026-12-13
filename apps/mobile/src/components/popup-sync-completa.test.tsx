@@ -69,7 +69,6 @@ vi.mock('@/state/plataforma', () => ({
     perfil: 'vendedor',
     modulosAtivos: ['core', 'catalogo', 'vendedor'],
     variante: 'campo',
-    offline: false,
   }),
 }));
 

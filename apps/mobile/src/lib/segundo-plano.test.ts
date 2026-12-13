@@ -37,14 +37,13 @@ function motorFalso(o: Partial<MotorSegundoPlano> & { carga?: string | null } = 
   return m;
 }
 
-function cenario(o: { motor?: MotorSegundoPlano; motorDoApp?: MotorSegundoPlano | null; usuario?: string | null; semSinal?: boolean; orcamentoMs?: number } = {}) {
+function cenario(o: { motor?: MotorSegundoPlano; motorDoApp?: MotorSegundoPlano | null; usuario?: string | null; orcamentoMs?: number } = {}) {
   const abertos: string[] = [];
   const motor = o.motor ?? motorFalso();
   const trava = criarTravaSync();
   const deps: DepsTarefaSegundoPlano = {
     agora: () => AGORA,
     orcamentoMs: o.orcamentoMs,
-    modoSemSinal: () => Promise.resolve(Boolean(o.semSinal)),
     motorDoApp: () => o.motorDoApp ?? null,
     usuarioDaSessao: () => Promise.resolve(o.usuario === undefined ? 'u1' : o.usuario),
     abrirMotor: (u) => {
@@ -65,13 +64,21 @@ describe('constantes da ADR 0017', () => {
   });
 });
 
-describe('executarTarefaSegundoPlano — quando NÃO roda', () => {
-  it('modo sem sinal ligado → pula sem abrir o motor', async () => {
-    const c = cenario({ semSinal: true });
-    expect(await executarTarefaSegundoPlano(c.deps)).toMatchObject({ resultado: 'pulado', motivo: 'modo-sem-sinal' });
-    expect(c.abertos).toEqual([]);
-  });
+it('ignora a simulação legada e retoma no próximo ciclo após falha real de conexão', async () => {
+  const legado = vi.fn(async () => true);
+  let rede = false;
+  const motor = motorFalso({ prepararSessao: async () => rede ? 'ok' : 'sem-rede' });
+  const { deps } = cenario({ motor });
+  const anteriores = { ...deps, modoSemSinal: legado };
+  expect(await executarTarefaSegundoPlano(anteriores)).toMatchObject({ resultado: 'pulado', motivo: 'sem-rede' });
+  expect(motor.sincronizacoes).toBe(0);
+  rede = true;
+  expect(await executarTarefaSegundoPlano(anteriores)).toMatchObject({ resultado: 'sincronizado' });
+  expect(motor.sincronizacoes).toBe(1);
+  expect(legado).not.toHaveBeenCalled();
+});
 
+describe('executarTarefaSegundoPlano — quando NÃO roda', () => {
   it('sem sessão guardada → pula', async () => {
     const c = cenario({ usuario: null });
     expect(await executarTarefaSegundoPlano(c.deps)).toMatchObject({ resultado: 'pulado', motivo: 'sem-sessao' });

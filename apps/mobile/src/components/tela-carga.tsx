@@ -43,8 +43,6 @@ export function TelaCarga() {
     sessao,
     sincronizar,
     sincronizarSeNecessario,
-    offline,
-    setOffline,
     logout,
     modulosAtivos,
     variante,
@@ -121,7 +119,7 @@ export function TelaCarga() {
               <>
                 <ErroEntrada
                   variante={variante}
-                  texto={textoDoErro(parou, progresso.total, erroDeSinal(estado.erro, offline), comLista)}
+                  texto={textoDoErro(parou, progresso.total, erroDeSinal(estado.erro), comLista)}
                 />
                 <AcaoEntrada
                   variante={variante}
@@ -130,15 +128,6 @@ export function TelaCarga() {
                   rotulo={ROTULO_TENTAR_DE_NOVO}
                   onPress={() => void sincronizar()}
                 />
-                {offline ? (
-                  <AcaoEntrada
-                    variante={variante}
-                    tipo="secundario"
-                    testID="desligar-sem-sinal"
-                    rotulo="Desligar modo sem sinal"
-                    onPress={() => void setOffline(false)}
-                  />
-                ) : null}
                 <AcaoEntrada
                   variante={variante}
                   tipo="link"

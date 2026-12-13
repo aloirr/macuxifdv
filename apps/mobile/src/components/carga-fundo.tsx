@@ -17,7 +17,7 @@ import { criarMemoriaDaEntrada } from '@/lib/entrada';
 import { usePlataforma } from '@/state/plataforma';
 
 export function CargaEmFundo() {
-  const { sessao, perfil, modulosAtivos, offline, sincronizarSeNecessario } = usePlataforma();
+  const { sessao, perfil, modulosAtivos, sincronizarSeNecessario } = usePlataforma();
   const { estado } = useMotorSync();
   const [lembrar] = useState(criarMemoriaDaEntrada);
   const retomar = deveRetomarCarga(estado);
@@ -39,7 +39,7 @@ export function CargaEmFundo() {
       anterior,
     }),
   );
-  const indicador = indicadorDaCargaFundo(estado, progresso, perfil, offline);
+  const indicador = indicadorDaCargaFundo(estado, progresso, perfil);
   if (!indicador) return null;
   return <IndicadorCargaFundo {...indicador} aoTocar={() => router.push(ROTA_DETALHE_CARGA as never)} />;
 }

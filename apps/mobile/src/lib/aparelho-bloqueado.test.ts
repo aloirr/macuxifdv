@@ -106,7 +106,7 @@ describe('aparelho bloqueado no shell (RN-CORE-15)', () => {
     expect(await tratar({ status: 423, code: CODIGO_DISPOSITIVO_BLOQUEADO })).toBe(true);
 
     expect(t.motor.estado()).toMatchObject({ fila: [], arquivos: [], modulosAtivos: [] });
-    // nada de nenhum usuário fica no aparelho; o id do aparelho, o servidor e o modo sem sinal ficam
+    // nada de nenhum usuário fica no aparelho; o id do aparelho, o servidor e as preferências legadas ficam
     expect(Object.fromEntries(t.disco.dados)).toEqual({
       'fv:dispositivo': JSON.stringify('aparelho-1'),
       'fv:settings': JSON.stringify({ apiUrl: null }),

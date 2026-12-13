@@ -1,5 +1,5 @@
 /**
- * Perfil (copiado da Fase M): sincronizar agora, fila do aparelho, modo sem sinal (simulado),
+ * Perfil (copiado da Fase M): sincronizar agora, fila do aparelho,
  * endereço do servidor (editável só no build de desenvolvimento; nos demais, só leitura — T-0038) e sair/trocar usuário. A fila agora é a do motor de sync (genérica, de todos os
  * módulos) e mostra os itens de módulo desativado como o selo "Não enviado"; os dados do
  * módulo só são apagados depois que o usuário confirma (RN-CORE-02, Q4).
@@ -40,7 +40,7 @@ import {
 import Constants from 'expo-constants';
 import { Redirect, router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AvisoAoVoltar } from '@/components/aviso-pos-login';
@@ -54,6 +54,7 @@ import { linhasDoArmazenamento } from '@/lib/armazenamento-aparelho';
 import { criarContadorToques, diagnosticoDisponivel } from '@/lib/diagnostico-carga';
 import { textoDoUltimoErro, type ErroRegistrado } from '@/lib/erro-de-tela';
 import { linhasDasSaidas, type SaidaAndroid } from '@/lib/saida-android';
+import { erroDeSinal } from '@/lib/entrada';
 import { mensagemDeErroDaCarga } from '@/lib/frases-carga';
 import { textoDaVersao } from '@/lib/nome-build';
 import { textoDoResultado } from '@/lib/segundo-plano';
@@ -95,7 +96,7 @@ export default function ProfileScreen() {
 
 function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
   const app = usePlataforma();
-  const { sessao, me, offline, apiUrl, apiOverride, defaultApiUrl, perfil, visao } = app;
+  const { sessao, me, apiUrl, apiOverride, defaultApiUrl, perfil, visao } = app;
   const { motor, estado } = useMotorSync();
   const [url, setUrl] = useState(apiUrl);
   const [urlMsg, setUrlMsg] = useState<{ ok: boolean; message: string } | null>(null);
@@ -234,33 +235,22 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
           </View>
         ) : null}
 
-      <View style={{ gap: 8 }}>
-        <SectionHeader title="Sincronização" />
-        <Card style={{ padding: 14, gap: 10 }}>
-          {!campo ? (
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-              <Text style={t.sub}>Última sincronização</Text>
-              <Text style={t.bodyStrong} testID="last-sync">
-                {estado.sincronizado_em ? dateTimeLabel(estado.sincronizado_em, new Date(), tz) : 'nunca'}
-              </Text>
-            </View>
-          ) : null}
-          {estado.sincronizando ? (
-            <View style={{ gap: 6 }}>
-              <Text style={t.small} testID="sync-andamento">
-                Sincronizando… {Math.round(estado.progresso * 100)}%
-              </Text>
-              <ProgressBar pct={estado.progresso * 100} />
-            </View>
-          ) : null}
-          {estado.erro && !estado.sincronizando ? (
-            <Text style={[t.small, { color: colors.danger }]} testID="sync-erro">
-              {mensagemDeErroDaCarga(offline)}
+      <Card style={{ padding: 14, gap: 10 }}>
+        {estado.sincronizando ? (
+          <View style={{ gap: 6 }}>
+            <Text style={t.small} testID="sync-andamento">
+              Sincronizando… {Math.round(estado.progresso * 100)}%
             </Text>
-          ) : null}
-          <BotaoSincronizar testID="sync-now" />
-        </Card>
-      </View>
+            <ProgressBar pct={estado.progresso * 100} />
+          </View>
+        ) : null}
+        {estado.erro && !estado.sincronizando ? (
+          <Text style={[t.small, { color: colors.danger }]} testID="sync-erro">
+            {mensagemDeErroDaCarga(erroDeSinal(estado.erro))}
+          </Text>
+        ) : null}
+        <BotaoSincronizar testID="sync-now" />
+      </Card>
 
       {campo ? (
         <Pressable accessibilityRole="button" testID="versao-app" style={styles.versao}
@@ -271,35 +261,7 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
           <Text style={t.small}>{Constants.expoConfig?.version ? `Versão do Campo ${Constants.expoConfig.version}` : versaoDoBuild}</Text>
         </Pressable>
       ) : null}
-      {mostrarSuporte ? (
-        <View style={{ gap: 8 }}>
-          <SectionHeader title="Modo sem sinal" />
-          <Card style={{ padding: 14, gap: 8 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <Icon name="wifiOff" size={20} color={offline ? colors.warning : colors.ink2} />
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={t.bodyStrong}>Simular aparelho sem sinal</Text>
-              </View>
-              <Switch
-                testID="offline-switch"
-                value={offline}
-                onValueChange={(v) => void app.setOffline(v)}
-                trackColor={{ false: colors.lineStrong, true: colors.accentLight }}
-                thumbColor={offline ? colors.accent : '#FFFFFF'}
-                accessibilityLabel="Modo sem sinal"
-              />
-            </View>
-          </Card>
-        </View>
-      ) : null}
-      {!campo ? (
-        <View style={{ gap: 8 }}>
-          <SectionHeader title="Módulos" />
-          <Card style={{ padding: 14, gap: 8 }}>
-            {modulos}
-          </Card>
-        </View>
-      ) : null}
+      {!campo ? <Card style={{ padding: 14 }}>{modulos}</Card> : null}
 
       {/* Mc161 A: no Gestão, as páginas que não couberam na barra (Pedidos, Catálogo, Treinar…) ficam neste menu */}
       <ItensDoMenu paginas={abasDaVariante(visao.navegacao, varianteAtual()).perfil} />
@@ -323,35 +285,36 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
         </Card>
       ) : null}
 
-      {(!campo || pendentes > 0) && <View style={{ gap: 8 }}>
-        <SectionHeader title="Fila do aparelho" right={fila.length === 0 ? undefined : `${fila.length} ${fila.length === 1 ? 'item' : 'itens'}`} />
-        <Card testID="outbox-card">
-          {pendentes === 0 ? <Text style={[t.sub, { padding: 14 }]}>Nada pendente.</Text> : null}
-          {fila.map((it, i) => (
-            <View key={it.id} testID={`fila-${it.id}`} style={[styles.qRow, i < fila.length - 1 && styles.divider]}>
-              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                <Text style={t.bodyStrong} numberOfLines={1}>
-                  {it.rotulo}
-                </Text>
+      {pendentes > 0 && <View style={{ gap: 8 }}>
+        <SectionHeader title="Fila do aparelho" />
+        {fila.length > 0 ? (
+          <Card testID="outbox-card">
+            {fila.map((it, i) => (
+              <View key={it.id} testID={`fila-${it.id}`} style={[styles.qRow, i < fila.length - 1 && styles.divider]}>
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                  <Text style={t.bodyStrong} numberOfLines={1}>
+                    {it.rotulo}
+                  </Text>
+                  {it.situacao === 'falhou' ? (
+                    <Text style={[t.small, { color: colors.danger }]}>{it.ultimo_erro}</Text>
+                  ) : (
+                    <Text style={t.small}>{dateTimeLabel(it.criado_em, new Date(), tz)}</Text>
+                  )}
+                </View>
                 {it.situacao === 'falhou' ? (
-                  <Text style={[t.small, { color: colors.danger }]}>{it.ultimo_erro}</Text>
+                  <Pressable accessibilityRole="button" testID={`descartar-${it.id}`} onPress={() => void motor?.descartar(it.id)} hitSlop={8} style={styles.discard}>
+                    <Text style={[t.label, { color: colors.danger }]}>Descartar</Text>
+                  </Pressable>
                 ) : (
-                  <Text style={t.small}>{dateTimeLabel(it.criado_em, new Date(), tz)}</Text>
+                  <SeloDaFila situacao={it.situacao} />
                 )}
               </View>
-              {it.situacao === 'falhou' ? (
-                <Pressable accessibilityRole="button" testID={`descartar-${it.id}`} onPress={() => void motor?.descartar(it.id)} hitSlop={8} style={styles.discard}>
-                  <Text style={[t.label, { color: colors.danger }]}>Descartar</Text>
-                </Pressable>
-              ) : (
-                <SeloDaFila situacao={it.situacao} />
-              )}
-            </View>
-          ))}
-        </Card>
+            ))}
+          </Card>
+        ) : null}
         {fotos.length > 0 ? (
           <Card testID="fotos-pendentes" style={{ padding: 14, gap: 6 }}>
-            <Text style={t.bodyStrong}>Fotos pendentes: {fotos.length}</Text>
+            <Text style={t.bodyStrong}>Fotos pendentes</Text>
             {fotos.map((a) => (
               <View key={a.id} testID={`foto-${a.id}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
@@ -473,7 +436,7 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
         <FolhaTrocarSenha
           visivel={trocarSenhaAberta}
           onFechar={() => setTrocarSenhaAberta(false)}
-          online={!offline}
+          online={app.ambiente.online()}
           trocar={app.trocarMinhaSenhaNoApp}
           aoConcluir={() => {
             setTrocarSenhaAberta(false);
