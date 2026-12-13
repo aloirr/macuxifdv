@@ -27,7 +27,8 @@ export function respostasDoPr({ pr = 40, head = HEAD, arquivos = ['modules/core/
   const r = { [`${R}/pulls/${pr}`]: { number: pr, state: estado, merged: mesclado, head: { sha: head }, base: { ref: 'main' }, changed_files: total ?? lista.length } };
   for (let p = 1; p === 1 || (p - 1) * 100 < lista.length; p++) r[`${R}/pulls/${pr}/files?per_page=100&page=${p}`] = lista.slice((p - 1) * 100, p * 100);
   if (lista.length && lista.length % 100 === 0) r[`${R}/pulls/${pr}/files?per_page=100&page=${lista.length / 100 + 1}`] = [];
-  r[`${R}/commits/${head}/check-runs?per_page=100`] = ciPr;
-  r[`${R}/commits/main/check-runs?per_page=100`] = ciMain;
+  const identificar = (ci, sha) => ({ ...ci, check_runs: ci.check_runs.map((c, i) => ({ id: i + 1, head_sha: sha, ...c })) });
+  r[`${R}/commits/${head}/check-runs?per_page=100`] = identificar(ciPr, head);
+  r[`${R}/commits/main/check-runs?per_page=100`] = identificar(ciMain, 'b'.repeat(40));
   return r;
 }

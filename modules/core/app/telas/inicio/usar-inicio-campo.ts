@@ -58,7 +58,7 @@ export function useInicioCampo(): VisaoInicioCampo | null {
   const perf = usePerformance(intervalo, { fuso, hoje });
   const recados = useRecadosETarefas();
   const [frases, setFrases] = useState<FraseDoRodizio[] | null>(null);
-  const [foto, setFoto] = useState<string | null>(null);
+  const foto = useFotoInicio();
 
   useEffect(() => {
     if (!motor) return;
@@ -74,22 +74,6 @@ export function useInicioCampo(): VisaoInicioCampo | null {
 
   const v = perf.visao;
   const usuario = motor?.ambiente.usuario() ?? null;
-  const usuarioId = usuario?.id ?? null;
-
-  // RN-CORE-42: foto do perfil = escolha viva em `usuario_avatar` + arquivo no aparelho; sem ela, iniciais.
-  useEffect(() => {
-    if (!motor || !usuarioId) return;
-    let ativo = true;
-    void motor
-      .linhas<Omit<AvatarGravado, 'deleted_at'> & { updated_at: string; deleted_at: string | null }>(ENTIDADE_USUARIO_AVATAR)
-      .then((l) => fotoDoPerfil(l, usuarioId))
-      .catch(() => null)
-      .then((uri) => ativo && setFoto(uri));
-    return () => {
-      ativo = false;
-    };
-  }, [motor, usuarioId, estado.sincronizado_em]);
-
   return useMemo(() => {
     if (!v || !usuario) return null;
     return {
@@ -104,4 +88,28 @@ export function useInicioCampo(): VisaoInicioCampo | null {
       ultimaSincronizacao: textoUltimaSincronizacao(estado.sincronizado_em, fuso),
     };
   }, [v, usuario?.id, usuario?.nome, hoje, fuso, frases, foto, perf.perfil, recados.itens, estado.sincronizado_em]);
+}
+
+/** RN-CORE-42. Nunca exibe a URI anterior enquanto resolve a foto de outra sessão. */
+export function useFotoInicio(fotoLida?: string | null): string | null {
+  const { motor, estado } = useMotorSync();
+  const usuarioId = fotoLida === undefined ? motor?.ambiente.usuario()?.id : undefined;
+  const [foto, setFoto] = useState<{ motor: typeof motor; usuarioId: string; uri: string | null } | null>(null);
+
+  // RN-CORE-42: foto do perfil = escolha viva em `usuario_avatar` + arquivo no aparelho; sem ela, iniciais.
+  useEffect(() => {
+    if (!motor || !usuarioId) return;
+    let ativo = true;
+    void motor
+      .linhas<Omit<AvatarGravado, 'deleted_at'> & { updated_at: string; deleted_at: string | null }>(ENTIDADE_USUARIO_AVATAR)
+      .then((l) => fotoDoPerfil(l, usuarioId))
+      .catch(() => null)
+      .then((uri) => ativo && setFoto({ motor, usuarioId, uri }));
+    return () => {
+      ativo = false;
+    };
+  }, [motor, usuarioId, estado.sincronizado_em]);
+
+  if (fotoLida !== undefined) return fotoLida;
+  return foto && foto.motor === motor && foto.usuarioId === usuarioId ? foto.uri : null;
 }

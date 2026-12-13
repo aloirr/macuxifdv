@@ -27,6 +27,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { Inicio, InicioUsuario, MetaSync, ParametroSync, VisaoInicio } from '../../modules/core/contracts';
 import { montarInicio, type LinhasInicio } from '../../modules/core/app/lib/inicio-local';
+import type { EscalaInicio } from '../../modules/core/app/telas/inicio/escala-inicio';
 
 vi.mock('react-native', async () => {
   const { createElement: ce } = await import('react');
@@ -99,6 +100,8 @@ function visaoDaAna(agora: Date, o: { periodo?: string; metaMes?: number; venda?
 }
 
 // ---------- o cartão renderizado ----------
+// Tipografia do Início com escala normal do kit e do sistema.
+const fontes: Pick<EscalaInicio['fonte'], 'h2' | 'real' | 'meta' | 'percentual'> = { h2: 18, real: 18, meta: 14, percentual: 14 };
 interface Cartao {
   html: string;
   rotulo: string | null;
@@ -108,10 +111,13 @@ interface Cartao {
 }
 const limpo = (s: string | undefined) => (s === undefined ? null : s.replace(/\u00a0/g, ' ').replace(/&#x27;/g, "'"));
 function cartao(v: VisaoInicio, equipe = false): Cartao {
-  const html = limpo(renderToStaticMarkup(createElement(MetaDoMes, { metas: v.metas, pronto: v.meta_hoje, equipe })))!;
+  const props = { fontes, metas: v.metas, pronto: v.meta_hoje, equipe };
+  const html = limpo(renderToStaticMarkup(createElement(MetaDoMes, props)))!;
+  expect(html).toContain('data-testid="inicio.meta"');
   return {
     html,
-    rotulo: limpo(/data-testid="inicio\.meta"[^>]*><div><span>([^<]*)<\/span>/.exec(html)?.[1]),
+    // O título abre o bloco, acima do cartão na moldura do Campo ou dentro dele no desenho anterior.
+    rotulo: limpo(/^(?:<section data-testid="inicio\.meta">)?<div><span>([^<]*)<\/span>/.exec(html)?.[1]),
     valor: limpo(/data-testid="inicio\.meta\.valor">([^<]*)</.exec(html)?.[1]),
     de: limpo(/data-testid="inicio\.meta\.valor">[^<]*<\/span><span>([^<]*)</.exec(html)?.[1]),
     apoio: limpo(/data-testid="inicio\.meta\.apoio">([^<]*)</.exec(html)?.[1]),
@@ -197,6 +203,7 @@ describe('T-0124 / RD-0001 — "Meta de hoje": valor × regra (RN-CORE-26)', () 
 
   it('M5. RD-0001 (domingo 08/11, 14h em Manaus): o cartão não pode mostrar o realizado do mês (R$ 553) como "Meta de hoje"; só a linha do mês', () => {
     const c = cartao(visaoDaAna(new Date('2026-11-08T18:00:00Z')));
+    expect(c.rotulo).toBe('Meta do mês');
     // linha do mês continua: R$ 553 de R$ 180.000
     expect(c.html).toContain('R$ 553');
     expect(c.html).toContain('R$ 180.000');
@@ -215,6 +222,7 @@ describe('T-0124 / RD-0001 — "Meta de hoje": valor × regra (RN-CORE-26)', () 
     );
     expect(v.metas[0]).toMatchObject({ situacao: 'dia_nao_util', meta_dia: null, realizado_ate_ontem: 55_300, meta_mes: 18_000_000 });
     const c = cartao(v, true);
+    expect(c.rotulo).toBe('Meta do mês da equipe');
     expect(c.html).toContain('R$ 180.000');
     conferirRotuloValor(c, null);
   });

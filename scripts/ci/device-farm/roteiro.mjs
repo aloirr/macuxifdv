@@ -130,6 +130,16 @@ export async function saude(requisitar = fetch) {
   }
 }
 
+// O host registra só o resultado, sem ler corpo, cabeçalhos ou credenciais.
+export function observarLoginLocal(servidor, estado) {
+  estado.loginLocal = false;
+  servidor.on('request', (req, res) => {
+    if (req.method === 'POST' && req.url === '/v1/auth/login') {
+      res.once('finish', () => { if (res.statusCode === 200) estado.loginLocal = true; });
+    }
+  });
+}
+
 export async function dirigir(d, config, gravar, relatorio) {
   const { variante, pacote, app, udid, observarPermissoes, conta } = config;
   const etapas = relatorio.etapas;
@@ -149,6 +159,14 @@ export async function dirigir(d, config, gravar, relatorio) {
     if (alvo) await d.esperar(alvo, limite);
     if (await d.pacote() !== pacote) throw new Error('Aplicativo inesperado.');
     if (config.casos) await pausa(220);
+    const conferirServidor = ['login', 'login-vazio', 'retorno-login', 'perfil'].includes(nome)
+      || caso === 'inicio-perfil' || (caso?.startsWith('inicio-diagnostico-') && nome.endsWith('-suporte'));
+    if (conferirServidor && await d.procurar('servidor-exposto')) {
+      sensivel = true;
+      relatorio.servidorExposto = nome;
+      relatorio.etapa = 'servidor-exposto';
+      throw Error('Controle de servidor visível.');
+    }
     const bytes = await d.foto();
     if (await d.pacote() !== pacote || (config.casos && alvo && !await d.procurar(alvo)))
       throw Error('A tela mudou durante a captura.');
@@ -197,12 +215,6 @@ export async function dirigir(d, config, gravar, relatorio) {
     relatorio.etapa = 'iniciar-appium';
     await d.abrir(app, udid, true);
     await registrar('login', 'login.entrar', 25000, '/login');
-    if (config.casos && await d.procurar('login.alterar-servidor')) {
-      await d.tocar('login.alterar-servidor');
-      await registrar('servidor', 'login.servidor-card');
-      await d.tocar('login.servidor-fechar');
-      await d.esperar('login.entrar');
-    }
     const alerta = () => d.procurar('texto:Servidor indisponível — tente mais tarde');
     relatorio.alertaServidor = Boolean(await alerta());
     relatorio.etapa = 'validar-login';
@@ -243,6 +255,10 @@ export async function dirigir(d, config, gravar, relatorio) {
       relatorio.cargaCapturada = etapas.some(e => e.rota === '/sync');
     }
     await d.esperar('tab-inicio', 45000);
+    if (config.saudeIsolada && config.saudeIsolada.loginLocal !== true) {
+      relatorio.etapa = 'login-fora-do-host';
+      throw Error('Login não confirmado pelo host de teste.');
+    }
     sensivel = false;
     await registrar('inicio', 'abrir-perfil', 10000, '/');
     if (config.casos) {
@@ -292,7 +308,7 @@ export async function iniciar(e, consulta = saude(), plano = {}) {
     if (!e.DEVICEFARM_APP_PATH || !e.DEVICEFARM_DEVICE_UDID) throw new Error('APK ou aparelho ausente.');
     await dirigir(appium(), {
       pacote, variante, app: e.DEVICEFARM_APP_PATH, udid: e.DEVICEFARM_DEVICE_UDID,
-      ...plano, salvar,
+      ...plano, salvar, saudeIsolada: plano.identificacao ? consulta : null,
       observarPermissoes: e.DEVICEFARM_JOB_NUMBER === '1' && (!plano.casos || plano.identificacao.lote === '1'),
       conta: email ? { email, senha } : null,
     }, gravar, relatorio);

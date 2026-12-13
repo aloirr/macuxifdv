@@ -1,3 +1,4 @@
+import { desenhoBotaoSincronizar } from '@macuxi/ui/mobile/puro';
 import { describe, expect, it } from 'vitest';
 
 import type { RvLocal } from '../../contracts';
@@ -100,9 +101,14 @@ describe('RN-CORE-29: minha RV no app', () => {
   });
 });
 
-describe('RN-CORE-23: Sincronizar do cartão Minha RV sem sinal', () => {
-  it('RN-CORE-23: sem sinal devolve o aviso padrão do botão Sincronizar (não chama o motor); com sinal não há aviso', () => {
-    expect(avisoAoSincronizarRv(true)).toBe('Desligue o modo sem sinal para sincronizar');
+describe('RN-CORE-23: Sincronizar do cartão Minha RV', () => {
+  it('sem sinal exibe o mesmo aviso não vazio do botão compartilhado', () => {
+    const botao = desenhoBotaoSincronizar({ semSinal: true, sincronizadoEm: null, naFila: 2 });
+    const aviso = avisoAoSincronizarRv(true);
+    expect(aviso).toMatch(/\S/);
+    expect(aviso).toBe(botao.aviso);
+  });
+  it('com sinal não há aviso', () => {
     expect(avisoAoSincronizarRv(false)).toBeNull();
   });
 });

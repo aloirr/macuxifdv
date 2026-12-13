@@ -9,7 +9,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import type { AgendadorSync, EstadoAgendadorSync } from './atualizacao';
-import { desenhoBotaoSincronizar, desenhoSeloAtualizacao } from './atualizacao';
+import { desenhoBotaoSincronizar, desenhoSeloAtualizacao, horaLateralDoInicio } from './atualizacao';
 import { Icon } from './icon';
 import { Pressionavel, useReduzirMovimento } from './movimento-rn';
 import {
@@ -25,7 +25,7 @@ import {
   type ForcaVibracao,
   type ModoSegurar,
 } from './sincronizacao-completa';
-import { ALTURA, colors, fonte, type as t } from './theme';
+import { ALTURA, colors, fonte, space, type as t } from './theme';
 import { Button } from './ui';
 
 export interface ValorSincronizacao {
@@ -38,7 +38,7 @@ export interface ValorSincronizacao {
   naFila: number;
   /** O motor está sincronizando (qualquer motivo). */
   sincronizando: boolean;
-  /** Modo sem sinal ligado. */
+  /** Sem conexão. */
   semSinal: boolean;
   /** Fuso do tenant (exibição da hora). */
   tz: string;
@@ -65,7 +65,7 @@ export function useSincronizacao(): ValorSincronizacao | null {
  * Botão "Sincronizar" + "Última sincronização hh:mm · N na fila" (envio da fila + pull na hora, no máximo 1 vez a cada 30 s).
  * T-0076 (referência do Início aprovada no R-20261104-164000): botão de 52 dp na largura toda (é o único botão do Início)
  * e a linha de situação CENTRALIZADA logo abaixo. Sem sinal, o botão fica "Sem sinal" desabilitado e o motivo vai numa
- * linha própria, acima da situação. Vale para o Início e para o Perfil (mesmo componente, mesmo desenho).
+ * linha própria, acima da situação. O Perfil mantém esse desenho. Nos dois Inícios a hora e a fila ficam ao lado do botão.
  *
  * RD-0008 (T-0124): `avisoDados` = o aviso único de dado antigo do Início ("Dados de 06/11, 6h28", "Sincronize para ver as
  * vendas"), texto pronto do shell. Com ele, a linha de situação fica `⟳ {aviso} · N na fila` em `warningInk` (ícone sync de
@@ -86,10 +86,13 @@ export function useSincronizacao(): ValorSincronizacao | null {
 export function BotaoSincronizar({
   testID = 'sincronizar',
   variant = 'dark',
+  compacto,
   avisoDados,
 }: {
   testID?: string;
   variant?: 'dark' | 'outline' | 'accent';
+  /** Início de Campo e Gestão. A escala e a hora local vêm do Core. */
+  compacto?: { altura: number; fonte: number; ultima: string | null };
   /** RD-0008: aviso de dado antigo, já no fuso do tenant; troca "Última sincronização…" e mantém o "N na fila". */
   avisoDados?: string | null;
 }) {
@@ -129,24 +132,39 @@ export function BotaoSincronizar({
   const dica = dicaDoSegurar({ modo, segurando: g.anel });
   const oferece = modo === 'segurar';
   const rotuloAcessivel = d.aviso ? `${d.rotulo}. ${d.aviso}` : oferece ? ROTULO_ACESSIVEL_SYNC : undefined;
+  const lateral = compacto && horaLateralDoInicio(compacto.ultima, s.naFila, d.tom);
+  const botao = (
+    <Button
+      testID={testID}
+      label={compacto && g.rotulo ? `Segure · ${g.segundosRestantes} s` : g.rotulo ?? d.rotulo}
+      accessibilityLabel={rotuloAcessivel}
+      icon="sync"
+      desenharIcone={g.anel ? (cor) => <AnelSegurar cor={cor} progresso={g.progresso} /> : undefined}
+      variant={variant}
+      height={compacto?.altura ?? ALTURA.principal}
+      loading={ocupado}
+      disabled={s.semSinal}
+      onPressIn={() => controle.pressionar()}
+      onPressOut={() => controle.soltar()}
+      onPress={() => controle.tocar()}
+      accessibilityActions={oferece ? [{ name: ACAO_LEITOR_SYNC_COMPLETA, label: TEXTOS_SYNC_COMPLETA.acao }] : undefined}
+      onAccessibilityAction={oferece ? (e) => (e.nativeEvent.actionName === ACAO_LEITOR_SYNC_COMPLETA ? controle.acaoDoLeitor() : undefined) : undefined}
+    />
+  );
   return (
     <View style={{ gap: 6 }} testID={`${testID}-bloco`}>
-      <Button
-        testID={testID}
-        label={g.rotulo ?? d.rotulo}
-        accessibilityLabel={rotuloAcessivel}
-        icon="sync"
-        desenharIcone={g.anel ? (cor) => <AnelSegurar cor={cor} progresso={g.progresso} /> : undefined}
-        variant={variant}
-        height={ALTURA.principal}
-        loading={ocupado}
-        disabled={s.semSinal}
-        onPressIn={() => controle.pressionar()}
-        onPressOut={() => controle.soltar()}
-        onPress={() => controle.tocar()}
-        accessibilityActions={oferece ? [{ name: ACAO_LEITOR_SYNC_COMPLETA, label: TEXTOS_SYNC_COMPLETA.acao }] : undefined}
-        onAccessibilityAction={oferece ? (e) => (e.nativeEvent.actionName === ACAO_LEITOR_SYNC_COMPLETA ? controle.acaoDoLeitor() : undefined) : undefined}
-      />
+      {lateral ? (
+        <View style={styles.linhaInicio}>
+          <View style={styles.botaoInicio}>{botao}</View>
+          <Text
+            style={[t.small, { fontSize: compacto.fonte }]}
+            testID="inicio.ultima-sincronizacao"
+            accessibilityLabel={d.situacao}
+            accessibilityLiveRegion="polite">
+            {lateral}
+          </Text>
+        </View>
+      ) : botao}
       {d.aviso ? (
         <Text style={[t.small, { color: colors.warningInk, textAlign: 'center' }]} testID={`${testID}-sem-sinal`}>
           {d.aviso}
@@ -157,7 +175,7 @@ export function BotaoSincronizar({
           {TEXTOS_SYNC_COMPLETA.bloqueada}
         </Text>
       ) : null}
-      {d.tom === 'atencao' ? (
+      {lateral ? null : d.tom === 'atencao' ? (
         <View style={styles.linhaAviso} testID={`${testID}-situacao`} accessible accessibilityLabel={d.situacao} accessibilityLiveRegion="polite">
           <Icon name="sync" size={14} color={colors.warningInk} />
           <Text style={[t.small, { color: colors.warningInk, ...fonte.semibold, flexShrink: 1, textAlign: 'center' }]} testID={`${testID}-aviso-dados`}>
@@ -169,7 +187,7 @@ export function BotaoSincronizar({
           {d.situacao}
         </Text>
       )}
-      {dica ? (
+      {dica && !compacto ? (
         <Text style={[t.small, { color: colors.ink2, textAlign: 'center' }]} testID={`${testID}-dica`}>
           {dica}
         </Text>
@@ -208,23 +226,22 @@ function AnelSegurar({ cor, progresso }: { cor: string; progresso: number }) {
  * no Campo, a hora fica só no Início.
  *
  * Desenho: pílula de 32 dp (alvo de 44 dp com `hitSlop`), borda `line` e fundo `surface`; em "Sem sinal", fundo
- * `warningBg` e texto `warningInk` semibold. Com o modo sem sinal ligado, o toque abre o Perfil (`onAbrirPerfil`).
+ * `warningBg` e texto `warningInk` semibold. O toque tenta sincronizar.
  */
 export function SeloAtualizacao({
   testID = 'selo-atualizacao',
   semRede = false,
   onSincronizar,
-  onAbrirPerfil,
   atualizadoEm,
   tz,
   sobreFaixa = false,
 }: {
   testID?: string;
-  /** Aparelho sem rede (o modo sem sinal vem do provider). */
+  /** Falha de rede detectada na tela. */
   semRede?: boolean;
   /** Mesmo efeito do puxar para baixo (a tela passa `auto.puxar` + nova tentativa da consulta). */
   onSincronizar: () => void;
-  /** Modo sem sinal ligado: abre o Perfil. Sem ele, o toque tenta sincronizar. */
+  /** @deprecated Mantido para telas antigas. O selo sempre chama onSincronizar. */
   onAbrirPerfil?: () => void;
   /** Hora da última sincronização, quando não há provider (testes de tela). */
   atualizadoEm?: number | string | null;
@@ -244,7 +261,6 @@ export function SeloAtualizacao({
   });
   const atencao = d.tom === 'atencao';
   const cor = atencao ? colors.warningInk : sobreFaixa ? colors.faixaSub : colors.ink2;
-  const acao = d.acao === 'perfil' && !onAbrirPerfil ? 'sincronizar' : d.acao;
   return (
     <Pressionavel
       testID={testID}
@@ -252,7 +268,7 @@ export function SeloAtualizacao({
       accessibilityLabel={d.rotuloAcessivel}
       accessibilityHint={d.dica}
       hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-      onPress={() => (acao === 'perfil' ? onAbrirPerfil?.() : onSincronizar())}
+      onPress={() => onSincronizar()}
       style={[styles.selo, sobreFaixa && styles.seloFaixa, atencao && styles.seloAtencao]}>
       <Icon name={d.icone} size={14} color={cor} />
       <Text style={[t.small, styles.seloTexto, { color: cor }, atencao && { ...fonte.semibold }]} numberOfLines={1} testID={`${testID}-texto`}>
@@ -263,6 +279,9 @@ export function SeloAtualizacao({
 }
 
 const styles = StyleSheet.create({
+  // Se a fonte ampliada exigir mais espaço, a hora passa abaixo e o botão ocupa a linha.
+  linhaInicio: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.md, rowGap: space.xs },
+  botaoInicio: { flexGrow: 1, flexShrink: 0 },
   selo: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   seloFaixa: { borderColor: colors.faixaTrilho, backgroundColor: 'transparent' },
   seloAtencao: { borderColor: colors.warningBg, backgroundColor: colors.warningBg },

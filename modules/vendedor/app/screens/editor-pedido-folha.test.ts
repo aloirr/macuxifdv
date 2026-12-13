@@ -617,6 +617,16 @@ describe('APP-UI-02: FolhaNovoPedidoInicial → FolhaEditorPedido (comportamento
 describe('APP-UI-02: integração nos pontos de entrada (OrdersScreen, OrderDetailScreen, Ficha do Cliente e fallback)', () => {
   const ler = (rel: string) => readFileSync(join(__dirname, rel), 'utf8');
 
+  it('RN-VEN-42: edição no servidor usa o mesmo aviso antes do envio e na queda de conexão, sem criar outra entrada na fila', () => {
+    const hook = ler('../state/use-vendedor.ts');
+    const salvar = hook.slice(hook.indexOf('const salvarEdicao ='), hook.indexOf('const orcamentosParaAdicionar ='));
+    expect(salvar).toContain('motor.alterar(orderId,');
+    expect(salvar).not.toContain('motor.enfileirar');
+    // Orçamento recebido e pedido legado usam a mesma orientação da tela.
+    expect(salvar.match(/if \(!ambiente\.online\(\)\) throw new Error\(TEXTO_SEM_SINAL_PARA_SALVAR\)/g)).toHaveLength(2);
+    expect(salvar.match(/if \(ehSemConexao\(e\)\) throw new Error\(TEXTO_SEM_SINAL_PARA_SALVAR\)/g)).toHaveLength(2);
+  });
+
   it('OrdersScreen abre FolhaEditorPedido sobre a lista em Novo (via FolhaNovoPedidoInicial), Editar/Duplicar e IA preservando lista/filtros', () => {
     const src = ler('orders-screen.tsx');
     expect(src).toContain('<FolhaNovoPedidoInicial');

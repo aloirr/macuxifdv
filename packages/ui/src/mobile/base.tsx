@@ -337,7 +337,7 @@ export function BarraAbas({
 }) {
   const cont = tomContador === 'aviso' ? { bg: colors.warningBg, fg: colors.warningInk } : { bg: colors.grafico, fg: colors.onAccent };
   return (
-    <View accessibilityRole="tablist" testID={testID} style={[s.barra, { height: ALTURA.barraAbas + respiroInferior, paddingBottom: respiroInferior }]}>
+    <View accessibilityRole="tablist" testID={testID} style={[s.barra, { paddingBottom: respiroInferior }]}>
       {itens.map((item) => {
         const cor = item.ativo ? colors.accent : colors.ink2;
         const n = item.contador && item.contador > 0 ? item.contador : 0;
@@ -358,7 +358,7 @@ export function BarraAbas({
                 </View>
               ) : null}
             </View>
-            <Text style={[s.abaTexto, item.ativo ? s.abaTextoAtiva : null]} numberOfLines={1}>
+            <Text style={[s.abaTexto, item.ativo ? s.abaTextoAtiva : null]} textBreakStrategy="balanced" android_hyphenationFrequency="full">
               {item.rotulo}
             </Text>
           </Pressionavel>
@@ -410,9 +410,10 @@ const s = StyleSheet.create({
   avisoTexto: { flex: 1, ...fonte.body, fontSize: 14, color: colors.surface },
   avisoAcao: { height: 36, paddingHorizontal: space.md, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   avisoAcaoTexto: { ...fonte.semibold, fontSize: 14, color: colors.accentLight },
-  barra: { flexDirection: 'row', backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.line },
-  aba: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: ALTURA.toque },
-  abaTexto: { ...fonte.semibold, fontSize: 12, color: colors.ink2 },
+  barra: { flexDirection: 'row', flexShrink: 0, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.line },
+  // Cada aba começa na largura do nome. Se a soma ultrapassa a tela, o texto quebra e a barra cresce na vertical.
+  aba: { flexGrow: 1, flexShrink: 1, minWidth: ALTURA.toque, minHeight: ALTURA.barraAbas - 1, paddingHorizontal: 2, alignItems: 'center', paddingTop: space.sm, paddingBottom: space.xs, gap: 3 },
+  abaTexto: { ...fonte.semibold, fontSize: 12, letterSpacing: -0.3, color: colors.ink2, textAlign: 'center', maxWidth: '100%' },
   abaTextoAtiva: { ...fonte.semibold, color: colors.accentInk },
   contador: { position: 'absolute', top: -4, right: -10, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 4, borderWidth: 1, borderColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   contadorTexto: { ...fonte.semibold, fontSize: 12 },

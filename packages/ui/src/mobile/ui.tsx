@@ -454,7 +454,7 @@ export function IconTile({ icon, tone, size = 32 }: { icon: IconName; tone: Tone
 export function SyncStamp({ at, offline, tz }: { at: string | null | undefined; offline: boolean; tz: string }) {
   const color = offline ? colors.warning : colors.success;
   return (
-    <View style={styles.stamp} accessibilityLabel={offline ? 'Modo sem sinal' : `Última sincronização ${at ? formatTime(at, tz) : 'nunca'}`}>
+    <View style={styles.stamp} accessibilityLabel={offline ? 'Sem sinal' : `Última sincronização ${at ? formatTime(at, tz) : 'nunca'}`}>
       <Icon name={offline ? 'wifiOff' : 'sync'} size={14} color={color} />
       <Text style={[styles.stampText, { color }]}>{offline ? 'sem sinal' : at ? formatTime(at, tz) : '--:--'}</Text>
     </View>

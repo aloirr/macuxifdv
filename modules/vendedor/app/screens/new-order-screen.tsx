@@ -860,7 +860,7 @@ function OrderEditor({
     setLinhas(draft.lines, aplicarGeralNasLinhas(chavesDasLinhas(draft.lines), draft.ajustes ?? {}, g));
   };
 
-  // edição de pedido já enviado com "modo sem sinal" ligado: precisa de conexão (não enfileira)
+  // A edição no servidor exige conexão e não entra na fila do aparelho.
   const editBlockedOffline = editingServer && offline;
   const situacaoCliente = app.situacaoDoCliente(customerId);
   // RN-VEN-18 (09/11): o orçamento não vence; a etiqueta mostra o dia do preço (hoje, no fuso do tenant)

@@ -9,6 +9,7 @@ unset ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL
 teste=$(node --input-type=module -e "import {parametros} from './scripts/ci/device-farm.mjs'; console.log(parametros(process.env).teste)")
 codigo=$(node --input-type=module -e "import {versionCodeDe} from './scripts/ci/android-build.mjs'; console.log(versionCodeDe(process.env.VERSAO))")
 export APP_VARIANT="${OPERACAO#testar-}" EXPO_PUBLIC_PERFIL_BUILD=homologacao
+unset EXPO_PUBLIC_PERMITIR_ALTERAR_SERVIDOR
 export EXPO_PUBLIC_API_URL=https://127.0.0.1:18443/v1
 export JAVA_HOME="${JAVA_HOME_17_X64:?}"
 export PATH="$JAVA_HOME/bin:$PATH"

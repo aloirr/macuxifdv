@@ -12,6 +12,13 @@ export function destino(pacote, caminho) {
 }
 
 export function seletor(id) {
+  // Uma consulta à árvore visível. Não ler o valor dos campos nem clicar no controle.
+  if (id === 'servidor-exposto') return [
+    '@resource-id="login.alterar-servidor"', 'starts-with(@resource-id,"login.servidor-")',
+    'starts-with(@resource-id,"profile-server")', 'starts-with(@text,"Alterar servidor")',
+    'starts-with(@content-desc,"Alterar servidor")', '@text="Testar e salvar"',
+    'starts-with(@text,"https://")', 'starts-with(@text,"http://")',
+  ].join(' or ');
   const texto = id.slice(id.indexOf(':') + 1);
   if (!texto || /["\r\n]/.test(texto)) throw Error('Seletor inválido.');
   if (id.startsWith('campo:')) return '@class="android.widget.EditText" and @content-desc="' + texto + '"';
@@ -30,11 +37,6 @@ export function gestos(enviar, post, esperar) {
     rota: (pacote, caminho) => comando('deepLink', destino(pacote, caminho)),
     zoom: async id => comando('pinchOpenGesture', { elementId: await elemento(id), percent: 0.55 }),
     segure: async (id, duration) => comando('longClickGesture', { elementId: await elemento(id), duration }),
-    marcado: async id => {
-      const estado = await enviar('GET', await esperar(id) + '/attribute/checked');
-      if (!['true', 'false'].includes(String(estado))) throw Error('Controle sem estado.');
-      return String(estado) === 'true';
-    },
     async toques(id, n) {
       const r = await retangulo(id);
       const actions = [{ type: 'pointerMove', duration: 0, x: Math.floor(r.x + r.width / 2), y: Math.floor(r.y + r.height / 2) }];

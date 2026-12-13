@@ -10,7 +10,7 @@ export const perfis = { campo: ['vendedor', 'promotor'], gestao: ['gerente', 'su
 export function* passos(lista) {
   for (const passo of lista) {
     yield passo;
-    if (['se', 'sem-sinal'].includes(passo[0])) yield* passos(passo[2]);
+    if (passo[0] === 'se') yield* passos(passo[2]);
   }
 }
 
