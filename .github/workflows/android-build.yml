@@ -173,11 +173,10 @@ jobs:
           GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           printf '{\n  "versao": "%s"\n}\n' "$VERSAO" > apps/mobile/scripts/eas/versao.json
-          ARQUIVO="$RUNNER_TEMP/google-services.json"
+          ARQUIVO="apps/mobile/google-services.json"
           printf '%s' "$GOOGLE_SERVICES" | base64 --decode > "$ARQUIVO"
           node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$ARQUIVO" \
             || { echo '::error title=google-services.json::GOOGLE_SERVICES_JSON_BASE64 não é um JSON em base64'; exit 1; }
-          echo "GOOGLE_SERVICES_JSON=$ARQUIVO" >> "$GITHUB_ENV"
 
       - name: expo prebuild
         working-directory: apps/mobile
@@ -230,9 +229,30 @@ jobs:
             -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
 
+      - name: assinar APK com esquema v3
+        env:
+          KS_PASSWORD: ${{ secrets[format('ANDROID_KEYSTORE_PASSWORD_{0}', env.SUFIXO)] }}
+          KEY_ALIAS: ${{ secrets[format('ANDROID_KEY_ALIAS_{0}', env.SUFIXO)] }}
+          KEY_PASSWORD: ${{ secrets[format('ANDROID_KEY_PASSWORD_{0}', env.SUFIXO)] }}
+        run: |
+          ORIGEM=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          [ -f "$ORIGEM" ] || { echo "::error title=apk::não achei $ORIGEM"; exit 1; }
+          FERRAMENTAS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          [ -x "$FERRAMENTAS/apksigner" ] || { echo '::error title=apksigner::apksigner não encontrado no build-tools'; exit 1; }
+          "$FERRAMENTAS/apksigner" sign \
+            --ks "$RUNNER_TEMP/keystore.jks" \
+            --ks-pass env:KS_PASSWORD \
+            --ks-key-alias "$KEY_ALIAS" \
+            --key-pass env:KEY_PASSWORD \
+            --v1-signing-enabled false \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --alignment-preserved \
+            "$ORIGEM"
+
       - name: apagar keystore
         if: ${{ always() }}
-        run: rm -f "$RUNNER_TEMP/keystore.jks" "$RUNNER_TEMP/google-services.json"
+        run: rm -f "$RUNNER_TEMP/keystore.jks" apps/mobile/google-services.json "$RUNNER_TEMP/google-services.json"
 
       # Só o DN e o SHA-256 (públicos) vão ao log, e o SHA-256 vai ao resumo. A conferência (formatos do apksigner e
       # motivos de vermelho) é do scripts/ci/android-build.mjs certificado.
@@ -249,13 +269,17 @@ jobs:
             echo "::error title=bundle-api-url::assets/index.android.bundle não contém EXPO_PUBLIC_API_URL=$EXPO_PUBLIC_API_URL"
             exit 1
           fi
+          if unzip -p "$APK" assets/app.config 2>/dev/null | grep -aEq '/home/runner|/_temp/'; then
+            echo '::error title=app-config::assets/app.config expõe caminho interno do runner'
+            exit 1
+          fi
           echo "APK_SHA256=$(sha256sum "$APK" | awk '{print $1}')"
           FERRAMENTAS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           echo "apksigner do build-tools $(basename "$FERRAMENTAS")"
-          if ! CERTS="$("$FERRAMENTAS/apksigner" verify --print-certs "$APK")"; then
+          if ! CERTS="$("$FERRAMENTAS/apksigner" verify --verbose --print-certs "$APK")"; then
             printf '%s\n' "$CERTS"; echo '::error title=assinatura::apksigner verify falhou (saída acima)'; exit 1
           fi
-          printf '%s\n' "$CERTS" | node scripts/ci/android-build.mjs certificado
+          printf '%s\n' "$CERTS" | node scripts/ci/android-build.mjs certificado --exigir-v3
           echo "caminho=$APK" >> "$GITHUB_OUTPUT"
 
       - name: resumo do APK

@@ -80,14 +80,23 @@ export function planoDoBuild({ easJson, variante, versao, perfil, versionCode })
   return { perfilEas: p.nome, node: p.node, env: { ...p.env, NOME_BUILD: nome, VERSION_CODE: String(code) }, nome, versionCode: code };
 }
 
+/** Verifica se o apksigner (`--verbose`) confirmou APK Signature Scheme v3 ativo. */
+export function esquemaV3Ativo(saida) {
+  const texto = String(saida ?? '');
+  return /^Verified using v3(?:\.0)? scheme \(APK Signature Scheme v3\):\s*true$/im.test(texto);
+}
+
 /**
  * SHA-256 do certificado de assinatura na saída de `apksigner verify --print-certs` (função pura). Aceita os dois
  * formatos: até o build-tools 36 (`Signer #1 certificate SHA-256 digest: <hex>`) e a partir do 37 (`V2 Signer: ...`,
  * `V3.0 Signer: ...`, um bloco por esquema). Todos os assinantes têm de ter o mesmo certificado; o carimbo de origem
  * (Source Stamp) não é o certificado do app e fica fora. Lança Error com o motivo.
  */
-export function certificadoDoApk(saida, esperado) {
+export function certificadoDoApk(saida, esperado, { exigirV3 = false } = {}) {
   const texto = String(saida ?? '');
+  if (exigirV3 && !esquemaV3Ativo(texto)) {
+    throw new Error('APK sem assinatura v3 ativa (APK Signature Scheme v3)');
+  }
   const linhas = texto
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -106,7 +115,8 @@ export function certificadoDoApk(saida, esperado) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv[2] === 'certificado') {
   const saida = readFileSync(0, 'utf8');
   try {
-    const c = certificadoDoApk(saida, process.env.ESPERADO);
+    const exigirV3 = process.argv.includes('--exigir-v3');
+    const c = certificadoDoApk(saida, process.env.ESPERADO, { exigirV3 });
     for (const l of c.dns) console.log(l);
     console.log(`SHA-256 do certificado: ${c.sha} (${c.conferido})`);
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `sha=${c.sha}\nconferido=${c.conferido}\n`);
