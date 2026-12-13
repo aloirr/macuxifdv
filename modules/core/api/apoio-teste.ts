@@ -116,6 +116,10 @@ export function fabricaEmMemoria(e: EstadoMemoria): FabricaRepositorios {
         descartarSenhaTemporaria: async (id) => {
           Object.assign(meus().find((x) => x.id === id)!, { senha_temporaria_hash: null, senha_temporaria_criada_em: null, senha_temporaria_expira_em: null });
         },
+        tenantAtivo: async () => {
+          const t = [...e.tenants.values()].find((x) => x.id === tenantId);
+          return Boolean(t && t.status === 'ativo');
+        },
         tenantDaSessao: async () => {
           const t = [...e.tenants.values()].find((x) => x.id === tenantId);
           if (t) e.leituraDeExibicao.push(t.codigo);
@@ -138,6 +142,15 @@ export function fabricaEmMemoria(e: EstadoMemoria): FabricaRepositorios {
           const s = [...sessoes()].reverse().find((x) => x.familia_id === familia && x.canal === 'web' && !x.usado_em && !x.revogado_em);
           const maior = Math.max(...sessoes().filter((x) => x.familia_id === familia && x.canal === 'web' && !x.revogado_em).map((x) => x.ultimo_uso_em!.getTime()));
           return s ? { canal: 'web', iniciada_em: s.iniciada_em!, ultimo_uso_em: new Date(maior) } : null;
+        },
+        sessaoDaFamilia: async (familia, usuarioId) => {
+          const s = [...sessoes()].reverse().find((x) => x.familia_id === familia && (!usuarioId || x.usuario_id === usuarioId) && !x.usado_em && !x.revogado_em);
+          if (!s) return null;
+          if (s.canal === 'web') {
+            const maior = Math.max(...sessoes().filter((x) => x.familia_id === familia && x.canal === 'web' && !x.revogado_em).map((x) => x.ultimo_uso_em!.getTime()));
+            return { canal: 'web', iniciada_em: s.iniciada_em!, ultimo_uso_em: new Date(maior) };
+          }
+          return { canal: 'app' };
         },
         marcarUsoDaFamilia: async (familia, agora) => {
           for (const s of sessoes())

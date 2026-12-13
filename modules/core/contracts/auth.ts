@@ -103,7 +103,7 @@ export type RefreshResposta = z.infer<typeof RefreshRespostaSchema>;
 export const RefreshWebRespostaSchema = RefreshRespostaSchema.omit({ refresh_token: true });
 export type RefreshWebResposta = z.infer<typeof RefreshWebRespostaSchema>;
 
-export const LogoutRequestSchema = z.object({ refresh_token: z.string().min(10).max(200) }).strict();
+export const LogoutRequestSchema = z.object({ refresh_token: z.string().min(10).max(200).optional() }).strict();
 
 export const CODIGOS_AUTH = {
   /** 401 — e-mail inexistente, senha errada ou empresa encerrada (mesma resposta e mesmo tempo). */

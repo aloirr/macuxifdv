@@ -119,6 +119,48 @@ describe.skipIf(semBanco())('Core T-0066 × Postgres: consumidores do ERP', () =
       });
     });
 
+    it('RN-INT-04 (1D-01): vendedor recebido já inativo antes de existir nasce inativo sem acesso, desbloqueia cliente ativo vinculado e permite reativação posterior', async () => {
+      await emTransacao(A.tenantId, async (t) => {
+        // 1. Vendedor chega do ERP já inativo (nunca existiu localmente)
+        await t.entregar(
+          'integracao.vendedor.atualizado@1',
+          ev('vendedor', 'V-INAT-1D01', { nome: 'Vendedor Desligado ERP', email: 'desligado@exemplo.invalid', ativo: false, alterado_em: '2026-10-01T10:00:00Z' }, 'inativado'),
+        );
+        const u = await t.q<{ nome: string; perfil: string; senha_hash: string | null; ativo: boolean; acessa_sistema: boolean; email: string }>(
+          "select nome, perfil, senha_hash, ativo, acessa_sistema, email from core.usuario where external_id = 'V-INAT-1D01'",
+        );
+        expect(u).toHaveLength(1);
+        expect(u[0]).toMatchObject({ nome: 'Vendedor Desligado ERP', perfil: 'vendedor', senha_hash: null, ativo: false, acessa_sistema: false });
+        expect(u[0]!.email).toMatch(/@sem-email\.invalid$/);
+
+        // 2. Cliente ativo vinculado a esse vendedor inativo entra em core.cliente e core.carteira sem lançar ReferenciaAusenteErp
+        await t.entregar(
+          'integracao.cliente.atualizado@1',
+          cliente('C-1D01', { vendedor_external_id: 'V-INAT-1D01', razao_social: 'Cliente Vinculado a Inativo' }),
+        );
+        const cli = await t.q<{ id: string; razao_social: string; ativo: boolean }>(
+          "select id, razao_social, ativo from core.cliente where external_id = 'C-1D01' and deleted_at is null",
+        );
+        expect(cli).toHaveLength(1);
+        expect(cli[0]).toMatchObject({ razao_social: 'Cliente Vinculado a Inativo', ativo: true });
+        const cart = await t.q<{ usuario_id: string }>(
+          "select usuario_id from core.carteira where cliente_id = $1 and papel = 'vendedor' and deleted_at is null",
+          [cli[0]!.id],
+        );
+        expect(cart).toHaveLength(1);
+
+        // 3. Reativação posterior do vendedor no ERP atualiza nome, ativo=true e promove e-mail real sem duplicar
+        await t.entregar(
+          'integracao.vendedor.atualizado@1',
+          vendedor('V-INAT-1D01', { nome: 'Vendedor Reativado ERP', email: 'reativado.1d01@exemplo.invalid', alterado_em: '2026-10-02T10:00:00Z' }),
+        );
+        const uReativado = await t.q<{ nome: string; ativo: boolean; acessa_sistema: boolean; email: string }>(
+          "select nome, ativo, acessa_sistema, email from core.usuario where external_id = 'V-INAT-1D01'",
+        );
+        expect(uReativado).toEqual([{ nome: 'Vendedor Reativado ERP', ativo: true, acessa_sistema: false, email: 'reativado.1d01@exemplo.invalid' }]);
+      });
+    });
+
     it('RN-INT-02: sem e-mail ou com e-mail de outro usuário, entra com e-mail provisório (único e válido)', async () => {
       await emTransacao(A.tenantId, async (t) => {
         const existente = (await t.q<{ email: string }>('select email from core.usuario where id = $1', [A.usuarios.admin]))[0]!.email;

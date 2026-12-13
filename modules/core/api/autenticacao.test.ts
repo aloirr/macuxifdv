@@ -43,9 +43,10 @@ describe('RF-CORE-01: login só com e-mail + senha (a empresa vem do e-mail, ADR
     const claims = verificarJwtAcesso(r.access_token, t0, SEGREDO)!;
     expect(claims).toMatchObject({ sub: r.usuario.id, tid: TENANT_A, perfil: 'vendedor' });
     expect(claims.exp - claims.iat).toBe(900);
-    // licença não vai no token (RN-CORE-01); só a versão da sessão (sv, T-0094)
-    expect(Object.keys(claims).sort()).toEqual(['exp', 'iat', 'perfil', 'sub', 'sv', 'tid']);
+    // licença não vai no token (RN-CORE-01); só a versão da sessão (sv, T-0094) e a família (fid, revogação imediata no logout)
+    expect(Object.keys(claims).sort()).toEqual(['exp', 'fid', 'iat', 'perfil', 'sub', 'sv', 'tid']);
     expect(claims.sv).toBe(0);
+    expect(claims.fid).toBe(e.sessoes[0]!.familia_id);
     expect(lerRefresh(r.refresh_token)?.tenantId).toBe(TENANT_A);
   });
 
@@ -228,7 +229,39 @@ describe('RF-CORE-01: refresh rotativo', () => {
     const s = await login();
     await auth.logout(contextoPublico({ refresh_token: s.refresh_token }, banco, relogio));
     expect((await falha(refresh(s.refresh_token))).codigo).toBe(CODIGOS_AUTH.sessao);
+    expect(await auth.autenticar({ authorization: `Bearer ${s.access_token}` }, banco, t0)).toBeNull();
     await expect(auth.logout(contextoPublico({ refresh_token: 'x'.repeat(40) }, banco, relogio))).resolves.toEqual({});
+  });
+
+  it('RF-CORE-01 (2A-04): logout no canal app (via refresh ou via Bearer) invalida o access_token na hora sem derrubar outra sessão do mesmo usuário', async () => {
+    const d1 = '5d000000-0000-4000-8000-000000000101';
+    const d2 = '5d000000-0000-4000-8000-000000000102';
+    const s1 = await login({ dispositivo_id: d1 });
+    const s2 = await login({ dispositivo_id: d2 });
+    expect(await auth.autenticar({ authorization: `Bearer ${s1.access_token}` }, banco, t0)).toMatchObject({ id: s1.usuario.id });
+    expect(await auth.autenticar({ authorization: `Bearer ${s2.access_token}` }, banco, t0)).toMatchObject({ id: s2.usuario.id });
+
+    // Logout da sessão 1 via refresh_token derruba s1 na hora, mas s2 segue ativa
+    await auth.logout(contextoPublico({ refresh_token: s1.refresh_token }, banco, relogio));
+    expect(await auth.autenticar({ authorization: `Bearer ${s1.access_token}` }, banco, t0)).toBeNull();
+    expect((await falha(refresh(s1.refresh_token))).status).toBe(401);
+    expect(await auth.autenticar({ authorization: `Bearer ${s2.access_token}` }, banco, t0)).toMatchObject({ id: s2.usuario.id });
+
+    // Logout da sessão 2 apenas via Bearer JWT (sem refresh_token no corpo) derruba s2 na hora (access e refresh)
+    await auth.logout({ ...contextoPublico({}, banco, relogio), cabecalhos: { authorization: `Bearer ${s2.access_token}` } });
+    expect(await auth.autenticar({ authorization: `Bearer ${s2.access_token}` }, banco, t0)).toBeNull();
+    expect((await falha(refresh(s2.refresh_token))).status).toBe(401);
+  });
+
+  it('RN-PLA-07 / RN-CORE-32 (2A-01): empresa suspensa bloqueia imediatamente autenticar() e refresh() de sessão já emitida', async () => {
+    const s = await login();
+    expect(await auth.autenticar({ authorization: `Bearer ${s.access_token}` }, banco, t0)).toMatchObject({ id: s.usuario.id, tenant_id: TENANT_A });
+    e.tenants.get('alfa')!.status = 'suspenso';
+    expect(await auth.autenticar({ authorization: `Bearer ${s.access_token}` }, banco, t0)).toBeNull();
+    const erro = await falha(refresh(s.refresh_token));
+    expect(erro.status).toBe(401);
+    expect(erro.codigo).toBe(CODIGOS_AUTH.sessao);
+    expect(e.sessoes.every((x) => x.revogado_em !== null)).toBe(true);
   });
 });
 

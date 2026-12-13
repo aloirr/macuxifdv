@@ -74,10 +74,13 @@ export type CanalDaSessao = 'app' | 'web';
 
 /** Início e último uso da família web (ADR 0079 D3); a linha viva é a última da família. */
 export interface SessaoWebDaFamilia {
-  canal: CanalDaSessao;
+  canal: 'web';
   iniciada_em: Date;
   ultimo_uso_em: Date;
 }
+
+/** Linha viva (não usada, não revogada) da família da sessão em qualquer canal (`web` ou `app`). */
+export type FamiliaSessao = SessaoWebDaFamilia | { canal: 'app' };
 
 export interface NovaSessao {
   id: string;
@@ -121,8 +124,12 @@ export interface RepositorioTenant {
   revogarFamilia(familiaId: string, agora: Date): Promise<void>;
   /** ADR 0079 D3: a linha viva (não usada, não revogada) da família web; `null` = sem linha viva ou canal `app`. */
   sessaoWebDaFamilia(familiaId: string): Promise<SessaoWebDaFamilia | null>;
+  /** RF-CORE-01 / ADR 0079: linha viva (não usada, não revogada) da família em qualquer canal (`web` ou `app`). */
+  sessaoDaFamilia(familiaId: string, usuarioId?: string): Promise<FamiliaSessao | null>;
   /** ADR 0079 D3: grava o último uso em todas as linhas web não revogadas da família (nunca antes do início). */
   marcarUsoDaFamilia(familiaId: string, agora: Date): Promise<void>;
+  /** RN-PLA-07 / RN-CORE-32: `true` somente se o tenant da sessão (RLS) existir, não estiver excluído e estiver `ativo`. */
+  tenantAtivo(): Promise<boolean>;
   /** Nome e fuso do tenant DA SESSÃO (RLS), pela transação corrente — sem pedir 2ª conexão ao pool (troca de senha, RN-CORE-34). */
   tenantDaSessao(): Promise<TenantExibicao | null>;
   /** T-0094: senha definitiva nova — limpa a temporária e o prazo, zera tentativas, sobe a `sessao_versao` e revoga TODOS os refresh do usuário. Devolve a versão nova. */
@@ -182,6 +189,10 @@ export function repositorioTenantSql(db: ClienteBanco): RepositorioTenant {
     },
     async gravarTentativas(usuarioId, falhas, bloqueioAte) {
       await db.query('update core.usuario set tentativas_falhas = $2, bloqueio_ate = $3 where id = $1', [usuarioId, falhas, bloqueioAte]);
+    },
+    async tenantAtivo() {
+      const r = await db.query("select 1 from plataforma.tenant where id = plataforma.tenant_atual() and status = 'ativo' and deleted_at is null");
+      return r.rows.length > 0;
     },
     async tenantDaSessao() {
       const r = await db.query<{ id: string; codigo: string; nome: string; fuso: string }>('select id, codigo, nome, fuso from plataforma.tenant_da_sessao()');
@@ -247,6 +258,27 @@ export function repositorioTenantSql(db: ClienteBanco): RepositorioTenant {
       );
       const l = r.rows[0];
       return l ? { canal: 'web', iniciada_em: data(l.iniciada_em) as Date, ultimo_uso_em: data(l.ultimo_uso_em) as Date } : null;
+    },
+    async sessaoDaFamilia(familiaId, usuarioId) {
+      const filtroUsuario = usuarioId ? ' and usuario_id = $2' : '';
+      const params = usuarioId ? [familiaId, usuarioId] : [familiaId];
+      const r = await db.query<Record<string, unknown>>(
+        `select canal, iniciada_em,
+                case when canal = 'web' then
+                  (select max(m.ultimo_uso_em) from core.sessao m
+                    where m.familia_id = $1 and m.canal = 'web' and m.revogado_em is null and m.deleted_at is null)
+                end as ultimo_uso_em
+           from core.sessao
+          where familia_id = $1${filtroUsuario} and usado_em is null and revogado_em is null and deleted_at is null
+          order by created_at desc limit 1`,
+        params,
+      );
+      const l = r.rows[0];
+      if (!l) return null;
+      if (l.canal === 'web') {
+        return { canal: 'web', iniciada_em: data(l.iniciada_em) as Date, ultimo_uso_em: data(l.ultimo_uso_em) as Date };
+      }
+      return { canal: 'app' };
     },
     async marcarUsoDaFamilia(familiaId, agora) {
       await db.query(
