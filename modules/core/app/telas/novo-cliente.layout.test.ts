@@ -48,7 +48,7 @@ describe('tela e folha Novo cliente (APP-UI-01; pré-cadastro RN-CORE-78 e RN-CO
     expect(tela).toContain('limparRascunhoPreCadastro(armazem');
     expect(tela).toContain('salvarPreCadastro(motor');
     expect(tela).toContain("motor.linhas<ParametroSync>('parametro')");
-    expect(tela).toContain('crypto.randomUUID()');
+    expect(tela).toContain('if (!clienteId) setNovoId(rascunho.id)');
   });
 
   it('APP-UI-01: FolhaNovoCliente usa <Folha evitarTeclado rodapeFixo={...}> com botões F12 (Salvar à esquerda, Cancelar à direita) e confirmação de descarte em X/Cancelar/Voltar', () => {
