@@ -13,12 +13,12 @@ import { contaDaSessao } from '@/lib/trocar-senha-shell';
 import { usePlataforma } from '@/state/plataforma';
 
 export default function TrocarSenhaScreen() {
-  const { sessao, offline, trocarMinhaSenhaNoApp } = usePlataforma();
+  const { sessao, ambiente, trocarMinhaSenhaNoApp } = usePlataforma();
   if (!contaDaSessao(sessao)) return <Redirect href={sessao ? '/profile' : '/login'} />;
   return (
     <AcimaDoTeclado>
       <TelaTrocarSenha
-        online={!offline}
+        online={ambiente.online()}
         trocar={trocarMinhaSenhaNoApp}
         aoConcluir={() => {
           guardarAvisoPosLogin(TEXTOS_TROCAR_SENHA.trocada);

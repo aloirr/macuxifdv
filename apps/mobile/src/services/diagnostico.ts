@@ -217,7 +217,7 @@ export async function descartarPrint(id: string): Promise<void> {
 
 export interface PortasDiagnostico {
   api: () => ApiClient;
-  /** Com sinal e com sessão (o modo sem sinal também segura). */
+  /** Sessão aberta para tentar enviar. */
   online: () => boolean;
   dono: () => DonoDiagnostico | null;
   motor: () => MotorSync | null;

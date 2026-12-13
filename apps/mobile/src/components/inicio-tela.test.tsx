@@ -83,7 +83,7 @@ vi.mock('@macuxi/platform-sdk/react', () => ({
   useMotorSync: () => ({ estado: { fila: [], limpezaPendente: sim.limpeza, sincronizado_em: '2026-11-04T20:25:00Z' } }),
 }));
 vi.mock('@/state/plataforma', () => ({
-  usePlataforma: () => ({ sessao: { user: { name: 'Lucas Prado', team_name: 'Equipe Manaus' }, tenant: { fuso: 'America/Manaus' } }, me: null, offline: false }),
+  usePlataforma: () => ({ sessao: { user: { name: 'Lucas Prado', team_name: 'Equipe Manaus' }, tenant: { fuso: 'America/Manaus' } }, me: null }),
 }));
 
 const { default: Inicio } = await import('../app/(tabs)/index');

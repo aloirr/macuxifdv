@@ -72,9 +72,9 @@ function useTecladoAberto() {
  * `TEMPO_SERVIDOR_ABERTURA_MS`. Servidor fora: o login já abre com o aviso de servidor indisponível.
  */
 function useServidorNaAbertura(aoFalhar: (mensagem: string) => void): { conferindo: boolean; barra: boolean } {
-  const { apiUrl, testApiUrl, offline, perfilBuild } = usePlataforma();
+  const { apiUrl, testApiUrl, perfilBuild } = usePlataforma();
   // o que vale é o endereço e o build da abertura: o teste roda uma vez por montagem
-  const inicial = useRef({ conferir: !servidorNaAbertura.conferido && !offline, apiUrl, testApiUrl, perfilBuild, aoFalhar }).current;
+  const inicial = useRef({ conferir: !servidorNaAbertura.conferido, apiUrl, testApiUrl, perfilBuild, aoFalhar }).current;
   const [conferindo, setConferindo] = useState(inicial.conferir);
   const [barra, setBarra] = useState(false);
   useEffect(() => {
@@ -116,7 +116,6 @@ function LoginReal() {
     defaultApiUrl,
     avisoLogin,
     loginComSenha,
-    offline,
     pedirSenha,
     perfilBuild,
     servidorEditavelNoLogin,
@@ -214,7 +213,6 @@ function LoginReal() {
         <TelaCrieSuaSenha
           motivo={atual.motivo}
           email={atual.email}
-          semInternet={offline}
           onSalvar={async (senhaNova) => {
             await trocarSenha({ email: atual.email, senha_atual: atual.senha_atual, senha_nova: senhaNova });
             guardarAvisoPosLogin(AVISO_SENHA_CRIADA);
@@ -230,7 +228,7 @@ function LoginReal() {
     return (
       <AcimaDoTeclado>
         <FaixaDoLogin area={area} />
-        <TelaEsqueciSenha inicial={{ email: etapa.email }} semInternet={offline} onPedir={pedirSenha} onVoltar={(c) => voltarAoLogin(null, c.email)} />
+        <TelaEsqueciSenha inicial={{ email: etapa.email }} onPedir={pedirSenha} onVoltar={(c) => voltarAoLogin(null, c.email)} />
       </AcimaDoTeclado>
     );
   }

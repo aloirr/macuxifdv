@@ -52,7 +52,7 @@ describe('parcial e completa no motor (R-20261115-100000)', () => {
   it('parcial (v1): envia a fila com os que falharam e chama o motor no modo parcial, sem módulos', async () => {
     const { m, chamadas } = motorFalso();
     const atualizarModulos = vi.fn(modulosOk);
-    expect(await rodarSync({ tipo: 'parcial' }, m, { modo: 'v1', offline: false, atualizarModulos })).toBe(
+    expect(await rodarSync({ tipo: 'parcial' }, m, { modo: 'v1', atualizarModulos })).toBe(
       true,
     );
     expect(chamadas).toEqual(['enviar+falhos', 'sincronizar:parcial']);
@@ -65,7 +65,7 @@ describe('parcial e completa no motor (R-20261115-100000)', () => {
     const atualizarModulos = vi.fn(async () => {
       chamadas.push('modulos');
     });
-    expect(await rodarSync({ tipo: 'completa' }, m, { modo: 'v1', offline: false, atualizarModulos })).toBe(
+    expect(await rodarSync({ tipo: 'completa' }, m, { modo: 'v1', atualizarModulos })).toBe(
       true,
     );
     expect(chamadas).toEqual(['enviar+falhos', 'modulos', 'sincronizar:completa']);
@@ -74,7 +74,7 @@ describe('parcial e completa no motor (R-20261115-100000)', () => {
   it('completa sem rede nos módulos: segue para o sincronizar (o motor registra o erro)', async () => {
     const { m, chamadas } = motorFalso(false);
     const atualizarModulos = () => Promise.reject(new Error('sem rede'));
-    expect(await rodarSync({ tipo: 'completa' }, m, { modo: 'v1', offline: false, atualizarModulos })).toBe(
+    expect(await rodarSync({ tipo: 'completa' }, m, { modo: 'v1', atualizarModulos })).toBe(
       false,
     );
     expect(chamadas).toEqual(['enviar+falhos', 'sincronizar:completa']);
@@ -82,10 +82,9 @@ describe('parcial e completa no motor (R-20261115-100000)', () => {
 
   it('leve (automática e aviso): novidades, como antes', async () => {
     const { m, chamadas } = motorFalso();
-    await rodarSync({ tipo: 'leve' }, m, { modo: 'v1', offline: false, atualizarModulos: modulosOk });
+    await rodarSync({ tipo: 'leve' }, m, { modo: 'v1', atualizarModulos: modulosOk });
     await rodarSync({ tipo: 'leve', entidades: ['pedido'] }, m, {
       modo: 'v1',
-      offline: false,
       atualizarModulos: modulosOk,
     });
     expect(chamadas).toEqual(['novidades', 'novidades:pedido']);
@@ -93,15 +92,17 @@ describe('parcial e completa no motor (R-20261115-100000)', () => {
 
   it('demonstração: a parcial continua sendo a completa de antes (a Fase M não tem novidades)', async () => {
     const { m, chamadas } = motorFalso();
-    await rodarSync({ tipo: 'parcial' }, m, { modo: 'demo', offline: false, atualizarModulos: modulosOk });
+    await rodarSync({ tipo: 'parcial' }, m, { modo: 'demo', atualizarModulos: modulosOk });
     expect(chamadas).toEqual(['enviar+falhos', 'sincronizar']);
   });
 
-  it('modo sem sinal: só o sincronizar (o motor registra a falta de sinal), como antes', async () => {
-    const { m, chamadas } = motorFalso(false);
-    await rodarSync({ tipo: 'parcial' }, m, { modo: 'v1', offline: true, atualizarModulos: modulosOk });
-    await rodarSync({ tipo: 'completa' }, m, { modo: 'v1', offline: true, atualizarModulos: modulosOk });
-    expect(chamadas).toEqual(['sincronizar', 'sincronizar']);
+  it('falha de rede não muda o tipo de sincronização da tentativa seguinte', async () => {
+    const { m, chamadas } = motorFalso();
+    vi.mocked(m.sincronizar).mockResolvedValueOnce(false);
+    const contexto = { modo: 'v1', atualizarModulos: modulosOk };
+    expect(await rodarSync({ tipo: 'parcial' }, m, contexto)).toBe(false);
+    expect(await rodarSync({ tipo: 'leve' }, m, contexto)).toBe(true);
+    expect(chamadas).toEqual(['enviar+falhos', 'novidades']);
   });
 });
 
@@ -134,7 +135,6 @@ describe('uma sincronização por vez', () => {
     });
     const completa = rodarSync({ tipo: 'completa' }, m, {
       modo: 'v1',
-      offline: false,
       atualizarModulos,
       emCurso: parcial,
     });

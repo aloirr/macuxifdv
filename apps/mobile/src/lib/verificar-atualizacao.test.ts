@@ -48,7 +48,7 @@ describe('verificarAtualizacao (item 19)', () => {
     }
   });
 
-  it('sem rede ou modo sem sinal: mensagem curta para tentar de novo com internet', async () => {
+  it('sem rede: mensagem curta para tentar de novo com internet', async () => {
     const r = await verificarAtualizacao(
       httpQue(() => {
         throw new ErroSemConexao();

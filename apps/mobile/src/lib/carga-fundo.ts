@@ -58,7 +58,6 @@ export function indicadorDaCargaFundo(
   estado: Pick<EstadoMotorSync, 'pendentes' | 'sincronizando' | 'erro' | 'sincronizado_em' | 'progresso' | 'carga'>,
   progresso: Pick<ProgressoEntrada, 'atual' | 'etapas'>,
   perfil: string | null | undefined,
-  offline: boolean,
 ): IndicadorDaCarga | null {
   if (!cargaEmFundo(estado)) return null;
   const ultima: EtapaEntrada | undefined = progresso.etapas.at(-1);
@@ -68,7 +67,7 @@ export function indicadorDaCargaFundo(
   return {
     etapa: NOME_CURTO[etapa.id] ?? etapa.nome,
     percentual: percentualDaCarga(estado, 'carregando'),
-    semSinal: offline || (!estado.sincronizando && erroDeSinal(estado.erro, false)),
+    semSinal: !estado.sincronizando && erroDeSinal(estado.erro),
   };
 }
 

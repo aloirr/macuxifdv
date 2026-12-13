@@ -285,7 +285,6 @@ async function passadaUnica(): Promise<ResultadoSegundoPlano> {
   const corte = criarCorteDaPassada();
   return executarTarefaSegundoPlano({
     agora: () => Date.now(),
-    modoSemSinal: async () => Boolean(await readJson<boolean>(keys.offline)),
     motorDoApp: () => appAberto?.motor ?? null,
     usuarioDaSessao,
     // uma abertura do armazenamento por passada (o reserva no AsyncStorage não fica guardado no SDK)

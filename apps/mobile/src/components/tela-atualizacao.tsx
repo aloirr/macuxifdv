@@ -27,13 +27,13 @@ import { usePlataforma } from '@/state/plataforma';
 
 /**
  * Estado do portão na tela: entra ao montar (conta e envia sozinho), reconta quando a fila do motor muda por fora e entra de
- * novo quando a sessão, o motor ou a chave do modo sem sinal mudam (login concluído, modo desligado no Perfil).
+ * novo quando a sessão ou o motor muda.
  */
 export function useEstadoPortao(portao: PortaoAtualizacao): EstadoPortao {
   const [estado, setEstado] = useState(portao.estado());
   const { estado: motor } = useMotorSync();
-  const { offline, sessao, motor: motorAberto } = usePlataforma();
-  const gatilho = `${offline}|${sessao?.user.id ?? ''}|${motorAberto !== null}`;
+  const { sessao, motor: motorAberto } = usePlataforma();
+  const gatilho = `${sessao?.user.id ?? ''}|${motorAberto !== null}`;
   useEffect(() => portao.assinar(setEstado), [portao]);
   useEffect(() => {
     void portao.entrar().catch(() => undefined);
@@ -74,7 +74,6 @@ export function BlocoAtualizacao({
     const acao = tela.principal.acao;
     if (acao === 'enviar') void portao.enviarAgora();
     else if (acao === 'baixar') void portao.baixar();
-    else if (acao === 'desligar_modo_sem_sinal') void portao.desligarModoSemSinal().catch(() => undefined);
     else aoAbrir(acao);
   };
   const linha = tela.linha;

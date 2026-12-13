@@ -22,7 +22,7 @@ import { versaoValida } from './nome-build';
 export type ResultadoVerificacao =
   | { tipo: 'nova'; versao: string }
   | { tipo: 'atual' }
-  /** Sem rede ou modo sem sinal: dá para tentar de novo com internet. */
+  /** Sem rede: dá para tentar de novo com internet. */
   | { tipo: 'sem_sinal' }
   /** 404 `SEM_VERSAO`, erro do servidor, resposta fora do contrato ou versão do app ilegível. */
   | { tipo: 'indisponivel' };

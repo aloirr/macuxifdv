@@ -10,12 +10,12 @@ import { contaDaSessao } from '@/lib/trocar-senha-shell';
 import { usePlataforma } from '@/state/plataforma';
 
 export default function EsqueciSenhaScreen() {
-  const { sessao, offline, pedirSenha } = usePlataforma();
+  const { sessao, pedirSenha } = usePlataforma();
   const conta = contaDaSessao(sessao);
   if (!conta) return <Redirect href={sessao ? '/profile' : '/login'} />;
   return (
     <AcimaDoTeclado>
-      <TelaEsqueciSenha dentroDoApp={conta} semInternet={offline} onPedir={pedirSenha} />
+      <TelaEsqueciSenha dentroDoApp={conta} onPedir={pedirSenha} />
     </AcimaDoTeclado>
   );
 }

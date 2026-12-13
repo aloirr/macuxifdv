@@ -128,7 +128,6 @@ const sim = vi.hoisted(() => ({
   perfil: 'vendedor' as Perfil,
   variante: 'campo' as 'campo' | 'gestao',
   modulos: [] as ModuloId[],
-  offline: false,
   sincronizacoes: 0,
   ultimoInicio: null as number | null,
   params: {} as { detalhe?: string },
@@ -156,10 +155,8 @@ vi.mock('@/state/plataforma', () => ({
     perfil: sim.perfil,
     variante: sim.variante,
     modulosAtivos: sim.modulos,
-    offline: sim.offline,
     sincronizar: () => Promise.resolve(true),
     sincronizarSeNecessario,
-    setOffline: () => Promise.resolve(),
     logout: () => Promise.resolve(),
     empresa: sim.empresa,
   }),
@@ -200,7 +197,6 @@ beforeEach(() => {
   sim.perfil = 'vendedor';
   sim.variante = 'campo';
   sim.modulos = TODOS;
-  sim.offline = false;
   sim.sincronizacoes = 0;
   sim.ultimoInicio = null;
   sim.params = {};
@@ -358,16 +354,14 @@ describe('Carga na tela de entrada — parou (T-0172)', () => {
     expect(redireciona(html)).toBe(false);
   });
 
-  it('sem sinal: "Sem internet"; no modo sem sinal, oferece desligá-lo', () => {
+  it('sem sinal: "Sem internet" e nova tentativa sem chave manual', () => {
     sim.estado = { ...ESTADO_INICIAL, erro: 'Sem sinal: a sincronização fica para quando a conexão voltar.' };
     const semSinal = montar();
     expect(texto(semSinal)).toContain('Sem internet');
     expect(semSinal).toContain('entrada-etapa-1-parou');
     expect(semSinal).not.toContain('desligar-sem-sinal');
-    sim.offline = true;
-    const modo = montar();
-    expect(modo).toContain('data-testid="desligar-sem-sinal"');
-    expect(modo).toContain('data-testid="tentar-de-novo"');
+    expect(semSinal).toContain('data-testid="tentar-de-novo"');
+    expect(texto(semSinal)).not.toContain('Desligar');
   });
 });
 

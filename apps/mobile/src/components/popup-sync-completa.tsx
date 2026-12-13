@@ -40,7 +40,7 @@ export function PopupSyncCompleta({
   aoTentarDeNovo: () => void;
   aoFechar: () => void;
 }) {
-  const { sessao, perfil, modulosAtivos, variante, offline } = usePlataforma();
+  const { sessao, perfil, modulosAtivos, variante } = usePlataforma();
   const { estado } = useMotorSync();
   const reduzir = useReduzirMovimento();
   // RN-CORE-48: a etapa mostrada nunca volta dentro da mesma rodada
@@ -49,7 +49,7 @@ export function PopupSyncCompleta({
   const progresso = lembrar(`${sessao?.user.id ?? ''}|${rodada}`, (anterior) =>
     progressoDaEntrada({ perfil, modulos: modulosAtivos, carga: estado.carga, ...e, anterior }),
   );
-  const d = desenhoPopupCompleta(fase, progresso, erroDeSinal(estado.erro, offline));
+  const d = desenhoPopupCompleta(fase, progresso, erroDeSinal(estado.erro));
   return (
     <>
       {telaAcesaNaCompleta(fase) ? <TelaAcesa /> : null}

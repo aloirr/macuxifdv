@@ -13,7 +13,7 @@ import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 
 import { VisorDeFoto } from '@/components/visor-foto';
-import { TEXTO_FOTO_INDISPONIVEL, TEXTO_SEM_SINAL_FOTO } from '@/lib/foto-pdv';
+import { TEXTO_FOTO_INDISPONIVEL } from '@/lib/foto-pdv';
 import { criarResolvedorDoVisor, pedidoDoVisor, type EstadoVisor } from '@/lib/visor-foto';
 import { carregarFotoPdv } from '@/services/foto-pdv';
 import { usePlataforma } from '@/state/plataforma';
@@ -21,11 +21,11 @@ import { usePlataforma } from '@/state/plataforma';
 export default function TelaVisorDeFoto() {
   const params = useLocalSearchParams<Record<string, string | string[]>>();
   const pedido = pedidoDoVisor(params);
-  const { sessao, offline } = usePlataforma();
+  const { sessao, ambiente } = usePlataforma();
   const { motor } = useMotorSync();
   const [aviso, setAviso] = useState<string | null>(null);
   const [trocando, setTrocando] = useState(false);
-  const online = !offline;
+  const online = ambiente.online();
   const [estado, setEstado] = useState<EstadoVisor>({ tipo: 'carregando' });
   const arquivo = pedido?.arquivo_id ?? null;
   const galeria = pedido?.galeria ?? null;
@@ -57,8 +57,7 @@ export default function TelaVisorDeFoto() {
     return () => {
       vivo = false;
     };
-    // `online` fora das dependências: o sinal vale no momento de abrir (a carga do arquivo também o lê na hora)
-  }, [arquivo, uri, resolver]);
+  }, [arquivo, uri, resolver, online]);
 
   if (!sessao) return <Redirect href="/login" />;
   if (!pedido) return <Redirect href="/" />;
@@ -78,7 +77,7 @@ export default function TelaVisorDeFoto() {
           });
         }
       : undefined;
-  const falhou = () => setEstado({ tipo: 'erro', mensagem: online ? TEXTO_FOTO_INDISPONIVEL : TEXTO_SEM_SINAL_FOTO });
+  const falhou = () => setEstado({ tipo: 'erro', mensagem: TEXTO_FOTO_INDISPONIVEL });
 
   return (
     <VisorDeFoto

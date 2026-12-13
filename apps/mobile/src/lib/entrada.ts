@@ -210,9 +210,9 @@ export function rotuloDaBarra(p: Pick<ProgressoEntrada, 'atual' | 'total' | 'pro
   return p.pronta ? ROTULO_PRONTO : `Etapa ${p.atual.numero} de ${p.total} · ${p.atual.nome}`;
 }
 
-/** O erro da carga é falta de sinal (modo sem sinal ligado ou a mensagem do motor/SDK sem conexão)? */
-export function erroDeSinal(erro: string | null, offline: boolean): boolean {
-  return offline || (erro !== null && /sem sinal|sem conex|network request failed/i.test(erro));
+/** O erro da carga é falta de sinal (mensagem do motor/SDK sem conexão)? */
+export function erroDeSinal(erro: string | null): boolean {
+  return erro !== null && /sem sinal|sem conex|network request failed/i.test(erro);
 }
 
 /**
