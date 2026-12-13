@@ -16,7 +16,7 @@ import type { LimiteDesconto } from '@macuxi/core/contracts';
 import { ESCALA_QUANTIDADE, somarQuantidades, totalDaLinhaCents } from '@macuxi/comum/quantidade';
 import { CODIGO_FRACAO_INVALIDA } from '@macuxi/platform-sdk';
 import { exigirQuantidade, MENSAGEM_FRACAO_INVALIDA_PEDIDO } from './quantidade';
-import { permilDoDescontoExibido, precoDoItem, totaisDoPedido, validarAcrescimoOuDesconto, itemRespeitaPrecoMinimo, mensagemAcimaDoMaximo, MSG_DESCONTO_E_ACRESCIMO, type AjusteItem } from './preco-pedido';
+import { ajusteDePct, permilDoDescontoExibido, precoDoItem, precoUnitarioFinal, totaisDoPedido, validarAcrescimoOuDesconto, itemRespeitaPrecoMinimo, mensagemAcimaDoMaximo, MSG_DESCONTO_E_ACRESCIMO, type AjusteItem } from './preco-pedido';
 
 // ---------- vocabulário ----------
 /** Níveis de alçada (RN-VEN-10); iguais aos `NivelAprovacao` do Gestor. */
@@ -788,6 +788,8 @@ export interface PedidoAprovadoEntrada {
     quantidade: number;
     /** preço de tabela da unidade VENDIDA (CX = UN × fator) */
     preco_tabela_cents: number;
+    /** preço unitário da unidade VENDIDA após ajuste do item e antes do rateio de cabeçalho (`vendedor.pedido_item.preco_unitario_cents`) */
+    preco_unitario_item_cents?: number;
     total_cents: number;
     unidade?: string | null;
     fator?: number;
@@ -800,13 +802,16 @@ export interface PedidoAprovadoEntrada {
   /** desconto/acréscimo do pedido */
   desconto_pct?: number;
   acrescimo_pct?: number;
+  /** desconto/acréscimo do cabeçalho em centavos (opcional; quando omitido, derivado do subtotal dos itens vs total) */
+  desconto_valor_cents?: number;
+  acrescimo_valor_cents?: number;
   frete?: FreteEvento | null;
   endereco_entrega?: EnderecoEvento | null;
   /** T-0149 (RN-CORE-39, aditivo): retrato da filial do pedido */
   filial?: PedidoAprovadoEvento['filial'];
 }
 
-export interface PedidoAprovadoPayload extends Omit<PedidoAprovadoEntrada, 'itens'> {
+export interface PedidoAprovadoPayload extends Omit<PedidoAprovadoEntrada, 'itens' | 'desconto_valor_cents' | 'acrescimo_valor_cents'> {
   itens: Array<{
     sequencia: number;
     produto_external_id: string | null;
@@ -823,28 +828,58 @@ export interface PedidoAprovadoPayload extends Omit<PedidoAprovadoEntrada, 'iten
     acrescimo_cents?: number;
     aplicacao?: string | null;
   }>;
+  /** desconto e acréscimo do cabeçalho em centavos (sem duplicar nos itens) */
+  desconto_cents?: number;
+  acrescimo_cents?: number;
   desconto_total_cents: number;
   acrescimo_total_cents?: number;
   total_cents: number;
 }
 
 /**
- * Payload de `vendedor.pedido.aprovado@1` (RN-INT-08): sequência 1..n igual à do `PedidoParaErp`; desconto = tabela − final,
- * acréscimo = final − tabela (por item, na medida vendida). `preco_unitario_cents` é por unidade BASE (o Conector 1.2.x
- * grava quantidade × preço certo), igual à tabela da UN quando a venda é em UN.
+ * Payload de `vendedor.pedido.aprovado@1` (RN-INT-08, 2B-00): sequência 1..n igual à do `PedidoParaErp`.
+ * Cada item leva apenas o seu próprio desconto/acréscimo de item (sem rateio de cabeçalho) para evitar
+ * dupla aplicação no ERP: `sum(bruto_i - item.desconto_cents + item.acrescimo_cents) - desconto_cabecalho + acrescimo_cabecalho === total_cents`.
+ * `preco_unitario_cents` é por unidade BASE (o Conector 1.2.x grava quantidade × preço certo), igual à tabela da UN quando a venda é em UN.
  */
 export function montarPedidoAprovado(e: PedidoAprovadoEntrada): PedidoAprovadoPayload {
+  const temAjusteCabecalho =
+    (e.desconto_pct ?? 0) > 0 ||
+    (e.acrescimo_pct ?? 0) > 0 ||
+    (e.desconto_valor_cents ?? 0) > 0 ||
+    (e.acrescimo_valor_cents ?? 0) > 0;
   const novo = e.acrescimo_pct !== undefined || e.itens.some((i) => i.fator !== undefined || i.unidade !== undefined || i.quantidade_venda !== undefined || i.acrescimo_pct !== undefined);
+  let subtotalItens = 0;
+  let totalPedido = 0;
+  let descontoItensTotal = 0;
+  let acrescimoItensTotal = 0;
+
   const itens = e.itens.map((i, idx) => {
     const fator = i.fator ?? 1;
     const venda = i.quantidade_venda ?? Math.round((i.quantidade / fator) * ESCALA_QUANTIDADE) / ESCALA_QUANTIDADE;
     const tabelaLinha = totalDaLinhaCents(i.preco_tabela_cents, venda);
+    const subtotalItem =
+      i.preco_unitario_item_cents !== undefined
+        ? totalDaLinhaCents(i.preco_unitario_item_cents, venda)
+        : temAjusteCabecalho
+          ? totalDaLinhaCents(
+              precoUnitarioFinal(i.preco_tabela_cents, ajusteDePct({ desconto_pct: i.desconto_pct ?? 0, acrescimo_pct: i.acrescimo_pct ?? 0 })),
+              venda,
+            )
+          : i.total_cents;
+    const descontoItem = Math.max(0, tabelaLinha - subtotalItem);
+    const acrescimoItem = Math.max(0, subtotalItem - tabelaLinha);
+    subtotalItens += subtotalItem;
+    totalPedido += i.total_cents;
+    descontoItensTotal += descontoItem;
+    acrescimoItensTotal += acrescimoItem;
+
     const base = {
       sequencia: idx + 1,
       produto_external_id: i.produto_external_id,
       quantidade: i.quantidade,
       preco_unitario_cents: fator > 1 ? Math.round(i.preco_tabela_cents / fator) : i.preco_tabela_cents,
-      desconto_cents: Math.max(0, tabelaLinha - i.total_cents),
+      desconto_cents: descontoItem,
       total_cents: i.total_cents,
     };
     if (!novo) return base;
@@ -856,19 +891,26 @@ export function montarPedidoAprovado(e: PedidoAprovadoEntrada): PedidoAprovadoPa
       preco_tabela_cents: i.preco_tabela_cents,
       ...(i.desconto_pct !== undefined ? { desconto_pct: i.desconto_pct } : {}),
       ...(i.acrescimo_pct !== undefined ? { acrescimo_pct: i.acrescimo_pct } : {}),
-      acrescimo_cents: Math.max(0, i.total_cents - tabelaLinha),
+      acrescimo_cents: acrescimoItem,
       ...(i.aplicacao ? { aplicacao: i.aplicacao } : {}),
     };
   });
-  const { itens: _itens, ...resto } = e;
+  const { itens: _itens, desconto_valor_cents: _dvc, acrescimo_valor_cents: _avc, ...resto } = e;
   void _itens;
-  const acrescimoTotal = itens.reduce((s, i) => s + ('acrescimo_cents' in i ? (i.acrescimo_cents ?? 0) : 0), 0);
+  void _dvc;
+  void _avc;
+  const diferencaCabecalho = totalPedido - subtotalItens;
+  const descontoCabecalho = Math.max(0, -diferencaCabecalho);
+  const acrescimoCabecalho = Math.max(0, diferencaCabecalho);
+  const descontoTotal = descontoItensTotal + descontoCabecalho;
+  const acrescimoTotal = acrescimoItensTotal + acrescimoCabecalho;
   return {
     ...resto,
     itens,
-    desconto_total_cents: itens.reduce((s, i) => s + i.desconto_cents, 0),
-    ...(novo ? { acrescimo_total_cents: acrescimoTotal } : {}),
-    total_cents: itens.reduce((s, i) => s + i.total_cents, 0),
+    ...(novo || temAjusteCabecalho ? { desconto_cents: descontoCabecalho, acrescimo_cents: acrescimoCabecalho } : {}),
+    desconto_total_cents: descontoTotal,
+    ...(novo || acrescimoTotal > 0 ? { acrescimo_total_cents: acrescimoTotal } : {}),
+    total_cents: totalPedido,
   };
 }
 

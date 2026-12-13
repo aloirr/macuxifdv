@@ -59,7 +59,7 @@ describe.skipIf(semBanco())('Vendedor × Postgres: novo pedido de distribuidora 
 
   const PRECOS = (): Record<string, number> => ({ [prod1]: 1_000, [prod2]: 5_000 });
 
-  function contexto(u: UsuarioAutenticado, o: { carteira?: ReadonlySet<string> | 'tenant'; parametros?: Record<string, unknown>; registro?: Registro } = {}) {
+  function contexto(u: UsuarioAutenticado, o: { carteira?: ReadonlySet<string> | 'tenant'; parametros?: Record<string, unknown>; registro?: Registro; precos?: Record<string, number> } = {}) {
     const registro: Registro = o.registro ?? { eventos: [], auditoria: [] };
     const base = {
       usuario: { ...u, modulos: ['core', 'catalogo', 'vendedor'] },
@@ -106,7 +106,8 @@ describe.skipIf(semBanco())('Vendedor × Postgres: novo pedido de distribuidora 
               }
               if (def.nome === CONSULTA_PRECOS_CLIENTE.nome) {
                 const ent = CONSULTA_PRECOS_CLIENTE.entrada.parse(entrada);
-                return { tabela_preco_id: id(39), itens: ent.produto_ids.map((p) => ({ produto_id: p, preco_cents: PRECOS()[p] ?? null, motivo_sem_preco: null })) };
+                const mapaPrecos = o.precos ?? PRECOS();
+                return { tabela_preco_id: id(39), itens: ent.produto_ids.map((p) => ({ produto_id: p, preco_cents: mapaPrecos[p] ?? null, motivo_sem_preco: null })) };
               }
               if (def.nome === 'catalogo.estoque_filial@1') return { itens: [] }; // Catálogo sem saldo: estoque não controlado
               if (def.nome === 'core.financeiro_cliente@1') return { financeiro: { limite_cents: 100_000_000, saldo_aberto_cents: 0, credito_disponivel_erp_cents: null, bloqueado: false, motivo_bloqueio: null, vencidos_qtd: 0, vencidos_cents: 0, maior_atraso_dias: 0, atualizado_erp_em: null } }; // RN-VEN-12: crédito folgado (T-0184)
@@ -233,7 +234,106 @@ describe.skipIf(semBanco())('Vendedor × Postgres: novo pedido de distribuidora 
       expect(Number(p.desconto_efetivo_pct)).toBeCloseTo(-11.83, 2);
       expect(Number(it[0].acrescimo_pct)).toBe(10);
       const ev = registro.eventos.find((e) => e.nome === 'vendedor.pedido.aprovado@1')!.payload as Record<string, unknown>;
-      expect(ev).toMatchObject({ acrescimo_pct: 10, acrescimo_total_cents: 710 });
+      expect(ev).toMatchObject({ acrescimo_pct: 10, acrescimo_cents: 610, acrescimo_total_cents: 710 });
+      expect((ev.itens as Array<Record<string, unknown>>).map((x) => x.acrescimo_cents)).toEqual([100, 0]);
+    });
+
+    it('RN-VEN-02 / RN-INT-08 (2B-00): desconto 3% no item 1 + desconto 2% no cabeçalho = 38317 no PG16 e no evento aprovado@1 sem dupla contagem', async () => {
+      const { ctx, registro } = contexto(vendedor1, {
+        carteira: new Set([A.clientes.c1]),
+        precos: { [prod1]: 15_000, [prod2]: 3_333 },
+      });
+      const [r] = await receber(
+        ctx,
+        push(id(24), {
+          discount_pct: 2,
+          items: [
+            { product_id: prod1, quantity: 2, desconto_pct: 3 },
+            { product_id: prod2, quantity: 3 },
+          ],
+        }),
+      );
+      expect(r).toMatchObject({ status: 'aceito' });
+      const { p, it } = await lerPedido(id(24));
+      expect(p).toMatchObject({ status: 'approved' });
+      expect(Number(p.total_cents)).toBe(38_317);
+      expect(Number(p.desconto_pct)).toBe(2);
+      expect(Number(p.desconto_valor_cents)).toBe(782);
+      expect(it.map((x) => Number(x.preco_unitario_cents))).toEqual([14_550, 3_333]);
+      expect(it.map((x) => Number(x.total_cents))).toEqual([28_518, 9_799]);
+
+      const ev = registro.eventos.find((e) => e.nome === 'vendedor.pedido.aprovado@1')!.payload as {
+        desconto_pct: number;
+        acrescimo_pct: number;
+        desconto_cents: number;
+        acrescimo_cents: number;
+        desconto_total_cents: number;
+        acrescimo_total_cents: number;
+        total_cents: number;
+        itens: Array<{ quantidade: number; preco_unitario_cents: number; desconto_cents: number; acrescimo_cents: number; total_cents: number }>;
+      };
+      expect(ev.itens[0]).toMatchObject({ quantidade: 2, preco_unitario_cents: 15_000, desconto_cents: 900, acrescimo_cents: 0, total_cents: 28_518 });
+      expect(ev.itens[1]).toMatchObject({ quantidade: 3, preco_unitario_cents: 3_333, desconto_cents: 0, acrescimo_cents: 0, total_cents: 9_799 });
+      expect(ev).toMatchObject({
+        desconto_pct: 2,
+        acrescimo_pct: 0,
+        desconto_cents: 782,
+        acrescimo_cents: 0,
+        desconto_total_cents: 1_682,
+        acrescimo_total_cents: 0,
+        total_cents: 38_317,
+      });
+      const subtotalItens = ev.itens.reduce((s, x) => s + x.quantidade * x.preco_unitario_cents - x.desconto_cents + x.acrescimo_cents, 0);
+      expect(subtotalItens - ev.desconto_cents + ev.acrescimo_cents).toBe(38_317);
+    });
+
+    it('RN-VEN-02 / RN-INT-08 (2B-00): desconto 3% no item 1 + acréscimo 2% no cabeçalho = 39881 no PG16 e no evento aprovado@1 sem dupla contagem', async () => {
+      const { ctx, registro } = contexto(vendedor1, {
+        carteira: new Set([A.clientes.c1]),
+        precos: { [prod1]: 15_000, [prod2]: 3_333 },
+      });
+      const [r] = await receber(
+        ctx,
+        push(id(25), {
+          acrescimo_pct: 2,
+          items: [
+            { product_id: prod1, quantity: 2, desconto_pct: 3 },
+            { product_id: prod2, quantity: 3 },
+          ],
+        }),
+      );
+      expect(r).toMatchObject({ status: 'aceito' });
+      const { p, it } = await lerPedido(id(25));
+      expect(p).toMatchObject({ status: 'approved' });
+      expect(Number(p.total_cents)).toBe(39_881);
+      expect(Number(p.acrescimo_pct)).toBe(2);
+      expect(Number(p.acrescimo_valor_cents)).toBe(782);
+      expect(it.map((x) => Number(x.preco_unitario_cents))).toEqual([14_550, 3_333]);
+      expect(it.map((x) => Number(x.total_cents))).toEqual([29_682, 10_199]);
+
+      const ev = registro.eventos.find((e) => e.nome === 'vendedor.pedido.aprovado@1')!.payload as {
+        desconto_pct: number;
+        acrescimo_pct: number;
+        desconto_cents: number;
+        acrescimo_cents: number;
+        desconto_total_cents: number;
+        acrescimo_total_cents: number;
+        total_cents: number;
+        itens: Array<{ quantidade: number; preco_unitario_cents: number; desconto_cents: number; acrescimo_cents: number; total_cents: number }>;
+      };
+      expect(ev.itens[0]).toMatchObject({ quantidade: 2, preco_unitario_cents: 15_000, desconto_cents: 900, acrescimo_cents: 0, total_cents: 29_682 });
+      expect(ev.itens[1]).toMatchObject({ quantidade: 3, preco_unitario_cents: 3_333, desconto_cents: 0, acrescimo_cents: 0, total_cents: 10_199 });
+      expect(ev).toMatchObject({
+        desconto_pct: 0,
+        acrescimo_pct: 2,
+        desconto_cents: 0,
+        acrescimo_cents: 782,
+        desconto_total_cents: 900,
+        acrescimo_total_cents: 782,
+        total_cents: 39_881,
+      });
+      const subtotalItens = ev.itens.reduce((s, x) => s + x.quantidade * x.preco_unitario_cents - x.desconto_cents + x.acrescimo_cents, 0);
+      expect(subtotalItens - ev.desconto_cents + ev.acrescimo_cents).toBe(39_881);
     });
 
     it('RN-VEN-02: desconto e acréscimo juntos (no pedido ou no item) são recusados: desconto_e_acrescimo', async () => {
