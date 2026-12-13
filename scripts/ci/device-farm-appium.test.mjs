@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { EventEmitter } from 'node:events';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -34,6 +35,7 @@ function simular(variante, { alerta = false, autenticar = false, falha = '', pac
     dispensarNotificacoes: async () => false,
     abrir: async (_, __, auto) => sessoes.push(auto), fechar: async () => sessoes.push('fim'),
     procurar: async id => {
+      if (id === 'servidor-exposto') return false;
       if (id.startsWith('texto:')) return alerta;
       if (id === 'aviso-localizacao-agora-nao') return variante === 'campo';
       return id !== 'tab-catalogo-catalogo';
@@ -44,7 +46,7 @@ function simular(variante, { alerta = false, autenticar = false, falha = '', pac
     preencher: async id => cliques.push(id),
   };
   const executar = () => dirigir(d, config, nome => capturas.push(nome), relatorio);
-  return { executar, relatorio, capturas, cliques, sessoes, d };
+  return { executar, relatorio, capturas, cliques, sessoes, d, config };
 }
 
 test('primeira abertura resolve a notificação antes do aviso de localização e mantém as duas sessões', async () => {
@@ -165,4 +167,81 @@ test('saúde do host é independente do app e não registra o corpo da resposta'
   assert.equal(r.http, 503);
   assert.doesNotMatch(JSON.stringify(r), /privado/);
   assert.equal((await saude(async () => { throw new Error('rede'); })).http, null);
+});
+
+test('uma única consulta W3C cobre o cartão, os controles antigos e o endereço em texto', async () => {
+  const chamadas = [];
+  const d = appium(async (url, o) => {
+    chamadas.push([url, JSON.parse(o.body)]);
+    return Response.json({ value: url.endsWith('/session') ? { sessionId: 'id' } : [] });
+  });
+  await d.abrir('app.apk', 'id', true);
+  await d.procurar('servidor-exposto');
+  assert.equal(chamadas.length, 2);
+  assert.match(chamadas[1][0], /\/elements$/);
+  for (const item of ['login.alterar-servidor', 'login.servidor-', 'profile-server', 'Alterar servidor', 'Testar e salvar', 'https://'])
+    assert.ok(chamadas[1][1].value.includes(item), item);
+});
+
+for (const variante of ['campo', 'gestao']) {
+  test(variante + ' interrompe antes de abrir, gravar ou autenticar se o login expuser servidor', async () => {
+    const s = simular(variante, { autenticar: true });
+    const procurar = s.d.procurar;
+    s.d.procurar = id => id === 'servidor-exposto' || procurar(id);
+    await assert.rejects(s.executar(), /servidor-exposto/);
+    assert.equal(s.relatorio.servidorExposto, 'login');
+    assert.ok(!s.cliques.some(id => id.startsWith('login.')));
+    assert.ok(!s.capturas.some(n => n.includes('login') || n === 'falha.png'));
+  });
+
+  test(variante + ' recusa endereço no Perfil e após rolagem sem salvar o quadro', async () => {
+    const s = simular(variante, { autenticar: true });
+    s.config.observarPermissoes = false;
+    s.config.casos = [{ id: 'inicio-perfil', passos: [
+      ['foto', 'conta', 'profile'], ['role'], ['foto', 'versao', 'versao-app'],
+    ] }];
+    s.config.salvar = () => {};
+    s.config.offline = () => {};
+    let rolou = false;
+    s.d.rolar = () => { rolou = true; };
+    s.d.procurar = id => id === 'servidor-exposto' ? rolou : !id.startsWith('texto:Servidor');
+    await assert.rejects(s.executar(), /servidor-exposto/);
+    assert.equal(s.relatorio.servidorExposto, 'inicio-perfil-versao');
+    assert.deepEqual(s.relatorio.pendencias.map(p => p.caso), ['inicio-perfil']);
+    assert.ok(s.capturas.some(n => n.includes('inicio-perfil-conta')));
+    assert.ok(!s.capturas.some(n => n.includes('inicio-perfil-versao')));
+  });
+}
+
+test('o APK isolado só passa com login concluído no próprio HTTPS após a validação local', async () => {
+  const { observarLoginLocal } = await import('./device-farm/roteiro.mjs');
+  const servidor = new EventEmitter(), saudeIsolada = { http: 200 };
+  observarLoginLocal(servidor, saudeIsolada);
+  function pedido(method, url, statusCode) {
+    const resposta = new EventEmitter();
+    resposta.statusCode = statusCode;
+    servidor.emit('request', { method, url }, resposta);
+    return resposta;
+  }
+  pedido('GET', '/v1/auth/login', 200).emit('finish');
+  pedido('POST', '/v1/auth/login', 401).emit('finish');
+  pedido('POST', '/v1/ajuda', 200).emit('finish');
+  const resposta = pedido('POST', '/v1/auth/login', 200);
+  const s = simular('campo', { autenticar: true });
+  s.config.saudeIsolada = saudeIsolada;
+  await assert.rejects(s.executar(), /login-fora-do-host/);
+  assert.equal(saudeIsolada.loginLocal, false);
+  resposta.emit('finish');
+  assert.deepEqual(saudeIsolada, { http: 200, loginLocal: true });
+  const ok = simular('gestao', { autenticar: true });
+  ok.config.saudeIsolada = saudeIsolada;
+  await ok.executar();
+  assert.equal(ok.relatorio.resultado, 'consultas-verificadas');
+});
+
+test('build isolado fixa e confere o loopback no bundle e dispensa a flag de edição', () => {
+  const preparo = readFileSync(new URL('./device-farm/preparar-isolado.sh', import.meta.url), 'utf8');
+  assert.ok(preparo.includes('export EXPO_PUBLIC_API_URL=https://127.0.0.1:18443/v1'));
+  assert.ok(preparo.includes('unset EXPO_PUBLIC_PERMITIR_ALTERAR_SERVIDOR'));
+  assert.ok(preparo.includes('unzip -p "$apk" assets/index.android.bundle | grep -aF "$EXPO_PUBLIC_API_URL"'));
 });
