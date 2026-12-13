@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CODIGO_DISPOSITIVO_BLOQUEADO, CODIGOS_AUTH, LoginSenhaRequestSchema, SessaoRespostaSchema } from '../contracts';
-import { criarAutenticacao } from './autenticacao';
+import { criarAutenticacao, LIMITE_SESSOES_SIMULTANEAS } from './autenticacao';
 import { bancoDeTeste, contextoPublico, estadoInicial, fabricaEmMemoria, logSilencioso, SEGREDO, senhasDeTeste, TENANT_A, type EstadoMemoria } from './apoio-teste';
 import { ErroHttpModulo } from '@macuxi/platform-sdk';
 import { lerRefresh, verificarJwtAcesso } from './seguranca';
@@ -251,6 +251,23 @@ describe('RF-CORE-01: refresh rotativo', () => {
     await auth.logout({ ...contextoPublico({}, banco, relogio), cabecalhos: { authorization: `Bearer ${s2.access_token}` } });
     expect(await auth.autenticar({ authorization: `Bearer ${s2.access_token}` }, banco, t0)).toBeNull();
     expect((await falha(refresh(s2.refresh_token))).status).toBe(401);
+  });
+
+  it('RF-CORE-01 (2A-07): acima do limite de 5 sessões simultâneas, o novo login revoga a família mais antiga mantendo as 5 recentes', async () => {
+    expect(LIMITE_SESSOES_SIMULTANEAS).toBe(5);
+    const sessoes: Array<Awaited<ReturnType<typeof login>>> = [];
+    for (let i = 0; i < LIMITE_SESSOES_SIMULTANEAS; i++) {
+      sessoes.push(await login({ dispositivo_id: `5d000000-0000-4000-8000-00000000020${i}` }));
+    }
+    for (const s of sessoes) {
+      expect(await auth.autenticar({ authorization: `Bearer ${s.access_token}` }, banco, t0)).not.toBeNull();
+    }
+    const sexta = await login({ dispositivo_id: '5d000000-0000-4000-8000-000000000299' });
+    expect(await auth.autenticar({ authorization: `Bearer ${sessoes[0]!.access_token}` }, banco, t0)).toBeNull();
+    expect((await falha(refresh(sessoes[0]!.refresh_token))).status).toBe(401);
+    for (const s of [...sessoes.slice(1), sexta]) {
+      expect(await auth.autenticar({ authorization: `Bearer ${s.access_token}` }, banco, t0)).not.toBeNull();
+    }
   });
 
   it('RN-PLA-07 / RN-CORE-32 (2A-01): empresa suspensa bloqueia imediatamente autenticar() e refresh() de sessão já emitida', async () => {

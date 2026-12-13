@@ -165,6 +165,25 @@ export function fabricaEmMemoria(e: EstadoMemoria): FabricaRepositorios {
         revogarFamilia: async (familia, agora) => {
           for (const s of sessoes()) if (s.familia_id === familia && !s.revogado_em) s.revogado_em = agora;
         },
+        revogarSessoesExcedentes: async (usuarioId, maxManter, agora) => {
+          const vivas: string[] = [];
+          for (let i = e.sessoes.length - 1; i >= 0; i--) {
+            const s = e.sessoes[i]!;
+            if (
+              s.tenant_id === tenantId &&
+              s.usuario_id === usuarioId &&
+              !s.usado_em &&
+              !s.revogado_em &&
+              s.expira_em.getTime() > agora.getTime() &&
+              !vivas.includes(s.familia_id)
+            ) {
+              vivas.push(s.familia_id);
+            }
+          }
+          const excedentes = new Set(vivas.slice(Math.max(0, maxManter)));
+          if (excedentes.size === 0) return;
+          for (const s of sessoes()) if (s.usuario_id === usuarioId && excedentes.has(s.familia_id) && !s.revogado_em) s.revogado_em = agora;
+        },
       };
     },
     publico(): RepositorioPublico {

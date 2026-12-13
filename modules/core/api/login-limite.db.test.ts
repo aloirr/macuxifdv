@@ -9,8 +9,8 @@ import { ErroHttpModulo, type AcessoBanco, type ClienteBanco } from '@macuxi/pla
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LoginSenhaRequestSchema, SessaoRespostaSchema } from '../contracts';
-import { contextoPublico, SEGREDO } from './apoio-teste';
-import { criarAutenticacao } from './autenticacao';
+import { contextoPublico, SEGREDO, senhasDeTeste } from './apoio-teste';
+import { criarAutenticacao, LIMITE_SESSOES_SIMULTANEAS } from './autenticacao';
 
 const SENHA = process.env.MACUXI_SENHA_TESTE ?? 'Teste@1234';
 
@@ -73,8 +73,8 @@ describe.skipIf(semBanco())('T-0026 × Postgres: limite de falhas de login por I
     // o IP bloqueado entra normalmente com OUTRO e-mail (a chave inclui o e-mail)
     expect(await status(entrar(auth, '203.0.113.20', 'gerente@exemplo.com.br'))).toBe(200);
   });
-  it('RF-CORE-01 (T-0209): 100 falhas com e-mails diferentes do mesmo IP dão 429; outro IP segue; sucesso não conta', async () => {
-    const auth = criarAutenticacao({ segredo: () => SEGREDO });
+  it('RF-CORE-01 (T-0209, 2A-08): 100 falhas com e-mails diferentes do mesmo IP dão 429; outro IP segue; sucesso não conta', async () => {
+    const auth = criarAutenticacao({ segredo: () => SEGREDO, senhas: senhasDeTeste() });
     for (let i = 0; i < 100; i++) {
       expect(await status(entrar(auth, '203.0.113.30', `spray${i}-t0209@exemplo.com.br`))).toBe(401);
       if (i % 20 === 0) expect(await status(entrar(auth, '203.0.113.31', 'gerente@exemplo.com.br'))).toBe(200);
@@ -82,5 +82,31 @@ describe.skipIf(semBanco())('T-0026 × Postgres: limite de falhas de login por I
     expect(await status(entrar(auth, '203.0.113.30', 'spray-novo-t0209@exemplo.com.br'))).toBe(429);
     expect(await status(entrar(auth, '203.0.113.30', 'gerente@exemplo.com.br'))).toBe(429);
     expect(await status(entrar(auth, '203.0.113.32', 'spray0-t0209@exemplo.com.br'))).toBe(401);
+  });
+
+  it('RF-CORE-01 (2A-07): acima do limite de 5 sessões simultâneas no Postgres real, a sessão mais antiga é revogada imediatamente', async () => {
+    const auth = criarAutenticacao({ segredo: () => SEGREDO, senhas: senhasDeTeste() });
+    const abrir = (i: number) =>
+      auth.login(
+        contextoPublico(
+          LoginSenhaRequestSchema.parse({ email: 'analista@exemplo.com.br', senha: SENHA, app: 'web' }),
+          acesso,
+          () => new Date(),
+          `203.0.113.${40 + i}`,
+        ),
+      );
+    const sessoes = [];
+    for (let i = 0; i < LIMITE_SESSOES_SIMULTANEAS; i++) sessoes.push(await abrir(i));
+    for (const s of sessoes) {
+      expect(await auth.autenticar({ authorization: `Bearer ${s.access_token}` }, acesso, new Date())).not.toBeNull();
+    }
+    const sexta = await abrir(9);
+    expect(await auth.autenticar({ authorization: `Bearer ${sessoes[0]!.access_token}` }, acesso, new Date())).toBeNull();
+    expect(
+      await status(auth.refresh(contextoPublico({ refresh_token: sessoes[0]!.refresh_token }, acesso, () => new Date(), '203.0.113.49'))),
+    ).toBe(401);
+    for (const s of [...sessoes.slice(1), sexta]) {
+      expect(await auth.autenticar({ authorization: `Bearer ${s.access_token}` }, acesso, new Date())).not.toBeNull();
+    }
   });
 });

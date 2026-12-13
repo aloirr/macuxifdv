@@ -24,13 +24,19 @@ describe('RN-CORE-32: senha com 8+ caracteres, letras e caractere especial (regr
     expect(faltasNaSenha('çãoabcd!')).toEqual([]);
     expect(faltasNaSenha('ÇÃOABCD!')).toEqual([]);
   });
-  it('RN-CORE-32: espaço é permitido mas não conta como especial', () => {
-    expect(faltasNaSenha('abc 1234')).toEqual(['especial']);
-    expect(faltasNaSenha('abc def!')).toEqual([]);
+  it('RN-CORE-32: espaço é permitido mas não conta como especial nem para o mínimo de 8 caracteres', () => {
+    expect(faltasNaSenha('abcd 1234')).toEqual(['especial']);
+    expect(faltasNaSenha('abc def!')).toEqual(['caracteres']);
+    expect(faltasNaSenha('abcde fg!')).toEqual([]);
   });
-  it('RN-CORE-32: não há trim (espaços do meio contam no tamanho; nas pontas invalidam)', () => {
-    expect(faltasNaSenha('a  !   bc')).toEqual([]);
-    expect(faltasNaSenha('  a1!   ')).toEqual(['espaco']);
+  it('RN-CORE-32 (2A-06): não há trim e espaços no meio não preenchem o mínimo de 8 caracteres úteis', () => {
+    expect(faltasNaSenha('a  !   bc')).toEqual(['caracteres']);
+    expect(faltasNaSenha('a      !')).toEqual(['caracteres']);
+    expect(faltasNaSenha('        a!')).toEqual(['espaco', 'caracteres']);
+    expect(faltasNaSenha('a!        ')).toEqual(['espaco', 'caracteres']);
+    expect(faltasNaSenha('   a   !   ')).toEqual(['espaco', 'caracteres']);
+    expect(faltasNaSenha('Abc def!gh')).toEqual([]);
+    expect(faltasNaSenha('  a1!   ')).toEqual(['espaco', 'caracteres']);
   });
   it('RN-CORE-32: emoji conta como um caractere (ponto de código) e como especial', () => {
     expect(faltasNaSenha('abc123😀')).toEqual(['caracteres']);
@@ -62,9 +68,9 @@ describe('RN-CORE-32: senha com 8+ caracteres, letras e caractere especial (regr
 
 describe('RN-CORE-32: espaço no começo ou no fim invalida a senha (criação e troca)', () => {
   it('RN-CORE-32: só espaços ou vazia caem nas faltas de antes, sem a falta espaco', () => {
-    expect(faltasNaSenha('        ')).toEqual(['letra', 'especial']);
+    expect(faltasNaSenha('        ')).toEqual(['caracteres', 'letra', 'especial']);
     expect(faltasNaSenha('')).toEqual(['caracteres', 'letra', 'especial']);
-    expect(mensagemDaSenha(faltasNaSenha('        '))).toBe('Faltam uma letra e um caractere especial.');
+    expect(mensagemDaSenha(faltasNaSenha('        '))).toBe('A senha precisa ter pelo menos 8 caracteres. Faltam uma letra e um caractere especial.');
   });
   it('RN-CORE-32: espaço na ponta só vale com algum caractere que não é espaço', () => {
     expect(faltasNaSenha(' Abc123!x')).toEqual(['espaco']);

@@ -32,6 +32,8 @@ const GESTAO: readonly DefEtapa[] = [
 ];
 
 const PERFIS_GESTAO: ReadonlySet<string> = new Set(['supervisor', 'gerente']);
+/** RN-PRO-01 (RD-0240): promotor nunca cria pedido, portanto nunca vê etapa de pedido na entrada. */
+const PERFIS_SEM_PEDIDO: ReadonlySet<string> = new Set(['promotor']);
 
 /** Entidades/etapas do Core por etapa do Campo; fora daqui vale o módulo (`ETAPA_DO_MODULO_CAMPO`). */
 const ENTIDADE_CAMPO: Record<string, EtapaEntradaId> = {
@@ -120,11 +122,15 @@ export interface ItemDaCarga {
 
 const ehGestao = (perfil: string | null | undefined): boolean => Boolean(perfil && PERFIS_GESTAO.has(perfil));
 
-/** RN-CORE-48: etapas do perfil, só dos módulos efetivos, numeradas a partir de 1. */
+/** RN-CORE-48: etapas do perfil, só dos módulos efetivos, numeradas a partir de 1 (sem etapa de pedido para promotor, RN-PRO-01). */
 export function etapasDaEntrada(perfil: string | null | undefined, modulos: readonly string[]): { id: EtapaEntradaId; nome: string; numero: number }[] {
   const ativos = new Set(modulos);
-  const base = ehGestao(perfil) ? GESTAO : CAMPO;
-  return base.filter((e) => !e.modulo || ativos.has(e.modulo)).map((e, i) => ({ id: e.id, nome: e.nome, numero: i + 1 }));
+  const gestao = ehGestao(perfil);
+  const base = gestao ? GESTAO : CAMPO;
+  const semPedido = !gestao && Boolean(perfil && PERFIS_SEM_PEDIDO.has(perfil));
+  return base
+    .filter((e) => (!e.modulo || ativos.has(e.modulo)) && !(semPedido && e.id === 'pedidos_metas'))
+    .map((e, i) => ({ id: e.id, nome: e.nome, numero: i + 1 }));
 }
 
 /** Etapa da lista a que a entidade em curso pertence; se a etapa é de módulo inativo, cai na anterior que existe. */

@@ -1,9 +1,9 @@
 /**
  * RN-CORE-32 (T-0093; ADR 0031): política única de senha, na criação e na troca (usuário do BKO, convite, redefinição, admin
  * inicial da empresa, super-admin). Regra pura, sem dependência: a API revalida sempre.
- * - de 8 a 200 caracteres, contados em pontos de código (um emoji conta como 1);
- * - pelo menos uma letra (`\p{L}`, acentuada vale), um número (`\p{Nd}`) e um caractere especial (`[^\p{L}\p{N}\s]`);
- * - espaço no meio é permitido e não conta como especial; espaço no começo ou no fim invalida a senha (só quando há algum caractere que não é espaço; vazia ou só de espaços cai nas faltas comuns); ela nunca passa por `trim`.
+ * - de 8 a 200 caracteres úteis (espaços não contam para o mínimo de 8; o teto de 200 considera a senha inteira), contados em pontos de código (um emoji conta como 1);
+ * - pelo menos uma letra (`\p{L}`, acentuada vale) e um caractere especial (`[^\p{L}\p{N}\s]`);
+ * - espaço no meio é permitido e não conta como especial nem para o mínimo de 8 caracteres; espaço no começo ou no fim invalida a senha (só quando há algum caractere que não é espaço; vazia ou só de espaços cai nas faltas comuns); ela nunca passa por `trim`.
  * No login, só o espaço nas pontas é recusado antes de enviar (a conferência da senha gravada é do servidor).
  */
 export const SENHA_MIN_CARACTERES = 8;
@@ -26,9 +26,10 @@ const tamanho = (s: string): number => [...s].length;
 /** O que falta para a senha servir, na ordem caracteres, letra, especial. Lista vazia = serve. */
 export function faltasNaSenha(senha: string): FaltaNaSenha[] {
   const n = tamanho(senha);
+  const uteis = tamanho(senha.replace(/\s+/g, ''));
   const faltas: FaltaNaSenha[] = [];
   if (senha.trim() !== '' && temEspacoNasPontas(senha)) faltas.push('espaco');
-  if (n < SENHA_MIN_CARACTERES || n > SENHA_MAX_CARACTERES) faltas.push('caracteres');
+  if (uteis < SENHA_MIN_CARACTERES || n > SENHA_MAX_CARACTERES) faltas.push('caracteres');
   if (!/\p{L}/u.test(senha)) faltas.push('letra');
   if (!/[^\p{L}\p{N}\s]/u.test(senha)) faltas.push('especial');
   return faltas;

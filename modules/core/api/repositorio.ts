@@ -122,6 +122,8 @@ export interface RepositorioTenant {
   sessaoPorHash(hash: string): Promise<SessaoRefresh | null>;
   marcarSessaoUsada(id: string, agora: Date): Promise<void>;
   revogarFamilia(familiaId: string, agora: Date): Promise<void>;
+  /** 2A-07: mantém no máximo `maxManter` famílias ativas mais recentes do usuário e revoga as excedentes mais antigas. */
+  revogarSessoesExcedentes(usuarioId: string, maxManter: number, agora: Date): Promise<void>;
   /** ADR 0079 D3: a linha viva (não usada, não revogada) da família web; `null` = sem linha viva ou canal `app`. */
   sessaoWebDaFamilia(familiaId: string): Promise<SessaoWebDaFamilia | null>;
   /** RF-CORE-01 / ADR 0079: linha viva (não usada, não revogada) da família em qualquer canal (`web` ou `app`). */
@@ -292,6 +294,28 @@ export function repositorioTenantSql(db: ClienteBanco): RepositorioTenant {
     },
     async revogarFamilia(familiaId, agora) {
       await db.query('update core.sessao set revogado_em = $2 where familia_id = $1 and revogado_em is null', [familiaId, agora]);
+    },
+    async revogarSessoesExcedentes(usuarioId, maxManter, agora) {
+      await db.query(
+        `with familias_vivas as (
+           select familia_id
+             from core.sessao
+            where usuario_id = $1
+              and usado_em is null
+              and revogado_em is null
+              and deleted_at is null
+              and expira_em > $3
+            group by familia_id
+            order by max(created_at) desc, familia_id desc
+            offset $2
+         )
+         update core.sessao
+            set revogado_em = $3
+          where usuario_id = $1
+            and revogado_em is null
+            and familia_id in (select familia_id from familias_vivas)`,
+        [usuarioId, Math.max(0, maxManter), agora],
+      );
     },
     async trocarSenha(usuarioId, senhaHash, agora) {
       const r = await db.query<{ sessao_versao: number }>(
