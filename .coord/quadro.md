@@ -2,7 +2,7 @@
 
 > Dono: gerente-projetos. Status: aberta → em_andamento → em_teste → em_revisao → concluida (ou bloqueada).
 
-> **Device Farm em revisão (12/12/2026 18h45 Manaus).** Engenharia de software em `nuvem/fdv-device-farm-oidc`, com workflows e scripts de CI próprios. A função OIDC restringe a homologação a consulta, preparação de APKs e recuperação de evidências. Ativação da pilha e autenticação real pendentes. Nenhuma reserva de aparelho.
+> **Device Farm • Appium em revisão (12/12/2026 22h13 Manaus).** A primeira rodada em quatro Android revelou uma interrupção na primeira abertura e falha na conexão com a homologação. Engenharia de software em `nuvem/fdv-appium-permissoes` ([PR #1425](https://github.com/aloirr/macuxifdv/pull/1425)). A repetição em aparelhos depende da API de homologação. Ver [estado e cobertura](../docs/status/ESTADO-CODEX.md#aws-device-farm-para-campo-e-gestão).
 
 > **Nova rodada da Thathy • cadastros, pedido e operação das telas (12/12/2026 11h22 Manaus).** ERP `v0.3.85`, FDV e APKs `v1.0.85` publicados. Versão proposta aqui para aprovação após os testes em main, `v1.0.86`. O ZIP da versão `v1.0.24` do Simulador exige aprovação para a publicação automática do [macuxifdv-simulador #33](https://github.com/aloirr/macuxifdv-simulador/pull/33). Evidência dos testes e orientações para instalações existentes no [estado da rodada](../docs/status/ESTADO-CODEX.md). A liberação para produção continua pendente de autorização por versão.
 
