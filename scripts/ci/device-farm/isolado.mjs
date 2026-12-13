@@ -11,6 +11,9 @@ import { pathToFileURL } from 'node:url';
 import { setTimeout as pausa } from 'node:timers/promises';
 import { iniciar, saude } from './roteiro.mjs';
 
+import { distribuir, selecionar } from './plano.mjs';
+import { arquivoPdf, documento } from './documento.mjs';
+
 const host = '127.0.0.1', porta = 18443;
 const senha = () => 'T!' + randomBytes(14).toString('hex');
 
@@ -31,7 +34,10 @@ function consultar(ca, caminho, corpo, token) {
 
 async function executar() {
   const dir = process.cwd();
-  const { variante } = JSON.parse(readFileSync('app.json'));
+  const limite = Date.now() + 235000;
+  const { variante, versao, sha, lote, aparelhos } = JSON.parse(readFileSync('app.json'));
+  const numero = process.env.DEVICEFARM_JOB_NUMBER;
+  const parte = lote ? distribuir(selecionar(variante, lote, aparelhos), numero) : null;
   if (!['campo', 'gestao'].includes(variante)) throw Error();
   const validar = process.argv[2] === '--validar';
   const udid = process.env.DEVICEFARM_DEVICE_UDID;
@@ -54,10 +60,26 @@ async function executar() {
       MACUXI_PG_MODELO: '0', MACUXI_PG_APP_SENHA: senha(), MACUXI_PG_WORKER_SENHA: senha(), MACUXI_PG_PORTAL_SENHA: senha() });
     const { criarApi } = await import(pathToFileURL(join(dir, 'db/src/api.mjs')));
     const acesso = senha();
-    api = await criarApi(variante, acesso);
+    api = await criarApi(variante, acesso, validar ? process.argv[3] : parte?.perfil);
     etapa = 'HTTPS local';
     const cert = readFileSync('localhost.crt');
-    servidor = createServer({ cert, key: readFileSync('localhost.key') }, (req, res) => api.app.server.emit('request', req, res));
+    let desligado = false;
+    servidor = createServer({ cert, key: readFileSync('localhost.key') }, async (req, res) => {
+      if (desligado) return req.destroy();
+      if ((lote || validar) && req.method === 'GET' && req.url === '/v1/arquivos/' + arquivoPdf) {
+        try {
+          const autenticado = await api.app.inject({ method: 'GET', url: '/v1/me/modulos',
+            headers: { authorization: req.headers.authorization ?? '' } });
+          if (autenticado.statusCode === 200) {
+            res.writeHead(200, { 'content-type': 'application/pdf', 'cache-control': 'no-store' });
+            return res.end(documento());
+          }
+        } catch { /* Falha fechada. */ }
+        res.writeHead(401);
+        return res.end();
+      }
+      return api.app.server.emit('request', req, res);
+    });
     servidor.listen(porta, host);
     await once(servidor, 'listening');
     const estado = await saude(() => consultar(cert, 'saude'));
@@ -65,8 +87,16 @@ async function executar() {
     if (validar) {
       etapa = 'autenticação de teste';
       const r = await consultar(cert, 'auth/login', { email: api.email, senha: acesso, app: variante });
-      const token = (await r.json()).access_token;
-      if (r.status !== 200 || !token) throw Error();
+      const { access_token: token, usuario } = await r.json();
+      if (r.status !== 200 || !token || usuario?.perfil !== api.perfil) throw Error();
+      etapa = 'licenças da conta de teste';
+      const permissoes = await consultar(cert, 'me/modulos', null, token);
+      const lista = (await permissoes.json()).modulos;
+      if (permissoes.status !== 200 || !api.modulos.every(id => lista.some(m => m.id === id))) throw Error();
+      etapa = 'visor de documento de teste';
+      if ((await consultar(cert, 'arquivos/' + arquivoPdf)).status !== 401) throw Error();
+      const pdf = await consultar(cert, 'arquivos/' + arquivoPdf, null, token);
+      if (pdf.status !== 200 || !(await pdf.text()).startsWith('%PDF-')) throw Error();
       etapa = 'sincronização de clientes';
       // A margem do horizonte de sincronização exclui as inserções dos últimos 2 s.
       for (let i = 0; ; i++) {
@@ -76,14 +106,17 @@ async function executar() {
         if (i === 10) throw Error();
         await pausa(500);
       }
-      console.log('API, PostgreSQL, login e sincronização validados para ' + variante + '.');
+      console.log('API, PostgreSQL, login e sincronização validados para ' + api.perfil + '.');
       return;
     }
     etapa = 'conexão com o Android';
     execFileSync('adb', [...conexao, '--no-rebind', 'tcp:18443', 'tcp:18443'], { timeout: 10000, stdio: 'ignore' });
     ligado = true;
     etapa = 'roteiro Appium';
-    await iniciar({ ...process.env, FDV_E2E_EMAIL: api.email, FDV_E2E_SENHA: acesso }, estado);
+    await iniciar({ ...process.env, FDV_E2E_EMAIL: api.email, FDV_E2E_SENHA: acesso }, estado, {
+      identificacao: { versao, sha, lote, aparelho: numero, perfil: api.perfil },
+      casos: parte?.casos, limite, offline: valor => { desligado = valor; },
+    });
   } catch {
     throw new Error('Falha na etapa de ' + etapa + '.');
   } finally {

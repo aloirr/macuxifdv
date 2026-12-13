@@ -1,0 +1,112 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { casos, distribuir, lotes, passos, perfis, selecionar } from './device-farm/plano.mjs';
+import { auditar } from './device-farm/auditar.mjs';
+import { destino, seletor } from './device-farm/gestos.mjs';
+import { parametros } from './device-farm.mjs';
+import { dirigir } from './device-farm/roteiro.mjs';
+import './device-farm/permissoes.test.mjs';
+
+const raiz = new URL('../../', import.meta.url);
+const ler = nome => readFileSync(new URL(nome, raiz), 'utf8');
+
+// Conferência independente das rotas declaradas nos apps e nos módulos.
+function inventario(app) {
+  const rotas = readdirSync(new URL('apps/mobile/src/app/', raiz), { recursive: true }).map(n => n.split('/').at(-1))
+    .filter(n => n.endsWith('.tsx') && !['_layout.tsx', 'diagnostico-carga.tsx', '[...caminho].tsx'].includes(n))
+    .filter(n => app === 'campo' || n !== 'mais.tsx')
+    .map(n => n === 'index.tsx' ? '/' : '/' + n.slice(0, -4));
+  for (const modulo of readdirSync(new URL('modules/', raiz))) {
+    const dir = 'modules/' + modulo + '/app/';
+    const fonte = ler(dir + (modulo === 'pesquisa' ? 'registro.ts' : 'index.ts'));
+    const constantes = ['pesquisa','treinamento'].includes(modulo)
+      ? Object.fromEntries([...ler(dir + (modulo === 'pesquisa' ? 'caminhos.ts' : 'rotas.ts'))
+        .matchAll(/export const (CAMINHO_\w+) = '([^']+)'/g)].map(m => [m[1],m[2]])) : {};
+    for (const [,caminho,apps] of fonte.matchAll(/caminho:\s*([^,]+),\s*titulo:[^{}]*?apps:\s*\[([^\]]+)\]/g)) {
+      if (apps.includes("'" + app + "'")) rotas.push('/m/' + (constantes[caminho] ?? caminho.replaceAll("'", '')));
+    }
+  }
+  return rotas.sort();
+}
+
+for (const variante of Object.keys(perfis)) {
+  const todos = lotes(variante);
+  test(variante + ' planeja cada rota e distribui os casos uma vez por perfil', () => {
+    const rotas = new Set(['/login','/sync']);
+    assert.equal(new Set(casos.map(c => c.id)).size, casos.length);
+    for (const perfil of perfis[variante]) {
+      const atribuidos = todos.flat().filter(p => p.perfil === perfil).flatMap(p => p.casos);
+      assert.deepEqual(atribuidos.map(c => c.id).sort(), casos.filter(c => c.perfis.includes(perfil)).map(c => c.id).sort());
+      for (const c of atribuidos) {
+        assert.match(c.id, /^[a-z0-9-]+$/);
+        const fotos = new Set();
+        for (const [op,a,b,rota] of passos(c.passos)) {
+          if (op === 'rota') destino('br.com.macuxi.' + variante, a);
+          if (op !== 'foto') continue;
+          assert.match(a,/^[a-z0-9-]+$/);
+          assert.ok(!fotos.has(a), c.id + ' repete ' + a);
+          fotos.add(a);
+          seletor(b);
+          if (rota) rotas.add(rota);
+        }
+        assert.ok(fotos.size);
+      }
+    }
+    assert.deepEqual([...rotas].sort(), inventario(variante));
+    assert.equal(rotas.size, variante === 'campo' ? 36 : 34);
+    for (const [i, partes] of todos.entries()) {
+      assert.deepEqual(selecionar(variante, String(i+1), partes.length), partes);
+      assert.ok(partes.every(p => p.peso <= 132));
+      if (partes.length === 2) {
+        assert.notEqual(distribuir(partes, '1'), distribuir(partes, '0'));
+        assert.notEqual(distribuir(partes, '1'), distribuir(partes, '2'));
+        assert.throws(() => distribuir(partes));
+      }
+    }
+  });
+}
+
+test('lote só em homologação isolada, sem duplicar ou disparar a metade de um par incompatível', () => {
+  const e = { GITHUB_REPOSITORY: 'aloirr/macuxifdv', GITHUB_REF: 'refs/heads/main',
+    GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_SHA: 'b'.repeat(40), GITHUB_ACTOR_ID: '29822524',
+    GITHUB_TRIGGERING_ACTOR: 'aloirr', GITHUB_RUN_ATTEMPT: '1', VERSAO: '1.0.87', RUNNER_TEMP: '/tmp',
+    OPERACAO: 'testar-gestao', ROTEIRO: 'appium-isolado', LOTE: '1', APARELHOS: '2', AMBOS: 'true' };
+  assert.equal(parametros(e).teste, parametros({...e}).teste);
+  assert.notEqual(parametros(e).teste, parametros({...e, LOTE:'2'}).teste);
+  for (const LOTE of ['01','0','99','../x','1;','1.5',String(lotes('gestao').length)])
+    assert.throws(() => parametros({...e, LOTE}));
+  assert.throws(() => parametros({...e, ROTEIRO:'appium'}));
+  assert.throws(() => parametros({...e, APARELHOS:'1'}));
+  assert.throws(() => destino('br.com.macuxi.campo','https://example.invalid'));
+  assert.throws(() => destino('outro','/'));
+});
+
+test('Appium continua após falha e restaura o serviço local. Ausência não vira captura', async () => {
+  const pacote = 'br.com.macuxi.campo';
+  let ligado = true, reinicios = 0;
+  const d = { pacote: async () => pacote, reiniciar: async () => reinicios++,
+    esperar: async id => { if (id === 'ausente') throw Error(); } };
+  const fotos = [], r = {};
+  await assert.rejects(auditar(d, { pacote, salvar: () => {}, offline: v => {ligado = !v;},
+    casos: [{id:'a',passos:[['offline',true],['aguarde','ausente'],['foto','erro','ausente']]},
+      {id:'b',passos:[['foto','ok','visivel']]}]}, async nome => fotos.push(nome),r), /parcial/);
+  assert.equal(ligado,true);
+  assert.equal(reinicios,1);
+  assert.deepEqual(fotos,['b-ok']);
+  assert.equal(r.pendencias[0].caso,'a');
+});
+
+test('a câmera após Agora não é registrada e negada antes de procurar o login', async () => {
+  const pacote = 'br.com.macuxi.campo';
+  let camera = false, aviso = true;
+  const d = { abrir: async () => {}, fechar: async () => {}, pacote: async () => pacote,
+    foto: async () => Buffer.from('png'), esperar: async () => {}, ocultarTeclado: async () => {},
+    procurar: async id => id === 'aviso-localizacao-agora-nao' ? aviso : id === 'permissoes-botao' && !camera,
+    tocar: async id => { if (id === 'aviso-localizacao-agora-nao') {camera = true; aviso = false;} },
+    dispensarPermissao: async (_, capturar) => { if (!camera) return false; await capturar(); camera = false; return 'camera'; } };
+  const r = { etapas: [] };
+  await dirigir(d, { pacote, variante:'campo', observarPermissoes:true }, () => {}, r);
+  assert.deepEqual(r.etapas.slice(0,3).map(e=>e.nome),['localizacao','android-camera','permissoes']);
+  assert.ok(r.permissoesObservadas);
+});

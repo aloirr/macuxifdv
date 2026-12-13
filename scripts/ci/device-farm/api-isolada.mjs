@@ -8,25 +8,33 @@ import { createApp } from '../../../apps/api/src/app';
 import { criarBancoApp } from '../../../apps/api/src/banco';
 import { criarModulosApi } from '../../../apps/api/src/modulos';
 import { garantirFilialDosUsuarios } from '../../../tests/integracao/apoio/filial-usuario';
+import { contaIsolada, midiasLocais, prepararCenarios } from './dados-isolados.mjs';
 
-export async function criarApi(variante, senha) {
-  const perfil = variante === 'campo' ? 'vendedor' : 'gerente';
-  const email = perfil + '@example.invalid';
+export async function criarApi(variante, senha, perfil = variante === 'campo' ? 'vendedor' : 'gerente') {
+  const conta = contaIsolada(variante, perfil);
+  const midias = midiasLocais();
   const banco = await criarBancoDeTeste({
     preparar: async c => {
       await carregarDoisTenants(c, { senha });
       await garantirFilialDosUsuarios(c);
-      const r = await c.query('update core.usuario set email = $1 where email = $2', [email, perfil + '@exemplo.com.br']);
-      if (r.rowCount !== 1) throw new Error('Perfil fictício ausente.');
+      await prepararCenarios(c, conta, midias);
     },
   });
   const pool = new pg.Pool({ connectionString: banco.urlApp, max: 6 });
   const segredo = randomBytes(48).toString('hex');
   const core = criarModuloApiCore({ segredo: () => segredo });
   const modulos = criarModulosApi({ portal: null }).map(m => m.manifesto.id === 'core' ? core : m);
-  const app = createApp({ banco: criarBancoApp(pool), modulos, arquivos: null, logger: false });
+  const app = createApp({
+    banco: criarBancoApp(pool), modulos, arquivos: midias.arquivos, logger: false,
+    consultaCnpj: { consultar: async () => ({ resultado: 'nao_encontrado', cache: false, tentativas: [] }) },
+    diagnosticosPortal: true, diagnosticosApp: true,
+    // Aviso opcional nas primeiras 24 horas, sem hospedar APK ou acionar instalação.
+    versoesApp: { [variante]: { variante, versao: '2.0.0', publicada_em: new Date().toISOString() } },
+    urlApiPublica: 'https://127.0.0.1:18443',
+  });
+  app.get('/amostra.jpg', async (_req, reply) => reply.type('image/jpeg').send(midias.foto));
   await app.ready();
-  return { app, email, async fechar() {
+  return { app, ...conta, async fechar() {
     await app.close();
     await pool.end();
     await banco.apagar();

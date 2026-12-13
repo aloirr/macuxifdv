@@ -8,6 +8,7 @@ import { pipeline } from 'node:stream/promises';
 import { setTimeout as esperar } from 'node:timers/promises';
 import { nomeDoBuild } from '../../apps/mobile/src/lib/nome-build.ts';
 import { commitDaTag, erroDaOrigem, VERSAO_APP } from './apk-origem.mjs';
+import { selecionar } from './device-farm/plano.mjs';
 import { pacoteAppium } from './device-farm/pacote.mjs';
 import { saude } from './device-farm/roteiro.mjs';
 
@@ -23,6 +24,8 @@ export function parametros(e) {
   const { OPERACAO: op, RUN_ID: build, VERSAO: versao, EXECUCAO: run } = e;
   const roteiro = e.ROTEIRO ?? 'aleatorio';
   const isolado = roteiro === 'appium-isolado';
+  const lote = e.LOTE || '';
+  if (lote && !isolado) throw Error('Lote só na homologação isolada.');
   const appium = roteiro === 'appium' || isolado;
   if (roteiro !== 'aleatorio' && !(appium && ['testar-campo', 'testar-gestao'].includes(op)))
     throw new Error('Roteiro inválido para a operação.');
@@ -42,13 +45,17 @@ export function parametros(e) {
     if (build || run || !VERSAO_APP.test(versao ?? '') || !/^[a-f0-9]{40}$/.test(e.GITHUB_SHA ?? ''))
       throw new Error('Use somente versão e commit do main no ensaio isolado.');
     const nome = nomeDoBuild(variante, 'homologacao', versao);
-    const teste = nome + '-isolado-' + e.GITHUB_SHA + (quantidade === '2' ? '-2x' : '');
-    return { nome, teste, variante, appium, isolado, aparelhos: Number(quantidade), arquivo: join(e.RUNNER_TEMP, 'isolado.apk') };
+    if (lote) {
+      selecionar(variante, lote, Number(quantidade));
+      if (e.AMBOS === 'true') selecionar(variante === 'campo' ? 'gestao' : 'campo', lote, Number(quantidade));
+    }
+    const teste = nome + '-isolado-' + e.GITHUB_SHA + (lote ? '-l' + lote : '') + (quantidade === '2' ? '-2x' : '');
+    return { nome, teste, variante, appium, isolado, lote, versao, sha: e.GITHUB_SHA, aparelhos: Number(quantidade), arquivo: join(e.RUNNER_TEMP, 'isolado.apk') };
   }
   if (['campo', 'gestao'].includes(variante) && !run && /^[1-9]\d{0,19}$/.test(build ?? '') && VERSAO_APP.test(versao ?? '')) {
     const nome = nomeDoBuild(variante, 'homologacao', versao);
     // Preserva o nome das rodadas de um aparelho para reconhecer execuções anteriores.
-    const teste = testar ? nome + '-build-' + build + (appium ? '-appium-v2' : '') + (quantidade === '2' ? '-2x' : '') : null;
+    const teste = testar ? nome + '-build-' + build + (appium ? '-appium-v3' : '') + (quantidade === '2' ? '-2x' : '') : null;
     return { nome, teste, variante, appium, aparelhos: Number(quantidade), arquivo: join(e.RUNNER_TEMP, 'apk-fdv', nome + '.apk') };
   }
   throw new Error('Parâmetros incompatíveis com a operação de homologação.');
@@ -130,7 +137,7 @@ function arnExecucao(arn, id) {
 // Uma fila do GitHub por variante. Só uma rodada reconhecida do outro app pode coexistir.
 function podeCompartilhar(nome, ativo) {
   const outra = nome.startsWith('Campo-') ? 'Gestao' : 'Campo';
-  const variante = /^(Campo|Gestao)-Homolog-v[0-9]+\.[0-9]+\.[0-9]+-(?:build-[1-9][0-9]*(?:-appium-v[0-9]+)?|isolado-[a-f0-9]{40})(?:-2x)?$/.exec(ativo.name ?? '')?.[1];
+  const variante = /^(Campo|Gestao)-Homolog-v[0-9]+\.[0-9]+\.[0-9]+-(?:build-[1-9][0-9]*(?:-appium-v[0-9]+)?|isolado-[a-f0-9]{40}(?:-l[1-9][0-9]?)?)(?:-2x)?$/.exec(ativo.name ?? '')?.[1];
   const limite = ativo.deviceSelectionResult?.maxDevices ?? ativo.totalJobs;
   return variante === outra && [1, 2].includes(limite) && (ativo.totalJobs ?? 0) <= limite;
 }
@@ -232,7 +239,7 @@ export async function executar(plano, resumo, api = aws, arquivoAws = transferir
   if (!plano.teste) return;
   let test;
   if (plano.appium) {
-    const materiais = pacoteAppium(temporario, plano.variante, plano.isolado);
+    const materiais = pacoteAppium(temporario, plano.variante, plano.isolado, plano);
     const [testPackageArn, testSpecArn] = await Promise.all(materiais.map(enviar));
     if (new Set([testPackageArn, testSpecArn, appArn]).size !== 3)
       throw new Error('Identificadores de envio repetidos.');

@@ -4,6 +4,10 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as pausa } from 'node:timers/promises';
 
+import { createHash } from 'node:crypto';
+import { gestos, seletor } from './gestos.mjs';
+import { permissoes } from './permissoes.mjs';
+
 const elemento = 'element-6066-11e4-a52e-4f735466cecf';
 
 export function appium(requisitar = fetch) {
@@ -20,8 +24,7 @@ export function appium(requisitar = fetch) {
   const mobile = nome => post('/execute/sync', { script: 'mobile: ' + nome, args: [] });
   // Em React Native o testID é um resource-id literal, sem o prefixo do pacote.
   async function procurar(id) {
-    const seletor = id.startsWith('texto:') ? `@text="${id.slice(6)}"` : `@resource-id="${id}"`;
-    const itens = await post('/elements', { using: 'xpath', value: `//*[${seletor}]` });
+    const itens = await post('/elements', { using: 'xpath', value: '//*[' + seletor(id) + ']' });
     return itens[0]?.[elemento];
   }
   async function esperar(id, limite = 10000) {
@@ -48,24 +51,11 @@ export function appium(requisitar = fetch) {
       // aparecer. Só lançar o APK após receber uma sessão que possa tratar o diálogo.
       if (!conceder) await post('/execute/sync', { script: 'mobile: activateApp', args: [{ appId }] });
     },
-    async dispensarNotificacoes(variante) {
-      const controlador = await mobile('getCurrentPackage');
-      if (!['com.android.permissioncontroller', 'com.google.android.permissioncontroller'].includes(controlador))
-        return false;
-      const nome = variante === 'campo' ? 'Macuxi Campo' : 'Macuxi Gestão';
-      // Uma única consulta vincula a mensagem e o botão à janela de permissão.
-      // Nunca procurar só por "Negar" ou fechar alertas desconhecidos.
-      // Em alguns Android o pacote é do Google e os recursos ainda são do AOSP.
-      const recurso = id => '@package="' + controlador + '" and (@resource-id="com.android.permissioncontroller:id/' +
-        id + '" or @resource-id="com.google.android.permissioncontroller:id/' + id + '")';
-      const mensagem = '//*[' + recurso('permission_message') +
-        ' and contains(@text,"' + nome + '") and (contains(@text,"notifications") or contains(@text,"notificações"))]';
-      const itens = await post('/elements', {
-        using: 'xpath', value: '//*[' + recurso('permission_deny_button') + ' and count(' + mensagem + ')=1]',
-      });
-      if (itens.length !== 1 || !itens[0][elemento]) return false;
-      await post('/element/' + encodeURIComponent(itens[0][elemento]) + '/click');
-      return true;
+    ...permissoes(mobile, post),
+    ...gestos(enviar, post, esperar),
+    async reiniciar(appId) {
+      for (const operacao of ['terminateApp', 'activateApp'])
+        await post('/execute/sync', { script: 'mobile: ' + operacao, args: [{ appId }] });
     },
     async fechar() {
       if (sessao) await enviar('DELETE', '');
@@ -145,15 +135,24 @@ export async function dirigir(d, config, gravar, relatorio) {
   const etapas = relatorio.etapas;
   let inicio = Date.now();
   let sensivel = false;
-  async function registrar(nome, alvo, limite) {
+  function guardar(nome, bytes, rota, caso) {
+    if (!/^[a-z0-9-]+$/.test(nome)) throw Error('Estado inválido.');
+    const arquivo = String(etapas.length + 1).padStart(2, '0') + '-' + nome + '.png';
+    gravar(arquivo, bytes);
+    etapas.push({ nome, arquivo, rota, caso, ms: Date.now() - inicio,
+      sha256: createHash('sha256').update(bytes).digest('hex') });
+    config.salvar?.();
+    inicio = Date.now();
+  }
+  async function registrar(nome, alvo, limite, rota, caso) {
     relatorio.etapa = nome;
     if (alvo) await d.esperar(alvo, limite);
     if (await d.pacote() !== pacote) throw new Error('Aplicativo inesperado.');
-    const ms = Date.now() - inicio;
-    const arquivo = String(etapas.length + 1).padStart(2, '0') + '-' + nome + '.png';
-    gravar(arquivo, await d.foto());
-    etapas.push({ nome, arquivo, ms });
-    inicio = Date.now();
+    if (config.casos) await pausa(220);
+    const bytes = await d.foto();
+    if (await d.pacote() !== pacote || (config.casos && alvo && !await d.procurar(alvo)))
+      throw Error('A tela mudou durante a captura.');
+    guardar(nome, bytes, rota, caso);
   }
   try {
     // Quando há dois Android, o segundo documenta a primeira abertura antes da
@@ -161,34 +160,49 @@ export async function dirigir(d, config, gravar, relatorio) {
     if (observarPermissoes) {
       relatorio.etapa = 'primeira-abertura';
       await d.abrir(app, udid, false, pacote);
-      let observada = false;
-      for (let i = 0; i < 15; i++) {
-        if (!relatorio.notificacoesRecusadas && await d.dispensarNotificacoes(variante)) {
-          relatorio.notificacoesRecusadas = true;
+      let observada = false, localizacao = false, concluiu = false;
+      for (let i = 0; i < 16; i++) {
+        let foto;
+        const slug = d.dispensarPermissao
+          ? await d.dispensarPermissao(variante, async () => { foto = await d.foto(); })
+          : (await d.dispensarNotificacoes(variante) && 'notificacoes');
+        if (slug) {
+          if (foto) guardar('android-' + slug, foto);
+          if (slug === 'notificacoes') relatorio.notificacoesRecusadas = true;
+          observada = true;
           continue;
         }
-        if (await d.procurar('aviso-localizacao-agora-nao')) {
-          observada = true;
+        if (!localizacao && await d.procurar('aviso-localizacao-agora-nao')) {
+          localizacao = true;
           await registrar('localizacao');
           await d.tocar('aviso-localizacao-agora-nao');
-          await registrar('permissoes', 'permissoes-botao');
-          break;
+          continue;
         }
         if (await d.procurar('permissoes-botao')) {
           observada = true;
           await registrar('permissoes');
+          concluiu = true;
           break;
         }
-        if (await d.procurar('login.entrar')) break;
+        if (await d.procurar('login.entrar')) {
+          concluiu = true;
+          break;
+        }
         await pausa(400);
       }
-      relatorio.permissoesObservadas = observada || Boolean(relatorio.notificacoesRecusadas);
+      relatorio.permissoesObservadas = observada && concluiu;
       await d.fechar();
     }
     inicio = Date.now();
     relatorio.etapa = 'iniciar-appium';
     await d.abrir(app, udid, true);
-    await registrar('login', 'login.entrar', 25000);
+    await registrar('login', 'login.entrar', 25000, '/login');
+    if (config.casos && await d.procurar('login.alterar-servidor')) {
+      await d.tocar('login.alterar-servidor');
+      await registrar('servidor', 'login.servidor-card');
+      await d.tocar('login.servidor-fechar');
+      await d.esperar('login.entrar');
+    }
     const alerta = () => d.procurar('texto:Servidor indisponível — tente mais tarde');
     relatorio.alertaServidor = Boolean(await alerta());
     relatorio.etapa = 'validar-login';
@@ -220,14 +234,29 @@ export async function dirigir(d, config, gravar, relatorio) {
     await d.preencher('login.senha', conta.senha);
     await d.ocultarTeclado();
     await d.tocar('login.entrar');
+    if (config.casos) {
+      // A carga pode terminar entre dois comandos. Não capturar enquanto o login está visível.
+      try {
+        await d.esperar('tela-carga', 9000);
+        if (!await d.procurar('login.senha')) await registrar('carga', 'tela-carga', 800, '/sync');
+      } catch { /* A falta da imagem fica explícita abaixo. */ }
+      relatorio.cargaCapturada = etapas.some(e => e.rota === '/sync');
+    }
     await d.esperar('tab-inicio', 45000);
     sensivel = false;
-    await registrar('inicio', 'abrir-perfil');
+    await registrar('inicio', 'abrir-perfil', 10000, '/');
+    if (config.casos) {
+      const { auditar } = await import('./auditar.mjs');
+      await auditar(d, config, registrar, relatorio);
+      if (observarPermissoes && !relatorio.permissoesObservadas) throw Error('Primeira abertura pendente.');
+      relatorio.resultado = 'aguarda-revisao-visual';
+      return;
+    }
     await navegar(d, variante, registrar, relatorio);
     relatorio.resultado = 'consultas-verificadas';
   } catch {
     relatorio.resultado = 'falhou';
-    if (!sensivel) {
+    if (!sensivel && !config.casos) {
       try {
         if (await d.pacote() === pacote) gravar('falha.png', await d.foto());
       } catch { /* A sessão pode não ter iniciado. */ }
@@ -243,11 +272,12 @@ export async function dirigir(d, config, gravar, relatorio) {
   }
 }
 
-export async function iniciar(e, consulta = saude()) {
+export async function iniciar(e, consulta = saude(), plano = {}) {
   const { pacote, variante } = JSON.parse(readFileSync(new URL('app.json', import.meta.url), 'utf8'));
   const dir = join(e.DEVICEFARM_LOG_DIR, 'fdv');
   mkdirSync(dir, { recursive: true });
-  const relatorio = { variante, etapas: [], resultado: 'falhou' };
+  const relatorio = { variante, etapas: [], resultado: 'falhou', ...plano.identificacao };
+  const salvar = () => writeFileSync(join(dir, 'etapas.json'), JSON.stringify(relatorio, null, 2), { mode: 0o600 });
   const gravar = (nome, dados) => {
     writeFileSync(join(dir, nome), dados, { mode: 0o600 });
     if (e.DEVICEFARM_SCREENSHOT_PATH) {
@@ -262,12 +292,13 @@ export async function iniciar(e, consulta = saude()) {
     if (!e.DEVICEFARM_APP_PATH || !e.DEVICEFARM_DEVICE_UDID) throw new Error('APK ou aparelho ausente.');
     await dirigir(appium(), {
       pacote, variante, app: e.DEVICEFARM_APP_PATH, udid: e.DEVICEFARM_DEVICE_UDID,
-      observarPermissoes: e.DEVICEFARM_JOB_NUMBER === '1',
+      ...plano, salvar,
+      observarPermissoes: e.DEVICEFARM_JOB_NUMBER === '1' && (!plano.casos || plano.identificacao.lote === '1'),
       conta: email ? { email, senha } : null,
     }, gravar, relatorio);
   } finally {
     relatorio.saudeHost = await consulta;
-    writeFileSync(join(dir, 'etapas.json'), JSON.stringify(relatorio, null, 2), { mode: 0o600 });
+    salvar();
   }
 }
 
