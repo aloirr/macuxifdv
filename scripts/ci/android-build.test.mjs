@@ -148,8 +148,10 @@ test('certificado: vermelho para debug, sem SHA, certificados diferentes ou espe
 
 test('certificadoDoApk: exige assinatura v3 quando exigirV3=true', () => {
   const comV3 = `Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): true\n${BT37}`;
+  const comV30 = `Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3.0 scheme (APK Signature Scheme v3.0): true\n${BT37}`;
   const semV3 = `Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\n${BT37}`;
   assert.equal(certificadoDoApk(comV3, '', { exigirV3: true }).sha, 'ab'.repeat(32));
+  assert.equal(certificadoDoApk(comV30, '', { exigirV3: true }).sha, 'ab'.repeat(32));
   assert.throws(() => certificadoDoApk(semV3, '', { exigirV3: true }), /assinatura v3 ativa/);
 });
 

@@ -166,8 +166,8 @@ jobs:
             metro-v2-${{ matrix.variante }}-${{ env.PERFIL }}-${{ hashFiles('pnpm-lock.yaml') }}-
             metro-v2-${{ matrix.variante }}-${{ env.PERFIL }}-
 
-      # A versão do input entra no app.config.ts pelo versao.json (só no runner) e o google-services.json pelo caminho
-      # da variável GOOGLE_SERVICES_JSON.
+      # A versão do input entra no app.config.ts pelo versao.json (só no runner) e o google-services.json vai
+      # como arquivo temporário relativo em apps/mobile/google-services.json (removido em always()).
       - name: versão e google-services.json
         env:
           GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}

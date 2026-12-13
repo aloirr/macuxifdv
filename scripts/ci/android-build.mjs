@@ -83,7 +83,7 @@ export function planoDoBuild({ easJson, variante, versao, perfil, versionCode })
 /** Verifica se o apksigner (`--verbose`) confirmou APK Signature Scheme v3 ativo. */
 export function esquemaV3Ativo(saida) {
   const texto = String(saida ?? '');
-  return /^Verified using v3(?:\.0)? scheme \(APK Signature Scheme v3\):\s*true$/im.test(texto);
+  return /^Verified using v3(?:\.0)? scheme \(APK Signature Scheme v3(?:\.0)?\):\s*true$/im.test(texto);
 }
 
 /**
