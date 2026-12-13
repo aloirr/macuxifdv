@@ -131,6 +131,11 @@ test('IAM permite agendar só no projeto, sem acesso remoto, compras nem credenc
   assert.deepEqual(alvoUpload['Fn::Sub'], ['arn:aws:devicefarm:us-west-2:${AWS::AccountId}:upload:${Id}/*',
     { Id: { 'Fn::Select': [6, { 'Fn::Split': [':', alvo] }] } }]);
   for (const acao of ['ListRuns', 'ListUploads']) assert.deepEqual(recursos(acao), [alvo]);
+  // Mesmo com o ARN do teste no pedido, o CloudTrail registra a autorização no projeto.
+  assert.deepEqual(recursos('ListArtifacts'), [alvo, {
+    'Fn::Sub': ['arn:aws:devicefarm:us-west-2:${AWS::AccountId}:run:${Id}/*',
+      { Id: { 'Fn::Select': [6, { 'Fn::Split': [':', alvo] }] } }],
+  }]);
   assert.ok(!acoes('Deny').includes('devicefarm:ScheduleRun'));
   for (const cmd of ['CreateRemoteAccessSession', 'PurchaseOffering', 'RenewOffering'])
     assert.ok(acoes('Deny').includes('devicefarm:' + cmd));

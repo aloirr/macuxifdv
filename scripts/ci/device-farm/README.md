@@ -65,6 +65,7 @@ O fluxo exige pelo menos 60 minutos de avaliação antes do envio para teste e v
 ## Diagnóstico
 
 - Se o OIDC falhar, confira conta, provedor, repositório, branch, caminho do workflow e condições de confiança da pilha. Preserve o escopo da função.
+- Se o CloudTrail indicar que ListArtifacts foi negado no projeto, confira se a pilha está atualizada. A chamada usa o ARN da execução, mas a AWS também verifica a permissão no projeto. Depois da atualização, use `evidencias` com o ARN já registrado. A consulta dispensa outro teste em aparelho.
 - Se o artefato expirou, use um novo build manual de homologação. Um APK Oficial é recusado.
 - Para desativar o acesso, desabilite o workflow e revogue a confiança da função. Preserve as evidências necessárias antes de excluir o projeto.
 - Validação local sem AWS com `node --test scripts/ci/device-farm.test.mjs scripts/ci/apk-origem.test.mjs`. Valide os workflows com actionlint e o modelo com cfn-lint em us-west-2.
