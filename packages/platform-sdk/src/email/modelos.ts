@@ -111,12 +111,12 @@ type AppComLogin = (typeof APPS_COM_LOGIN)[number];
 const ONDE_ENTRAR: Readonly<Record<AppComLogin, string>> = {
   campo: 'no app Macuxi Campo',
   gestao: 'no app Macuxi Gestão',
-  web: 'no backoffice',
+  web: 'no Macuxi FDV',
 };
 /** Sem destino (admin redefinido pelo portal sem acesso ao portal, `apps = []`). */
 const SEM_DESTINO = 'no Macuxi';
 
-/** "no app Macuxi Campo ou no backoffice" na ordem campo, gestão, web; sem destino, "no Macuxi" (spec §4). */
+/** "no app Macuxi Campo ou no Macuxi FDV" na ordem campo, gestão, web; sem destino, "no Macuxi" (RD-3C-02 / V1). */
 export function ondeEntrar(apps: readonly AppComLogin[]): string {
   const destinos = APPS_COM_LOGIN.filter((a) => apps.includes(a)).map((a) => ONDE_ENTRAR[a]);
   return destinos.length > 0 ? destinos.join(' ou ') : SEM_DESTINO;
@@ -126,7 +126,7 @@ export function ondeEntrar(apps: readonly AppComLogin[]): string {
 export const RODAPE_EMAIL = 'Equipe Macuxi FDV · Boa Vista, RR · macuxifdv.com.br';
 /** Texto alternativo do logo (o `aria-label` do SVG); sem `urlLogo`, entra como texto no lugar do logo. */
 export const TEXTO_ALTERNATIVO_LOGO = 'Macuxi Força de Vendas';
-const ROTULO_BOTAO_BKO = 'Abrir o backoffice';
+const ROTULO_BOTAO_BKO = 'Entrar no Macuxi FDV';
 /** Dica logo abaixo da senha (opção B, R-20261124-181507-alexandre). */
 const DICA_COPIAR_SENHA = 'Toque e segure para copiar';
 
@@ -194,13 +194,19 @@ function campoSenhaHtml(d: CorpoEmail['dados'][number], familia: string, comVali
   return campo + dica;
 }
 
+const SELECIONAVEL_EMAIL = '-webkit-user-select:all;user-select:all;word-break:normal;overflow-wrap:anywhere';
+
 function dadosHtml(c: CorpoEmail): string {
   const linhas = c.dados.map((d) => {
     const rotulo = `<tr><td class="mx-rotulo" style="padding:${d.destaque ? '12px' : '0'} 20px 2px;${ESTILO_ROTULO}">${escaparHtml(d.rotulo)}</td></tr>`;
     const familia = d.codigo ? F_MONO : F_TEXTO;
     if (d.destaque) return `${rotulo}\n${campoSenhaHtml(d, familia, Boolean(c.validade))}`;
     const fonte = `padding:0 20px 12px;${familia}font-size:17px;line-height:24px;font-weight:500;`;
-    return `${rotulo}\n<tr><td class="mx-valor" style="${fonte}color:#16202A;${SELECIONAVEL}">${escaparHtml(d.valor)}</td></tr>`;
+    const ehEmail = !d.codigo && d.valor.includes('@');
+    const valorHtml = ehEmail ? escaparHtml(d.valor).replace('@', '@<wbr>') : escaparHtml(d.valor);
+    const classeValor = ehEmail ? 'mx-valor mx-email-val' : 'mx-valor';
+    const sel = ehEmail ? SELECIONAVEL_EMAIL : SELECIONAVEL;
+    return `${rotulo}\n<tr><td class="${classeValor}" style="${fonte}color:#16202A;${sel}">${valorHtml}</td></tr>`;
   });
   const validade = c.validade
     ? `\n<tr><td class="mx-texto" style="padding:0 20px 16px;${F_TEXTO}font-size:13px;line-height:20px;color:#4A5562">${escaparHtml(c.validade)}</td></tr>`

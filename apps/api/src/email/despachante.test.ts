@@ -144,7 +144,7 @@ describe('despachante da outbox de e-mail (macuxi_worker, desenho T-0094 §10 it
     expect(t.entregues[0]!.texto).toContain('\nSenha temporária\nProv1sor1a-Xq7\n');
     // sem apresentação configurada: sem logo (só o texto alternativo) e sem botão
     expect(t.entregues[0]!.html).not.toContain('<img');
-    expect(t.entregues[0]!.html).not.toContain('Abrir o backoffice');
+    expect(t.entregues[0]!.html).not.toContain('Entrar no Macuxi FDV');
     expect(t.entregues[0]!.idEnvio).toBe(o.linhas[0]!.id);
     expect(vazamentos(cap.json())).toEqual([]);
     expect(cap.linhas.filter((l) => l.obj.evento === 'enviado').map((l) => Object.keys(l.obj).sort())[0]).toEqual(
@@ -164,7 +164,7 @@ describe('despachante da outbox de e-mail (macuxi_worker, desenho T-0094 §10 it
       expect(r.html).toContain('src="https://bko.exemplo.com.br/email/logo.png"');
       expect(r.html).toContain('src="https://bko.exemplo.com.br/email/logo-escuro.png"');
       expect(r.html).toContain('href="https://bko.exemplo.com.br/"');
-      expect(r.texto).toContain('Abrir o backoffice: https://bko.exemplo.com.br/');
+      expect(r.texto).toContain('Entrar no Macuxi FDV: https://bko.exemplo.com.br/');
     }
   });
 
