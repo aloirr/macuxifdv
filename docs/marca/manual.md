@@ -264,16 +264,17 @@ O tamanho segue o **papel** do texto, não o tamanho antigo: o mesmo papel tem o
 - Um tamanho antigo que caia entre dois degraus vai para o degrau do seu papel (o 14 antigo da web vira 15 se for texto, campo, botão ou célula, e 13 se for secundário). O logo não entra na escala.
 - **PDF e e-mail:** fonte do sistema (no PDF gerado no servidor, a reserva Arial / Liberation Sans do §5.1), os quatro pesos do §5.2 e nada abaixo de 12 px. A escala da web serve de referência; o total do pedido no PDF pode passar de 24 px, por ser o número que o cliente procura primeiro.
 
-## 6. Ícones do app
+## 6. Ícones e abertura dos aplicativos
 | App | Fundo | Símbolo | Arquivos |
 |---|---|---|---|
 | Macuxi Campo | Azul noite | serra branca, sol claro | `icone-campo-1024.png`, `icone-campo-adaptativo-frente-432.png`, `icone-campo-adaptativo-fundo-432.png` |
 | Macuxi Gestão | Pérola | serra Azul noite, sol laranja | `icone-gestao-1024.png`, `icone-gestao-adaptativo-frente-432.png`, `icone-gestao-adaptativo-fundo-432.png` |
 
-- **Fundos diferentes:** o Campo e o Gestão têm fundos diferentes para não se confundirem na tela do celular. Azul noite e grafite ficariam parecidos demais.
+- **Ícones do lançador.** Para distinguir os dois aplicativos na tela do celular, o ícone do Campo mantém o fundo Azul noite e o do Gestão mantém o fundo Pérola.
 - **Ícone temático (Android 13+) e notificação:** `icone-monocromatico-432.png` e `icone-notificacao-96.png`. São brancos e transparentes, porque o sistema pinta.
 - **Zona segura:** na camada da frente, o símbolo cabe na zona segura de 66 dp, e nenhuma máscara corta a forma.
-- **Splash:** o Campo usa `splash-campo-1024.png` sobre o Azul noite. O Gestão usa `splash-gestao-1024.png` sobre o Pérola.
+- **Abertura e carga inicial.** Campo e Gestão usam a mesma abertura nativa com o ativo `splash-campo-1024.png` sobre o Azul noite. O logo empilhado negativo mantém o tamanho e a posição na passagem para a sincronização. A barra, as etapas e os avisos seguem o §4.
+- **Paridade visual.** Nas telas equivalentes do Campo e do Gestão, use os mesmos componentes, cores, tamanhos e pesos de fonte para cada função. Mantenha a mesma posição, ordem e aparência das ações comuns. Os dados, as etapas e as ações disponíveis dependem das permissões e dos módulos de cada perfil.
 - **Favicon do BKO e do portal:** `favicon-48.png` e `favicon-192.png`.
 
 ## 7. PDF e e-mail
