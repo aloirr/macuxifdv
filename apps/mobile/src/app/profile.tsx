@@ -1,6 +1,6 @@
 /**
  * Perfil (copiado da Fase M): sincronizar agora, fila do aparelho,
- * endereço do servidor (editável só no build de desenvolvimento; nos demais, só leitura — T-0038) e sair/trocar usuário. A fila agora é a do motor de sync (genérica, de todos os
+ * sair/trocar usuário. A fila é a do motor de sync (genérica, de todos os
  * módulos) e mostra os itens de módulo desativado como o selo "Não enviado"; os dados do
  * módulo só são apagados depois que o usuário confirma (RN-CORE-02, Q4).
  * T-0059 (R-20261102-090915): o cartão de sincronização não mostra nome de entidade nem etapa; o detalhe técnico da
@@ -40,18 +40,17 @@ import {
 import Constants from 'expo-constants';
 import { Redirect, router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AvisoAoVoltar } from '@/components/aviso-pos-login';
 import { EnviarDiagnostico } from '@/components/enviar-diagnostico';
 import { ItensDoMenu } from '@/components/extensoes-shell';
-import { ENDERECO_SERVIDOR, ENTRADA_SERVIDOR } from '@/components/servidor';
 import { BotaoVerificarAtualizacao } from '@/components/verificar-atualizacao';
 import { abasDaVariante } from '@/lib/abas';
-import { normalizeApiUrl } from '@/lib/api-url';
 import { linhasDoArmazenamento } from '@/lib/armazenamento-aparelho';
 import { criarContadorToques, diagnosticoDisponivel } from '@/lib/diagnostico-carga';
+import { semEndereco } from '@/lib/endereco-do-build';
 import { textoDoUltimoErro, type ErroRegistrado } from '@/lib/erro-de-tela';
 import { linhasDasSaidas, type SaidaAndroid } from '@/lib/saida-android';
 import { erroDeSinal } from '@/lib/entrada';
@@ -96,21 +95,14 @@ export default function ProfileScreen() {
 
 function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
   const app = usePlataforma();
-  const { sessao, me, apiUrl, apiOverride, defaultApiUrl, perfil, visao } = app;
+  const { sessao, me, perfil, visao } = app;
   const { motor, estado } = useMotorSync();
-  const [url, setUrl] = useState(apiUrl);
-  const [urlMsg, setUrlMsg] = useState<{ ok: boolean; message: string } | null>(null);
   const [confirmExit, setConfirmExit] = useState(false);
   const [diagnosticoAberto, setDiagnosticoAberto] = useState(false);
   const [suporteAberto, setSuporteAberto] = useState(false);
   const [trocarSenhaAberta, setTrocarSenhaAberta] = useState(false);
   const campo = varianteAtual() === 'campo';
-  const perfilBuild = perfilBuildAtual();
   const mostrarSuporte = !campo || suporteAberto;
-  const mostrarServidorDireto = campo && !mostrarSuporte && app.servidorEditavel && perfilBuild === 'homologacao';
-  useEffect(() => {
-    setUrl(apiUrl);
-  }, [apiUrl]);
   const diagnosticoNuvem = useDiagnosticoNuvem();
   const auto = useAtualizacaoAutomatica();
   const falha = app.falhaSync;
@@ -146,16 +138,6 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
   const fotos = estado.arquivos.filter((a) => a.situacao !== 'enviado');
 
   const pendentes = fila.length + fotos.length;
-
-  const saveUrl = async () => {
-    const u = normalizeApiUrl(url);
-    const res = await app.testApiUrl(u);
-    setUrlMsg(res);
-    if (res.ok) {
-      setUrl(u);
-      await app.setApiUrl(u === defaultApiUrl ? null : u);
-    }
-  };
 
   const modulos = (
     <Button testID="abrir-meus-modulos" label="Meus módulos" icon="chevron" variant="outline" onPress={() => router.push('/m/meus-modulos')} />
@@ -296,7 +278,7 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
                     {it.rotulo}
                   </Text>
                   {it.situacao === 'falhou' ? (
-                    <Text style={[t.small, { color: colors.danger }]}>{it.ultimo_erro}</Text>
+                    <Text style={[t.small, { color: colors.danger }]}>{semEndereco(it.ultimo_erro)}</Text>
                   ) : (
                     <Text style={t.small}>{dateTimeLabel(it.criado_em, new Date(), tz)}</Text>
                   )}
@@ -321,7 +303,7 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
                   <Text style={t.small} numberOfLines={1}>
                     {a.rotulo}
                   </Text>
-                  {a.situacao === 'falhou' ? <Text style={[t.small, { color: colors.danger }]}>{a.ultimo_erro}</Text> : null}
+                  {a.situacao === 'falhou' ? <Text style={[t.small, { color: colors.danger }]}>{semEndereco(a.ultimo_erro)}</Text> : null}
                 </View>
                 {a.situacao === 'falhou' ? (
                   <Pressable accessibilityRole="button" testID={`descartar-foto-${a.id}`} onPress={() => void motor?.descartarArquivo(a.id)} hitSlop={8} style={styles.discard}>
@@ -335,38 +317,6 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
           </Card>
         ) : null}
       </View>}
-
-      {mostrarSuporte || mostrarServidorDireto ? (
-        <View style={{ gap: 8 }}>
-          <SectionHeader title={app.servidorEditavel ? 'Alterar servidor' : 'Servidor'} />
-          {!app.servidorEditavel ? (
-            <Card style={{ padding: 14, gap: 6 }}>
-              <Text testID="profile-server-fixo" selectable style={ENDERECO_SERVIDOR}>
-                {apiUrl}
-              </Text>
-              <Text style={t.small}>Endereço definido nesta versão do aplicativo.</Text>
-            </Card>
-          ) : (
-            <Card style={{ padding: 14, gap: 10 }}>
-              <TextInput testID="profile-server" value={url} onChangeText={setUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={ENTRADA_SERVIDOR} />
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Button label="Testar e salvar" variant="dark" style={{ flex: 1 }} onPress={() => void saveUrl()} />
-                <Button
-                  label="Padrão"
-                  variant="outline"
-                  onPress={() => {
-                    setUrl(defaultApiUrl);
-                    setUrlMsg(null);
-                    void app.setApiUrl(null);
-                  }}
-                />
-              </View>
-              <Text style={t.small}>{apiOverride ? `Personalizado. Padrão: ${defaultApiUrl}` : 'Usando o endereço padrão.'}</Text>
-              {urlMsg ? <Text style={[t.small, { color: urlMsg.ok ? colors.success : colors.danger }]}>{urlMsg.message}</Text> : null}
-            </Card>
-          )}
-        </View>
-      ) : null}
 
       {mostrarSuporte ? (
         <>
@@ -384,18 +334,18 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
                 <Text style={t.small}>Informações técnicas para o suporte.</Text>
                 <Text selectable style={styles.mono}>
                   {falha
-                    ? `Última falha da sincronização: ${dateTimeLabel(falha.quando, new Date(), tz)}${falha.etapa ? ` · etapa ${falha.etapa}` : ''}\n${falha.mensagem}`
+                    ? `Última falha da sincronização: ${dateTimeLabel(falha.quando, new Date(), tz)}${falha.etapa ? ` · etapa ${falha.etapa}` : ''}\n${semEndereco(falha.mensagem)}`
                     : 'Nenhuma falha de sincronização registrada neste aparelho.'}
                 </Text>
                 <Text selectable style={styles.mono} testID="diagnostico-segundo-plano">
                   {segundoPlano
-                    ? `Última sincronização em segundo plano: ${dateTimeLabel(segundoPlano.quando, new Date(), tz)} · ${textoDoResultado(segundoPlano)}`
+                    ? `Última sincronização em segundo plano: ${dateTimeLabel(segundoPlano.quando, new Date(), tz)} · ${semEndereco(textoDoResultado(segundoPlano))}`
                     : 'Nenhuma sincronização em segundo plano registrada neste aparelho.'}
                   {/* T-0140: versão + versionCode; a tarefa sem tela só roda depois de este build abrir com tela */}
                   {`\nBuild instalado: ${idDoBuildAtual()}`}
                 </Text>
                 <Text selectable style={styles.mono} testID="diagnostico-ultimo-erro">
-                  {textoDoUltimoErro(ultimoErro, (iso) => dateTimeLabel(iso, new Date(), tz))}
+                  {semEndereco(textoDoUltimoErro(ultimoErro, (iso) => dateTimeLabel(iso, new Date(), tz)))}
                 </Text>
                 <Text selectable style={styles.mono} testID="diagnostico-saidas">
                   {linhasDasSaidas(saidas, (iso) => dateTimeLabel(iso, new Date(), tz)).join('\n')}

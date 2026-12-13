@@ -90,7 +90,6 @@ const sim = vi.hoisted(() => ({
   motor: {} as Partial<EstadoMotorSync>,
   modoSessao: 'v1' as 'v1' | 'demo',
   perfilBuild: 'producao' as 'producao' | 'homologacao' | 'desenvolvimento',
-  servidorEditavel: false,
   trocarChamadas: [] as Array<{ senha_atual: string; senha_nova: string }>,
   trocarImpl: (async () => undefined) as (c: { senha_atual: string; senha_nova: string }) => Promise<void>,
 }));
@@ -117,7 +116,6 @@ vi.mock('react-native', () => {
       if (testID && onChangeText) sim.inputs[testID] = { valor: value ?? '', onChange: onChangeText };
       return createElement('input', { 'data-testid': testID, defaultValue: value ?? '' });
     },
-    Switch: host('input'),
     ScrollView: host('div'),
     Modal: ({ visible, children }: { visible?: boolean; children?: ReactNode }) => (visible ? createElement('div', null, children) : null),
     StyleSheet: { create: <T,>(s: T) => s, hairlineWidth: 1, absoluteFillObject: {} },
@@ -313,10 +311,6 @@ vi.mock('@/state/plataforma', () => ({
     },
     me: null,
     ambiente: { online: () => true },
-    apiUrl: 'https://api.macuxifdv.com.br',
-    apiOverride: null,
-    defaultApiUrl: 'https://api.macuxifdv.com.br',
-    servidorEditavel: sim.servidorEditavel,
     perfil: 'vendedor' as const,
     visao: { navegacao: [] },
     falhaSync: null,
@@ -327,8 +321,6 @@ vi.mock('@/state/plataforma', () => ({
       await sim.trocarImpl(corpo);
     },
     logout: async () => undefined,
-    testApiUrl: async () => ({ ok: true, message: 'ok' }),
-    setApiUrl: async () => undefined,
   }),
 }));
 
@@ -359,7 +351,6 @@ beforeEach(() => {
   sim.variante = 'campo';
   sim.modoSessao = 'v1';
   sim.perfilBuild = 'producao';
-  sim.servidorEditavel = false;
   sim.trocarChamadas = [];
   sim.trocarImpl = async () => undefined;
 });
@@ -391,6 +382,16 @@ describe.each(['campo', 'gestao'] as const)('Perfil — %s (RN-CORE-23)', (varia
     expect(html).toContain('Envio recusado');
     expect(html).toContain('descartar-foto-teste');
     expect(html).not.toMatch(/outbox-card|Fotos pendentes: 1/);
+  });
+
+  it('oculta endereços em falhas antigas sem alterar os itens nem tirar o descarte', () => {
+    const antigo = 'Sem conexão com https://exemplo.invalid/v1.';
+    const foto = { ...falha, tipo: 'image/jpeg', rotulo: 'Foto da fachada', caminho: 'foto.jpg', enviado_em: null, ultimo_erro: antigo } as const;
+    sim.motor = { arquivos: [foto] };
+    const html = renderPerfil();
+    expect(html).not.toContain('exemplo.invalid');
+    expect(html).toContain('descartar-foto-teste');
+    expect(foto.ultimo_erro).toBe(antigo);
   });
 
   it('preserva falhas, descarte e progresso do motor', () => {
@@ -588,15 +589,19 @@ describe('APP-UI-04 — Trocar senha em Folha modal sobre Perfil (profile.tsx)',
     expect(html).toContain('data-testid="trocar-senha.salvar"');
   });
 
-  it('1A-01: em homologação exibe Alterar servidor (profile-server) diretamente no Perfil do Campo; em produção permanece oculto', () => {
-    const prod = renderPerfil();
-    expect(prod).not.toContain('data-testid="profile-server"');
-
-    hooks.resetar();
-    sim.perfilBuild = 'homologacao';
-    sim.servidorEditavel = true;
-    const homolog = renderPerfil();
-    expect(homolog).toContain('Alterar servidor');
-    expect(homolog).toContain('data-testid="profile-server"');
+  it.each(['campo', 'gestao'] as const)('%s não revela o endereço nem permite editar, mesmo com suporte aberto', (variante) => {
+    sim.variante = variante;
+    for (const perfil of ['producao', 'homologacao', 'desenvolvimento'] as const) {
+      hooks.resetar();
+      sim.perfilBuild = perfil;
+      const proibidos = /profile-server|Alterar servidor|Testar e salvar|api\.macuxifdv|>Servidor</;
+      expect(renderPerfil()).not.toMatch(proibidos);
+      if (variante === 'campo') {
+        for (let i = 0; i < 7; i++) sim.toques['versao-app']!();
+      }
+      const suporte = renderPerfil();
+      expect(suporte).toContain('Diagnóstico');
+      expect(suporte).not.toMatch(proibidos);
+    }
   });
 });

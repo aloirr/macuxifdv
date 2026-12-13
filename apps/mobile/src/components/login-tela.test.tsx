@@ -128,10 +128,7 @@ vi.mock('@/state/plataforma', () => ({
     avisoLogin: sim.avisoLogin,
     semFilial: sim.semFilial,
     apiUrl: 'http://api/v1',
-    defaultApiUrl: 'http://api/v1',
-    apiOverride: null,
-    setApiUrl: async () => undefined,
-    testApiUrl: async () => ({ ok: true, message: 'OK', testado: 'http://api/v1/saude' }),
+    garantirServidorMacuxi: async () => 'http://api/v1',
     loginComSenha: (c: unknown) => sim.login(c),
     pedirSenha: async () => undefined,
     trocarSenha: async () => undefined,
@@ -234,27 +231,17 @@ describe('T-0209: login real só com e-mail e senha (ADR 0078, RN-CORE-32)', () 
     html();
     expect(Object.keys(sim.crie.at(-1)!).filter((k) => /codigo|empresa/i.test(k))).toEqual([]);
   });
-  it('a entrada não tem "Avançado" nem campo de servidor em development/producao (o servidor vem do build)', () => {
-    for (const perfil of ['development', 'producao']) {
+  it.each(['campo', 'gestao'] as const)('%s usa só a API do build no login, sem seletor ou endereço exposto', (variante) => {
+    sim.variante = variante;
+    for (const perfil of ['desenvolvimento', 'homologacao', 'producao']) {
       sim.perfilBuild = perfil;
       for (const modo of ['real', 'demo'] as const) {
         sim.modo = modo;
         const m = html();
-        expect(m).not.toMatch(/Avançado|Servidor|Alterar servidor|login\.avancado|login\.alterar-servidor|server-input|edit-server/);
+        expect(m).not.toMatch(/Avançado|Servidor|Alterar servidor|login\.avancado|login\.alterar-servidor|login\.servidor-|server-input|edit-server|http:\/\/api/);
         expect(m).not.toMatch(/[Cc]ódigo da empresa/);
       }
     }
-  });
-  it('1A-01: em homologacao exibe o botão Alterar servidor no Login para apontar a API isolada, mantendo producao travada', () => {
-    sim.perfilBuild = 'homologacao';
-    const homolog = html();
-    expect(homolog).toContain('data-testid="login.alterar-servidor"');
-    expect(homolog).toContain('Alterar servidor');
-
-    sim.perfilBuild = 'producao';
-    const prod = html();
-    expect(prod).not.toContain('login.alterar-servidor');
-    expect(prod).not.toContain('Alterar servidor');
   });
 });
 

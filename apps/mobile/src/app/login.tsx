@@ -16,7 +16,7 @@
  * - T-0204: rodapé legal (`RodapeLegal` do kit) no pé do Entrar, só nessa etapa; some com o teclado aberto. T-0220: os links
  *   abrem os Termos e a Política no site (`lib/paginas-legais.ts`).
  * Servidor (T-0038, `endereco-do-build.ts`; T-0209): a entrada não tem campo nem escolha de servidor; o app usa o endereço
- * do build e, se a verificação de `/v1/saude` falhar, o build de produção mostra só "Servidor indisponível — tente mais tarde".
+ * do build e, se a verificação de `/v1/saude` falhar, o app mostra só "Servidor indisponível — tente mais tarde".
  * Teclado e área segura (R-20261101-023401 e 023857): `KeyboardAvoidingView` (padding; o Android edge-to-edge não
  * redimensiona a janela) e o espaço da barra de navegação embaixo do cartão quando o teclado está fechado.
  */
@@ -31,24 +31,22 @@ import {
 } from '@macuxi/core/app';
 import type { FakeUser } from '@macuxi/core/contracts';
 import { ehUsuarioSemFilial, entraEm, ErroHttp, MENSAGEM_USUARIO_SEM_FILIAL, type Perfil } from '@macuxi/platform-sdk';
-import { Banner, Button, Card, colors, fonte, Icon, initials, RodapeLegal, rotuloDoPerfil, Screen, type as t } from '@macuxi/ui/mobile';
+import { Banner, Card, colors, fonte, Icon, initials, RodapeLegal, rotuloDoPerfil, Screen, type as t } from '@macuxi/ui/mobile';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AcimaDoTeclado } from '@/components/acima-do-teclado';
 import { FaixaDoLogin } from '@/components/faixa-login';
-import { ENTRADA_SERVIDOR } from '@/components/servidor';
 import { TelaEntrada } from '@/components/tela-entrada';
 import { ondeOPerfilEntra, ordenarUsuariosDaDemo } from '@/lib/acesso';
-import { normalizeApiUrl } from '@/lib/api-url';
 import { ESPERA_BARRA_SERVIDOR_MS, ROTULO_SERVIDOR, servidorNaAbertura, TEMPO_SERVIDOR_ABERTURA_MS } from '@/lib/entrada';
 import { areaDaFaixa, ETAPA_INICIAL, etapaDeVolta, propsDoLogin, type EtapaLogin } from '@/lib/etapa-login';
 import { guardarAvisoPosLogin } from '@/lib/aviso-pos-login';
 import { URL_PRIVACIDADE, URL_TERMOS } from '@/lib/paginas-legais';
-import { avisoDeServidorNoLogin, mensagemServidorFalhou } from '@/lib/endereco-do-build';
-import { ApiClient, errorMessage } from '@/services/api';
+import { avisoDeServidorNoLogin, MENSAGEM_SERVIDOR_INDISPONIVEL } from '@/lib/endereco-do-build';
+import { ApiClient } from '@/services/api';
 import { usePlataforma, usuarioDaFaseM } from '@/state/plataforma';
 
 /** Teclado aberto? Com ele aberto a barra de navegação fica coberta e o espaço dela não é somado. */
@@ -72,9 +70,9 @@ function useTecladoAberto() {
  * `TEMPO_SERVIDOR_ABERTURA_MS`. Servidor fora: o login já abre com o aviso de servidor indisponível.
  */
 function useServidorNaAbertura(aoFalhar: (mensagem: string) => void): { conferindo: boolean; barra: boolean } {
-  const { apiUrl, testApiUrl, perfilBuild } = usePlataforma();
-  // o que vale é o endereço e o build da abertura: o teste roda uma vez por montagem
-  const inicial = useRef({ conferir: !servidorNaAbertura.conferido, apiUrl, testApiUrl, perfilBuild, aoFalhar }).current;
+  const { garantirServidorMacuxi } = usePlataforma();
+  // A verificação roda uma vez por abertura.
+  const inicial = useRef({ conferir: !servidorNaAbertura.conferido, garantirServidorMacuxi, aoFalhar }).current;
   const [conferindo, setConferindo] = useState(inicial.conferir);
   const [barra, setBarra] = useState(false);
   useEffect(() => {
@@ -86,11 +84,10 @@ function useServidorNaAbertura(aoFalhar: (mensagem: string) => void): { conferin
     // timer-permitido: idem
     const limite = setTimeout(() => vivo && setConferindo(false), TEMPO_SERVIDOR_ABERTURA_MS);
     void inicial
-      .testApiUrl(inicial.apiUrl)
-      .then((r) => {
-        if (vivo && !r.ok) inicial.aoFalhar(mensagemServidorFalhou(inicial.perfilBuild) ?? r.message);
+      .garantirServidorMacuxi()
+      .catch(() => {
+        if (vivo) inicial.aoFalhar(MENSAGEM_SERVIDOR_INDISPONIVEL);
       })
-      .catch(() => undefined)
       .finally(() => {
         if (vivo) setConferindo(false);
       });
@@ -111,16 +108,9 @@ export default function LoginScreen() {
 /** Login real: tela do Core + "Crie sua senha" + "Esqueci a senha" + aviso de aparelho bloqueado (RN-CORE-15) + rodapé legal. */
 function LoginReal() {
   const {
-    apiUrl,
-    apiOverride,
-    defaultApiUrl,
     avisoLogin,
     loginComSenha,
     pedirSenha,
-    perfilBuild,
-    servidorEditavelNoLogin,
-    setApiUrl,
-    testApiUrl,
     semFilial,
     trocarSenha,
     variante,
@@ -128,39 +118,12 @@ function LoginReal() {
   const [aviso, setAviso] = useState<string | null>(null);
   const [servidorFora, setServidorFora] = useState<string | null>(null);
   const [etapa, setEtapa] = useState<EtapaLogin>(ETAPA_INICIAL);
-  const [editandoServidor, setEditandoServidor] = useState(false);
-  const [urlServidor, setUrlServidor] = useState(apiUrl);
-  const [msgServidor, setMsgServidor] = useState<{ ok: boolean; message: string } | null>(null);
-  const [salvandoServidor, setSalvandoServidor] = useState(false);
   const insets = useSafeAreaInsets();
   const teclado = useTecladoAberto();
   const area = areaDaFaixa(variante);
-  const podeAlterarServidor = Boolean(servidorEditavelNoLogin ?? perfilBuild === 'homologacao');
   // volta com o e-mail preenchido (spec ciclo-de-senha §2 item 8 e §3 Confirmação item 4); a senha nunca volta
   const voltarAoLogin = useCallback((avisoDoLogin: string | null | undefined, email: string) => setEtapa(etapaDeVolta(avisoDoLogin, email)), []);
   const servidor = useServidorNaAbertura(setServidorFora);
-
-  useEffect(() => {
-    setUrlServidor(apiUrl);
-  }, [apiUrl]);
-
-  const salvarServidorLogin = async () => {
-    if (!podeAlterarServidor || salvandoServidor) return;
-    setSalvandoServidor(true);
-    setMsgServidor(null);
-    try {
-      const u = normalizeApiUrl(urlServidor);
-      const res = await testApiUrl(u);
-      setMsgServidor(res);
-      if (res.ok) {
-        setUrlServidor(u);
-        setServidorFora(null);
-        await setApiUrl(u === defaultApiUrl ? null : u);
-      }
-    } finally {
-      setSalvandoServidor(false);
-    }
-  };
 
   // voltar do Android na troca ou no pedido: volta ao login (nunca para dentro do app, que não abriu)
   useEffect(() => {
@@ -192,7 +155,7 @@ function LoginReal() {
         return;
       }
       // endereço fixo (T-0038): servidor fora do ar não pede endereço; a mensagem é só "tente mais tarde"
-      const fora = avisoDeServidorNoLogin(perfilBuild, e);
+      const fora = avisoDeServidorNoLogin(e);
       if (fora) {
         setServidorFora(fora);
         return;
@@ -259,67 +222,6 @@ function LoginReal() {
         onEsqueci={(c) => setEtapa({ tipo: 'esqueci', email: c.email.trim() })}
       />
       <View style={[styles.rodape, { paddingBottom: 12 + (teclado ? 0 : insets.bottom) }]} testID="login.rodape">
-        {/* 1A-01: seletor de servidor exclusivo para homologação (ou flag explícita fora de produção) */}
-        {podeAlterarServidor ? (
-          editandoServidor ? (
-            <Card testID="login.servidor-card" style={{ padding: 14, gap: 10 }}>
-              <Text style={t.bodyStrong}>Alterar servidor (homologação)</Text>
-              <TextInput
-                testID="login.servidor-input"
-                value={urlServidor}
-                onChangeText={setUrlServidor}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="url"
-                style={ENTRADA_SERVIDOR}
-              />
-              <Text style={t.small}>
-                {apiOverride ? `Personalizado. Padrão: ${defaultApiUrl}` : `Usando padrão: ${defaultApiUrl}`}
-              </Text>
-              {msgServidor ? (
-                <Text testID="login.servidor-msg" style={[t.small, { color: msgServidor.ok ? colors.success : colors.danger }]}>
-                  {msgServidor.message}
-                </Text>
-              ) : null}
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                <Button
-                  testID="login.servidor-salvar"
-                  label={salvandoServidor ? 'Testando…' : 'Testar e salvar'}
-                  variant="dark"
-                  disabled={salvandoServidor}
-                  style={{ flex: 1 }}
-                  onPress={() => void salvarServidorLogin()}
-                />
-                <Button
-                  testID="login.servidor-padrao"
-                  label="Padrão"
-                  variant="outline"
-                  disabled={salvandoServidor}
-                  onPress={() => {
-                    setUrlServidor(defaultApiUrl);
-                    setMsgServidor(null);
-                    setServidorFora(null);
-                    void setApiUrl(null);
-                  }}
-                />
-                <Button
-                  testID="login.servidor-fechar"
-                  label="Fechar"
-                  variant="outline"
-                  disabled={salvandoServidor}
-                  onPress={() => setEditandoServidor(false)}
-                />
-              </View>
-            </Card>
-          ) : !teclado ? (
-            <Button
-              testID="login.alterar-servidor"
-              label="Alterar servidor"
-              variant="outline"
-              onPress={() => setEditandoServidor(true)}
-            />
-          ) : null
-        ) : null}
         {/* T-0204: rodapé legal só no Entrar e com o teclado fechado */}
         {teclado ? null : <RodapeLegal termosUrl={URL_TERMOS} privacidadeUrl={URL_PRIVACIDADE} />}
       </View>
@@ -329,10 +231,8 @@ function LoginReal() {
 
 /** Demonstração (mock-api da Fase M): escolher um usuário fictício, sem senha. */
 function LoginDemo() {
-  const { apiUrl, loginDemo, perfilBuild, variante } = usePlataforma();
+  const { apiUrl, loginDemo, variante } = usePlataforma();
   const insets = useSafeAreaInsets();
-  // endereço fixo (T-0038): falha de servidor vira "Servidor indisponível — tente mais tarde", sem detalhe de endereço
-  const falhaServidor = mensagemServidorFalhou(perfilBuild);
   const [users, setUsers] = useState<FakeUser[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -343,11 +243,11 @@ function LoginDemo() {
     try {
       const res = await new ApiClient(url, null).users();
       setUsers(res.items);
-    } catch (e) {
-      setError(falhaServidor ?? `Não foi possível falar com o servidor. ${errorMessage(e)}`);
+    } catch {
+      setError(MENSAGEM_SERVIDOR_INDISPONIVEL);
       setUsers([]);
     }
-  }, [falhaServidor]);
+  }, []);
 
   useEffect(() => {
     void load(apiUrl);
@@ -359,8 +259,8 @@ function LoginDemo() {
     try {
       await loginDemo(u);
       router.replace('/sync');
-    } catch (e) {
-      setError(avisoDeServidorNoLogin(perfilBuild, e) ?? `Não foi possível falar com o servidor. ${errorMessage(e)}`);
+    } catch {
+      setError(MENSAGEM_SERVIDOR_INDISPONIVEL);
     } finally {
       setBusy(null);
     }

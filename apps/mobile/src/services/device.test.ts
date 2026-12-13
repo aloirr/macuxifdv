@@ -38,7 +38,7 @@ vi.mock('expo-location', () => ({
 }));
 
 import { criarAmbienteDoAparelho } from './ambiente';
-import { posicaoAgora } from './device';
+import { platformDefaultApiUrl, posicaoAgora } from './device';
 
 const LEITURA = Date.UTC(2026, 10, 9, 18, 30, 0);
 const ANTIGA = Date.UTC(2026, 10, 9, 17, 0, 0);
@@ -112,5 +112,20 @@ describe('ambiente do shell: porta posicaoAgora (RD-0046)', () => {
   it('sem permissão, a porta devolve null', async () => {
     sim.permissao = 'denied';
     expect(await ambiente().posicaoAgora?.()).toBeNull();
+  });
+});
+
+describe('URL isolada do Device Farm', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('usa exatamente o endereço HTTPS do build, incluindo a porta, sem fallback para produção', () => {
+    const local = 'https://127.0.0.1:18443/v1';
+    vi.stubEnv('EXPO_PUBLIC_API_URL', local);
+    vi.stubEnv('EXPO_PUBLIC_PERFIL_BUILD', 'homologacao');
+    expect(platformDefaultApiUrl()).toBe(local);
+    vi.stubEnv('EXPO_PUBLIC_API_URL', '');
+    expect(platformDefaultApiUrl()).toMatch(/^http:\/\/localhost:/);
   });
 });

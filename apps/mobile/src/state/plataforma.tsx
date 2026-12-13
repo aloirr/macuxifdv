@@ -115,11 +115,9 @@ import { varianteAtual } from '@/lib/variante';
 import { canalAtual, pacoteAtual } from '@/lib/canal';
 import { downloadDoCanal } from '@/lib/canal-loja';
 import { caminhoDaRota } from '@/lib/verificar-atualizacao';
-import { normalizeApiUrl } from '@/lib/api-url';
-import { enderecoSalvoValido, erroDaVerificacao, servidorEditavel, servidorEditavelNoLogin } from '@/lib/endereco-do-build';
+import { erroDaVerificacao } from '@/lib/endereco-do-build';
 import { rotaDeSaude, semPrefixoV1, type ModoApi } from '@/lib/modo-api';
 import type { ResultadoSegundoPlano } from '@/lib/segundo-plano';
-import { testarServidor } from '@/lib/servidor';
 import { contaDaSessao, sessaoDepoisDaTroca } from '@/lib/trocar-senha-shell';
 import {
   contarParaAtualizar,
@@ -131,7 +129,6 @@ import {
 } from '@/lib/portao-atualizacao';
 import {
   appInstalado,
-  comCabecalhoDoApp,
   deveAvisarVersao,
   estaBloqueada,
   fracaoLiberadaDa,
@@ -150,7 +147,7 @@ import {
   fecharArmazenamentoDoUsuario,
 } from '@/services/armazenamento';
 import { gravarSaidasPendentes, gravarTokens, lerSaidasPendentes, lerTokens } from '@/services/credenciais';
-import { envServidorDoBuild, modoApi, perfilBuildAtual, platformDefaultApiUrl } from '@/services/device';
+import { modoApi, platformDefaultApiUrl } from '@/services/device';
 import {
   consultarModulosEfetivos,
   criarMotorDoUsuario,
@@ -257,17 +254,9 @@ function usePlataformaValor() {
   const modo = useMemo(() => modoApi(), []);
   const variante = useMemo(() => varianteAtual(), []);
   const shell = useMemo(() => shellDaVariante(variante), [variante]);
-  /** T-0038 / 1A-01: producao usa sempre o endereço do build (sem campo Servidor); desenvolvimento e homologacao permitem editar. */
-  const perfilBuild = useMemo(() => perfilBuildAtual(), []);
-  const envServidor = useMemo(() => envServidorDoBuild(), []);
-  const editavel = servidorEditavel(perfilBuild, envServidor);
-  const editavelNoLogin = servidorEditavelNoLogin(perfilBuild, envServidor);
   const [ready, setReady] = useState(false);
-  const defaultApiUrl = useMemo(() => platformDefaultApiUrl(), []);
-  const [apiOverride, setApiOverride] = useState<string | null>(null);
-  const apiUrl = apiOverride || defaultApiUrl;
-  const apiUrlRef = useRef(apiUrl);
-  apiUrlRef.current = apiUrl;
+  // O endereço vem exclusivamente do build. Preferências de versões antigas ficam intactas e sem efeito.
+  const apiUrl = useMemo(() => platformDefaultApiUrl(), []);
 
   const [sessao, setSessao] = useState<Sessao | null>(null);
   const sessaoRef = useRef<Sessao | null>(null);
@@ -462,7 +451,7 @@ function usePlataformaValor() {
   const api = useCallback(
     () =>
       new ApiClient(
-        apiUrlRef.current,
+        apiUrl,
         sessaoRef.current?.token ?? null,
         modo === 'v1' ? () => renovarRef.current?.() ?? Promise.resolve(null) : undefined,
         // qualquer chamada (fila, pull, etapas, telas) que receba 423 DISPOSITIVO_BLOQUEADO limpa o aparelho
@@ -474,10 +463,10 @@ function usePlataformaValor() {
           appDesatualizadoRef.current(e);
         },
       ),
-    [modo],
+    [modo, apiUrl],
   );
 
-  /** Ambiente do aparelho para módulos: um só por instância do app (lê sessão e servidor por ref). */
+  /** Ambiente do aparelho para módulos: um só por instância do app (lê a sessão por ref). */
   const ambiente = useMemo<AmbienteAparelho>(
     () =>
       criarAmbienteDoAparelho({
@@ -646,10 +635,9 @@ function usePlataformaValor() {
     (async () => {
       // O modo de teste antigo não participa da abertura nem da tarefa em segundo plano.
       void AsyncStorage.removeItem('fv:offline').catch(() => undefined);
-      const [, settings, guardada, tokens, , falha, ultimoSegundoPlano, versaoGuardada] = await Promise.all([
+      const [, guardada, tokens, , falha, ultimoSegundoPlano, versaoGuardada] = await Promise.all([
         // T-0145: as permissões são conferidas a cada abertura, antes do login e da sincronização; as que faltam, pedidas direto
         conferirPermissoes(true).catch(() => false),
-        readJson<{ apiUrl?: string | null }>(keys.settings),
         readJson<SessaoGuardada>(keys.session),
         lerTokens(),
         // T-0209 (ADR 0078 D4): o código da empresa não é mais lembrado; a chave antiga sai sem mexer na sessão guardada
@@ -673,15 +661,8 @@ function usePlataformaValor() {
       const token = tokens?.access ?? (modo === 'demo' ? guardada?.token : undefined);
       const sess: Sessao | null =
         guardada && token && (guardada.modo ?? 'demo') === modo ? { ...guardada, token, modo } : null;
-      // endereço salvo por versão antiga do app: ignorado nos builds de endereço fixo (T-0038)
-      const salvo = enderecoSalvoValido(perfilBuild, settings?.apiUrl, envServidor);
-      if (salvo) {
-        setApiOverride(salvo);
-        apiUrlRef.current = salvo;
-      }
-
       // saídas feitas sem sinal (logout offline): tenta de novo agora, sem segurar a abertura
-      if (modo === 'v1') void reenviarSaidasPendentes(apiUrlRef.current).catch(() => undefined);
+      if (modo === 'v1') void reenviarSaidasPendentes(apiUrl).catch(() => undefined);
       if (sess) {
         sessaoRef.current = sess;
         setSessao(sess);
@@ -696,7 +677,7 @@ function usePlataformaValor() {
     return () => {
       vivo = false;
     };
-  }, [abrirMotor, aplicarGuardada, conferirPermissoes, modo, perfilBuild, variante]);
+  }, [abrirMotor, aplicarGuardada, conferirPermissoes, modo, apiUrl, variante]);
 
   /** Módulos efetivos a cada sync (licença checada no servidor por requisição — RN-CORE-01/02). */
   const atualizarModulos = useCallback(async () => {
@@ -805,24 +786,19 @@ function usePlataformaValor() {
     [abrirMotor],
   );
 
-  /**
-   * Segurança (R-20261101-023742-alexandre): o login só sai do aparelho para um servidor que se identificou como Macuxi
-   * (`testarServidor`). Guarda o último endereço aprovado nesta execução do app; endereço novo (ou salvo por uma versão
-   * antiga do app) é testado antes. Falha: `ErroSemConexao` ou `ErroHttp` `SERVIDOR_INVALIDO` (mensagem no Core).
-   */
-  const servidorAprovadoRef = useRef<string | null>(null);
+  /** Só envia credenciais depois que o servidor fixo se identifica como Macuxi nesta execução. */
+  const servidorAprovadoRef = useRef(false);
   const garantirServidorMacuxi = useCallback(async () => {
-    const url = apiUrlRef.current;
-    if (servidorAprovadoRef.current === url) return url;
-    try {
-      await new ApiClient(url, null).health(rotaDeSaude(modo), { exigirHttps: EXIGIR_HTTPS });
-    } catch (e) {
-      // endereço fixo (T-0038): "Servidor indisponível — tente mais tarde", sem pedir endereço
-      throw erroDaVerificacao(perfilBuild, e);
+    if (!servidorAprovadoRef.current) {
+      try {
+        await new ApiClient(apiUrl, null).health(rotaDeSaude(modo), { exigirHttps: EXIGIR_HTTPS });
+      } catch {
+        throw erroDaVerificacao();
+      }
+      servidorAprovadoRef.current = true;
     }
-    servidorAprovadoRef.current = url;
-    return url;
-  }, [modo, perfilBuild]);
+    return apiUrl;
+  }, [modo, apiUrl]);
 
   /** Demonstração (mock-api): entra como um usuário fictício, sem senha. */
   const loginDemo = useCallback(
@@ -1033,7 +1009,7 @@ function usePlataformaValor() {
       // limpa o push). Sem sinal, a saída vai para a fila e é reenviada na abertura do app ou no próximo login.
       const refresh = tokens.refresh;
       const id = await dispositivoId();
-      const url = apiUrlRef.current;
+      const url = apiUrl;
       const r = await sairNoServidor({
         apagarPush: () =>
           resultadoDe(
@@ -1066,7 +1042,7 @@ function usePlataformaValor() {
     // T-0088 (desenho §3): sair NÃO apaga os dados do usuário; o arquivo fecha (espera as escritas da fila do adaptador)
     // e o próximo login do mesmo usuário e tenant reabre o mesmo arquivo, com a fila offline que ficou
     await fecharArmazenamentoDoUsuario(aberto?.arquivo ?? null).catch(() => undefined);
-  }, [modo, fecharSessaoLocal]);
+  }, [modo, fecharSessaoLocal, apiUrl]);
   // o tratador do sem filial é criado uma vez: lê o `logout` atual por ref
   const logoutRef = useRef(logout);
   logoutRef.current = logout;
@@ -1141,7 +1117,7 @@ function usePlataformaValor() {
     renovando.current ??= (async () => {
       try {
         if (!sessaoRef.current) return null;
-        const access = await trocarRefresh(apiUrlRef.current);
+        const access = await trocarRefresh(apiUrl);
         if (!access) return null;
         const atual = sessaoRef.current;
         if (atual) {
@@ -1311,33 +1287,6 @@ function usePlataformaValor() {
   const rotaDuranteResolucao = useCallback((liberada: boolean) => {
     setResolvendo((r) => (!r ? r : liberada ? (r.chegou ? r : { ...r, chegou: true }) : r.chegou ? null : r));
   }, []);
-
-  const setApiUrl = useCallback(
-    async (url: string | null) => {
-      // endereço fixo (T-0038): não há o que trocar; nada é salvo
-      if (!editavel) return;
-      const v = url && url.trim() ? url.trim() : null;
-      setApiOverride(v);
-      apiUrlRef.current = v || platformDefaultApiUrl();
-      await writeJson(keys.settings, { apiUrl: v });
-    },
-    [editavel],
-  );
-
-  /** Testa o endereço como digitado (só sem espaços nas pontas): só um servidor Macuxi passa; a mensagem diz o endereço testado. */
-  const testApiUrl = useCallback(
-    async (url: string) => {
-      const endereco = normalizeApiUrl(url);
-      const r = await testarServidor(endereco, {
-        rota: rotaDeSaude(modo),
-        exigirHttps: EXIGIR_HTTPS,
-        buscar: (u, init) => fetch(u, comCabecalhoDoApp(init)),
-      });
-      if (r.ok) servidorAprovadoRef.current = endereco;
-      return { ok: r.ok, message: r.mensagem, testado: r.testado };
-    },
-    [modo],
-  );
 
   // ---------- RN-CORE-23: agendador único do app (nenhum timer de consulta abaixo de 15 min) ----------
   useEffect(() => {
@@ -1599,11 +1548,7 @@ function usePlataformaValor() {
     empresa,
     variante,
     apiUrl,
-    defaultApiUrl,
-    apiOverride,
-    perfilBuild,
-    servidorEditavel: editavel,
-    servidorEditavelNoLogin: editavelNoLogin,
+    garantirServidorMacuxi,
     sessao,
     perfil,
     me,
@@ -1619,8 +1564,6 @@ function usePlataformaValor() {
     trocarMinhaSenhaNoApp,
     pedirSenha,
     logout,
-    setApiUrl,
-    testApiUrl,
     sincronizar,
     sincronizarSeNecessario,
     agendador,

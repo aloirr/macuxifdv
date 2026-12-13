@@ -22,7 +22,6 @@ import { AppState, Platform } from 'react-native';
 import './identidade-app';
 
 import { criarTratadorAparelhoBloqueado } from '@/lib/aparelho-bloqueado';
-import { enderecoSalvoValido } from '@/lib/endereco-do-build';
 import { shellDaVariante } from '@/lib/modulos';
 import {
   executarTarefaSegundoPlano,
@@ -41,7 +40,7 @@ import { ApiClient, HttpError, NetworkError } from './api';
 import { apagarBancosDoAparelho, driverDoArquivo } from './armazenamento';
 import { apagarFotosLocais } from './arquivos';
 import { gravarTokens, lerTokens } from './credenciais';
-import { modoApi, perfilBuildAtual, platformDefaultApiUrl } from './device';
+import { modoApi, platformDefaultApiUrl } from './device';
 import { lerPermissoes } from './permissoes';
 import { gravarErro } from './erros';
 import { consultarModulosEfetivos, criarMotorDoUsuario, trocarRefresh } from './motor-do-usuario';
@@ -130,8 +129,8 @@ async function abrirMotorSemInterface(
   corte: CorteDaPassada,
 ): Promise<MotorSegundoPlano> {
   const modo = modoApi();
-  const [s, settings] = await Promise.all([readJson<SessaoGuardada>(keys.session), readJson<{ apiUrl?: string | null }>(keys.settings)]);
-  const apiUrl = enderecoSalvoValido(perfilBuildAtual(), settings?.apiUrl) ?? platformDefaultApiUrl();
+  const s = await readJson<SessaoGuardada>(keys.session);
+  const apiUrl = platformDefaultApiUrl();
   let token = (await lerTokens())?.access ?? null;
   let sessaoInvalida = false;
   let bloqueado = false;
