@@ -355,8 +355,8 @@ test('reconfere a outra variante depois do upload para evitar exceder a capacida
 
 test('Appium mantém o controle do titular e separa reenvio, variante e quantidade do teste aleatório', () => {
   const e = { ...autorizado, ROTEIRO: 'appium' };
-  assert.match(parametros(e).teste, /-appium-v2$/);
-  assert.match(parametros({ ...e, APARELHOS: '2' }).teste, /-appium-v2-2x$/);
+  assert.match(parametros(e).teste, /-appium-v3$/);
+  assert.match(parametros({ ...e, APARELHOS: '2' }).teste, /-appium-v3-2x$/);
   for (const dif of [{ OPERACAO: 'campo' }, { OPERACAO: 'saldo' }, { GITHUB_RUN_ATTEMPT: '2' },
     { GITHUB_ACTOR_ID: '42' }, { ROTEIRO: '../outro' }, { APARELHOS: '3' }])
     assert.throws(() => parametros({ ...e, ...dif }));

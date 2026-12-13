@@ -19,6 +19,9 @@ on:
         type: choice
         options: ['1', '2']
         default: '1'
+      lote:
+        description: Lote visual numerado do plano de Appium isolado (vazio para consultas básicas)
+        type: string
       destinatario:
         description: Chave pública age do destinatário do relatório (age1...)
         type: string
@@ -52,6 +55,8 @@ jobs:
       operacao: ${{ matrix.operacao }}
       roteiro: ${{ inputs.roteiro || 'aleatorio' }}
       aparelhos: ${{ inputs.aparelhos || '1' }}
+      ambos: ${{ inputs.operacao == 'testar-ambos' }}
+      lote: ${{ inputs.lote }}
       destinatario: ${{ inputs.destinatario }}
       build: ${{ inputs.build }}
       versao: ${{ inputs.versao }}

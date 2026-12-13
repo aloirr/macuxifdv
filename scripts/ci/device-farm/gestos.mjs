@@ -1,0 +1,55 @@
+// Os únicos destinos permitidos são telas conhecidas do APK da sessão.
+export function destino(pacote, caminho) {
+  const variante = /^br\.com\.macuxi\.(campo|gestao)$/.exec(pacote)?.[1];
+  const permitidos = [
+    '/', '/trocar-senha', '/esqueci-senha', '/atualizar-app', '/m/notificacoes', '/m/rascunhos',
+    '/pdf?arquivo=bbbbbbbb-0003-4000-8000-000000000001', '/pdf?arquivo=bbbbbbbb-0003-4000-8000-000000000002',
+  ];
+  if (variante === 'campo') permitidos.push('/m/novo-cliente', '/m/metas',
+    '/m/adicionar-ao-orcamento?produtoId=aaaaaaaa-0003-4000-8000-000000000001&nome=Pastilha');
+  if (!variante || !permitidos.includes(caminho)) throw Error('Destino fora do roteiro.');
+  return { url: 'macuxi' + variante + '://' + caminho, package: pacote };
+}
+
+export function seletor(id) {
+  const texto = id.slice(id.indexOf(':') + 1);
+  if (!texto || /["\r\n]/.test(texto)) throw Error('Seletor inválido.');
+  if (id.startsWith('campo:')) return '@class="android.widget.EditText" and @content-desc="' + texto + '"';
+  if (id.startsWith('texto:')) return '@text="' + texto + '"';
+  if (id.startsWith('descricao:')) return '@content-desc="' + texto + '"';
+  if (id.startsWith('prefixo:')) return 'starts-with(@resource-id,"' + texto + '")';
+  if (id.startsWith('contem:')) return 'contains(@text,"' + texto + '")';
+  return '@resource-id="' + id + '"';
+}
+
+export function gestos(enviar, post, esperar) {
+  const comando = (nome, args) => post('/execute/sync', { script: 'mobile: ' + nome, args: [args] });
+  const elemento = async id => decodeURIComponent((await esperar(id)).slice('/element/'.length));
+  const retangulo = async id => enviar('GET', (id ? await esperar(id) : '/window') + '/rect');
+  return {
+    rota: (pacote, caminho) => comando('deepLink', destino(pacote, caminho)),
+    zoom: async id => comando('pinchOpenGesture', { elementId: await elemento(id), percent: 0.55 }),
+    segure: async (id, duration) => comando('longClickGesture', { elementId: await elemento(id), duration }),
+    marcado: async id => {
+      const estado = await enviar('GET', await esperar(id) + '/attribute/checked');
+      if (!['true', 'false'].includes(String(estado))) throw Error('Controle sem estado.');
+      return String(estado) === 'true';
+    },
+    async toques(id, n) {
+      const r = await retangulo(id);
+      const actions = [{ type: 'pointerMove', duration: 0, x: Math.floor(r.x + r.width / 2), y: Math.floor(r.y + r.height / 2) }];
+      for (let i = 0; i < n; i++) actions.push({ type: 'pointerDown', button: 0 }, { type: 'pause', duration: 50 },
+        { type: 'pointerUp', button: 0 }, { type: 'pause', duration: 95 });
+      await post('/actions', { actions: [{ type: 'pointer', id: 'dedo', parameters: { pointerType: 'touch' }, actions }] });
+    },
+    async rolar(sentido, ancora) {
+      const r = await retangulo();
+      const faixa = ancora ? await retangulo(ancora) : r;
+      return comando('swipeGesture', {
+        left: Math.floor(r.width * 0.1), width: Math.floor(r.width * 0.8),
+        top: Math.floor(faixa.y + faixa.height * 0.19), height: Math.floor(faixa.height * 0.62),
+        direction: ancora ? 'left' : sentido === 'cima' ? 'down' : 'up', percent: 0.75,
+      });
+    },
+  };
+}

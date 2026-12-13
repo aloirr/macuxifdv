@@ -13,6 +13,11 @@ on:
       aparelhos:
         type: string
         default: '1'
+      ambos:
+        type: boolean
+        default: false
+      lote:
+        type: string
       destinatario:
         type: string
         required: true
@@ -45,6 +50,8 @@ jobs:
     env:
       DESTINATARIO: ${{ inputs.destinatario }}
       OPERACAO: ${{ inputs.operacao }}
+      AMBOS: ${{ inputs.ambos }}
+      LOTE: ${{ inputs.lote }}
       ROTEIRO: ${{ inputs.roteiro }}
       APARELHOS: ${{ inputs.aparelhos }}
       RUN_ID: ${{ inputs.build }}

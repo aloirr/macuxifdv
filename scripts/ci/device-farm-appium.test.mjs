@@ -16,7 +16,7 @@ test('pacote fechado com a variante correta sem herdar o ambiente do runner', t 
     assert.equal(execFileSync('unzip', ['-Z1', zip.arquivo], { encoding: 'utf8' }).trim(), 'macuxi.tgz');
     const input = execFileSync('unzip', ['-p', zip.arquivo]);
     const tar = (...args) => execFileSync('tar', args, { input, encoding: 'utf8' });
-    assert.deepEqual(tar('-tzf', '-').trim().split('\n').sort(), ['package/', 'package/app.json', 'package/package.json', 'package/roteiro.mjs']);
+    assert.deepEqual(tar('-tzf', '-').trim().split('\n').sort(), ['package/', 'package/app.json', 'package/gestos.mjs', 'package/package.json', 'package/permissoes.mjs', 'package/roteiro.mjs']);
     assert.deepEqual(JSON.parse(tar('-xOzf', '-', 'package/app.json')), { variante, pacote: 'br.com.macuxi.' + variante });
     assert.equal(tar('-xOzf', '-', 'package/roteiro.mjs'), readFileSync(new URL('./device-farm/roteiro.mjs', import.meta.url), 'utf8'));
     const yml = readFileSync(spec.arquivo, 'utf8');

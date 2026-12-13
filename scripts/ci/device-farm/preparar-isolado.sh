@@ -32,12 +32,16 @@ cp modules/integracao/docs/guia-api-hub.pdf "$destino/db/docs/"
 cp apps/api/package.json "$destino/db/"
 node_modules/.bin/esbuild scripts/ci/device-farm/api-isolada.mjs --bundle --platform=node --target=node24 --format=esm \
   --banner:js="import{createRequire as _cr}from'node:module';const require=_cr(import.meta.url);" --outfile="$destino/db/src/api.mjs"
-cp scripts/ci/device-farm/{isolado,roteiro}.mjs "$destino/"
+cp scripts/ci/device-farm/{isolado,roteiro,gestos,permissoes,plano,inicio,vendas,visitas,modulos,documento,auditar}.mjs "$destino/"
 printf '{"variante":"%s"}' "$APP_VARIANT" > "$destino/app.json"
 # Certificado descartável para loopback. Só a parte pública entra no APK.
 openssl req -x509 -newkey rsa:2048 -noenc -days 1 -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' \
   -keyout "$destino/localhost.key" -out "$destino/localhost.crt" 2>/dev/null
-(cd "$destino" && node isolado.mjs --validar)
+(
+  cd "$destino"
+  if test "$APP_VARIANT" = campo; then perfis="vendedor promotor"; else perfis="gerente supervisor"; fi
+  for perfil in $perfis; do node isolado.mjs --validar "$perfil"; done
+)
 
 # Build isolado em checkout efêmero, sem push, assinatura oficial nem upload público.
 cd apps/mobile
