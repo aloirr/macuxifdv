@@ -8,6 +8,7 @@ import { pipeline } from 'node:stream/promises';
 import { setTimeout as esperar } from 'node:timers/promises';
 import { nomeDoBuild } from '../../apps/mobile/src/lib/nome-build.ts';
 import { commitDaTag, erroDaOrigem, VERSAO_APP } from './apk-origem.mjs';
+import { pacoteAppium } from './device-farm/pacote.mjs';
 
 const conta = '883332786767';
 const prefixo = `arn:aws:devicefarm:us-west-2:${conta}:`;
@@ -19,6 +20,10 @@ export function parametros(e) {
   if (e.GITHUB_REPOSITORY !== repo || e.GITHUB_REF !== 'refs/heads/main' || e.GITHUB_EVENT_NAME !== 'workflow_dispatch')
     throw new Error('Aceito somente disparo manual no main do FDV.');
   const { OPERACAO: op, RUN_ID: build, VERSAO: versao, EXECUCAO: run } = e;
+  const roteiro = e.ROTEIRO ?? 'aleatorio';
+  const appium = roteiro === 'appium';
+  if (roteiro !== 'aleatorio' && !(appium && ['testar-campo', 'testar-gestao'].includes(op)))
+    throw new Error('Roteiro inválido para a operação.');
   const quantidade = e.APARELHOS ?? '1';
   if (quantidade !== '1' && !(quantidade === '2' && ['testar-campo', 'testar-gestao'].includes(op)))
     throw new Error('Escolha um ou dois aparelhos por aplicativo apenas para testes.');
@@ -34,8 +39,8 @@ export function parametros(e) {
   if (['campo', 'gestao'].includes(variante) && !run && /^[1-9]\d{0,19}$/.test(build ?? '') && VERSAO_APP.test(versao ?? '')) {
     const nome = nomeDoBuild(variante, 'homologacao', versao);
     // Preserva o nome das rodadas de um aparelho para reconhecer execuções anteriores.
-    const teste = testar ? nome + '-build-' + build + (quantidade === '2' ? '-2x' : '') : null;
-    return { nome, teste, aparelhos: Number(quantidade), arquivo: join(e.RUNNER_TEMP, 'apk-fdv', nome + '.apk') };
+    const teste = testar ? nome + '-build-' + build + (appium ? '-appium-v1' : '') + (quantidade === '2' ? '-2x' : '') : null;
+    return { nome, teste, variante, appium, aparelhos: Number(quantidade), arquivo: join(e.RUNNER_TEMP, 'apk-fdv', nome + '.apk') };
   }
   throw new Error('Parâmetros incompatíveis com a operação de homologação.');
 }
@@ -116,7 +121,7 @@ function arnExecucao(arn, id) {
 // Uma fila do GitHub por variante. Só uma rodada reconhecida do outro app pode coexistir.
 function podeCompartilhar(nome, ativo) {
   const outra = nome.startsWith('Campo-') ? 'Gestao' : 'Campo';
-  const variante = /^(Campo|Gestao)-Homolog-v[0-9]+\.[0-9]+\.[0-9]+-build-[1-9][0-9]*(-2x)?$/.exec(ativo.name ?? '')?.[1];
+  const variante = /^(Campo|Gestao)-Homolog-v[0-9]+\.[0-9]+\.[0-9]+-build-[1-9][0-9]*(-appium-v[0-9]+)?(-2x)?$/.exec(ativo.name ?? '')?.[1];
   const limite = ativo.deviceSelectionResult?.maxDevices ?? ativo.totalJobs;
   return variante === outra && [1, 2].includes(limite) && (ativo.totalJobs ?? 0) <= limite;
 }
@@ -139,7 +144,7 @@ function jaAgendado(farm, projeto, id, nome, resumo) {
   return false;
 }
 
-function agendar(farm, projeto, id, { teste: nome, aparelhos }, appArn, resumo) {
+function agendar(farm, projeto, id, { teste: nome, aparelhos }, appArn, resumo, test) {
   if (![1, 2].includes(aparelhos)) throw new Error('Quantidade de aparelhos inválida.');
   if (jaAgendado(farm, projeto, id, nome, resumo)) return;
   validarFranquia(farm('get-account-settings').accountSettings);
@@ -150,7 +155,7 @@ function agendar(farm, projeto, id, { teste: nome, aparelhos }, appArn, resumo) 
       { attribute: 'DEVICE_TYPE', operator: 'EQUALS', values: ['PHYSICAL'] },
     ] },
     executionConfiguration: { jobTimeoutMinutes: 5, videoCapture: true, accountsCleanup: true, appPackagesCleanup: true },
-    test: { type: 'BUILTIN_FUZZ', parameters: { event_count: '40', throttle: '800', seed: '86' } },
+    test: test ?? { type: 'BUILTIN_FUZZ', parameters: { event_count: '40', throttle: '800', seed: '86' } },
   };
   const { run } = farm('schedule-run', '--cli-input-json', JSON.stringify(pedido));
   resumo(`Teste inicial agendado: ${arnExecucao(run?.arn, id)}. Consulte as evidências após a conclusão.`);
@@ -176,17 +181,23 @@ export async function executar(plano, resumo, api = aws, arquivoAws = transferir
     if (run?.arn !== plano.run || run.status !== 'COMPLETED') throw new Error('Execução ainda não concluída.');
     const dir = join(temporario, 'evidencias-fdv');
     mkdirSync(dir, { recursive: true, mode: 0o700 });
-    let n = 0;
+    let n = 0, pacotes = 0;
     for (const categoria of ['SCREENSHOT', 'FILE']) {
       const { artifacts } = farm('list-artifacts', '--arn', plano.run, '--type', categoria);
       for (const a of artifacts) {
         const ext = a.extension?.toLowerCase();
+        // No ambiente personalizado o Device Farm também entrega o diretório de
+        // evidências em ZIP. Não extrair nem executar conteúdo fornecido pela AWS.
+        if (a.type === 'CUSTOMER_ARTIFACT' && ext === 'zip' && run.type === 'APPIUM_NODE') {
+          await arquivoAws(a.url, join(dir, `appium-${++pacotes}.zip`));
+          continue;
+        }
         if (!(a.type === 'SCREENSHOT' && ['png', 'jpg', 'jpeg'].includes(ext)) && !(['VIDEO', 'VIDEO_LOG'].includes(a.type) && ext === 'mp4')) continue;
         await arquivoAws(a.url, join(dir, `${++n}.${ext}`));
       }
     }
-    if (!n) throw new Error('Sem capturas ou vídeos para a execução.');
-    resumo(`Execução ${plano.run} — ${resultado(run)} — ${n} arquivos visuais.`);
+    if (!n && !pacotes) throw new Error('Sem capturas ou vídeos para a execução.');
+    resumo(`Execução ${plano.run} — ${resultado(run)} — ${n} arquivos visuais — ${pacotes} pacote(s) Appium.`);
     return;
   }
 
@@ -194,10 +205,26 @@ export async function executar(plano, resumo, api = aws, arquivoAws = transferir
   const hash = createHash('sha256');
   for await (const parte of createReadStream(plano.arquivo)) hash.update(parte);
   const nome = plano.nome + '.apk';
-  const { upload } = farm('create-upload', '--project-arn', projeto, '--name', nome, '--type', 'ANDROID_APP', '--content-type', tipo);
+  const enviar = material => enviarArquivo(farm, projeto, id, arquivoAws, pausa, material);
+  const appArn = await enviar({ nome, arquivo: plano.arquivo, tipoUpload: 'ANDROID_APP' });
+  resumo(`${nome} — SHA-256 ${hash.digest('hex')} — ${appArn}`);
+  if (!plano.teste) return;
+  let test;
+  if (plano.appium) {
+    const materiais = pacoteAppium(temporario, plano.variante);
+    const [testPackageArn, testSpecArn] = await Promise.all(materiais.map(enviar));
+    if (new Set([testPackageArn, testSpecArn, appArn]).size !== 3)
+      throw new Error('Identificadores de envio repetidos.');
+    test = { type: 'APPIUM_NODE', testPackageArn, testSpecArn };
+  }
+  agendar(farm, projeto, id, plano, appArn, resumo, test);
+}
+
+async function enviarArquivo(farm, projeto, id, arquivoAws, pausa, { nome, arquivo, tipoUpload }) {
+  const { upload } = farm('create-upload', '--project-arn', projeto, '--name', nome, '--type', tipoUpload, '--content-type', tipo);
   const inicio = prefixo + 'upload:' + id + '/';
   if (!upload?.arn?.startsWith(inicio) || !uuid.test(upload.arn.slice(inicio.length))) throw new Error('Upload de outro projeto.');
-  await arquivoAws(upload.url, null, plano.arquivo);
+  await arquivoAws(upload.url, null, arquivo);
   let listar = false;
   for (let i = 0; i < 48; i++) {
     let atual;
@@ -209,23 +236,19 @@ export async function executar(plano, resumo, api = aws, arquivoAws = transferir
       }
     }
     if (listar) {
-      const { uploads } = farm('list-uploads', '--arn', projeto, '--type', 'ANDROID_APP');
+      const { uploads } = farm('list-uploads', '--arn', projeto, '--type', tipoUpload);
       atual = uploads.find(u => u.arn === upload.arn);
       if (!atual) {
         await pausa(5000);
         continue;
       }
     }
-    if (atual?.arn !== upload.arn || atual.type !== 'ANDROID_APP') throw new Error('Upload divergente.');
-    if (atual.status === 'SUCCEEDED') {
-      resumo(`${nome} — SHA-256 ${hash.digest('hex')} — ${upload.arn}`);
-      if (plano.teste) agendar(farm, projeto, id, plano, upload.arn, resumo);
-      return;
-    }
-    if (!['INITIALIZED', 'PROCESSING'].includes(atual.status)) throw new Error('APK recusado pelo Device Farm.');
+    if (atual?.arn !== upload.arn || atual.type !== tipoUpload) throw new Error('Upload divergente.');
+    if (atual.status === 'SUCCEEDED') return upload.arn;
+    if (!['INITIALIZED', 'PROCESSING'].includes(atual.status)) throw new Error((tipoUpload === 'ANDROID_APP' ? 'APK' : tipoUpload) + ' recusado pelo Device Farm.');
     await pausa(5000);
   }
-  throw new Error('Tempo esgotado ao conferir o APK.');
+  throw new Error('Tempo esgotado ao conferir o envio.');
 }
 
 if (import.meta.main) {

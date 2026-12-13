@@ -9,6 +9,11 @@ on:
         options: [saldo, campo, gestao, evidencias, testar-campo, testar-gestao, testar-ambos]
         default: saldo
         required: true
+      roteiro:
+        description: Roteiro para testar-* (use aleatorio nas consultas)
+        type: choice
+        options: [aleatorio, appium]
+        default: aleatorio
       aparelhos:
         description: "Android físicos por app para testar-* (demais operações usam 1)"
         type: choice
@@ -45,6 +50,7 @@ jobs:
     uses: ./.github/workflows/device-farm-aws.yml
     with:
       operacao: ${{ matrix.operacao }}
+      roteiro: ${{ inputs.roteiro || 'aleatorio' }}
       aparelhos: ${{ inputs.aparelhos || '1' }}
       destinatario: ${{ inputs.destinatario }}
       build: ${{ inputs.build }}

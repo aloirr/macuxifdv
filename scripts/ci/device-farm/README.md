@@ -39,14 +39,31 @@ gh workflow run device-farm.yml --ref main -f operacao=saldo \
 
 Só o titular `aloirr` pode disparar um teste em `main`. Uma automação autenticada como esse titular também pode dispará-lo. Não compartilhe seu token. O GitHub serializa pedidos por aplicativo. O projeto admite uma rodada de Campo e uma de Gestão simultâneas. O script verifica as execuções ativas antes e depois do envio. Ele recusa outra rodada do mesmo aplicativo ou uma execução ativa desconhecida.
 
-Escolha `aparelhos=1` (padrão) ou `aparelhos=2` por aplicativo. Para testar os dois apps em até quatro Android físicos, use o comando abaixo com a versão e o build aprovados. A AWS pode enfileirar os testes de acordo com a disponibilidade e as cotas da conta. Cada aparelho grava vídeo e recebe 40 eventos automáticos pelo BUILTIN_FUZZ, com limite de cinco minutos por aparelho. A rodada de quatro aparelhos pode usar 20 minutos de teste. O teste não preenche credenciais nem percorre um roteiro de usuário autenticado.
+Escolha `aparelhos=1` (padrão) ou `aparelhos=2` por aplicativo. Para testar os dois apps em até quatro Android físicos, use o comando abaixo com a versão e o build aprovados. A AWS pode enfileirar os testes de acordo com a disponibilidade e as cotas da conta. O padrão `roteiro=aleatorio` grava vídeo e usa 40 eventos automáticos pelo BUILTIN_FUZZ. O limite de cinco minutos por aparelho também vale para Appium. A rodada de quatro aparelhos pode usar 20 minutos de teste. O teste aleatório não preenche credenciais.
 
 ```bash
 gh workflow run device-farm.yml --ref main -f operacao=testar-ambos -f aparelhos=2 \
   -f build="$BUILD" -f versao="$VERSAO" -f destinatario="$(age-keygen -y "$pasta/identidade")"
 ```
 
-O relatório cifrado informa o ARN do teste. O sucesso no Actions confirma o agendamento. Aguarde a conclusão no Device Farm para solicitar `evidencias` com cada ARN separadamente. Para consultar novamente o ARN e o resultado, faça novo disparo manual com os mesmos dados. O fluxo procura o teste pela variante, versão, build e quantidade de aparelhos e reutiliza o registro enquanto a AWS o mantiver. Os nomes anteriores continuam válidos para um aparelho. Mudar a quantidade inicia uma rodada diferente e pode consumir minutos. Reexecuções do mesmo job ficam bloqueadas e a CLI não repete o pedido de agendamento automaticamente.
+### Navegação dirigida com Appium
+
+No disparo manual, escolha `roteiro=appium` somente com `testar-campo`, `testar-gestao` ou `testar-ambos`. O job cria o pacote Node e a especificação a partir do código no main. A AWS recebe três uploads verificados no mesmo projeto. O host Amazon Linux 2023 usa Node 24, Appium 3 e UiAutomator2. O teste usa o protocolo W3C local e não baixa dependências durante a sessão.
+
+```bash
+gh workflow run device-farm.yml --ref main -f operacao=testar-ambos -f aparelhos=2 -f roteiro=appium \
+  -f build="$BUILD" -f versao="$VERSAO" -f destinatario="$(age-keygen -y "$pasta/identidade")"
+```
+
+O segundo Android, quando presente, registra a primeira abertura e as permissões exibidas antes de reiniciar a sessão. Ambos usam permissões pré-concedidas na etapa de entrada. O teste confere os dois erros de formulário vazio, abre a recuperação, dá foco ao e-mail e volta ao login sem enviar mensagens. O alerta de servidor indisponível reprova a execução mesmo se as telas abrirem. A consulta de saúde no host é diagnóstica e pode ter resultado diferente da conexão do telefone.
+
+A execução padrão na AWS termina na entrada. O relatório distingue essa cobertura de consultas autenticadas. Para ensaiar a parte autenticada em um host de testes isolado, use apenas APK Homolog, aparelho descartável e conta fictícia pré-provisionada com domínio `@example.invalid`. O processo Node aceita `FDV_E2E_EMAIL` e `FDV_E2E_SENHA` juntos no ambiente do host de teste. O workflow não transporta essas variáveis. Nunca as coloque em parâmetros do GitHub, ZIP ou YAML. Não use dados de clientes, pois o serviço grava a tela. O perfil precisa ter acesso às rotas, clientes, pedidos e catálogo. No Gestão, também a equipe, aprovações e alertas. A navegação é de consulta e não grava pedidos ou aprovações.
+
+Solicite `evidencias` com o roteiro padrão, inclusive se o teste Appium falhar. Além das mídias disponíveis, cada ZIP de artefatos personalizados fica fechado no pacote cifrado. O diretório `fdv` contém as telas e `etapas.json` com os tempos entre etapas, a situação da API vista pelo host e a última etapa tentada. Os tempos incluem automação e não representam a latência da API. Ao mudar o roteiro, atualize a revisão em `-appium-v1` para não reutilizar o resultado anterior.
+
+### Consulta dos resultados
+
+O relatório cifrado informa o ARN do teste. O sucesso no Actions confirma o agendamento. Aguarde a conclusão no Device Farm para solicitar `evidencias` com cada ARN separadamente. Para consultar novamente o ARN e o resultado, faça novo disparo manual com os mesmos dados. O fluxo procura o teste pela variante, versão, build, roteiro e quantidade de aparelhos e reutiliza o registro enquanto a AWS o mantiver. Os nomes anteriores continuam válidos para um aparelho. Mudar o roteiro ou a quantidade inicia uma rodada diferente e pode consumir minutos. Reexecuções do mesmo job ficam bloqueadas e a CLI não repete o pedido de agendamento automaticamente.
 
 Como o repositório é público, o relatório de qualquer operação, inclusive saldo, vai apenas no arquivo cifrado `fdv.tar.gz.age`, disponível por um dia. Informe somente a chave pública em `destinatario`. Para ler o pacote, substitua `ID` pelo número da execução concluída deste workflow. Para as operações de teste, defina SUFIXO como `-campo` ou `-gestao` e use um diretório de saída distinto por app. Para as outras operações, deixe SUFIXO vazio. Se a chave local for perdida, o conteúdo não poderá ser recuperado.
 
@@ -68,4 +85,4 @@ O fluxo exige pelo menos 60 minutos de avaliação antes do envio para teste e v
 - Se o CloudTrail indicar que ListArtifacts foi negado no projeto, confira se a pilha está atualizada. A chamada usa o ARN da execução, mas a AWS também verifica a permissão no projeto. Depois da atualização, use `evidencias` com o ARN já registrado. A consulta dispensa outro teste em aparelho.
 - Se o artefato expirou, use um novo build manual de homologação. Um APK Oficial é recusado.
 - Para desativar o acesso, desabilite o workflow e revogue a confiança da função. Preserve as evidências necessárias antes de excluir o projeto.
-- Validação local sem AWS com `node --test scripts/ci/device-farm.test.mjs scripts/ci/apk-origem.test.mjs`. Valide os workflows com actionlint e o modelo com cfn-lint em us-west-2.
+- Validação local sem AWS com `node --test scripts/ci/device-farm*.test.mjs scripts/ci/apk-origem.test.mjs`. Valide os workflows com actionlint e o modelo com cfn-lint em us-west-2.
