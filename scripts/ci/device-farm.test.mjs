@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { conferir, parametros, executar, franquia } from './device-farm.mjs';
@@ -409,6 +410,62 @@ test('Appium verifica a homologação antes de enviar arquivos ou consumir minut
   s.dados['list-runs'].runs.push({ name: s.plano.teste, arn: run, status: 'COMPLETED' });
   await s.rodar(s.plano, () => assert.fail('consulta de resultado dispensa API'));
   assert.match(s.resumo.at(-1), /Já agendado/);
+});
+
+test('isolado exige main, titular, versão e código da execução, sem APK externo', () => {
+  const e = { ...autorizado, RUN_ID: '', ROTEIRO: 'appium-isolado', GITHUB_SHA: 'b'.repeat(40), APARELHOS: '2' };
+  const plano = parametros(e);
+  assert.ok(plano.appium && plano.isolado);
+  assert.match(plano.teste, /-isolado-b{40}-2x$/);
+  assert.equal(plano.aparelhos, 2);
+  assert.notEqual(plano.teste, parametros({ ...e, GITHUB_SHA: 'a'.repeat(40) }).teste);
+  for (const dif of [{ GITHUB_ACTOR_ID: '0' }, { GITHUB_REF: 'refs/heads/outro' }, { GITHUB_SHA: '' },
+    { RUN_ID: '1234' }, { OPERACAO: 'campo' }, { EXECUCAO: run }, { VERSAO: '../1.2.3' }])
+    assert.throws(() => parametros({ ...e, ...dif }));
+  const ler = nome => readFileSync(new URL('../../.github/workflows/' + nome + '.yml', import.meta.url), 'utf8');
+  assert.match(ler('device-farm'), /options: \[aleatorio, appium, appium-isolado\]/);
+  const fluxo = ler('device-farm-aws');
+  assert.ok(fluxo.includes('preparar-isolado.sh') && fluxo.indexOf('preparar-isolado.sh') < fluxo.indexOf('configure-aws-credentials'));
+});
+
+test('ambiente isolado não reutiliza resultado alheio nem recorre à API pública', async t => {
+  const s = preparar(t, { ROTEIRO: 'appium-isolado', RUN_ID: '', GITHUB_SHA: 'c'.repeat(40) });
+  const consultar = () => assert.fail('sem consulta pública');
+  await assert.rejects(s.rodar(s.plano, consultar), /isolado/);
+  assert.equal(s.envio.length, 0);
+  s.dados['list-runs'].runs.push({ name: s.plano.teste, arn: run, status: 'COMPLETED' });
+  await s.rodar(s.plano, consultar);
+  assert.match(s.resumo.at(-1), /Já agendado/);
+});
+
+test('isolado em paralelo exige prova de saúde vinculada ao APK e separa os aparelhos por variante', async t => {
+  const opcoes = { ROTEIRO: 'appium-isolado', RUN_ID: '', GITHUB_SHA: 'd'.repeat(40), APARELHOS: '2' };
+  const s = preparar(t, opcoes);
+  const gestao = parametros({ ...autorizado, ...opcoes, OPERACAO: 'testar-gestao' });
+  s.dados['list-runs'].runs.push({ name: gestao.teste, totalJobs: 2, status: 'RUNNING' });
+  const validar = nome => writeFileSync(join(s.dir, 'isolado.ok'), nome + ' ' +
+    createHash('sha256').update(readFileSync(s.plano.arquivo)).digest('hex'));
+  validar(gestao.teste);
+  await assert.rejects(s.rodar(s.plano), /isolado/);
+  validar(s.plano.teste);
+  writeFileSync(s.plano.arquivo, 'arquivo trocado');
+  await assert.rejects(s.rodar(s.plano), /isolado/);
+  assert.equal(s.envio.length, 0);
+  validar(s.plano.teste);
+  const local = join(s.dir, 'fdv-local');
+  for (const item of ['pg', 'db']) mkdirSync(join(local, item), { recursive: true });
+  for (const item of ['localhost.crt', 'localhost.key']) writeFileSync(join(local, item), 'descartável');
+  const uploads = ['ANDROID_APP', 'APPIUM_NODE_TEST_PACKAGE', 'APPIUM_NODE_TEST_SPEC'].map((type, i) =>
+    ({ type, status: 'SUCCEEDED', arn: arn.slice(0, -1) + i, url: 'temporaria-' + i }));
+  let n = 0;
+  Object.defineProperty(s.dados, 'create-upload', { get: () => ({ upload: uploads[n++] }) });
+  Object.defineProperty(s.dados, 'get-upload', { get: () => { throw new Error('sem GetUpload'); } });
+  s.dados['list-uploads'] = { uploads };
+  await s.rodar(s.plano, () => assert.fail('sem API pública'));
+  const pedido = JSON.parse(s.agendamentos[0][1]);
+  assert.equal(pedido.test.type, 'APPIUM_NODE');
+  assert.equal(pedido.deviceSelectionConfiguration.maxDevices, 2);
+  assert.equal(pedido.name, s.plano.teste);
 });
 
 test('Appium recusa a especificação quando a AWS devolve outro tipo, sem agendar', async t => {

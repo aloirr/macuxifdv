@@ -65,6 +65,19 @@ A execução padrão na AWS termina na entrada. O relatório distingue essa cobe
 
 Solicite `evidencias` com o roteiro padrão, inclusive se o teste Appium falhar. Além das mídias disponíveis, cada ZIP de artefatos personalizados fica fechado no pacote cifrado. O diretório `fdv` contém as telas e `etapas.json` com os tempos entre etapas, a situação da API vista pelo host e a última etapa tentada. Os tempos incluem automação e não representam a latência da API. A revisão `-appium-v2` distingue este roteiro da rodada anterior. Atualize a revisão quando mudar o roteiro.
 
+### Appium com API e PostgreSQL descartáveis
+
+Use `appium-isolado` para testar o código atual do main sem depender do DNS de homologação. Informe a versão que identifica o ensaio e deixe `build` vazio. Este fluxo compila dois APKs de teste quando se escolhe `testar-ambos`. Para testar um APK já assinado do workflow Android, continue usando `appium` e o ID do build.
+
+```bash
+gh workflow run device-farm.yml --ref main -f operacao=testar-ambos -f aparelhos=2 \
+  -f roteiro=appium-isolado -f versao="$VERSAO" -f destinatario="$(age-keygen -y "$pasta/identidade")"
+```
+
+O runner gera um certificado TLS válido por um dia para `127.0.0.1` e uma chave de assinatura descartável. Antes de pedir a sessão AWS, valida a API real, o PostgreSQL 16, o login e a sincronização de clientes fictícios. Compila em modo release com o perfil de homologação, sem configuração de push ou chaves oficiais. Somente o certificado público entra no APK. O fluxo confere o endereço no bundle e vincula a validação ao SHA-256 do APK. O identificador da rodada inclui o commit, a variante, a versão e a quantidade de aparelhos. Repetir o comando pode recompilar o APK, mas reutiliza o agendamento da mesma rodada.
+
+Cada host do Device Farm recebe no pacote privado de teste a API, o binário portátil, as migrações, o certificado e sua chave TLS temporária. O host inicia um banco exclusivo e serve a API somente em loopback. O PostgreSQL portátil usa PGLZ no lugar de LZ4 na cópia de teste de `integracao.lote_staging`. As migrações originais permanecem intactas. A ponte `adb reverse` liga a porta 18443 do aparelho à API desse host. O Appium entra como vendedor no Campo e gerente no Gestão com senha aleatória gerada no host. A sessão, a ponte e o banco são encerrados ao final. Sem publicação de APK, conexão com o banco oficial ou validação de notificações push.
+
 ### Consulta dos resultados
 
 O relatório cifrado informa o ARN do teste. O sucesso no Actions confirma o agendamento. Aguarde a conclusão no Device Farm para solicitar `evidencias` com cada ARN separadamente. Para consultar novamente o ARN e o resultado, faça novo disparo manual com os mesmos dados. O fluxo procura o teste pela variante, versão, build, roteiro e quantidade de aparelhos e reutiliza o registro enquanto a AWS o mantiver. Os nomes anteriores continuam válidos para um aparelho. Mudar o roteiro ou a quantidade inicia uma rodada diferente e pode consumir minutos. Reexecuções do mesmo job ficam bloqueadas e a CLI não repete o pedido de agendamento automaticamente.

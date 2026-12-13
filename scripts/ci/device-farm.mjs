@@ -2,7 +2,7 @@
 // Só operações manuais de teste podem consumir minutos.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, createReadStream, createWriteStream, lstatSync, mkdirSync, openAsBlob } from 'node:fs';
+import { appendFileSync, createReadStream, createWriteStream, lstatSync, mkdirSync, openAsBlob, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as esperar } from 'node:timers/promises';
@@ -22,7 +22,8 @@ export function parametros(e) {
     throw new Error('Aceito somente disparo manual no main do FDV.');
   const { OPERACAO: op, RUN_ID: build, VERSAO: versao, EXECUCAO: run } = e;
   const roteiro = e.ROTEIRO ?? 'aleatorio';
-  const appium = roteiro === 'appium';
+  const isolado = roteiro === 'appium-isolado';
+  const appium = roteiro === 'appium' || isolado;
   if (roteiro !== 'aleatorio' && !(appium && ['testar-campo', 'testar-gestao'].includes(op)))
     throw new Error('Roteiro inválido para a operação.');
   const quantidade = e.APARELHOS ?? '1';
@@ -37,6 +38,13 @@ export function parametros(e) {
   if (testar && (e.GITHUB_ACTOR_ID !== '29822524' || e.GITHUB_TRIGGERING_ACTOR !== 'aloirr' || e.GITHUB_RUN_ATTEMPT !== '1'))
     throw new Error('Teste em aparelho exige disparo original do titular do repositório.');
   const variante = testar ? op.slice(7) : op;
+  if (isolado) {
+    if (build || run || !VERSAO_APP.test(versao ?? '') || !/^[a-f0-9]{40}$/.test(e.GITHUB_SHA ?? ''))
+      throw new Error('Use somente versão e commit do main no ensaio isolado.');
+    const nome = nomeDoBuild(variante, 'homologacao', versao);
+    const teste = nome + '-isolado-' + e.GITHUB_SHA + (quantidade === '2' ? '-2x' : '');
+    return { nome, teste, variante, appium, isolado, aparelhos: Number(quantidade), arquivo: join(e.RUNNER_TEMP, 'isolado.apk') };
+  }
   if (['campo', 'gestao'].includes(variante) && !run && /^[1-9]\d{0,19}$/.test(build ?? '') && VERSAO_APP.test(versao ?? '')) {
     const nome = nomeDoBuild(variante, 'homologacao', versao);
     // Preserva o nome das rodadas de um aparelho para reconhecer execuções anteriores.
@@ -55,8 +63,8 @@ function gh(args) {
   }
 }
 
-export function conferir(e, { nome, arquivo }, github = gh) {
-  if (!nome) return;
+export function conferir(e, { nome, arquivo, isolado }, github = gh) {
+  if (!nome || isolado) return;
   const origem = JSON.parse(github(['api', `repos/${repo}/actions/runs/${e.RUN_ID}`]));
   if (origem.event !== 'workflow_dispatch' || origem.head_repository?.full_name !== repo)
     throw new Error('É necessário um build manual do próprio repositório.');
@@ -122,7 +130,7 @@ function arnExecucao(arn, id) {
 // Uma fila do GitHub por variante. Só uma rodada reconhecida do outro app pode coexistir.
 function podeCompartilhar(nome, ativo) {
   const outra = nome.startsWith('Campo-') ? 'Gestao' : 'Campo';
-  const variante = /^(Campo|Gestao)-Homolog-v[0-9]+\.[0-9]+\.[0-9]+-build-[1-9][0-9]*(-appium-v[0-9]+)?(-2x)?$/.exec(ativo.name ?? '')?.[1];
+  const variante = /^(Campo|Gestao)-Homolog-v[0-9]+\.[0-9]+\.[0-9]+-(?:build-[1-9][0-9]*(?:-appium-v[0-9]+)?|isolado-[a-f0-9]{40})(?:-2x)?$/.exec(ativo.name ?? '')?.[1];
   const limite = ativo.deviceSelectionResult?.maxDevices ?? ativo.totalJobs;
   return variante === outra && [1, 2].includes(limite) && (ativo.totalJobs ?? 0) <= limite;
 }
@@ -203,20 +211,28 @@ export async function executar(plano, resumo, api = aws, arquivoAws = transferir
   }
 
   if (plano.teste && jaAgendado(farm, projeto, id, plano.teste, resumo)) return;
-  if (plano.appium) {
+  if (plano.appium && !plano.isolado) {
     const { falha } = await saude(consultar);
     if (falha) throw new Error('Appium sem agendamento. Homologação com ' + falha + '.');
   }
   const hash = createHash('sha256');
   for await (const parte of createReadStream(plano.arquivo)) hash.update(parte);
-  const nome = plano.nome + '.apk';
+  const digest = hash.digest('hex');
+  if (plano.isolado) {
+    let confere = false;
+    try {
+      confere = readFileSync(join(temporario, 'isolado.ok'), 'utf8').trim() === plano.teste + ' ' + digest;
+    } catch { /* Sem aprovação do ensaio local. */ }
+    if (!confere) throw new Error('APK isolado sem validação local correspondente.');
+  }
+  const nome = plano.nome + (plano.isolado ? '-Isolado' : '') + '.apk';
   const enviar = material => enviarArquivo(farm, projeto, id, arquivoAws, pausa, material);
   const appArn = await enviar({ nome, arquivo: plano.arquivo, tipoUpload: 'ANDROID_APP' });
-  resumo(`${nome} — SHA-256 ${hash.digest('hex')} — ${appArn}`);
+  resumo(`${nome} — SHA-256 ${digest} — ${appArn}`);
   if (!plano.teste) return;
   let test;
   if (plano.appium) {
-    const materiais = pacoteAppium(temporario, plano.variante);
+    const materiais = pacoteAppium(temporario, plano.variante, plano.isolado);
     const [testPackageArn, testSpecArn] = await Promise.all(materiais.map(enviar));
     if (new Set([testPackageArn, testSpecArn, appArn]).size !== 3)
       throw new Error('Identificadores de envio repetidos.');

@@ -19,6 +19,6 @@ phases:
   test:
     commands:
       - cd "$DEVICEFARM_TEST_PACKAGE_PATH/package"
-      - node roteiro.mjs
+      - if test -f isolado.mjs; then node isolado.mjs; else node roteiro.mjs; fi
 artifacts:
   - $DEVICEFARM_LOG_DIR/fdv
