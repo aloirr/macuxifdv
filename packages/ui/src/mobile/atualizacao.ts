@@ -203,6 +203,14 @@ export function textoUltimaSincronizacao(sincronizadoEm: number | string | Date 
 }
 
 /**
+ * Nos dois Inícios a hora já vem formatada pelo Core. Sem hora ou com dados antigos,
+ * mostramos a linha completa do kit abaixo do botão, preservando o aviso e a fila.
+ */
+export function horaLateralDoInicio(ultima: string | null, naFila: number, tom: 'neutro' | 'atencao'): string | null {
+  return ultima && tom === 'neutro' ? `${ultima} · ${naFila} na fila` : null;
+}
+
+/**
  * Textos do `BotaoSincronizar` (T-0076, referência R-20261104-164000-alexandre): botão curto ("Sincronizar"; sem sinal,
  * "Sem sinal", desabilitado) e, abaixo, centralizada, a linha "Última sincronização hh:mm · N na fila". O motivo do
  * desabilitado vai numa linha própria: o rótulo do botão é de uma linha só e o texto longo cortava em 360 dp.
