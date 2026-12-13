@@ -21,6 +21,7 @@ import { buscarProdutos, vocabularioDe, type ContextoVitrine, type ProdutoCatalo
 import { consultarFiliaisDeTeste } from './filiais-teste';
 import type { RepositorioCatalogo } from './repositorio';
 import { criarRepositorioPostgres, esquecerRetratoCatalogo, SEM_MARCAS } from './repositorio-postgres';
+import { criarRotasCatalogo } from './rotas';
 
 const A = DOIS_TENANTS.A;
 const TOTAL = 20_000;
@@ -216,4 +217,86 @@ describe.skipIf(semBanco())('Catálogo × Postgres: busca com 20 mil produtos (T
     console.log(`[T-0119] busca com ${TOTAL} produtos, caminho completo (ms): ${tempos.map((t) => t.toFixed(0)).join(' ')} · p95 ${p95.toFixed(0)}`);
     expect(p95).toBeLessThan(300);
   }, 600_000);
+
+  it('A-2C-01 e A-2C-05: com 20 mil produtos, /produtos, /hierarquia e /filtros reutilizam o retrato (0 queries de produto) e produto inativado some imediatamente da busca', async () => {
+    esquecerRetratoCatalogo();
+    const rotas = criarRotasCatalogo({ repositorio: criarRepositorioPostgres({ marcas: SEM_MARCAS }), aposGravar: esquecerRetratoCatalogo });
+    const rota = (caminho: string) => rotas.find((r) => r.metodo === 'GET' && r.caminho === caminho)!;
+    const chamarRota = async <T>(caminho: string, query: Record<string, unknown> = {}) => {
+      const sqls: string[] = [];
+      const ctx = {
+        usuario: { id: USUARIO, tenant_id: A.tenantId, perfil: 'vendedor' },
+        agora: () => new Date(AGORA),
+        fuso: () => 'America/Manaus',
+        parametros: () => ({}),
+        carteira: async () => new Set([CLIENTE]),
+        query,
+        params: {},
+        corpo: {},
+        log: { info: () => undefined, warn: () => undefined, error: () => undefined },
+        comTenant: <R>(fn: (db: ClienteBanco, tx: TransacaoTenant) => Promise<R>) =>
+          comTenant(pool, A.tenantId, async (c) => {
+            const filiais = consultarFiliaisDeTeste(c);
+            const tx = {
+              consultar: async (def: { nome: string }, e: { produto_ids?: string[] }) => {
+                if (def.nome === 'core.filiais@1') return filiais(def, e as never);
+                if (def.nome === 'core.filiais_do_usuario@1') {
+                  const padrao = (await filiais({ nome: 'core.filiais@1' }, { cliente_ids: [], external_ids: [], escopo: 'tenant' } as never)) as { padrao_id: string };
+                  return { filial_cadastro_id: padrao.padrao_id, filial_venda_ids: [padrao.padrao_id], sem_filial: false };
+                }
+                return { clientes: [], usuarios: [], produtos: (e.produto_ids ?? []).map((id) => cadastro.get(id)!).filter(Boolean) };
+              },
+            } as unknown as TransacaoTenant;
+            const espiao = new Proxy(c, {
+              get(alvo, prop) {
+                if (prop === 'query') {
+                  return (texto: unknown, ...resto: unknown[]) => {
+                    sqls.push(typeof texto === 'string' ? texto : '');
+                    return (alvo.query as (...a: unknown[]) => unknown)(texto, ...resto);
+                  };
+                }
+                const v = (alvo as unknown as Record<string | symbol, unknown>)[prop];
+                return typeof v === 'function' ? v.bind(alvo) : v;
+              },
+            }) as unknown as ClienteBanco;
+            return fn(espiao, tx);
+          }),
+      };
+      const t0 = performance.now();
+      const corpo = (await rota(caminho).executar(ctx as never)) as T;
+      return { corpo, sqls, ms: performance.now() - t0 };
+    };
+
+    // Aquece o retrato uma única vez
+    await noTenant((repo) => repo.produtosEmCache!());
+
+    // A-2C-01: vitrine, hierarquia e filtros reutilizam o retrato sem varrer produto_atributo/produto_conteudo/produto_referencia/produto_midia
+    const queriesDeCarga = (sqls: string[]) => sqls.filter((s) => /catalogo\.produto_(atributo|conteudo|referencia|midia)|distinct produto_id/.test(s));
+
+    const v = await chamarRota<{ items: unknown[]; total: number }>('produtos', { customer_id: CLIENTE, limit: 20, offset: 0 });
+    expect(v.corpo.items).toHaveLength(20);
+    expect(queriesDeCarga(v.sqls)).toHaveLength(0);
+
+    const h = await chamarRota<{ total_produtos: number }>('hierarquia', {});
+    expect(h.corpo.total_produtos).toBeGreaterThan(19_000);
+    expect(queriesDeCarga(h.sqls)).toHaveLength(0);
+
+    const f = await chamarRota<{ brands: string[]; lines: string[] }>('filtros', {});
+    expect(queriesDeCarga(f.sqls)).toHaveLength(0);
+    expect(f.sqls).toHaveLength(0);
+
+    // A-2C-05: inativar um produto no Core (sem invalidar manualmente o retrato!) o oculta IMEDIATAMENTE na busca online
+    const alvo = cadastro.get(PRODUTO(1))!;
+    const antes = await chamarRota<{ total: number }>('busca', { q: alvo.sku, mode: 'basica', limit: 20, offset: 0 });
+    expect(antes.corpo.total).toBe(1);
+    alvo.ativo = false;
+    try {
+      const depois = await chamarRota<{ total: number; items: unknown[] }>('busca', { q: alvo.sku, mode: 'basica', limit: 20, offset: 0 });
+      expect(depois.corpo.total).toBe(0);
+      expect(depois.corpo.items).toEqual([]);
+    } finally {
+      alvo.ativo = true;
+    }
+  }, 600_000);
 });
+

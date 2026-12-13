@@ -14,6 +14,18 @@ import { z } from 'zod';
 import { EVENTO_REFERENCIA_MARCA_DESCONHECIDA } from '../contracts';
 import { CatalogoNoPayload, ClientePayload, EVENTO_ERP_CLIENTE_ATUALIZADO, EstoquePayload, EVENTO_ERP_CATALOGO_NO_ATUALIZADO, EVENTO_ERP_ESTOQUE_ATUALIZADO, EVENTO_ERP_PRECO_ATUALIZADO, EVENTO_ERP_PRODUTO_ATUALIZADO, EVENTO_ERP_TABELA_ESCALONADA_ATUALIZADO, PrecoPayload, TabelaEscalonadaPayload } from '../../integracao/contracts';
 import { codigoCompacto, codigoDesambiguadoNo, decidirColisaoEscalonada, parametrosDoTenant, planejarCadastroCatalogoDoErp, marcasDesconhecidasDaLinha, resolverReferenciasDoErp, planejarEscalonadaDoErp, planejarEstoqueDoErp, planejarNoDoErp, planejarPrecoDoErp, planejarProdutoNoDoErp, planejarVinculoTabelaDoErp, type EventoErpBase, type MarcaDoCadastro, type SegmentoArvoreCatalogo } from '../domain';
+import { esquecerRetratoCatalogo } from './repositorio-postgres';
+
+/** A-2C-05: invalida o retrato do catálogo em memória do tenant quando chegam mutações do ERP no mesmo processo (agora e após commit). */
+function invalidarRetratoDoTenant(ctx: ContextoConsumo): void {
+  const c = ctx as unknown as { tenantId?: string; envelope?: { tenant_id?: string }; aposConfirmar?: ContextoConsumo['aposConfirmar'] };
+  const tenantId = c.tenantId ?? c.envelope?.tenant_id;
+  if (!tenantId) return;
+  esquecerRetratoCatalogo(tenantId);
+  c.aposConfirmar?.(async () => {
+    esquecerRetratoCatalogo(tenantId);
+  });
+}
 
 export class ReferenciaAusenteErp extends Error {
   constructor(
@@ -133,6 +145,7 @@ export function criarConsumidorPrecoDoErp(resolver: ResolverProdutos = resolverP
       if (plano.tipo === 'ignorar') return;
       if (plano.tipo === 'inativar') {
         await ctx.db.query('update catalogo.tabela_preco_item set deleted_at = now() where external_id = $1 and deleted_at is null', [plano.external_id]);
+        invalidarRetratoDoTenant(ctx);
         return;
       }
       const l = plano.linha;
@@ -154,6 +167,7 @@ export function criarConsumidorPrecoDoErp(resolver: ResolverProdutos = resolverP
                        vigencia_fim = excluded.vigencia_fim, filial_id = excluded.filial_id`,
         [tabela, produto, unidadeResolvida, l.preco_cents, l.vigencia_inicio, l.vigencia_fim, l.external_id, filial],
       );
+      invalidarRetratoDoTenant(ctx);
     },
   });
 }
@@ -561,7 +575,11 @@ export function criarConsumidorProdutoNoDoErp(resolver: ResolverProdutos = resol
     async executar(p, ctx: ContextoConsumo) {
       await aplicarCadastroCatalogoDoErp(p, ctx, resolver);
       const plano = planejarProdutoNoDoErp(comRegistro(p, ProdutoNoErp));
-      if (plano.tipo === 'ignorar') return;
+      if (plano.tipo === 'ignorar') {
+        // A-2C-05: mesmo sem vínculo de árvore, `integracao.produto.atualizado@1` pode ter inativado ou alterado o produto no Core
+        invalidarRetratoDoTenant(ctx);
+        return;
+      }
       if (plano.tipo === 'desvincular') {
         const removidos = (
           await ctx.db.query<{ no_id: string }>(
@@ -570,6 +588,7 @@ export function criarConsumidorProdutoNoDoErp(resolver: ResolverProdutos = resol
           )
         ).rows;
         for (const row of removidos) await limparNosOrfaos(ctx.db, row.no_id);
+        invalidarRetratoDoTenant(ctx);
         return;
       }
       const noAnterior = (
@@ -590,6 +609,7 @@ export function criarConsumidorProdutoNoDoErp(resolver: ResolverProdutos = resol
         [produto, no, plano.external_id],
       );
       if (noAnterior && noAnterior !== no) await limparNosOrfaos(ctx.db, noAnterior);
+      invalidarRetratoDoTenant(ctx);
     },
   });
 }

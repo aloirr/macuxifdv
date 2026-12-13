@@ -38,6 +38,12 @@ async function idsComPreco(db: ClienteBanco): Promise<string[]> {
   return r.rows.map((x) => x.produto_id);
 }
 
+async function lerArvore(db: ClienteBanco): Promise<{ nos: NoCatalogo[]; vinculos: VinculoProdutoNo[] }> {
+  const nos = await db.query<NoCatalogo>(`select id, pai_id, nivel, codigo, nome, ordem, ativo from catalogo.catalogo_no where deleted_at is null`);
+  const vinculos = await db.query<VinculoProdutoNo>(`select produto_id, no_id from catalogo.produto_no where deleted_at is null`);
+  return { nos: nos.rows, vinculos: vinculos.rows };
+}
+
 async function cadastroDoCore(tx: TransacaoTenant, ids: readonly string[]): Promise<ProdutoCatalogo[]> {
   const saida: ProdutoCatalogo[] = [];
   for (let i = 0; i < ids.length; i += LOTE_CONSULTA) {
@@ -62,40 +68,69 @@ export const MARCAS_DO_CATALOGO: ResolvedorMarcas = async (_tx, db) => {
 };
 
 /** Atributos, destaque, aplicação, referências cruzadas e miniatura do próprio Catálogo (0013, 0033) sobre o cadastro do Core. */
-async function enriquecer(db: ClienteBanco, produtos: ProdutoCatalogo[], marcas: Map<string, { nome: string; ativo: boolean }>): Promise<ProdutoCatalogo[]> {
+async function enriquecer(db: ClienteBanco, produtos: ProdutoCatalogo[], marcas: Map<string, { nome: string; ativo: boolean }>, todosDoTenant = false): Promise<ProdutoCatalogo[]> {
   if (produtos.length === 0) return produtos;
-  const ids = produtos.map((p) => p.id);
-  const at = await db.query<{ produto_id: string; nome: string; valor: string }>(
-    `select produto_id, nome, valor from catalogo.produto_atributo where produto_id = any($1::uuid[]) and deleted_at is null order by ordem, nome`,
-    [ids],
-  );
-  const co = await db.query<{ produto_id: string; campanha: boolean; aplicacao: string | null; descricao: string | null }>(
-    `select produto_id, (campanha or destaque) as campanha, aplicacoes as aplicacao, descricao from catalogo.produto_conteudo where produto_id = any($1::uuid[]) and deleted_at is null`,
-    [ids],
-  );
-  const rf = await db.query<{ produto_id: string; marca_id: string; codigo: string; marca_nome: string | null }>(
-    `select produto_id, marca_id, codigo, marca_nome from catalogo.produto_referencia where produto_id = any($1::uuid[]) and deleted_at is null order by ordem`,
-    [ids],
-  );
-  const mi = await db.query<{ produto_id: string; url: string | null; arquivo_id: string | null }>(
-    `select produto_id, url, arquivo_id from catalogo.produto_midia where produto_id = any($1::uuid[]) and principal and deleted_at is null`,
-    [ids],
-  );
+  const ids = todosDoTenant ? null : produtos.map((p) => p.id);
+  const at = todosDoTenant
+    ? await db.query<{ produto_id: string; nome: string; valor: string }>(
+        `select produto_id, nome, valor from catalogo.produto_atributo where deleted_at is null order by ordem, nome`,
+      )
+    : await db.query<{ produto_id: string; nome: string; valor: string }>(
+        `select produto_id, nome, valor from catalogo.produto_atributo where produto_id = any($1::uuid[]) and deleted_at is null order by ordem, nome`,
+        [ids],
+      );
+  const co = todosDoTenant
+    ? await db.query<{ produto_id: string; campanha: boolean; aplicacao: string | null; descricao: string | null }>(
+        `select produto_id, (campanha or destaque) as campanha, aplicacoes as aplicacao, descricao from catalogo.produto_conteudo where deleted_at is null`,
+      )
+    : await db.query<{ produto_id: string; campanha: boolean; aplicacao: string | null; descricao: string | null }>(
+        `select produto_id, (campanha or destaque) as campanha, aplicacoes as aplicacao, descricao from catalogo.produto_conteudo where produto_id = any($1::uuid[]) and deleted_at is null`,
+        [ids],
+      );
+  const rf = todosDoTenant
+    ? await db.query<{ produto_id: string; marca_id: string; codigo: string; marca_nome: string | null }>(
+        `select produto_id, marca_id, codigo, marca_nome from catalogo.produto_referencia where deleted_at is null order by ordem`,
+      )
+    : await db.query<{ produto_id: string; marca_id: string; codigo: string; marca_nome: string | null }>(
+        `select produto_id, marca_id, codigo, marca_nome from catalogo.produto_referencia where produto_id = any($1::uuid[]) and deleted_at is null order by ordem`,
+        [ids],
+      );
+  const mi = todosDoTenant
+    ? await db.query<{ produto_id: string; url: string | null; arquivo_id: string | null }>(
+        `select produto_id, url, arquivo_id from catalogo.produto_midia where principal and deleted_at is null`,
+      )
+    : await db.query<{ produto_id: string; url: string | null; arquivo_id: string | null }>(
+        `select produto_id, url, arquivo_id from catalogo.produto_midia where produto_id = any($1::uuid[]) and principal and deleted_at is null`,
+        [ids],
+      );
   const atributos = new Map<string, { name: string; value: string }[]>();
   for (const r of at.rows) {
-    const lista = atributos.get(r.produto_id) ?? [];
+    let lista = atributos.get(r.produto_id);
+    if (!lista) {
+      lista = [];
+      atributos.set(r.produto_id, lista);
+    }
     lista.push({ name: r.nome, value: r.valor });
-    atributos.set(r.produto_id, lista);
   }
-  const campanha = new Map(co.rows.map((r) => [r.produto_id, r.campanha]));
-  const aplicacao = new Map(co.rows.map((r) => [r.produto_id, r.aplicacao ?? '']));
-  const descricao = new Map(co.rows.map((r) => [r.produto_id, r.descricao ?? '']));
+  const campanha = new Map<string, boolean>();
+  const aplicacao = new Map<string, string>();
+  const descricao = new Map<string, string>();
+  for (const r of co.rows) {
+    campanha.set(r.produto_id, r.campanha);
+    if (r.aplicacao) aplicacao.set(r.produto_id, r.aplicacao);
+    if (r.descricao) descricao.set(r.produto_id, r.descricao);
+  }
   const referencias = new Map<string, Referencia[]>();
   for (const r of rf.rows) {
     // cadastro de marcas disponível: manda (marca inativa/ausente esconde); vazio: retrato marca_nome (RN-CAT-09)
     const nome = nomeMarcaDaReferencia(r.marca_id, r.marca_nome, marcas);
     if (nome === null) continue;
-    referencias.set(r.produto_id, [...(referencias.get(r.produto_id) ?? []), { marca_id: r.marca_id, marca_nome: nome, codigo: r.codigo }]);
+    let lista = referencias.get(r.produto_id);
+    if (!lista) {
+      lista = [];
+      referencias.set(r.produto_id, lista);
+    }
+    lista.push({ marca_id: r.marca_id, marca_nome: nome, codigo: r.codigo });
   }
   const thumb = new Map(mi.rows.map((r) => [r.produto_id, montarUrlMiniatura(r.arquivo_id, r.url)]));
   return produtos.map((p) => ({
@@ -115,10 +150,12 @@ async function enriquecer(db: ClienteBanco, produtos: ProdutoCatalogo[], marcas:
  * requisição por vez (as outras esperam a mesma leitura). O que muda por usuário (preço, estoque) NUNCA entra aqui.
  */
 export const TTL_RETRATO_MS = 60_000;
-/** Sem mudança de versão, o cadastro do Core (que a versão não enxerga) é relido ao menos a cada 10 minutos. */
-export const RECONFERENCIA_RETRATO_MS = 600_000;
+/** Sem mudança de versão, o cadastro do Core (que a versão não enxerga) é relido ao menos a cada 2 minutos (A-2C-05). */
+export const RECONFERENCIA_RETRATO_MS = 120_000;
 /** A renovação em segundo plano espera a transação da requisição fechar antes de pedir a sua (guarda de conexão da API). */
 const ATRASO_RENOVACAO_MS = 1_000;
+/** Debounce da antecipação no pull de `produto_conteudo`: evita competir com as páginas seguintes do próprio pull (A-2C-03). */
+const ATRASO_ANTECIPACAO_MS = 1_500;
 /** Falha ao renovar ou conferir: o retrato antigo segue e a nova tentativa vem em 5 s. */
 const NOVA_TENTATIVA_RETRATO_MS = 5_000;
 const adiarConferencia = (r: { em: number }): void => {
@@ -150,8 +187,32 @@ const SINONIMOS_CACHE = new Map<string, { em: number; itens: readonly Sinonimo[]
 const GERACAO = new Map<string, number>();
 let geracaoGlobal = 0;
 const geracaoDe = (tenant: string): number => geracaoGlobal + (GERACAO.get(tenant) ?? 0);
+
+interface AntecipacaoPendente {
+  timer: ReturnType<typeof setTimeout>;
+  geracao: number;
+  disparar: () => void;
+}
+/** A-2C-03: controle por tenant (sem flag global que bloqueia outros tenants) com debounce + single-flight. */
+const ANTECIPACAO_PENDENTE = new Map<string, AntecipacaoPendente>();
+const ANTECIPACAO_EM_CURSO = new Set<string>();
+
+function cancelarAntecipacaoPendente(tenantId?: string): void {
+  if (tenantId === undefined) {
+    for (const p of ANTECIPACAO_PENDENTE.values()) clearTimeout(p.timer);
+    ANTECIPACAO_PENDENTE.clear();
+  } else {
+    const p = ANTECIPACAO_PENDENTE.get(tenantId);
+    if (p) {
+      clearTimeout(p.timer);
+      ANTECIPACAO_PENDENTE.delete(tenantId);
+    }
+  }
+}
+
 /** Descarta o retrato (do tenant, ou todos). Chamado antes da gravação e, pela rota, DEPOIS do commit (`aposGravar`). */
 export function esquecerRetratoCatalogo(tenantId?: string): void {
+  cancelarAntecipacaoPendente(tenantId);
   if (tenantId === undefined) {
     geracaoGlobal++;
     RETRATOS.clear();
@@ -163,39 +224,74 @@ export function esquecerRetratoCatalogo(tenantId?: string): void {
   }
 }
 
-// O primeiro pull de um catálogo grande dá tempo de montar o índice antes da primeira
-// busca. Uma só carga especulativa por processo, sem expulsar um retrato que já está em uso.
-let antecipando = false;
+/**
+ * A-2C-03: antecipa o retrato por tenant com debounce e single-flight.
+ * - Isolado por `tenantId`: dois tenants sincronizando juntos não se bloqueiam.
+ * - Debounce: páginas seguintes do mesmo pull (`adiarAntecipacaoRetrato`) empurram o disparo para depois do fim do pull,
+ *   evitando competir por CPU e conexões PG no meio da sincronização inicial.
+ * - Single-flight: enquanto uma antecipação (ou carga de `produtosEmCache`) está em curso para o tenant, não duplica.
+ */
 export function anteciparRetratoCatalogo(ctx: ContextoBase): void {
   const tenant = ctx.usuario.tenant_id;
   const geracao = geracaoDe(tenant);
   const precisa = () => geracaoDe(tenant) === geracao && RETRATOS.size < MAX_TENANTS_RETRATO && !RETRATOS.has(tenant);
-  if (antecipando || !precisa()) return;
-  antecipando = true;
-  const carregar = async () => {
-    try {
-      if (!precisa()) return;
-      // Transação própria com a RLS da empresa. A busca normal pode ter começado enquanto esperávamos a conexão.
-      await ctx.comTenant(async (db, tx) => {
-        if (precisa()) await criarRepositorioPostgres()(ctx, db, tx).produtosEmCache!();
-      });
-    } catch {
-      ctx.log.warn({ evento: 'catalogo.antecipacao_falhou' }, 'A busca vai carregar o catálogo sob demanda.');
-    } finally {
-      antecipando = false;
-    }
+  if (ANTECIPACAO_EM_CURSO.has(tenant) || !precisa()) return;
+  const existente = ANTECIPACAO_PENDENTE.get(tenant);
+  if (existente) {
+    clearTimeout(existente.timer);
+    const timer = setTimeout(existente.disparar, ATRASO_ANTECIPACAO_MS);
+    (timer as unknown as { unref?: () => void }).unref?.();
+    existente.timer = timer;
+    return;
+  }
+  const disparar = () => {
+    ANTECIPACAO_PENDENTE.delete(tenant);
+    if (ANTECIPACAO_EM_CURSO.has(tenant) || !precisa()) return;
+    ANTECIPACAO_EM_CURSO.add(tenant);
+    void (async () => {
+      try {
+        if (!precisa()) return;
+        // Transação própria com a RLS da empresa. A busca normal pode ter começado enquanto esperávamos a conexão.
+        await ctx.comTenant(async (db, tx) => {
+          if (precisa()) await criarRepositorioPostgres()(ctx, db, tx).produtosEmCache!();
+        });
+      } catch {
+        ctx.log.warn({ evento: 'catalogo.antecipacao_falhou' }, 'A busca vai carregar o catálogo sob demanda.');
+      } finally {
+        ANTECIPACAO_EM_CURSO.delete(tenant);
+      }
+    })();
   };
-  const temporizador = setTimeout(() => void carregar(), ATRASO_RENOVACAO_MS);
-  (temporizador as unknown as { unref?: () => void }).unref?.();
+  const timer = setTimeout(disparar, ATRASO_ANTECIPACAO_MS);
+  (timer as unknown as { unref?: () => void }).unref?.();
+  ANTECIPACAO_PENDENTE.set(tenant, { timer, geracao, disparar });
+}
+
+/**
+ * A-2C-03: enquanto novas páginas cheias de `produto_conteudo` ainda estão sendo puxadas, adia a antecipação pendente
+ * do tenant para não competir com o pull. Nunca inicia antecipação nova (deltas/páginas sem 1ª página cheia são ignorados).
+ */
+export function adiarAntecipacaoRetrato(ctx: ContextoBase): void {
+  const tenant = ctx.usuario.tenant_id;
+  const existente = ANTECIPACAO_PENDENTE.get(tenant);
+  if (!existente) return;
+  if (geracaoDe(tenant) !== existente.geracao || RETRATOS.has(tenant)) {
+    cancelarAntecipacaoPendente(tenant);
+    return;
+  }
+  clearTimeout(existente.timer);
+  const timer = setTimeout(existente.disparar, ATRASO_ANTECIPACAO_MS);
+  (timer as unknown as { unref?: () => void }).unref?.();
+  existente.timer = timer;
 }
 
 async function lerProdutos(db: ClienteBanco, tx: TransacaoTenant, marcas: ResolvedorMarcas): Promise<ProdutoCatalogo[]> {
-  return enriquecer(db, await cadastroDoCore(tx, await idsComPreco(db)), await marcas(tx, db));
+  return enriquecer(db, await cadastroDoCore(tx, await idsComPreco(db)), await marcas(tx, db), true);
 }
 
 /**
  * Versão barata do Catálogo (T-0119, proposta do banco-dados): a maior `updated_at` das tabelas que mudam o retrato, por varredura
- * de índice (`*_sync_ix`). A mudança do cadastro no Core não passa por aqui (ver `RECONFERENCIA_RETRATO_MS` e `aposGravar`).
+ * de índice (`*_sync_ix`). A mudança do cadastro no Core não passa por aqui (ver `ativosNoCore`, `RECONFERENCIA_RETRATO_MS` e `aposGravar`).
  */
 async function versaoDoCatalogo(db: ClienteBanco): Promise<string | null> {
   const r = await db.query<{ versao: string | null }>(
@@ -204,7 +300,8 @@ async function versaoDoCatalogo(db: ClienteBanco): Promise<string | null> {
        (select max(updated_at) from catalogo.produto_atributo),
        (select max(updated_at) from catalogo.produto_conteudo),
        (select max(updated_at) from catalogo.produto_referencia),
-       (select max(updated_at) from catalogo.produto_midia))::text as versao`,
+       (select max(updated_at) from catalogo.produto_midia),
+       (select max(updated_at) from catalogo.marca_concorrente))::text as versao`,
   );
   return r.rows[0]?.versao ?? null;
 }
@@ -364,15 +461,35 @@ export function criarRepositorioPostgres(opcoes: { marcas?: ResolvedorMarcas } =
       await db.query(`update catalogo.produto_referencia set marca_nome = $2 where marca_id = $1::uuid and deleted_at is null`, [id, m.nome.trim().slice(0, 120)]);
       return true;
     },
+    async ativosNoCore(produtoIds) {
+      const ativos = new Set<string>();
+      if (produtoIds.length === 0) return ativos;
+      for (let i = 0; i < produtoIds.length; i += LOTE_CONSULTA) {
+        const r = await tx.consultar(CONSULTA_CADASTRO_RESUMO, { cliente_ids: [], usuario_ids: [], produto_ids: produtoIds.slice(i, i + LOTE_CONSULTA) });
+        for (const p of r.produtos) {
+          if (p.ativo) ativos.add(p.id);
+        }
+      }
+      return ativos;
+    },
+    async arvoreCatalogo() {
+      return lerArvore(db);
+    },
     async dadosExportacao() {
-      const nos = await db.query<NoCatalogo>(`select id, pai_id, nivel, codigo, nome, ordem, ativo from catalogo.catalogo_no where deleted_at is null`);
-      const vinculos = await db.query<VinculoProdutoNo>(`select produto_id, no_id from catalogo.produto_no where deleted_at is null`);
+      const { nos, vinculos } = await lerArvore(db);
       const rel = await db.query<{ produto_id: string; relacionado_id: string }>(
         `select produto_id, relacionado_id from catalogo.produto_relacao where tipo = 'complementar' and ativo and deleted_at is null order by produto_id, ordem, id`,
       );
       const ofereceJunto = new Map<string, string[]>();
-      for (const r of rel.rows) ofereceJunto.set(r.produto_id, [...(ofereceJunto.get(r.produto_id) ?? []), r.relacionado_id]);
-      return { nos: nos.rows, vinculos: vinculos.rows, ofereceJunto };
+      for (const r of rel.rows) {
+        let lista = ofereceJunto.get(r.produto_id);
+        if (!lista) {
+          lista = [];
+          ofereceJunto.set(r.produto_id, lista);
+        }
+        lista.push(r.relacionado_id);
+      }
+      return { nos, vinculos, ofereceJunto };
     },
     async extrasFicha(produtoId) {
       const rel = await db.query<{ relacionado_id: string }>(
@@ -623,14 +740,24 @@ export function criarRepositorioPostgres(opcoes: { marcas?: ResolvedorMarcas } =
     async saldosPositivos(produtoIds) {
       const saida = new Map<string, StockByBranch[]>();
       if (produtoIds.length === 0) return saida;
-      const r = await db.query<{ produto_id: string; filial_id: string }>(
-        `select s.produto_id, d.filial_id
-           from catalogo.estoque_saldo s
-           join catalogo.deposito d on d.tenant_id = s.tenant_id and d.id = s.deposito_id and d.ativo and d.deleted_at is null
-          where s.produto_id = any($1::uuid[]) and s.deleted_at is null and s.quantidade > 0`,
-        [[...produtoIds]],
-      );
+      // A-2C-01: acima de 2.000 ids (ex.: vitrine completa), lê direto pelo índice parcial de saldos positivos sem serializar 20k UUIDs
+      const filtroSet = produtoIds.length > 2_000 ? new Set(produtoIds) : null;
+      const r = filtroSet
+        ? await db.query<{ produto_id: string; filial_id: string }>(
+            `select s.produto_id, d.filial_id
+               from catalogo.estoque_saldo s
+               join catalogo.deposito d on d.tenant_id = s.tenant_id and d.id = s.deposito_id and d.ativo and d.deleted_at is null
+              where s.deleted_at is null and s.quantidade > 0`,
+          )
+        : await db.query<{ produto_id: string; filial_id: string }>(
+            `select s.produto_id, d.filial_id
+               from catalogo.estoque_saldo s
+               join catalogo.deposito d on d.tenant_id = s.tenant_id and d.id = s.deposito_id and d.ativo and d.deleted_at is null
+              where s.produto_id = any($1::uuid[]) and s.deleted_at is null and s.quantidade > 0`,
+            [[...produtoIds]],
+          );
       for (const x of r.rows) {
+        if (filtroSet && !filtroSet.has(x.produto_id)) continue;
         let lista = saida.get(x.produto_id);
         if (!lista) {
           lista = [];

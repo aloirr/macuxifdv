@@ -103,7 +103,9 @@ import { chaveDeTermo, type SinonimoDoTenant } from '../domain/texto';
 import { filiaisDaFolha, filiaisDoEstoque, type FiltroFilial } from '../domain/estoque-campo';
 import { podeVerPrecoEstoque } from '../domain/visibilidade';
 import { candidatosDaBusca, cortarCandidatos, TETO_CANDIDATOS } from '../domain/indice-busca';
-import { buscarProdutos, itemDaVitrine, listarVitrine, vocabularioDe, type ContextoVitrine, type ProdutoCatalogo } from '../domain/vitrine';
+import { casaComFiltros } from '../domain/ranking';
+import { aplicarChips, buscarProdutos, docBase, entraNaVitrine, itemDaVitrine, paginaDaOrdem, SEM_FILTRO, vocabularioDe, type ContextoVitrine, type ProdutoCatalogo } from '../domain/vitrine';
+import { ordemDaVitrine } from '../domain/vitrine-pagina';
 import { criarRotasFotosLote } from './fotos-lote';
 import { criarComTenantGravando, produtoOu404 } from './escrita';
 import { criarRotasGaleria } from './galeria';
@@ -132,6 +134,39 @@ function vocabularioEmCache(produtos: readonly ProdutoCatalogo[]): ReturnType<ty
     VOCABULARIOS.set(produtos, v);
   }
   return v;
+}
+
+/** A-2C-01: mapa id → produto em memória por retrato, para montar a página da vitrine em O(limit). */
+const PRODUTOS_POR_ID = new WeakMap<readonly ProdutoCatalogo[], Map<string, ProdutoCatalogo>>();
+function mapaProdutosEmCache(produtos: readonly ProdutoCatalogo[]): Map<string, ProdutoCatalogo> {
+  let m = PRODUTOS_POR_ID.get(produtos);
+  if (!m) {
+    m = new Map(produtos.map((p) => [p.id, p]));
+    PRODUTOS_POR_ID.set(produtos, m);
+  }
+  return m;
+}
+
+/** A-2C-01: usa o retrato em cache quando o repositório oferece; fallback para `produtos()`. */
+const produtosCatalogo = (repo: RepositorioCatalogo): Promise<readonly ProdutoCatalogo[]> => repo.produtosEmCache?.() ?? repo.produtos();
+
+/**
+ * RN-CAT-01 (A-2C-05): confere no Core quais dos produtos candidatos ainda estão ativos.
+ * Se algum foi inativado após a carga do retrato, descarta o retrato imediatamente e o remove da lista.
+ */
+async function filtrarAtivosNoCore(
+  ctx: ContextoBase,
+  dep: DependenciasRotas,
+  repo: RepositorioCatalogo,
+  produtos: readonly ProdutoCatalogo[],
+): Promise<{ lista: readonly ProdutoCatalogo[]; inativou: boolean }> {
+  if (!repo.ativosNoCore || produtos.length === 0) return { lista: produtos, inativou: false };
+  const ativosIds = produtos.filter((p) => p.ativo).map((p) => p.id);
+  if (ativosIds.length === 0) return { lista: produtos, inativou: false };
+  const confirmados = await repo.ativosNoCore(ativosIds);
+  if (confirmados.size >= ativosIds.length) return { lista: produtos, inativou: false };
+  dep.aposGravar?.(ctx.usuario.tenant_id);
+  return { lista: produtos.filter((p) => !p.ativo || confirmados.has(p.id)), inativou: true };
 }
 
 /** Uma leitura de `core.filiais@1` (filiaisDaTela) e de `filiais_do_usuario` (filiaisDeVenda) por requisição: o repositório guarda a promessa. */
@@ -256,8 +291,8 @@ async function interpretar(ctx: ContextoBase, dep: DependenciasRotas, q: Consult
 export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
   const comTenantGravando = criarComTenantGravando(dep.aposGravar);
   /** Produtos ativos do nível `no` e dos abaixo dele (RF-CAT-09); nível que não existe mais = todos. */
-  const produtosDoNivel = async (repo: RepositorioCatalogo, produtos: ProdutoCatalogo[], no: string) => {
-    const { nos, vinculos } = await repo.dadosExportacao();
+  const produtosDoNivel = async (repo: RepositorioCatalogo, produtos: readonly ProdutoCatalogo[], no: string) => {
+    const { nos, vinculos } = await (repo.arvoreCatalogo?.() ?? repo.dadosExportacao());
     const ativos = idsAtivos(produtos);
     const arvore = montarArvore(nos);
     const r = navegarHierarquia(arvore, vinculos, ativos, no);
@@ -287,9 +322,21 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
         let candidatos = candidatosDaBusca({ produtos, contexto: { perfil: ctx.usuario.perfil, parametros: p, agora: ctx.agora().toISOString() }, filtros: interp.filtros, chips, sinonimos });
         // teto de candidatos antes do ranking completo (só o estoque positivo é lido para todos; o preço e saldo completo, só para os que ficam)
         if (candidatos && candidatos.produtos.length > TETO_CANDIDATOS) candidatos = cortarCandidatos(candidatos, await contextoVitrine(ctx, repo, p, clienteId, candidatos.produtos, true, filial));
-        const produtosDaBusca = candidatos?.produtos ?? produtos;
+        let produtosDaBusca = candidatos?.produtos ?? produtos;
+        // RN-CAT-01 (A-2C-05): confere no Core os candidatos da busca (<= 300, 1 query PK ~1-2 ms) para ocultar produto recém-inativado na hora
+        if (produtosDaBusca.length <= TETO_CANDIDATOS) {
+          produtosDaBusca = (await filtrarAtivosNoCore(ctx, dep, repo, produtosDaBusca)).lista;
+        }
         const contexto = await contextoVitrine(ctx, repo, p, clienteId, produtosDaBusca, false, filial);
-        const pagina = buscarProdutos({ produtos: produtosDaBusca, contexto, filtros: interp.filtros, chips, sinonimos, limit: q.limit, offset: q.offset, ...(candidatos ? { maxVendas: candidatos.maxVendas, veiculos: candidatos.veiculos } : {}) });
+        let pagina = buscarProdutos({ produtos: produtosDaBusca, contexto, filtros: interp.filtros, chips, sinonimos, limit: q.limit, offset: q.offset, ...(candidatos ? { maxVendas: candidatos.maxVendas, veiculos: candidatos.veiculos } : {}) });
+        if (produtosDaBusca.length > TETO_CANDIDATOS && repo.ativosNoCore && pagina.items.length > 0) {
+          const confirmados = await repo.ativosNoCore(pagina.items.map((i) => i.id));
+          if (confirmados.size < pagina.items.length) {
+            dep.aposGravar?.(ctx.usuario.tenant_id);
+            const vivos = pagina.items.filter((i) => confirmados.has(i.id));
+            pagina = { ...pagina, items: vivos, total: Math.max(0, pagina.total - (pagina.items.length - vivos.length)) };
+          }
+        }
         const termo = termoDeBusca(q.q);
         if (termo && q.offset === 0) {
           // melhor esforço (T-0052 🟢7): falha no registro não derruba a busca; o log não leva o termo (dado do usuário)
@@ -306,7 +353,7 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
       const temProvedorIa = !semIa && (dep.portaIa?.(timeoutIaDoTenant(ctx.parametros())) ?? null) !== null;
       if (!temProvedorIa) {
         return comRepo(ctx, async (repo) => {
-          const [produtos, sinonimos] = [await (repo.produtosEmCache?.() ?? repo.produtos()), await repo.sinonimos()];
+          const [produtos, sinonimos] = [await produtosCatalogo(repo), await repo.sinonimos()];
           const vocab = vocabularioEmCache(produtos);
           const interp: Interpretacao = {
             filtros: interpretarConsulta(q.q, vocab),
@@ -319,7 +366,7 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
         });
       }
       // 1) leitura curta: produtos, sinônimos e uso de IA do dia
-      const leitura = await comRepo(ctx, async (repo) => ({ produtos: await (repo.produtosEmCache?.() ?? repo.produtos()), sinonimos: await repo.sinonimos(), uso: semIa ? null : await repo.usoIa(dia) }));
+      const leitura = await comRepo(ctx, async (repo) => ({ produtos: await produtosCatalogo(repo), sinonimos: await repo.sinonimos(), uso: semIa ? null : await repo.usoIa(dia) }));
       const vocab = vocabularioEmCache(leitura.produtos);
       // 2) interpretação (provedor fora da transação)
       const interp = await interpretar(ctx, dep, q, semIa, vocab, p, leitura.uso, dia);
@@ -339,10 +386,39 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
       const p = parametrosDoTenant(ctx.parametros());
       const clienteId = await conferirCliente(ctx, q.customer_id);
       return comRepo(ctx, async (repo) => {
-        const todos = await repo.produtos();
-        const produtos = q.no ? await produtosDoNivel(repo, todos, q.no) : todos;
-        const contexto = await contextoVitrine(ctx, repo, p, clienteId, produtos);
-        return listarVitrine({ produtos, contexto, chips: { line: q.line, brand: q.brand, only_in_stock: q.only_in_stock, campaign: q.campaign }, sinonimos: [], limit: q.limit, offset: q.offset });
+        const chips = { line: q.line, brand: q.brand, only_in_stock: q.only_in_stock, campaign: q.campaign };
+        const filtrosChip = aplicarChips(SEM_FILTRO, chips);
+        const montarPagina = async (recarregarSeInativo: boolean): Promise<PaginaVitrine> => {
+          // A-2C-01: reutiliza o retrato em cache e pagina antes de ler preço e saldo completo (RN-CAT-21)
+          const todos = await produtosCatalogo(repo);
+          const doNivel = q.no ? await produtosDoNivel(repo, todos, q.no) : todos;
+          let candidatos = doNivel.filter((x) => entraNaVitrine(x, chips));
+          if (filtrosChip.brand !== null || filtrosChip.line !== null) {
+            const soMarcaLinha = { ...SEM_FILTRO, brand: filtrosChip.brand, line: filtrosChip.line };
+            candidatos = candidatos.filter((x) => casaComFiltros(docBase(x), soMarcaLinha));
+          }
+          const contextoEstoque = await contextoVitrine(ctx, repo, p, clienteId, candidatos, true);
+          const ordem = ordemDaVitrine({ produtos: candidatos, contexto: contextoEstoque, chips, fuso: ctx.fuso() });
+          const pag = paginaDaOrdem(ordem, q.limit, q.offset);
+          const porId = mapaProdutosEmCache(todos);
+          const daPagina = pag.itens.flatMap((id) => {
+            const item = porId.get(id);
+            return item ? [item] : [];
+          });
+          let paginaProdutos: readonly ProdutoCatalogo[] = daPagina;
+          let totalPagina = pag.total;
+          if (paginaProdutos.length > 0) {
+            const checado = await filtrarAtivosNoCore(ctx, dep, repo, paginaProdutos);
+            if (checado.inativou) {
+              if (recarregarSeInativo) return montarPagina(false);
+              totalPagina = Math.max(0, totalPagina - (paginaProdutos.length - checado.lista.length));
+              paginaProdutos = checado.lista;
+            }
+          }
+          const contextoPagina = await contextoVitrine(ctx, repo, p, clienteId, paginaProdutos);
+          return { items: paginaProdutos.map((prod) => itemDaVitrine(prod, contextoPagina)), total: totalPagina, next_offset: pag.next_offset };
+        };
+        return montarPagina(true);
       });
     },
   };
@@ -356,7 +432,9 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
     query: ConsultaHierarquiaQuery,
     async executar(ctx: Ctx<unknown, ConsultaHierarquiaQuery>): Promise<RespostaHierarquia> {
       return comRepo(ctx, async (repo) => {
-        const [produtos, { nos, vinculos }] = await Promise.all([repo.produtos(), repo.dadosExportacao()]);
+        // A-2C-01: reutiliza o retrato em cache e lê só nós/vínculos da árvore (sem `produto_relacao`)
+        const produtos = await produtosCatalogo(repo);
+        const { nos, vinculos } = await (repo.arvoreCatalogo?.() ?? repo.dadosExportacao());
         const r = navegarHierarquia(nos, vinculos, idsAtivos(produtos), ctx.query.no ?? null);
         const base = { sem_hierarquia: r.tipo === 'produtos' && r.semHierarquia, trilha: r.caminho, raiz_tocavel: r.raizTocavel };
         if (r.tipo === 'produtos') return { tipo: 'produtos', ...base, rotulo_plural: '', niveis: [], no: r.noId, total_produtos: r.produtoIds.length };
@@ -393,7 +471,8 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
     acao: 'produto.consultar',
     carteira: 'nao_se_aplica',
     async executar(ctx: Ctx): Promise<FiltrosCatalogo> {
-      const v = vocabularioDe(await comRepo(ctx, (repo) => repo.produtos()));
+      // A-2C-01: reutiliza o retrato em cache e o vocabulário em WeakMap
+      const v = vocabularioEmCache(await comRepo(ctx, (repo) => produtosCatalogo(repo)));
       return { brands: [...v.marcas], lines: [...v.linhas] };
     },
   };

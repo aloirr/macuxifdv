@@ -8,7 +8,7 @@
 import { createHash } from 'node:crypto';
 import type { ContextoBase, LinhaSync, PedidoPull, ProvedorSync } from '@macuxi/platform-sdk';
 import { entidadeCatalogoNo, entidadeClienteTabelaPreco, entidadeDeposito, entidadeEstoqueSaldo, entidadeMarcaConcorrente, entidadeProdutoAtributo, entidadeProdutoConteudo, entidadeProdutoNo, entidadeProdutoReferencia, entidadeProdutoRelacao, entidadeProdutoSimilar, entidadeSinonimo, entidadeTabelaEscalonada, entidadeTabelaPreco, entidadeTabelaPrecoItem } from '../contracts';
-import { anteciparRetratoCatalogo } from './repositorio-postgres';
+import { adiarAntecipacaoRetrato, anteciparRetratoCatalogo } from './repositorio-postgres';
 import { SQL_FOTOS_DO_CONTEUDO, SQL_MINIATURA_DO_CONTEUDO } from './miniatura';
 import { variacaoEscopoPrecoEstoque, verPrecoDoPerfil } from '../domain/visibilidade';
 import { filiaisDaCarteiraNoCore, filiaisDeVendaDoProprioUsuario } from './filiais-core';
@@ -112,7 +112,11 @@ async function puxar(nome: keyof typeof TABELAS, ctx: ContextoBase, pedido: Pedi
   }
   const { sql, valores } = sqlPullPreco(nome, pedido, clientes, TABELAS_POR_FILIAL.has(nome) ? await filiaisDoPull(ctx, DO_ESTOQUE.has(nome)) : null);
   const linhas = await ctx.comTenant(async (db) => (await db.query(sql, valores)).rows as unknown as LinhaSync[]);
-  if (nome === 'produto_conteudo' && pedido.desde === null && linhas.length >= pedido.limite) anteciparRetratoCatalogo(ctx);
+  if (nome === 'produto_conteudo') {
+    // A-2C-03: 1ª página cheia arma o debounce; páginas seguintes cheias adiam para só aquecer o retrato depois do pull
+    if (pedido.desde === null && linhas.length >= pedido.limite) anteciparRetratoCatalogo(ctx);
+    else if (pedido.desde !== null && linhas.length >= pedido.limite) adiarAntecipacaoRetrato(ctx);
+  }
   return linhas;
 }
 

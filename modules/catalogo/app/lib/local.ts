@@ -193,12 +193,97 @@ export async function marcasConcorrentesLocais(leitor: LeitorLocal): Promise<Map
   }
 }
 
+interface BaseProdutosLocais {
+  itens: ProdutoCatalogo[];
+  sobDemanda: boolean;
+  veiculos: NomesDeVeiculo;
+}
+
+/**
+ * A-2C-04: leitura e montagem pesada (`produto`, `produto_atributo`, `produto_conteudo` + `nomesDeVeiculo`)
+ * separada da resolução de `marca_concorrente`, para nunca reler 20k linhas nem recalcular veículos duas vezes.
+ */
+function baseProdutosLocais(leitor: LeitorLocal): Promise<BaseProdutosLocais> {
+  return lembrar('produtos-base', leitor, ['produto', 'produto_atributo', 'produto_conteudo'], async () => {
+    const produtos = vivas(await leitor.linhas<ProdutoSync & LinhaSync>('produto'));
+    const atributos = vivas(await leitor.linhas<ProdutoAtributoSync & LinhaSync>('produto_atributo'));
+    const conteudos = vivas(await leitor.linhas<ProdutoConteudoSync & LinhaSync>('produto_conteudo'));
+    const porProduto = new Map<string, ProdutoAtributoSync[]>();
+    for (const a of atributos) {
+      let lista = porProduto.get(a.produto_id);
+      if (!lista) {
+        lista = [];
+        porProduto.set(a.produto_id, lista);
+      }
+      lista.push(a);
+    }
+    const campanha = new Set<string>();
+    const aplicacoes = new Map<string, string>();
+    const descricoes = new Map<string, string>();
+    for (const c of conteudos) {
+      if (c.campanha) campanha.add(c.produto_id);
+      if (c.aplicacao) aplicacoes.set(c.produto_id, c.aplicacao);
+      if (c.descricao) descricoes.set(c.produto_id, c.descricao);
+    }
+    // catálogo grande com leitura por campo: a aplicação (até 2.000 caracteres × 20 mil) não fica na memória; entra só dos candidatos (`comAplicacao`)
+    const sobDemanda = !!leitor.linhasPorCampo && produtos.length > LIMIAR_PRESELECAO_FTS;
+    const itens: ProdutoCatalogo[] = produtos.map((p) => {
+      const attrs = porProduto.get(p.id);
+      if (attrs && attrs.length > 1) attrs.sort((a, b) => a.ordem - b.ordem);
+      return {
+        id: p.id,
+        sku: p.sku,
+        ean: p.ean,
+        external_id: p.external_id,
+        nome: p.nome,
+        marca: p.marca ?? '',
+        categoria: p.categoria ?? '',
+        unidade: p.unidade,
+        ativo: p.ativo,
+        atributos: attrs ? attrs.map((a) => ({ name: a.nome, value: a.valor })) : [],
+        aplicacao: sobDemanda ? '' : aplicacoes.get(p.id) ?? '',
+        descricao: descricoes.get(p.id) ?? '',
+        referencias: [],
+        thumbnail_url: null,
+        campanha: campanha.has(p.id),
+        vendas: 0,
+      };
+    });
+    // RN-CAT-19: nomes de veículo da base inteira, calculados uma única vez por versão das linhas
+    const veiculos = nomesDeVeiculo(itens.filter((m) => m.ativo).map((m) => ({ ...fonteDoProduto(m), aplicacao: aplicacoes.get(m.id) ?? '' })));
+    return { itens, sobDemanda, veiculos };
+  });
+}
+
+function referenciasBrutasLocais(leitor: LeitorLocal): Promise<ProdutoReferenciaSync[]> {
+  return lembrar('referencias-brutas', leitor, ['produto_referencia'], async () =>
+    vivas(await leitor.linhas<ProdutoReferenciaSync & LinhaSync>('produto_referencia')).sort((a, b) => a.ordem - b.ordem),
+  );
+}
+
+/** Tenta reaproveitar o cache da aba (`'produtos'`), válido mesmo quando `marca_concorrente` está preenchida (A-2C-04). */
+function produtosDaAbaEmMemoria(leitor: LeitorLocal, entidades: readonly string[]): ProdutoCatalogo[] | undefined {
+  try {
+    return lembrado<ProdutoCatalogo[]>('produtos', leitor, [...entidades, 'marca_concorrente']);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Produtos do Core enriquecidos com atributos, aplicação, referências cruzadas e campanha do Catálogo. */
 export function produtosLocais(leitor: LeitorLocal, opcoes: { lerConcorrente?: boolean } = {}): Promise<ProdutoCatalogo[]> {
   const entidades = ['produto', 'produto_atributo', 'produto_conteudo', 'produto_referencia'];
   // C9 não consulta o cadastro de marcas. Sem marcas, a aba usa o mesmo retrato e a mesma contagem de veículos (RN-CAT-19).
   const retrato = () => lembrar('produtos-retrato', leitor, entidades, () => montarProdutosLocais(leitor, new Map()));
-  if (opcoes.lerConcorrente === false) return retrato();
+  if (opcoes.lerConcorrente === false) {
+    // A-2C-04: se o retrato já foi montado (C9 primeiro), reutiliza; senão, se a aba já montou `'produtos'`
+    // (inclusive quando `marca_concorrente` não é vazia — 100% das bases reais!), reutiliza diretamente em < 1 ms.
+    const retratoGuardado = lembrado<ProdutoCatalogo[]>('produtos-retrato', leitor, entidades);
+    if (retratoGuardado) return Promise.resolve(retratoGuardado);
+    const abaGuardada = produtosDaAbaEmMemoria(leitor, entidades);
+    if (abaGuardada) return Promise.resolve(abaGuardada);
+    return retrato();
+  }
   return lembrar('produtos', leitor, [...entidades, 'marca_concorrente'], async () => {
     const marcas = await marcasConcorrentesLocais(leitor);
     return marcas.size === 0 ? retrato() : montarProdutosLocais(leitor, marcas);
@@ -206,44 +291,25 @@ export function produtosLocais(leitor: LeitorLocal, opcoes: { lerConcorrente?: b
 }
 
 async function montarProdutosLocais(leitor: LeitorLocal, marcas: MapaMarcas): Promise<ProdutoCatalogo[]> {
-  const produtos = vivas(await leitor.linhas<ProdutoSync & LinhaSync>('produto'));
-  const atributos = vivas(await leitor.linhas<ProdutoAtributoSync & LinhaSync>('produto_atributo'));
-  const conteudos = vivas(await leitor.linhas<ProdutoConteudoSync & LinhaSync>('produto_conteudo'));
-  const porProduto = new Map<string, ProdutoAtributoSync[]>();
-  for (const a of atributos) porProduto.set(a.produto_id, [...(porProduto.get(a.produto_id) ?? []), a]);
-  const campanha = new Set(conteudos.filter((c) => c.campanha).map((c) => c.produto_id));
-  // catálogo grande com leitura por campo: a aplicação (até 2.000 caracteres × 20 mil) não fica na memória; entra só dos candidatos (`comAplicacao`)
-  const sobDemanda = !!leitor.linhasPorCampo && produtos.length > LIMIAR_PRESELECAO_FTS;
-  const aplicacoes = new Map(conteudos.filter((c) => c.aplicacao).map((c) => [c.produto_id, c.aplicacao!]));
+  const [base, refsBrutas] = await Promise.all([baseProdutosLocais(leitor), referenciasBrutasLocais(leitor)]);
   const referencias = new Map<string, Referencia[]>();
-  for (const x of vivas(await leitor.linhas<ProdutoReferenciaSync & LinhaSync>('produto_referencia')).sort((a, b) => a.ordem - b.ordem)) {
+  for (const x of refsBrutas) {
     // concorrente legível: manda (inativa/ausente esconde); vendedor sem o Promotor: retrato marca_nome; sem retrato, sem marca (RN-CAT-09)
     const nome = nomeMarcaDaReferencia(x.marca_id, x.marca_nome, marcas);
     if (nome === null) continue;
-    referencias.set(x.produto_id, [...(referencias.get(x.produto_id) ?? []), { marca_id: x.marca_id, marca_nome: nome, codigo: x.codigo }]);
+    let lista = referencias.get(x.produto_id);
+    if (!lista) {
+      lista = [];
+      referencias.set(x.produto_id, lista);
+    }
+    lista.push({ marca_id: x.marca_id, marca_nome: nome, codigo: x.codigo });
   }
-  const descricoes = new Map(conteudos.filter((c) => c.descricao).map((c) => [c.produto_id, c.descricao!]));
-  const montados = produtos.map((p) => ({
-    id: p.id,
-    sku: p.sku,
-    ean: p.ean,
-    external_id: p.external_id,
-    nome: p.nome,
-    marca: p.marca ?? '',
-    categoria: p.categoria ?? '',
-    unidade: p.unidade,
-    ativo: p.ativo,
-    atributos: (porProduto.get(p.id) ?? []).sort((a, b) => a.ordem - b.ordem).map((a) => ({ name: a.nome, value: a.valor })),
-    aplicacao: sobDemanda ? '' : aplicacoes.get(p.id) ?? '',
-    descricao: descricoes.get(p.id) ?? '',
-    referencias: referencias.get(p.id) ?? [],
-    thumbnail_url: null,
-    campanha: campanha.has(p.id),
-    vendas: 0,
-  }));
-  if (sobDemanda) for (const m of montados) semAplicacaoCarregada.add(m);
-  // RN-CAT-19: nomes de veículo da base inteira, calculados na carga com a aplicação que (em catálogo grande) não fica nos produtos
-  definirVeiculos(montados, nomesDeVeiculo(montados.filter((m) => m.ativo).map((m) => ({ ...fonteDoProduto(m), aplicacao: aplicacoes.get(m.id) ?? '' }))));
+  const montados = base.itens.map((p) => {
+    const refs = referencias.get(p.id);
+    return refs ? { ...p, referencias: refs } : { ...p };
+  });
+  if (base.sobDemanda) for (const m of montados) semAplicacaoCarregada.add(m);
+  definirVeiculos(montados, base.veiculos);
   return montados;
 }
 

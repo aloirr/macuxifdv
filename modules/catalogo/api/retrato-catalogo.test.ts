@@ -229,4 +229,56 @@ describe('Catálogo: retrato renovado em segundo plano (T-0119, stale-while-reva
     await vi.advanceTimersByTimeAsync(5_000);
     expect((await repositorio(core, TENANT, true).produtosEmCache!())[0]!.nome).toBe('V2');
   });
+
+  it('A-2C-03: dois tenants em pull simultâneo antecipam independentemente (sem flag global bloqueando o 2º tenant)', async () => {
+    const TENANT_B = '0ca00000-0000-4000-8000-0000000000a2';
+    const a = contextoDeCarga(100);
+    const b = contextoDeCarga(100);
+    (b.ctx.usuario as { tenant_id: string }).tenant_id = TENANT_B;
+    await Promise.all([puxarConteudo(a.ctx, pedido), puxarConteudo(b.ctx, pedido)]);
+    expect(a.consultar).not.toHaveBeenCalled();
+    expect(b.consultar).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(a.consultar).toHaveBeenCalledTimes(1);
+    expect(b.consultar).toHaveBeenCalledTimes(1);
+  });
+
+  it('A-2C-03: páginas seguintes cheias de produto_conteudo adiam a antecipação até o fim do pull (zero competição no meio do sync)', async () => {
+    const { ctx, consultar } = contextoDeCarga(100);
+    // Página 1 cheia arma o debounce (1.500 ms)
+    await puxarConteudo(ctx, pedido);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(consultar).not.toHaveBeenCalled();
+    // Página 2 cheia (desde !== null) adia o timer por mais 1.500 ms
+    await puxarConteudo(ctx, { ...pedido, desde: { id: PRODUTO, updated_at: pedido.ate } });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(consultar).not.toHaveBeenCalled();
+    // Página 3 cheia adia novamente
+    await puxarConteudo(ctx, { ...pedido, desde: { id: PRODUTO, updated_at: pedido.ate } });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(consultar).not.toHaveBeenCalled();
+    // Após terminar o pull (mais 1.000 ms), dispara uma única vez
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(consultar).toHaveBeenCalledTimes(1);
+  });
+
+  it('A-2C-05: ativosNoCore devolve apenas os produtos que seguem ativos no Core', async () => {
+    const PROD_INATIVO = '0ca00000-0000-4000-8000-0000000000b2';
+    const ctx = { usuario: { id: 'u1', tenant_id: TENANT, perfil: 'vendedor' } } as unknown as ContextoBase;
+    const db = { query: async () => ({ rows: [] }) } as unknown as ClienteBanco;
+    const tx = {
+      consultar: async () => ({
+        clientes: [],
+        usuarios: [],
+        produtos: [
+          { id: PRODUTO, sku: 'S-1', nome: 'Ativo', unidade: 'UN', ativo: true },
+          { id: PROD_INATIVO, sku: 'S-2', nome: 'Inativo', unidade: 'UN', ativo: false },
+        ],
+      }),
+    } as unknown as TransacaoTenant;
+    const repo = criarRepositorioPostgres({ marcas: SEM_MARCAS })(ctx, db, tx);
+    const ativos = await repo.ativosNoCore!([PRODUTO, PROD_INATIVO]);
+    expect([...ativos]).toEqual([PRODUTO]);
+  });
 });
+

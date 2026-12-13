@@ -461,4 +461,48 @@ describe('leituras do motor com versão (T-0052-B4)', () => {
     expect(lidas, 'nada de ler a tabela inteira').not.toContain('estoque_saldo');
     expect(lidas).not.toContain('tabela_preco_item');
   });
+
+  it('A-2C-04: com marca_concorrente não vazia, C9 (lerConcorrente: false) após a aba reutiliza o mesmo array sem reler produto/produto_conteudo', async () => {
+    esquecerMemoriaLocal();
+    const dados = linhasDemo();
+    const id = dados.produto![0]!.id;
+    dados.marca_concorrente = [base('m1', { nome: 'Cobreq', ativo: true }), base('m2', { nome: 'Fras-le', ativo: true })];
+    dados.produto_referencia = [base('ref1', { produto_id: id, marca_id: 'm1', marca_nome: 'Cobreq', codigo: 'N-123', ordem: 1 })];
+    const { l, lidas } = leitorVersionado(dados);
+
+    // 1) Aba Catálogo monta os produtos (com marca_concorrente populada — 100% dos tenants reais)
+    const daAba = await produtosLocais(l);
+    expect(daAba[0]!.referencias?.[0]?.marca_nome).toBe('Cobreq');
+    expect(lidas.filter((e) => e === 'produto')).toHaveLength(1);
+    expect(lidas.filter((e) => e === 'produto_conteudo')).toHaveLength(1);
+
+    // 2) Seletor C9 (lerConcorrente: false) reutiliza a montagem da aba sem reconstruir nada
+    const daC9 = await produtosLocais(l, { lerConcorrente: false });
+    expect(daC9).toBe(daAba);
+    expect(lidas.filter((e) => e === 'produto')).toHaveLength(1);
+    expect(lidas.filter((e) => e === 'produto_conteudo')).toHaveLength(1);
+    expect(lidas.filter((e) => e === 'produto_atributo')).toHaveLength(1);
+    expect(lidas.filter((e) => e === 'produto_referencia')).toHaveLength(1);
+  });
+
+  it('A-2C-04: ordem inversa (C9 primeiro, depois aba com marca_concorrente não vazia) reutiliza a base sem reler produto nem produto_conteudo', async () => {
+    esquecerMemoriaLocal();
+    const dados = linhasDemo();
+    const id = dados.produto![0]!.id;
+    dados.marca_concorrente = [base('m1', { nome: 'Cadastro Atual', ativo: true })];
+    dados.produto_referencia = [base('ref1', { produto_id: id, marca_id: 'm1', marca_nome: 'Retrato', codigo: 'N-123', ordem: 1 })];
+    const { l, lidas } = leitorVersionado(dados);
+
+    const daC9 = await produtosLocais(l, { lerConcorrente: false });
+    expect(daC9[0]!.referencias?.[0]?.marca_nome).toBe('Retrato');
+    expect(lidas).not.toContain('marca_concorrente');
+
+    const daAba = await produtosLocais(l);
+    expect(daAba[0]!.referencias?.[0]?.marca_nome).toBe('Cadastro Atual');
+    expect(lidas.filter((e) => e === 'produto')).toHaveLength(1);
+    expect(lidas.filter((e) => e === 'produto_conteudo')).toHaveLength(1);
+    expect(lidas.filter((e) => e === 'produto_atributo')).toHaveLength(1);
+    expect(lidas.filter((e) => e === 'produto_referencia')).toHaveLength(1);
+  });
 });
+

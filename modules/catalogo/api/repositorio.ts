@@ -82,8 +82,15 @@ export interface RepositorioCatalogo {
    * sem publicar evento e sem revelar de quem é (não restaura marca apagada).
    */
   gravarMarca(id: string, m: { nome: string; ativo: boolean; external_id: string | null }): Promise<boolean>;
+  /**
+   * RN-CAT-01 (A-2C-05): confere no Core (`core.cadastro_resumo@1`) quais destes ids continuam ativos.
+   * Evita servir produto recém-inativado que ainda está no retrato em cache (0 s de janela stale).
+   */
+  ativosNoCore?(produtoIds: readonly string[]): Promise<ReadonlySet<string>>;
   /** T-0085 fatia C: árvore, vínculos e "oferece junto" de todos os produtos, para a exportação do catálogo (RF-CAT-09). */
   dadosExportacao(): Promise<{ nos: NoCatalogo[]; vinculos: VinculoProdutoNo[]; ofereceJunto: Map<string, string[]> }>;
+  /** A-2C-01: apenas nós e vínculos da árvore (para hierarquia e vitrine por nó, sem ler `produto_relacao`). */
+  arvoreCatalogo?(): Promise<{ nos: NoCatalogo[]; vinculos: VinculoProdutoNo[] }>;
   /**
    * T-0085 K9: substitui aplicação, referências, "oferece junto" e etiquetas do produto de uma vez (a rota já validou com
    * `validarCadastroCatalogo`). Grava `codigo_compacto` com `codigoCompacto` do domain.
