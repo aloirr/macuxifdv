@@ -135,7 +135,7 @@ export class ApiClient {
       text = await res.text();
     } catch (e) {
       const aborted = e instanceof Error && e.name === 'AbortError';
-      throw new NetworkError(aborted ? 'O servidor demorou para responder.' : `Sem conexão com ${this.baseUrl}.`);
+      throw new NetworkError(aborted ? 'O servidor demorou para responder.' : undefined);
     } finally {
       clearTimeout(timer);
     }
@@ -154,7 +154,8 @@ export class ApiClient {
         res.status === 502 || res.status === 503 || res.status === 504
           ? 'Serviço temporariamente indisponível no momento. Tente novamente em instantes.'
           : `Erro ${res.status} do servidor.`;
-      throw new HttpError(res.status, err.code ?? err.codigo ?? `http_${res.status}`, err.message ?? err.mensagem ?? mensagemPadrao, err.details ?? err.detalhes);
+      const mensagem = err.message ?? err.mensagem ?? mensagemPadrao;
+      throw new HttpError(res.status, err.code ?? err.codigo ?? `http_${res.status}`, /https?:\/\//i.test(mensagem) ? mensagemPadrao : mensagem, err.details ?? err.detalhes);
     }
     return { status: res.status, data: data as T };
   }
@@ -174,7 +175,7 @@ export class ApiClient {
           res = await fetch(this.url(path), { headers: { ...cabecalhosDoApp(), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, cache: 'no-store', signal: controller.signal });
         } catch (e) {
           const aborted = e instanceof Error && e.name === 'AbortError';
-          throw new NetworkError(aborted ? 'O servidor demorou para responder.' : `Sem conexão com ${this.baseUrl}.`);
+          throw new NetworkError(aborted ? 'O servidor demorou para responder.' : undefined);
         }
         if (!res.ok) throw new HttpError(res.status, `http_${res.status}`, `Erro ${res.status} do servidor.`);
         const declarado = Number(res.headers.get('content-length'));
@@ -203,7 +204,7 @@ export class ApiClient {
   /**
    * Saúde do servidor: `/saude` na API real, `/health` no mock-api (`rotaDeSaude`). Só passa um servidor Macuxi
    * (200, JSON, `servico: macuxi-api` — `testarServidor`, R-20261101-023742-alexandre); senão lança
-   * `ErroSemConexao` ou `ErroHttp` `SERVIDOR_INVALIDO` com a mensagem do que falhou.
+   * `ErroSemConexao` ou `ErroHttp` `SERVIDOR_INVALIDO` sem exibir a URL.
    */
   async health(caminho = '/health', opcoes: { exigirHttps?: boolean } = {}) {
     const r = await testarServidor(this.baseUrl, { rota: caminho, exigirHttps: opcoes.exigirHttps ?? false, buscar: (url, init) => fetch(url, comCabecalhoDoApp(init)) });

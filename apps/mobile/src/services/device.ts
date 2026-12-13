@@ -35,14 +35,9 @@ export function modoApi() {
   return lerModoApi({ EXPO_PUBLIC_API_MODO: process.env.EXPO_PUBLIC_API_MODO });
 }
 
-/** Perfil do build (`EXPO_PUBLIC_PERFIL_BUILD` do eas.json; T-0038): decide se o endereço do servidor é fixo. */
+/** Perfil declarado no build para a identificação do aplicativo. */
 export function perfilBuildAtual(): PerfilBuild {
   return lerPerfilBuild({ EXPO_PUBLIC_PERFIL_BUILD: process.env.EXPO_PUBLIC_PERFIL_BUILD }, __DEV__);
-}
-
-/** Variáveis públicas do build ligadas à alteração de servidor (1A-01). */
-export function envServidorDoBuild() {
-  return { EXPO_PUBLIC_PERMITIR_ALTERAR_SERVIDOR: process.env.EXPO_PUBLIC_PERMITIR_ALTERAR_SERVIDOR };
 }
 
 export function platformDefaultApiUrl(): string {

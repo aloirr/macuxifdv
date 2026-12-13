@@ -46,7 +46,7 @@ describe('nada abre antes da troca e a senha usada fica só na memória da tela'
 
 describe('401 depois de troca ou redefinição: volta ao login sem apagar a fila nem os dados locais (§7)', () => {
   it('refresh recusado chama o logout (que fecha o arquivo do usuário sem apagar), nunca a limpeza do aparelho', () => {
-    const bloco = plataforma.slice(plataforma.indexOf('renovarRef.current = () =>'), plataforma.indexOf('const setApiUrl = useCallback('));
+    const bloco = plataforma.slice(plataforma.indexOf('renovarRef.current = () =>'), plataforma.indexOf('// ---------- RN-CORE-23: agendador único'));
     expect(bloco).toMatch(/await logout\(\)/);
     expect(bloco).not.toMatch(/apagarBancosDoAparelho|apagarFotosLocais/);
     const sair = plataforma.slice(plataforma.indexOf('const logout = useCallback('), plataforma.indexOf('/** T-0088: "Tentar de novo"'));

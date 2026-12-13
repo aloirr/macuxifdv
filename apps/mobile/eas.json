@@ -16,8 +16,7 @@
       "env": {
         "APP_VARIANT": "campo",
         "EXPO_PUBLIC_API_URL": "https://api-homolog.macuxifdv.com.br/v1",
-        "EXPO_PUBLIC_PERFIL_BUILD": "homologacao",
-        "EXPO_PUBLIC_PERMITIR_ALTERAR_SERVIDOR": "1"
+        "EXPO_PUBLIC_PERFIL_BUILD": "homologacao"
       },
       "android": { "buildType": "apk" }
     },
@@ -26,8 +25,7 @@
       "env": {
         "APP_VARIANT": "gestao",
         "EXPO_PUBLIC_API_URL": "https://api-homolog.macuxifdv.com.br/v1",
-        "EXPO_PUBLIC_PERFIL_BUILD": "homologacao",
-        "EXPO_PUBLIC_PERMITIR_ALTERAR_SERVIDOR": "1"
+        "EXPO_PUBLIC_PERFIL_BUILD": "homologacao"
       },
       "android": { "buildType": "apk" }
     }

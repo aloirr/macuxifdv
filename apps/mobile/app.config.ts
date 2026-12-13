@@ -10,9 +10,7 @@
  * `https://api.macuxifdv.com.br/v1`. O AAB da Play Store (T-0221) sai dos mesmos perfis com `EXPO_PUBLIC_CANAL=loja`
  * (`canalDoBuild`); o targetSdk 36 vem do Expo SDK 57 (React Native 0.86), sem override aqui.
  * Nome e ícone são os mesmos em todos os builds ("Macuxi Campo"/"Macuxi Gestão"): o pacote é um só por variante.
- * Endereço da API (T-0038, doc 04 "Domínio e endereços"): `EXPO_PUBLIC_API_URL` e `EXPO_PUBLIC_PERFIL_BUILD`
- * (`producao` no eas.json), que decide se o login tem o campo Servidor (`src/lib/endereco-do-build.ts`). No `expo start`
- * local valem as variáveis de quem roda o Metro (sem a flag, o bundle de desenvolvimento edita o servidor).
+ * Endereço da API definido pelo build (EXPO_PUBLIC_API_URL), inclusive em homologação.
  * Ícone e splash por variante (marca v1, T-0172; arquivos de docs/marca/ativos/2026-11-12-v1/): Campo no Azul noite
  * `#1E3350` (logo negativo) e Gestão no Pérola `#F8F6F1` (logo positivo); monocromático e notificação iguais nas duas,
  * cor da notificação `#1E3350`. A tela de entrada do JS (`components/tela-entrada.tsx`) repete o fundo e o logo da splash
