@@ -1,6 +1,16 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **13/12/2026 06h57 (Manaus, UTC−4)**.
+Atualizado em **13/12/2026 09h00 (Manaus, UTC−4)**.
+
+## Produção atual — Macuxi FDV `v1.0.87` + APKs Campo e Gestão `v1.0.87` (13/12/2026 09h00 Manaus)
+
+- **Versão publicada:** `v1.0.87` (`main@bbc5aec7ecf2634b5a1a9d7e974ef1074c7eb484`, Issue [`#1439`](https://github.com/aloirr/macuxifdv/issues/1439) aprovada e fechada).
+- **Esteira Turbo (100% verde):** `producao-liberar` [`#49109001399`](https://github.com/aloirr/macuxifdv/actions/runs/49109001399) → `producao-aprovar` [`#49110326208`](https://github.com/aloirr/macuxifdv/actions/runs/49110326208) → `producao-publicar` [`#49110394469`](https://github.com/aloirr/macuxifdv/actions/runs/49110394469) (servidor VM `macuxi` com migração `0146` + build paralelo dos APKs).
+- **APKs oficiais no S3 privado (`macuxi-arquivos-prod-883332786767/pacotes/`):**
+  - `Campo-Oficial-v1.0.87.apk` (`79.385.714 B`, SHA-256 `4d36b87bc08ff8fdc49ce381e9e59fbbd604818f9e1042465ead6e8ff2a5d82d`)
+  - `Gestao-Oficial-v1.0.87.apk` (`79.399.454 B`, SHA-256 `c0d4eecb9b1bd5b447cac4229f89efd240ea907206e0a66fdacdc9d2aec74ed5`)
+- **Correções pós-suíte incluídas:** `#1436` (`quadro.md`/`ESTADO-CODEX.md`), `#1437` (`modulo-core`, CSRF `CK-05` no logout + Bearer `2A-04`) e `#1438` (`testes`, `licencas.test.ts` + `sessao-inatividade-t0211.test.ts` com `fid` em PG16).
+- **Observação:** nenhuma reconciliação manual em banco real executada.
 
 ## Auditoria 12/12/2026 P0/P1 — 8/8 PRs no `main` (`c16bd3ef`)
 
