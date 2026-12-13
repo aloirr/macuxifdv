@@ -9,6 +9,21 @@ async function achar(d, id, sentido, ancora) {
   throw Error('Opção ausente.');
 }
 
+// No Android o Início pode reabrir já rolado até Sincronizar. Só deslizar
+// depois de confirmar a tela e o aplicativo da sessão, sem refazer o login.
+async function reabrirInicio(d, pacote, limite) {
+  await d.reiniciar(pacote);
+  await d.esperar('inicio', 16000);
+  for (let i = 0; i < 3; i++) {
+    if (Date.now() >= limite || await d.pacote() !== pacote || !await d.procurar('inicio'))
+      throw Error('Início indisponível.');
+    if (await d.procurar('abrir-perfil')) return;
+    await d.rolar('cima');
+    await pausa(350);
+  }
+  await d.esperar('abrir-perfil', 1500);
+}
+
 async function menu(d, variante, id) {
   if (await d.procurar('tab-' + id)) return d.tocar('tab-' + id);
   const gestao = variante === 'gestao';
@@ -84,8 +99,8 @@ export async function auditar(d, config, registrar, relatorio) {
     try {
       if (Date.now() >= limite) throw Error();
       // Reabrir o Início na mesma sessão sem limpar dados locais ou perder a autenticação.
-      if (item !== casos[0]) await d.reiniciar(pacote);
-      await d.esperar('abrir-perfil', 16000);
+      if (item !== casos[0]) await reabrirInicio(d, pacote, limite);
+      else await d.esperar('abrir-perfil', 16000);
       await executar(item.passos);
     } catch {
       pendentes.push({ caso, passo, motivo: Date.now() >= limite ? 'tempo' : 'etapa' });

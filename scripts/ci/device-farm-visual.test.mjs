@@ -85,7 +85,7 @@ test('lote só em homologação isolada, sem duplicar ou disparar a metade de um
 test('Appium continua após falha e restaura o serviço local. Ausência não vira captura', async () => {
   const pacote = 'br.com.macuxi.campo';
   let ligado = true, reinicios = 0;
-  const d = { pacote: async () => pacote, reiniciar: async () => reinicios++,
+  const d = { pacote: async () => pacote, reiniciar: async () => reinicios++, procurar: async () => true,
     esperar: async id => { if (id === 'ausente') throw Error(); } };
   const fotos = [], r = {};
   await assert.rejects(auditar(d, { pacote, salvar: () => {}, offline: v => {ligado = !v;},
@@ -109,4 +109,46 @@ test('a câmera após Agora não é registrada e negada antes de procurar o logi
   await dirigir(d, { pacote, variante:'campo', observarPermissoes:true }, () => {}, r);
   assert.deepEqual(r.etapas.slice(0,3).map(e=>e.nome),['localizacao','android-camera','permissoes']);
   assert.ok(r.permissoesObservadas);
+});
+
+test('Gestão recupera o cabeçalho fora da tela após reiniciar na parte inferior do Início', async () => {
+  const pacote = 'br.com.macuxi.gestao';
+  const fotos = [], gestos = [];
+  let topo = true;
+  const d = {
+    pacote: async () => pacote,
+    reiniciar: async () => { topo = false; },
+    esperar: async id => { if (id === 'abrir-perfil' && !topo) throw Error('Fora da tela.'); },
+    procurar: async id => id === 'inicio' || (id === 'abrir-perfil' && topo),
+    rolar: async sentido => { gestos.push(sentido); topo = sentido === 'cima'; },
+  };
+  const casos = ['alertas', 'perfil'].map(id => ({ id, passos: [['foto', 'lista', id]] }));
+  const relatorio = {};
+  await auditar(d, { pacote, salvar() {}, offline() {}, casos }, async nome => fotos.push(nome), relatorio);
+  assert.deepEqual(gestos, ['cima']);
+  assert.deepEqual(fotos, ['alertas-lista', 'perfil-lista']);
+  assert.deepEqual(relatorio.pendencias, []);
+});
+
+test('a recuperação do topo não desliza em outro pacote ou tela e desiste se o perfil não aparecer', async () => {
+  const pacote = 'br.com.macuxi.gestao';
+  for (const origem of ['externo', 'outra-tela', 'sem-perfil']) {
+    let roladas = 0, reiniciado = false;
+    const d = {
+      pacote: async () => reiniciado && origem === 'externo' ? 'outro' : pacote,
+      reiniciar: async () => { reiniciado = true; },
+      esperar: async id => {
+        if (reiniciado && (id === 'abrir-perfil' || origem === 'outra-tela')) throw Error();
+      },
+      procurar: async id => id === 'inicio' && origem !== 'outra-tela',
+      rolar: async () => { roladas++; },
+    };
+    const casos = [{ id: 'primeiro', passos: [] }, { id: 'perfil', passos: [['foto', 'conta', 'profile']] }];
+    const fotos = [], relatorio = {};
+    await assert.rejects(auditar(d, { pacote, salvar() {}, offline() {}, casos },
+      async nome => fotos.push(nome), relatorio), /parcial/);
+    assert.equal(roladas, origem === 'sem-perfil' ? 3 : 0);
+    assert.deepEqual(fotos, []);
+    assert.equal(relatorio.pendencias[0].caso, 'perfil');
+  }
 });
