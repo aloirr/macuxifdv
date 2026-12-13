@@ -5,14 +5,14 @@
  *
  * `useFaixaSuperior()` devolve a altura da faixa: o `KeyboardAvoidingView` mede a própria posição em relação ao pai,
  * então quem usa `behavior="padding"` passa `keyboardVerticalOffset={useFaixaSuperior()}`.
- * `useCorDaFaixa(cor)` (T-0172): a tela de entrada pinta a faixa com o fundo dela (Azul noite no Campo) enquanto está
+ * `useCorDaFaixa(cor)` (T-0172): a tela de entrada pinta a faixa com o fundo dela (Azul noite nos dois apps) enquanto está
  * montada; ao sair, a faixa volta à cor da rota.
  * `useCorDaFaixaNoFoco(cor)` (T-0172): o mesmo, ligado ao foco da tela (as abas ficam montadas): ao focar, pinta a faixa;
  * ao perder o foco, a faixa volta à cor da rota. O Início das duas variantes fica em Azul noite mesmo com "/" em `ROTAS_SEM_FAIXA`.
  *
  * Cor da faixa (pedido do dono do produto em 14/11/2026; manual da marca §4): Azul noite (`colors.faixa`) por padrão,
  * para emendar no `CabecalhoTela` das telas com `<Screen cabecalho>`; só as rotas sem cabeçalho (`ROTAS_SEM_FAIXA`:
- * Início, login, sincronização e foto) ficam no Pérola. A prop `rota` vem do `usePathname()` do layout raiz. A barra de
+ * Início, login, foto e PDF) ficam no Pérola. A prop `rota` vem do `usePathname()` do layout raiz. A barra de
  * status acompanha a cor efetiva (a da tela, se pintou, senão a da rota): ícones claros na faixa escura, escuros no
  * Pérola (`estiloBarraDeStatus`). Este `StatusBar` monta depois do da raiz e manda; a tela de entrada sobreposta monta
  * depois e continua mandando.

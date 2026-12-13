@@ -250,7 +250,7 @@ function PlacaDoCliente({ tema, cliente }: { tema: TemaEntrada; cliente: LogoCli
       testID="entrada-logo-cliente"
       fonte={cliente.uri}
       tamanho="carga"
-      // a placa branca ganha borda só sobre o Pérola (Gestão); no Azul noite (Campo), sem borda
+      // a placa branca já contrasta com o Azul noite da entrada dos dois aplicativos
       borda={tema.logo !== 'negativo'}
       nomeEmpresa={cliente.nome}
       proporcao={cliente.proporcao}
@@ -358,7 +358,7 @@ export function ErroEntrada({ variante, tema: temaFixo, texto }: { variante: Var
   );
 }
 
-/** Ações da entrada: principal e secundário pelo `Botao` do kit (sobre o escuro no Campo) e o link "Trocar usuário". */
+/** Ações da entrada: principal e secundário pelo `Botao` do kit (sobre o escuro nos dois apps) e o link "Trocar usuário". */
 export function AcaoEntrada({
   variante,
   rotulo,
