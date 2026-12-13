@@ -218,6 +218,9 @@ export const PedidoAprovadoEvento = z.object({
   total_cents: CentsNaoNeg,
   desconto_pct: z.number().min(0).max(100).optional(),
   acrescimo_pct: z.number().min(0).max(100).optional(),
+  /** 2B-00 (aditivo): desconto e acréscimo do cabeçalho em centavos, separados do ajuste de cada item. */
+  desconto_cents: CentsNaoNeg.optional(),
+  acrescimo_cents: CentsNaoNeg.optional(),
   acrescimo_total_cents: CentsNaoNeg.optional(),
   frete: FreteEvento.nullable().optional(),
   endereco_entrega: EnderecoEntregaEvento.nullable().optional(),

@@ -80,10 +80,18 @@ describe('montarPedidoAprovado: campos novos (ADR 0016, T-0061)', () => {
     });
     expect(e.itens[0]).toMatchObject({ quantidade: 24, unidade: 'CX', fator: 12, quantidade_venda: 2, preco_tabela_cents: 3_000, desconto_pct: 10, acrescimo_cents: 0, desconto_cents: 600, preco_unitario_cents: 250 });
   });
-  it('RN-VEN-02: acréscimo vira acrescimo_cents no item e acrescimo_total_cents no pedido', () => {
-    const e = montarPedidoAprovado({ ...base, acrescimo_pct: 10, itens: [{ produto_external_id: 'P1', quantidade: 1, preco_tabela_cents: 1_000, total_cents: 1_100 }] });
-    expect(e.itens[0]).toMatchObject({ acrescimo_cents: 100, desconto_cents: 0 });
-    expect(e).toMatchObject({ acrescimo_total_cents: 100, acrescimo_pct: 10, total_cents: 1_100 });
+  it('RN-VEN-02 (2B-00): acréscimo de cabeçalho fica no cabeçalho (sem embutir no item); acréscimo do item fica no item e ambos somam em acrescimo_total_cents', () => {
+    const soCabecalho = montarPedidoAprovado({ ...base, acrescimo_pct: 10, itens: [{ produto_external_id: 'P1', quantidade: 1, preco_tabela_cents: 1_000, total_cents: 1_100 }] });
+    expect(soCabecalho.itens[0]).toMatchObject({ acrescimo_cents: 0, desconto_cents: 0, total_cents: 1_100 });
+    expect(soCabecalho).toMatchObject({ acrescimo_cents: 100, desconto_cents: 0, acrescimo_total_cents: 100, acrescimo_pct: 10, total_cents: 1_100 });
+
+    const itemECabecalho = montarPedidoAprovado({
+      ...base,
+      acrescimo_pct: 10,
+      itens: [{ produto_external_id: 'P1', quantidade: 1, preco_tabela_cents: 1_000, preco_unitario_item_cents: 1_100, acrescimo_pct: 10, total_cents: 1_210 }],
+    });
+    expect(itemECabecalho.itens[0]).toMatchObject({ acrescimo_cents: 100, desconto_cents: 0, total_cents: 1_210 });
+    expect(itemECabecalho).toMatchObject({ acrescimo_cents: 110, desconto_cents: 0, acrescimo_total_cents: 210, acrescimo_pct: 10, total_cents: 1_210 });
   });
   it('RN-VEN-16: frete e endereço de entrega seguem no evento sem valor de frete', () => {
     const e = montarPedidoAprovado({ ...base, itens: [{ produto_external_id: 'P1', quantidade: 1, preco_tabela_cents: 1_000, total_cents: 1_000 }], frete: { modalidade: 'FOB', transportadora: { tipo: 'digitada', nome: 'Rápido', cnpj: '11222333000181', telefone: null } } });

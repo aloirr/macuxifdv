@@ -363,6 +363,180 @@ describe('montarPedidoAprovado (aprovado@1, RN-INT-08)', () => {
     expect(e.total_cents).toBe(106_700);
     expect(e.cliente_external_id).toBeNull();
   });
+
+  it('RN-VEN-02 / RN-INT-08 (2B-00): 2 itens + desconto 3% no item 1 + desconto 2% no cabeçalho fecha em 38317 sem embutir rateio nos itens', () => {
+    const rev = revalidarPedido({
+      perfil: 'vendedor',
+      vendedor_id: 'v1',
+      cliente_id: 'c1',
+      carteira: ['c1'],
+      desconto_pct: 2,
+      precos: { p1: 15_000, p2: 3_333 },
+      itens: [
+        { product_id: 'p1', sku: 'P1', quantity: 2, desconto_pct: 3 },
+        { product_id: 'p2', sku: 'P2', quantity: 3 },
+      ],
+      policy,
+    });
+    expect(rev.ok).toBe(true);
+    if (!rev.ok) throw new Error('esperava ok');
+    expect(rev.total_cents).toBe(38_317);
+
+    const payload = montarPedidoAprovado({
+      pedido_uuid: '11111111-1111-4111-8111-111111111111',
+      cliente_external_id: 'C01',
+      vendedor_external_id: 'V01',
+      condicao_pagamento_codigo: '30',
+      criado_em: '2026-12-12T18:00:00.000Z',
+      aprovado_em: '2026-12-12T18:00:01.000Z',
+      observacao: null,
+      desconto_pct: rev.desconto_pct,
+      acrescimo_pct: rev.acrescimo_pct,
+      desconto_valor_cents: rev.desconto_valor_cents,
+      acrescimo_valor_cents: rev.acrescimo_valor_cents,
+      itens: rev.itens.map((it) => ({
+        produto_external_id: it.sku,
+        quantidade: it.quantidade_base,
+        preco_tabela_cents: it.preco_tabela_cents,
+        preco_unitario_item_cents: it.preco_unitario_cents,
+        total_cents: it.total_cents,
+        unidade: 'UN',
+        fator: it.fator,
+        quantidade_venda: it.quantity,
+        desconto_pct: it.desconto_pct,
+        acrescimo_pct: it.acrescimo_pct,
+      })),
+    });
+
+    expect(payload.itens[0]).toMatchObject({ preco_unitario_cents: 15_000, desconto_cents: 900, acrescimo_cents: 0, total_cents: 28_518 });
+    expect(payload.itens[1]).toMatchObject({ preco_unitario_cents: 3_333, desconto_cents: 0, acrescimo_cents: 0, total_cents: 9_799 });
+    expect(payload).toMatchObject({
+      desconto_pct: 2,
+      acrescimo_pct: 0,
+      desconto_cents: 782,
+      acrescimo_cents: 0,
+      desconto_total_cents: 1_682,
+      acrescimo_total_cents: 0,
+      total_cents: 38_317,
+    });
+    const subtotalLiquidoItens = payload.itens.reduce((s, i) => s + i.quantidade * i.preco_unitario_cents - i.desconto_cents + (i.acrescimo_cents ?? 0), 0);
+    expect(subtotalLiquidoItens).toBe(39_099);
+    expect(subtotalLiquidoItens - (payload.desconto_cents ?? 0) + (payload.acrescimo_cents ?? 0)).toBe(payload.total_cents);
+    expect(PedidoAprovadoEvento.parse(payload).total_cents).toBe(38_317);
+
+    // Mesmo cenário sem preco_unitario_item_cents (fallback por desconto_pct do item): resultado idêntico
+    const semUnit = montarPedidoAprovado({
+      pedido_uuid: '11111111-1111-4111-8111-111111111111',
+      cliente_external_id: 'C01',
+      vendedor_external_id: 'V01',
+      condicao_pagamento_codigo: '30',
+      criado_em: '2026-12-12T18:00:00.000Z',
+      aprovado_em: '2026-12-12T18:00:01.000Z',
+      observacao: null,
+      desconto_pct: 2,
+      acrescimo_pct: 0,
+      itens: [
+        { produto_external_id: 'P1', quantidade: 2, preco_tabela_cents: 15_000, desconto_pct: 3, total_cents: 28_518 },
+        { produto_external_id: 'P2', quantidade: 3, preco_tabela_cents: 3_333, desconto_pct: 0, total_cents: 9_799 },
+      ],
+    });
+    expect(semUnit.itens.map((i) => i.desconto_cents)).toEqual([900, 0]);
+    expect(semUnit).toMatchObject({ desconto_cents: 782, desconto_total_cents: 1_682, total_cents: 38_317 });
+  });
+
+  it('RN-VEN-02 / RN-INT-08 (2B-00): 2 itens + desconto 3% no item 1 + acréscimo 2% no cabeçalho fecha em 39881 sem distorcer desconto do item', () => {
+    const rev = revalidarPedido({
+      perfil: 'vendedor',
+      vendedor_id: 'v1',
+      cliente_id: 'c1',
+      carteira: ['c1'],
+      desconto_pct: 0,
+      acrescimo_pct: 2,
+      precos: { p1: 15_000, p2: 3_333 },
+      itens: [
+        { product_id: 'p1', sku: 'P1', quantity: 2, desconto_pct: 3 },
+        { product_id: 'p2', sku: 'P2', quantity: 3 },
+      ],
+      policy,
+    });
+    expect(rev.ok).toBe(true);
+    if (!rev.ok) throw new Error('esperava ok');
+    expect(rev.total_cents).toBe(39_881);
+
+    const payload = montarPedidoAprovado({
+      pedido_uuid: '22222222-2222-4222-8222-222222222222',
+      cliente_external_id: 'C01',
+      vendedor_external_id: 'V01',
+      condicao_pagamento_codigo: '30',
+      criado_em: '2026-12-12T18:00:00.000Z',
+      aprovado_em: '2026-12-12T18:00:01.000Z',
+      observacao: null,
+      desconto_pct: rev.desconto_pct,
+      acrescimo_pct: rev.acrescimo_pct,
+      desconto_valor_cents: rev.desconto_valor_cents,
+      acrescimo_valor_cents: rev.acrescimo_valor_cents,
+      itens: rev.itens.map((it) => ({
+        produto_external_id: it.sku,
+        quantidade: it.quantidade_base,
+        preco_tabela_cents: it.preco_tabela_cents,
+        preco_unitario_item_cents: it.preco_unitario_cents,
+        total_cents: it.total_cents,
+        unidade: 'UN',
+        fator: it.fator,
+        quantidade_venda: it.quantity,
+        desconto_pct: it.desconto_pct,
+        acrescimo_pct: it.acrescimo_pct,
+      })),
+    });
+
+    expect(payload.itens[0]).toMatchObject({ preco_unitario_cents: 15_000, desconto_cents: 900, acrescimo_cents: 0, total_cents: 29_682 });
+    expect(payload.itens[1]).toMatchObject({ preco_unitario_cents: 3_333, desconto_cents: 0, acrescimo_cents: 0, total_cents: 10_199 });
+    expect(payload).toMatchObject({
+      desconto_pct: 0,
+      acrescimo_pct: 2,
+      desconto_cents: 0,
+      acrescimo_cents: 782,
+      desconto_total_cents: 900,
+      acrescimo_total_cents: 782,
+      total_cents: 39_881,
+    });
+    const subtotalLiquidoItens = payload.itens.reduce((s, i) => s + i.quantidade * i.preco_unitario_cents - i.desconto_cents + (i.acrescimo_cents ?? 0), 0);
+    expect(subtotalLiquidoItens).toBe(39_099);
+    expect(subtotalLiquidoItens - (payload.desconto_cents ?? 0) + (payload.acrescimo_cents ?? 0)).toBe(payload.total_cents);
+    expect(PedidoAprovadoEvento.parse(payload).total_cents).toBe(39_881);
+  });
+
+  it('RN-VEN-02 / RN-VEN-15 (2B-00): embalagem CX com desconto no item e desconto em R$ no cabeçalho fecha ao centavo sem dupla contagem', () => {
+    const payload = montarPedidoAprovado({
+      pedido_uuid: '33333333-3333-4333-8333-333333333333',
+      cliente_external_id: 'C01',
+      vendedor_external_id: 'V01',
+      condicao_pagamento_codigo: '30',
+      criado_em: '2026-12-12T18:00:00.000Z',
+      aprovado_em: '2026-12-12T18:00:01.000Z',
+      observacao: null,
+      desconto_pct: 5,
+      acrescimo_pct: 0,
+      desconto_valor_cents: 270,
+      itens: [
+        {
+          produto_external_id: 'P-CX',
+          quantidade: 24,
+          fator: 12,
+          unidade: 'CX',
+          quantidade_venda: 2,
+          preco_tabela_cents: 3_000,
+          preco_unitario_item_cents: 2_700,
+          desconto_pct: 10,
+          acrescimo_pct: 0,
+          total_cents: 5_130,
+        },
+      ],
+    });
+    expect(payload.itens[0]).toMatchObject({ preco_unitario_cents: 250, desconto_cents: 600, acrescimo_cents: 0, total_cents: 5_130 });
+    expect(payload).toMatchObject({ desconto_pct: 5, desconto_cents: 270, acrescimo_cents: 0, desconto_total_cents: 870, total_cents: 5_130 });
+    expect(24 * 250 - payload.itens[0]!.desconto_cents - (payload.desconto_cents ?? 0)).toBe(payload.total_cents);
+  });
 });
 
 describe('T-0149 (RN-CORE-39): filial no aprovado@1', () => {

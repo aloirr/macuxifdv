@@ -17,6 +17,8 @@ interface LinhaAprovado {
   observacao: string | null;
   desconto_pct: number;
   acrescimo_pct: number | null;
+  desconto_valor_cents?: number | null;
+  acrescimo_valor_cents?: number | null;
   frete_modalidade: 'CIF' | 'FOB' | null;
   transportadora_id: string | null;
   transportadora_digitada: boolean | null;
@@ -51,6 +53,7 @@ export async function payloadAprovado(db: ClienteBanco, tx: TransacaoTenant, ped
   const p = (
     await db.query<LinhaAprovado>(
       `select p.cliente_id, p.vendedor_id, p.observacao, p.desconto_pct::float8 as desconto_pct, p.acrescimo_pct::float8 as acrescimo_pct,
+              p.desconto_valor_cents::float8 as desconto_valor_cents, p.acrescimo_valor_cents::float8 as acrescimo_valor_cents,
               p.frete_modalidade, p.transportadora_id, p.transportadora_digitada, p.transportadora_nome, p.transportadora_documento,
               p.transportadora_telefone, p.endereco_entrega, p.filial,
               (select codigo from vendedor.condicao_pagamento c where c.id = p.condicao_pagamento_id) as codigo,
@@ -63,8 +66,9 @@ export async function payloadAprovado(db: ClienteBanco, tx: TransacaoTenant, ped
     )
   ).rows[0]!;
   const itens = (
-    await db.query<{ produto_id: string; quantidade: string | number; quantidade_base: string | number; fator: string | number; unidade: string | null; preco_tabela_cents: number; desconto_pct: number; acrescimo_pct: number; total_cents: number; aplicacao: string | null }>(
-      `select produto_id, quantidade, quantidade_base, fator, unidade, preco_tabela_cents::float8 as preco_tabela_cents, desconto_pct::float8 as desconto_pct,
+    await db.query<{ produto_id: string; quantidade: string | number; quantidade_base: string | number; fator: string | number; unidade: string | null; preco_tabela_cents: number; preco_unitario_cents?: number | null; desconto_pct: number; acrescimo_pct: number; total_cents: number; aplicacao: string | null }>(
+      `select produto_id, quantidade, quantidade_base, fator, unidade, preco_tabela_cents::float8 as preco_tabela_cents,
+              preco_unitario_cents::float8 as preco_unitario_cents, desconto_pct::float8 as desconto_pct,
               acrescimo_pct::float8 as acrescimo_pct, total_cents::float8 as total_cents, aplicacao
          from vendedor.pedido_item where pedido_id = $1 and deleted_at is null order by sequencia`,
       [pedidoId],
@@ -108,6 +112,8 @@ export async function payloadAprovado(db: ClienteBanco, tx: TransacaoTenant, ped
     observacao: p.observacao,
     desconto_pct: Number(p.desconto_pct),
     acrescimo_pct: Number(p.acrescimo_pct ?? 0),
+    ...(p.desconto_valor_cents != null ? { desconto_valor_cents: Number(p.desconto_valor_cents) } : {}),
+    ...(p.acrescimo_valor_cents != null ? { acrescimo_valor_cents: Number(p.acrescimo_valor_cents) } : {}),
     frete,
     endereco_entrega: endereco,
     ...(filial ? { filial } : {}),
@@ -115,6 +121,7 @@ export async function payloadAprovado(db: ClienteBanco, tx: TransacaoTenant, ped
       produto_external_id: cad.produtos.find((x) => x.id === i.produto_id)?.external_id ?? null,
       quantidade: quantidadeDoBanco(i.quantidade_base),
       preco_tabela_cents: Number(i.preco_tabela_cents),
+      ...(i.preco_unitario_cents != null ? { preco_unitario_item_cents: Number(i.preco_unitario_cents) } : {}),
       total_cents: Number(i.total_cents),
       unidade: i.unidade,
       fator: quantidadeDoBanco(i.fator),
