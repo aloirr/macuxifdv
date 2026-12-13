@@ -1,6 +1,6 @@
 {
   "AWSTemplateFormatVersion": "2010-09-09",
-  "Description": "FDV Android - projeto isolado e GitHub OIDC sem execucao em aparelhos",
+  "Description": "FDV Android - projeto isolado e GitHub OIDC com teste manual de homologacao",
   "Resources": {
     "Projeto": {
       "Type": "AWS::DeviceFarm::Project",
@@ -30,13 +30,13 @@
           }]
         },
         "Policies": [{
-          "PolicyName": "HomologacaoSemAparelho",
+          "PolicyName": "HomologacaoAndroid",
           "PolicyDocument": {
             "Version": "2012-10-17",
             "Statement": [
               {
                 "Effect": "Deny",
-                "Action": ["devicefarm:ScheduleRun", "devicefarm:CreateRemoteAccessSession", "devicefarm:PurchaseOffering", "devicefarm:RenewOffering"],
+                "Action": ["devicefarm:CreateRemoteAccessSession", "devicefarm:PurchaseOffering", "devicefarm:RenewOffering"],
                 "Resource": "*"
               },
               {
@@ -52,12 +52,12 @@
               },
               {
                 "Effect": "Allow",
-                "Action": ["devicefarm:GetProject", "devicefarm:CreateUpload"],
+                "Action": ["devicefarm:GetProject", "devicefarm:CreateUpload", "devicefarm:ListUploads", "devicefarm:ListRuns", "devicefarm:ScheduleRun"],
                 "Resource": { "Fn::GetAtt": ["Projeto", "Arn"] }
               },
               {
                 "Effect": "Allow",
-                "Action": "devicefarm:GetUpload",
+                "Action": ["devicefarm:GetUpload", "devicefarm:ScheduleRun"],
                 "Resource": { "Fn::Sub": ["arn:aws:devicefarm:us-west-2:${AWS::AccountId}:upload:${Id}/*",
                   { "Id": { "Fn::Select": [6, { "Fn::Split": [":", { "Fn::GetAtt": ["Projeto", "Arn"] }] }] } }] }
               },

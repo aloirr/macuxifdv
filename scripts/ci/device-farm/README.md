@@ -2,7 +2,7 @@
 
 O fluxo manual de homologação atende Campo e Gestão em Oregon. O job do GitHub recebe uma sessão OIDC de 15 minutos, sem chaves permanentes e sem acesso ao bucket ou à função de produção.
 
-## Ativação única
+## Ativação e atualização da pilha
 
 Na conta AWS do FDV, um administrador com permissão para criar o projeto e a função aplica o [modelo CloudFormation](infra.json). O provedor OIDC do GitHub já usado pelo FDV deve aceitar a audiência `sts.amazonaws.com`. A pilha deve ter exatamente o nome indicado. O comando abaixo parte da raiz do repositório com a alteração aprovada.
 
@@ -12,6 +12,8 @@ aws cloudformation deploy --region us-west-2 --stack-name macuxi-fdv-device-farm
   --template-file scripts/ci/device-farm/infra.json --capabilities CAPABILITY_NAMED_IAM \
   --no-fail-on-empty-changeset
 ```
+
+Em uma instalação anterior, reaplique o modelo após o merge para atualizar a política da função. O merge sozinho não altera o IAM.
 
 A pilha cria o projeto exclusivo `macuxi-fdv-homologacao` e a função `macuxi-fdv-device-farm`. O job lê o ARN do projeto na saída da própria pilha. A confiança exige o ID do repositório, o branch main e o caminho do workflow reutilizável. Os dois formatos de subject cobrem a transição para os IDs imutáveis do GitHub. A função não pode modificar a pilha.
 
@@ -30,6 +32,20 @@ gh workflow run device-farm.yml --ref main -f operacao=saldo \
 1. **saldo** consulta `GetAccountSettings` e mostra os minutos de avaliação restantes e o total concedido. Saldo zero é válido. Se a AWS omitir a franquia ou a conta divergir, o job falha. O saldo é uma consulta instantânea e pode variar entre chamadas.
 2. **campo** ou **gestao** exige `build` e `versao`. Escolha uma execução manual verde de `android-build.yml` no main ou na tag da versão, com perfil `homologacao`. O job envia apenas o APK Homolog da variante selecionada e registra SHA-256 e ARN após o processamento pela AWS. O APK fica no projeto, sujeito à retenção do serviço.
 3. **evidencias** exige `execucao`, o ARN de uma execução já concluída nesse projeto. Use apenas dados fictícios. As imagens e os vídeos entram no pacote cifrado. O fluxo não inclui logs do aparelho nem URLs pré-assinadas.
+4. **testar-campo** ou **testar-gestao** usa os mesmos parâmetros e verificações de origem de **campo** ou **gestao**. Antes de executar, confirme que o APK usa homologação e dados fictícios. A operação envia o arquivo verificado pelo GitHub e agenda o teste apenas com o identificador desse envio. Não seleciona um upload pelo nome. Se GetUpload falhar, usa ListUploads no mesmo projeto e confere o ARN completo.
+
+### Teste inicial em aparelho
+
+Só o titular `aloirr` pode disparar um teste em `main`. Uma automação autenticada como esse titular também pode dispará-lo. Não compartilhe seu token. O GitHub serializa os pedidos e o script recusa outra rodada enquanto houver uma execução ativa no projeto. O teste usa um único Android físico, grava vídeo e gera 40 eventos automáticos com o teste integrado da AWS (BUILTIN_FUZZ). O limite do job é cinco minutos. O teste não preenche credenciais nem percorre um roteiro de usuário autenticado.
+
+Com a chave criada acima, ajuste as variáveis BUILD e VERSAO para o APK de homologação aprovado e execute uma variante por vez.
+
+```bash
+gh workflow run device-farm.yml --ref main -f operacao=testar-campo \
+  -f build="$BUILD" -f versao="$VERSAO" -f destinatario="$(age-keygen -y "$pasta/identidade")"
+```
+
+O relatório cifrado informa o ARN do teste. O sucesso no Actions confirma o agendamento. Aguarde a conclusão no Device Farm para solicitar `evidencias`. Para consultar novamente o ARN, faça novo disparo manual com os mesmos dados. O fluxo procura o teste pelo nome derivado da variante, versão e build e reutiliza o registro enquanto a AWS o mantiver. Reexecuções do mesmo job ficam bloqueadas e a CLI não repete o pedido de agendamento automaticamente.
 
 Como o repositório é público, o relatório de qualquer operação, inclusive saldo, vai apenas no arquivo cifrado `fdv.tar.gz.age`, disponível por um dia. Informe somente a chave pública em `destinatario`. Para ler o pacote, substitua `ID` pelo número da execução concluída deste workflow. Se a chave local for perdida, o conteúdo não poderá ser recuperado.
 
@@ -42,7 +58,7 @@ tar -xzf "$pasta/fdv.tar.gz" -C "$pasta" &&
 cat "$pasta/evidencias-fdv/relatorio.txt"
 ```
 
-Nenhuma operação aloca aparelhos. A política nega agendamento, acesso remoto, compra e renovação, inclusive se houver minutos gratuitos. O Device Farm não oferece limite rígido de franquia em ScheduleRun. O tempo padrão de cinco minutos do projeto não é uma trava de gastos. Qualquer futura execução em aparelho requer autorização e configuração separadas. O GitHub contabiliza o uso normal de Actions.
+O fluxo exige pelo menos 60 minutos de avaliação antes do envio para teste e verifica o saldo novamente antes de agendar. Essa margem reduz o risco de cobrança. A AWS não oferece uma trava de gastos em ScheduleRun e outras execuções da conta podem consumir saldo durante a fila. A função continua proibida de abrir sessão remota, comprar ou renovar planos. Para suspender novos testes, restaure a política anterior na pilha e suspenda os disparos. A alteração de política não interrompe um teste em andamento.
 
 ## Diagnóstico
 

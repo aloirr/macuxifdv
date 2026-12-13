@@ -18,7 +18,7 @@ const accountSettings = { awsAccountNumber: conta, trialMinutes: { total: 250, r
 function simular(t) {
   const dir = mkdtempSync(join(tmpdir(), 'farm-fdv-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const chamadas = [], resumo = [], envio = [];
+  const chamadas = [], resumo = [], envio = [], agendamentos = [];
   const dados = {
     'get-account-settings': { accountSettings },
     'describe-stacks': { Stacks: [{ Outputs: [{ OutputKey: 'ProjetoArn', OutputValue: projeto }] }] },
@@ -29,6 +29,7 @@ function simular(t) {
   };
   function api(servico, cmd, ...args) {
     chamadas.push(cmd);
+    if (cmd === 'schedule-run') agendamentos.push(args);
     if (cmd === 'list-artifacts') return { artifacts: [
       args.at(-1) === 'FILE' ? { type: 'VIDEO', extension: 'mp4' } : { type: 'SCREENSHOT', extension: 'png', name: '../arquivo' },
       { type: 'DEVICE_LOG', extension: 'txt' }, { type: 'SCREENSHOT', extension: '../../arquivo' },
@@ -37,7 +38,7 @@ function simular(t) {
     return dados[cmd];
   }
   const rodar = p => executar(p, l => resumo.push(l), api, async (...a) => envio.push(a), async () => {}, dir);
-  return { dir, chamadas, dados, resumo, envio, rodar };
+  return { dir, chamadas, dados, resumo, envio, rodar, agendamentos };
 }
 
 test('saldo é somente leitura inclusive com franquia esgotada', async t => {
@@ -105,7 +106,7 @@ test('evidências só de execução concluída do projeto, sem nomes externos ne
   assert.deepEqual(s.envio.map(a => a[1]), ['1.png', '2.mp4'].map(n => join(s.dir, 'evidencias-fdv', n)));
 });
 
-test('IAM exclusivo do workflow no main, sem execução, compra ou credenciais estáticas', () => {
+test('IAM permite agendar só no projeto, sem acesso remoto, compras nem credenciais estáticas', () => {
   const ler = arquivo => readFileSync(new URL(arquivo, import.meta.url), 'utf8');
   const infra = JSON.parse(ler('device-farm/infra.json'));
   const role = infra.Resources.Acesso.Properties;
@@ -118,12 +119,28 @@ test('IAM exclusivo do workflow no main, sem execução, compra ou credenciais e
   assert.equal(chave('job_workflow_ref'), 'aloirr/macuxifdv/.github/workflows/device-farm-aws.yml@refs/heads/main');
   assert.ok(chave('sub').every(s => /^repo:aloirr(@29822524)?\/macuxifdv(@1440764284)?:ref:refs\/heads\/main$/.test(s)));
   const acoes = efeito => role.Policies.flatMap(p => p.PolicyDocument.Statement.filter(r => r.Effect === efeito).flatMap(r => r.Action)).sort();
-  assert.deepEqual(acoes('Allow'), ['cloudformation:DescribeStacks', 'devicefarm:CreateUpload', 'devicefarm:GetAccountSettings',
-    'devicefarm:GetProject', 'devicefarm:GetRun', 'devicefarm:GetUpload', 'devicefarm:ListArtifacts']);
-  for (const cmd of ['ScheduleRun', 'CreateRemoteAccessSession', 'PurchaseOffering', 'RenewOffering'])
+  assert.deepEqual([...new Set(acoes('Allow'))], ['cloudformation:DescribeStacks', 'devicefarm:CreateUpload', 'devicefarm:GetAccountSettings',
+    'devicefarm:GetProject', 'devicefarm:GetRun', 'devicefarm:GetUpload', 'devicefarm:ListArtifacts', 'devicefarm:ListRuns',
+    'devicefarm:ListUploads', 'devicefarm:ScheduleRun']);
+  const recursos = acao => role.Policies.flatMap(p => p.PolicyDocument.Statement
+    .filter(r => r.Effect === 'Allow' && [r.Action].flat().includes('devicefarm:' + acao)).map(r => r.Resource));
+  const alvo = { 'Fn::GetAtt': ['Projeto', 'Arn'] };
+  const [alvoProjeto, alvoUpload, ...outros] = recursos('ScheduleRun');
+  assert.deepEqual(alvoProjeto, alvo);
+  assert.deepEqual(outros, []);
+  assert.deepEqual(alvoUpload['Fn::Sub'], ['arn:aws:devicefarm:us-west-2:${AWS::AccountId}:upload:${Id}/*',
+    { Id: { 'Fn::Select': [6, { 'Fn::Split': [':', alvo] }] } }]);
+  for (const acao of ['ListRuns', 'ListUploads']) assert.deepEqual(recursos(acao), [alvo]);
+  assert.ok(!acoes('Deny').includes('devicefarm:ScheduleRun'));
+  for (const cmd of ['CreateRemoteAccessSession', 'PurchaseOffering', 'RenewOffering'])
     assert.ok(acoes('Deny').includes('devicefarm:' + cmd));
   const yml = ler('../../.github/workflows/device-farm-aws.yml');
   assert.match(yml, /id-token: write/);
+  assert.ok(yml.includes("github.actor_id == '29822524' && github.triggering_actor == 'aloirr' && github.run_attempt == '1'"));
+  assert.ok(yml.includes("startsWith(inputs.operacao, 'testar-') && 'fdv-device-farm-testes'"));
+  const manual = ler('../../.github/workflows/device-farm.yml');
+  assert.match(manual, /options: \[saldo, campo, gestao, evidencias, testar-campo, testar-gestao\]/);
+  assert.match(manual, /default: saldo/);
   assert.ok(yml.includes('role-to-assume: arn:aws:iam::' + conta + ':role/' + role.RoleName));
   assert.doesNotMatch(yml + ler('../../.github/workflows/device-farm.yml'), /secrets\.|aws-access-key|aws-secret-access|schedule-run|create-remote-access-session/i);
 });
@@ -169,4 +186,88 @@ test('o preparo do Node para o Device Farm não precisa do pnpm do monorepo', ()
   assert.ok(etapa, 'etapa de configuração do Node ausente');
   assert.match(etapa, /^          package-manager-cache: false$/m);
   assert.doesNotMatch(etapa, /^          cache:/m);
+});
+
+const autorizado = { ...env, OPERACAO: 'testar-campo', RUN_ID: '49042156792', VERSAO: '1.0.86',
+  GITHUB_ACTOR_ID: '29822524', GITHUB_TRIGGERING_ACTOR: 'aloirr', GITHUB_RUN_ATTEMPT: '1' };
+
+function preparar(t, alteracoes) {
+  const s = simular(t);
+  s.plano = parametros({ ...autorizado, ...alteracoes });
+  s.plano.arquivo = join(s.dir, 'app.apk');
+  writeFileSync(s.plano.arquivo, 'apk de homologação');
+  s.dados['get-account-settings'] = { accountSettings: { ...accountSettings, trialMinutes: { remaining: 100, total: 250 } } };
+  s.dados['list-runs'] = { runs: [] };
+  s.dados['schedule-run'] = { run: { arn: run, status: 'PENDING' } };
+  return s;
+}
+
+test('agendamento exige titular, primeiro disparo, versão e build, sem ARN externo', () => {
+  for (const troca of [{ GITHUB_ACTOR_ID: '42' }, { GITHUB_TRIGGERING_ACTOR: 'outro' }, { GITHUB_RUN_ATTEMPT: '2' },
+    { RUN_ID: '' }, { VERSAO: '' }, { EXECUCAO: run }, { OPERACAO: 'testar-oficial' }, { GITHUB_REF: 'refs/heads/fora' }])
+    assert.throws(() => parametros({ ...autorizado, ...troca }));
+});
+
+for (const variante of ['campo', 'gestao']) {
+  test('testar-' + variante + ' usa apenas o APK conferido e um Android físico por cinco minutos', async t => {
+    const s = preparar(t, { OPERACAO: 'testar-' + variante });
+    await s.rodar(s.plano);
+    assert.match(s.plano.nome, variante === 'campo' ? /^Campo-Homolog/ : /^Gestao-Homolog/);
+    assert.deepEqual(s.chamadas.slice(-3), ['list-runs', 'get-account-settings', 'schedule-run']);
+    const [flag, json] = s.agendamentos[0];
+    assert.equal(flag, '--cli-input-json');
+    const requisicao = JSON.parse(json);
+    assert.equal(requisicao.projectArn, projeto);
+    assert.equal(requisicao.appArn, arn);
+    assert.equal(requisicao.deviceSelectionConfiguration.maxDevices, 1);
+    assert.deepEqual(requisicao.deviceSelectionConfiguration.filters.map(f => f.values[0]), ['ANDROID', 'PHYSICAL']);
+    assert.equal(requisicao.executionConfiguration.jobTimeoutMinutes, 5);
+    assert.equal(requisicao.executionConfiguration.videoCapture, true);
+    assert.equal(requisicao.test.type, 'BUILTIN_FUZZ');
+    assert.ok(s.resumo.at(-1).includes(run));
+    assert.equal(s.agendamentos.length, 1);
+    s.dados['list-runs'] = { runs: [{ name: requisicao.name, arn: run, status: 'COMPLETED' }] };
+    await s.rodar(s.plano);
+    assert.equal(s.agendamentos.length, 1);
+    assert.equal(s.envio.length, 1);
+  });
+}
+
+test('não agenda sem margem, com saldo esgotado durante envio ou outro aparelho ativo', async t => {
+  const s = preparar(t);
+  s.dados['get-account-settings'] = { accountSettings };
+  await assert.rejects(s.rodar(s.plano), /franquia/);
+  assert.equal(s.envio.length, 0);
+  const outro = preparar(t);
+  outro.dados['list-runs'].runs.push({ status: 'RUNNING', name: 'teste anterior' });
+  await assert.rejects(outro.rodar(outro.plano), /andamento/);
+  const queda = preparar(t);
+  const valido = queda.dados['get-account-settings'];
+  let n = 0;
+  Object.defineProperty(queda.dados, 'get-account-settings', { get: () => n++ === 0 ? valido : { accountSettings } });
+  await assert.rejects(queda.rodar(queda.plano), /franquia/);
+  assert.equal(queda.envio.length, 1);
+  for (const caso of [s, outro, queda]) assert.equal(caso.agendamentos.length, 0);
+});
+
+test('se GetUpload falhar, só prossegue com o ARN exato do projeto em ListUploads', async t => {
+  const s = preparar(t);
+  const atual = s.dados['get-upload'].upload;
+  Object.defineProperty(s.dados, 'get-upload', { get: () => { throw new Error('GetUpload recusado'); } });
+  s.dados['list-uploads'] = { uploads: [{ ...atual, arn: arn + '1' }, atual] };
+  await s.rodar(s.plano);
+  assert.equal(s.agendamentos.length, 1);
+  s.dados['list-uploads'].uploads.pop();
+  await assert.rejects(s.rodar(s.plano), /esgotado/);
+  assert.equal(s.agendamentos.length, 1);
+});
+
+test('upload rejeitado ou ARN de outra conta não liberam o fluxo', async t => {
+  const s = preparar(t);
+  s.dados['get-upload'].upload.status = 'FAILED';
+  await assert.rejects(s.rodar(s.plano), /recusado/);
+  assert.equal(s.agendamentos.length, 0);
+  const outro = preparar(t);
+  outro.dados['schedule-run'].run.arn = run.replace(conta, '123456789012');
+  await assert.rejects(outro.rodar(outro.plano), /ARN/);
 });
