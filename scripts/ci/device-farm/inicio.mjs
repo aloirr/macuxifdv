@@ -235,8 +235,8 @@ export const casos = [
       ...perfil,
       // Só o Campo exige sete toques com até três segundos entre eles para mostrar o suporte.
       ...(perfis === campo ? [['ache', 'versao-app'], ['toques', 'versao-app', 7]] : []),
-      ['ache', 'offline-switch'],
-      ['foto', 'suporte', 'offline-switch'],
+      ['ache', 'diagnostico-alternar'],
+      ['foto', 'suporte', 'diagnostico-alternar'],
       ['ache', 'diagnostico-enviar'],
       ['toque', 'diagnostico-enviar'],
       ['foto', 'folha', 'diagnostico-folha'],
@@ -267,16 +267,16 @@ export const casos = [
     id: 'inicio-sem-sinal-' + (perfis === campo ? 'campo' : 'gestao'), perfis,
     passos: [
       ...perfil,
-      ...(perfis === campo ? [['ache', 'versao-app'], ['toques', 'versao-app', 7]] : []),
-      ['ache', 'offline-switch'],
-      // O executor restaura e confere o estado desse controle em finally.
-      // A posição do Perfil é mantida para o controle continuar acessível.
-      ['sem-sinal', 'offline-switch', [
-        ['foto', 'modo-sem-sinal', 'offline-switch'],
-        ['se', 'sync-now-sem-sinal', [['foto', 'aviso', 'sync-now-sem-sinal']]],
-      ]],
-      ['sumiu', 'sync-now-sem-sinal'],
-      ['foto', 'reconexao', 'offline-switch'],
+      // No Campo a ação fica fixa mesmo rolando até a versão, com o suporte fechado.
+      ...(perfis === campo ? [['ache', 'versao-app'], ['ausente', 'diagnostico-enviar']] : []),
+      ['ache', 'verificar-atualizacao-botao'],
+      ['foto', 'antes', 'verificar-atualizacao-botao'],
+      // A consulta é pública, sem cache nem intervalo mínimo. Não abrir o download.
+      ['offline', true, 'verificar-atualizacao-botao'],
+      ['ache', 'texto:Sem sinal. Tente de novo com internet.'],
+      ['foto', 'aviso', 'texto:Sem sinal. Tente de novo com internet.'],
+      ['offline', false, 'verificar-atualizacao-botao'],
+      ['foto', 'reconexao', 'verificar-atualizacao-nova'],
     ],
   })),
 ];

@@ -30,7 +30,7 @@ describe('tempos e textos', () => {
     expect(TEXTOS_SYNC_COMPLETA).toEqual({ titulo: 'Realizando a sincronização completa', texto: 'Aguarde e não saia desta tela.', acao: 'Sincronização completa',
       bloqueada: 'Dados atualizados agora há pouco. Aguarde alguns segundos e tente novamente.',
     });
-    expect(DICAS_SEGURAR.repouso).toBe('Segure 10 s para a sincronização completa');
+    expect(DICAS_SEGURAR.repouso).toBe('Segure 10 s para atualizar tudo');
     expect(DICAS_SEGURAR.segurando).toBe('Solte antes para atualizar só pedidos e clientes');
     expect(ROTULO_ACESSIVEL_SYNC).toBe('Sincronizar. Toque para pedidos e clientes; ação: sincronização completa');
   });

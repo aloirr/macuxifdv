@@ -32,6 +32,32 @@ function consultar(ca, caminho, corpo, token) {
   });
 }
 
+// Só o tráfego da consulta da própria variante conta como prova de rede.
+// Uma resposta iniciada antes da interrupção não vale como reconexão.
+export function controleRede(variante) {
+  const consultasVersao = { interrompidas: 0, respondidas: 0 };
+  let desligado = false, ciclo = 0;
+  return {
+    consultasVersao,
+    offline(valor) { desligado = valor; ciclo++; },
+    interromper(req, res) {
+      const versao = req.method === 'GET' && req.url === '/v1/app/versao?variante=' + variante + '&contrato=3';
+      if (desligado) {
+        if (versao) consultasVersao.interrompidas++;
+        req.destroy();
+        return true;
+      }
+      if (versao) {
+        const inicio = ciclo;
+        res.once('finish', () => {
+          if (inicio === ciclo && res.statusCode === 200) consultasVersao.respondidas++;
+        });
+      }
+      return false;
+    },
+  };
+}
+
 async function executar() {
   const dir = process.cwd();
   const limite = Date.now() + 235000;
@@ -63,9 +89,9 @@ async function executar() {
     api = await criarApi(variante, acesso, validar ? process.argv[3] : parte?.perfil);
     etapa = 'HTTPS local';
     const cert = readFileSync('localhost.crt');
-    let desligado = false;
+    const { consultasVersao, offline, interromper } = controleRede(variante);
     servidor = createServer({ cert, key: readFileSync('localhost.key') }, async (req, res) => {
-      if (desligado) return req.destroy();
+      if (interromper(req, res)) return;
       if ((lote || validar) && req.method === 'GET' && req.url === '/v1/arquivos/' + arquivoPdf) {
         try {
           const autenticado = await api.app.inject({ method: 'GET', url: '/v1/me/modulos',
@@ -114,8 +140,8 @@ async function executar() {
     ligado = true;
     etapa = 'roteiro Appium';
     await iniciar({ ...process.env, FDV_E2E_EMAIL: api.email, FDV_E2E_SENHA: acesso }, estado, {
-      identificacao: { versao, sha, lote, aparelho: numero, perfil: api.perfil },
-      casos: parte?.casos, limite, offline: valor => { desligado = valor; },
+      identificacao: { versao, sha, lote, aparelho: numero, perfil: api.perfil, consultasVersao },
+      casos: parte?.casos, limite, consultasVersao, offline,
     });
   } catch {
     throw new Error('Falha na etapa de ' + etapa + '.');
@@ -134,7 +160,7 @@ async function executar() {
   }
 }
 
-executar().catch(e => {
+if (import.meta.main) executar().catch(e => {
   console.error(e.message.startsWith('Falha na etapa de ') ? e.message : 'Falha no ambiente isolado.');
   process.exitCode = 1;
 });

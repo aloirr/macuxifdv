@@ -1,4 +1,6 @@
 import { test } from 'node:test';
+import { EventEmitter } from 'node:events';
+import { controleRede } from './device-farm/isolado.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { casos, distribuir, lotes, passos, perfis, selecionar } from './device-farm/plano.mjs';
@@ -151,4 +153,87 @@ test('a recuperação do topo não desliza em outro pacote ou tela e desiste se 
     assert.deepEqual(fotos, []);
     assert.equal(relatorio.pendencias[0].caso, 'perfil');
   }
+});
+
+for (const variante of Object.keys(perfis)) {
+  const id = 'inicio-sem-sinal-' + variante;
+  const caso = casos.find(c => c.id === id);
+  const pacote = 'br.com.macuxi.' + variante;
+  const botao = 'verificar-atualizacao-botao';
+  const erro = 'texto:Sem sinal. Tente de novo com internet.';
+  const nova = 'verificar-atualizacao-nova';
+
+  test(variante + ' mantém o lote de rede por perfil e abre diagnóstico sem controle de simulação', () => {
+    const partes = lotes(variante).flatMap((lote, i) =>
+      lote.filter(p => p.casos.includes(caso)).map(p => [i + 1, p.perfil]));
+    assert.deepEqual(partes, variante === 'campo' ? [[12, 'vendedor'], [20, 'promotor']] : [[5, 'gerente'], [15, 'supervisor']]);
+    const diagnostico = casos.find(c => c.id === 'inicio-diagnostico-' + variante);
+    assert.ok(diagnostico.passos.some(([op, nome, alvo]) =>
+      op === 'foto' && nome === 'suporte' && alvo === 'diagnostico-alternar'));
+    assert.ok(diagnostico.passos.some(([op, alvo]) => op === 'toque' && alvo === 'diagnostico-enviar'));
+    assert.ok(!JSON.stringify(casos).includes('offline-switch'));
+  });
+
+  test(variante + ' só comprova a retomada com erro de rede, outra consulta e resposta do serviço isolado', async () => {
+    for (const falha of [null, 'erro-ausente', 'sem-consulta', 'sem-resposta']) {
+      let desligado = false, tela = botao;
+      const toques = [], capturas = [], relatorio = {};
+      const consultasVersao = { interrompidas: 0, respondidas: 0 };
+      const d = {
+        pacote: async () => pacote,
+        esperar() {},
+        procurar: alvo => ['versao-app', tela].includes(alvo),
+        rolar() {},
+        tocar(alvo) {
+          if (alvo === 'abrir-perfil') return;
+          assert.equal(alvo, botao);
+          toques.push(desligado);
+          if (desligado && falha !== 'sem-consulta') consultasVersao.interrompidas++;
+          if (!desligado && falha !== 'sem-resposta') consultasVersao.respondidas++;
+          tela = desligado ? (falha === 'erro-ausente' ? 'outro-erro' : erro) : nova;
+        },
+      };
+      const executar = auditar(d, { pacote, salvar() {}, offline: v => { desligado = v; },
+        casos: [caso], consultasVersao, limite: falha?.startsWith('sem-') ? Date.now() + 300 : Infinity }, async (_, alvo) => {
+          assert.equal(alvo, tela);
+          capturas.push(alvo);
+        }, relatorio);
+      if (falha) {
+        await assert.rejects(executar, /parcial/);
+        assert.equal(relatorio.pendencias[0].caso, id);
+        assert.ok(!capturas.includes(nova));
+      } else {
+        await executar;
+        assert.deepEqual(toques, [true, false]);
+        assert.deepEqual(capturas, [botao, erro, nova]);
+      }
+      assert.equal(desligado, false);
+    }
+  });
+}
+
+test('o HTTPS isolado só conta queda e retorno de consultas novas da própria variante', () => {
+  const { consultasVersao, offline, interromper } = controleRede('campo');
+  const url = '/v1/app/versao?variante=campo&contrato=3';
+  let cortes = 0;
+  function consulta(caminho = url, statusCode = 200) {
+    const resposta = new EventEmitter();
+    resposta.statusCode = statusCode;
+    const cortada = interromper({ method: 'GET', url: caminho, destroy() { cortes++; } }, resposta);
+    return { cortada, concluir: () => resposta.emit('finish') };
+  }
+  const anterior = consulta();
+  offline(true);
+  assert.ok(consulta().cortada);
+  assert.ok(consulta('/v1/saude').cortada);
+  assert.equal(cortes, 2);
+  offline(false);
+  anterior.concluir();
+  consulta(url.replace('campo', 'gestao')).concluir();
+  consulta(url, 503).concluir();
+  assert.deepEqual(consultasVersao, { interrompidas: 1, respondidas: 0 });
+  const nova = consulta();
+  assert.ok(!nova.cortada);
+  nova.concluir();
+  assert.deepEqual(consultasVersao, { interrompidas: 1, respondidas: 1 });
 });

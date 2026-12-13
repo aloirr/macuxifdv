@@ -152,6 +152,17 @@ describe('componentes genéricos (T-0071, fatia 4): conferência estática', () 
     expect(rolagemAteAba({ x: 400, largura: 80 }, 30, 0)).toBe(30);
   });
 
+  it('BarraAbas dá largura ao nome completo e conserva toque, fonte do sistema e seleção', () => {
+    const base = ler('./base.tsx');
+    const barra = base.slice(base.indexOf('export function BarraAbas('), base.indexOf('// ---------- EstadoVazio'));
+    expect(barra).not.toContain('ScrollView');
+    expect(base).toMatch(/aba: \{[^}]*paddingHorizontal: 2/);
+    expect(barra).toContain('textBreakStrategy="balanced"');
+    expect(barra).toContain('accessibilityState={{ selected: item.ativo }}');
+    expect(barra).not.toMatch(/allowFontScaling|adjustsFontSizeToFit|numberOfLines/);
+    expect(base).toMatch(/aba: \{[^}]*flexShrink: 1[^}]*minWidth: ALTURA.toque/);
+  });
+
   it('Abas tem o modo rolável (faixa horizontal) sem mudar o padrão', () => {
     const form = ler('./formulario.tsx');
     expect(form).toContain('rolavel?: boolean');
