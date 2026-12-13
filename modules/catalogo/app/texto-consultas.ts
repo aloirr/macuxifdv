@@ -2,9 +2,10 @@
  * Consultas `catalogo.textos_produto@1` e `catalogo.busca_produtos@1` no aparelho (T-0084 C8/C9; RN-CAT-09, RN-CAT-12).
  * Mesmo núcleo puro da API (`domain/busca-consulta.ts`), sobre as linhas locais; funcionam sem sinal.
  *
- * O contexto da consulta lê as entidades do Catálogo e as dos módulos em `depende` (o `produto` do Core). NÃO lê o Promotor
- * (nem a `concorrente` nem a `marca_concorrente`): o "Equivale a" usa o `marca_nome` da referência (retrato, `nomeMarcaDaReferencia`).
- * A montagem dos produtos é a da aba Catálogo (`lib/local.ts`), sem a leitura do concorrente.
+ * O contexto da consulta lê as entidades do Catálogo (incluindo `marca_concorrente`, ADR 0034) e as dos módulos em `depende`
+ * (o `produto` do Core). NÃO lê `concorrente` do Promotor: quando `marca_concorrente` existe no aparelho, oculta marcas
+ * inativas e usa o nome atual do cadastro no "Equivale a"; sem a entidade, cai no retrato `marca_nome` (`nomeMarcaDaReferencia`).
+ * A montagem dos produtos é a mesma da aba Catálogo (`lib/local.ts`).
  */
 import { implementarConsultaAparelho, type ContextoConsultaAparelho } from '@macuxi/platform-sdk';
 import { CONSULTA_BUSCA_PRODUTOS, CONSULTA_TEXTOS_PRODUTO, textoDaBuscaComVeiculo, type ProdutoConteudoSync, type ProdutoReferenciaSync, type Referencia } from '../contracts';
@@ -115,7 +116,7 @@ function termosDoCatalogo(produtos: readonly ProdutoCatalogo[]): Map<string, num
 /** RF-CAT-01 (T-0167): "Você quis dizer…" da busca da aba, do vocabulário do catálogo no aparelho; null sem termo parecido. */
 export async function sugestaoDaBuscaLocal(leitor: LeitorLocal, q: string): Promise<string | null> {
   if (!buscaPodeRodar(q)) return null;
-  return sugerirTermo(q, termosDoCatalogo(await produtosLocais(leitor, { lerConcorrente: false })));
+  return sugerirTermo(q, termosDoCatalogo(await produtosLocais(leitor)));
 }
 
 export const consultaBuscaProdutosAparelho = implementarConsultaAparelho(CONSULTA_BUSCA_PRODUTOS, async (entrada, ctx) => {
@@ -128,7 +129,7 @@ export const consultaBuscaProdutosAparelho = implementarConsultaAparelho(CONSULT
   if (online) return buscaProdutosOnline(online, entrada);
   // dependência inativa lança ConsultaIndisponivel (o Vendedor cai no plano B do seletor); Error de programação sobe
   const leitor: LeitorLocal = ctx;
-  const todos = await produtosLocais(leitor, { lerConcorrente: false });
+  const todos = await produtosLocais(leitor);
   const sinonimos = await sinonimosLocais(leitor);
   const anoAtual = anoCivilNoFuso(ctx.agora(), ctx.usuario()?.fuso);
   const indiceVeiculos = entrada.veiculo ? await indiceVeiculosLocal(leitor, anoAtual) : undefined;
