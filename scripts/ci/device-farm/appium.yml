@@ -1,0 +1,24 @@
+version: 0.1
+android_test_host: amazon_linux_2023
+phases:
+  install:
+    commands:
+      - devicefarm-cli use node 24
+      - devicefarm-cli use appium 3
+      - cd "$DEVICEFARM_TEST_PACKAGE_PATH"
+      - tar -xzf macuxi.tgz
+  pre_test:
+    commands:
+      - |-
+        appium --address 127.0.0.1 --port 4723 --log-level error >/dev/null 2>&1 &
+        for i in {1..30}; do
+          curl -fsS http://127.0.0.1:4723/status >/dev/null 2>&1 && break
+          sleep 1
+        done
+        curl -fsS http://127.0.0.1:4723/status >/dev/null
+  test:
+    commands:
+      - cd "$DEVICEFARM_TEST_PACKAGE_PATH/package"
+      - node roteiro.mjs
+artifacts:
+  - $DEVICEFARM_LOG_DIR/fdv

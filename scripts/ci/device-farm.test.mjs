@@ -32,6 +32,7 @@ function simular(t) {
     if (cmd === 'schedule-run') agendamentos.push(args);
     if (cmd === 'list-artifacts') return { artifacts: [
       args.at(-1) === 'FILE' ? { type: 'VIDEO', extension: 'mp4' } : { type: 'SCREENSHOT', extension: 'png', name: '../arquivo' },
+      ...(args.at(-1) === 'FILE' ? [{ type: 'CUSTOMER_ARTIFACT', extension: 'zip', name: '../privado' }] : []),
       { type: 'DEVICE_LOG', extension: 'txt' }, { type: 'SCREENSHOT', extension: '../../arquivo' },
     ] };
     assert.ok(Object.hasOwn(dados, cmd), 'Operação proibida ' + cmd);
@@ -348,4 +349,56 @@ test('reconfere a outra variante depois do upload para evitar exceder a capacida
   await assert.rejects(s.rodar(s.plano), /andamento/);
   assert.equal(s.envio.length, 1);
   assert.equal(s.agendamentos.length, 0);
+});
+
+test('Appium mantém o controle do titular e separa reenvio, variante e quantidade do teste aleatório', () => {
+  const e = { ...autorizado, ROTEIRO: 'appium' };
+  assert.match(parametros(e).teste, /-appium-v1$/);
+  assert.match(parametros({ ...e, APARELHOS: '2' }).teste, /-appium-v1-2x$/);
+  for (const dif of [{ OPERACAO: 'campo' }, { OPERACAO: 'saldo' }, { GITHUB_RUN_ATTEMPT: '2' },
+    { GITHUB_ACTOR_ID: '42' }, { ROTEIRO: '../outro' }, { APARELHOS: '3' }])
+    assert.throws(() => parametros({ ...e, ...dif }));
+  const ler = nome => readFileSync(new URL('../../.github/workflows/' + nome + '.yml', import.meta.url), 'utf8');
+  assert.ok(ler('device-farm').includes("roteiro: ${{ inputs.roteiro || 'aleatorio' }}"));
+  assert.ok(ler('device-farm-aws').includes('ROTEIRO: ${{ inputs.roteiro }}'));
+});
+
+for (const op of ['testar-campo', 'testar-gestao']) {
+  test('Appium em paralelo usa apenas os três uploads verificados e não duplica ' + op, async t => {
+    const s = preparar(t, { OPERACAO: op, ROTEIRO: 'appium', APARELHOS: '2' });
+    const outro = op === 'testar-campo' ? 'Gestao' : 'Campo';
+    s.dados['list-runs'].runs.push({ name: outro + '-Homolog-v1.0.86-build-42-appium-v1-2x', totalJobs: 2, status: 'RUNNING' });
+    const tipos = ['ANDROID_APP', 'APPIUM_NODE_TEST_PACKAGE', 'APPIUM_NODE_TEST_SPEC'];
+    const uploads = tipos.map((type, i) => ({
+      type, arn: arn.slice(0, -1) + i, status: 'SUCCEEDED', url: 'temporaria-' + i,
+    }));
+    let n = 0;
+    Object.defineProperty(s.dados, 'create-upload', { get: () => ({ upload: uploads[n++] }) });
+    Object.defineProperty(s.dados, 'get-upload', { get: () => { throw new Error('GetUpload recusado'); } });
+    s.dados['list-uploads'] = { uploads };
+    await s.rodar(s.plano);
+    const pedido = JSON.parse(s.agendamentos[0][1]);
+    assert.equal(pedido.appArn, uploads[0].arn);
+    assert.deepEqual(pedido.test, { type: 'APPIUM_NODE', testPackageArn: uploads[1].arn, testSpecArn: uploads[2].arn });
+    assert.equal(pedido.deviceSelectionConfiguration.maxDevices, 2);
+    assert.equal(pedido.executionConfiguration.jobTimeoutMinutes, 5);
+    s.dados['list-runs'].runs.push({ name: pedido.name, arn: run, status: 'COMPLETED' });
+    await s.rodar(s.plano);
+    assert.equal(n, 3);
+    assert.equal(s.agendamentos.length, 1);
+  });
+}
+
+test('Appium recusa a especificação quando a AWS devolve outro tipo, sem agendar', async t => {
+  const s = preparar(t, { ROTEIRO: 'appium' });
+  await assert.rejects(s.rodar(s.plano), /divergente/);
+  assert.equal(s.agendamentos.length, 0);
+});
+
+test('somente a execução Appium inclui o ZIP do teste sem abrir o arquivo ou usar seu nome externo', async t => {
+  const s = simular(t);
+  s.dados['list-runs'].runs[0].type = 'APPIUM_NODE';
+  await s.rodar({ run });
+  assert.deepEqual(s.envio.map(a => a[1]), ['1.png', '2.mp4', 'appium-1.zip'].map(n => join(s.dir, 'evidencias-fdv', n)));
+  assert.match(s.resumo.at(-1), /1 pacote[(]s[)] Appium/);
 });
