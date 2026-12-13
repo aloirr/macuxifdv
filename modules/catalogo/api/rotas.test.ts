@@ -1190,5 +1190,77 @@ describe('Regressão A-2C-01 e A-2C-05: cache em vitrine/hierarquia/filtros e oc
     expect(depois.corpo.items).toEqual([]);
     expect(descartes).toEqual([TENANT_A]);
   });
+
+  it('A-2C-05 (RN-CAT-01): GET /produtos oculta produto recém-inativado recarregando o retrato após aposGravar', async () => {
+    const inativados = new Set<string>();
+    const descartes: string[] = [];
+    let retratoDescartado = false;
+    const fabrica: DependenciasRotas['repositorio'] = (ctx, db, tx) => {
+      const base = memoria.fabrica(ctx, db, tx);
+      return {
+        ...base,
+        async produtosEmCache() {
+          const lista = await base.produtos();
+          return retratoDescartado ? lista.filter((p) => !inativados.has(p.id)) : lista;
+        },
+        async ativosNoCore(ids) {
+          return new Set(ids.filter((id) => !inativados.has(id)));
+        },
+      };
+    };
+    const { rota } = montar({
+      repositorio: fabrica,
+      aposGravar: (t) => {
+        descartes.push(t);
+        retratoDescartado = true;
+      },
+    });
+    const antes = await chamar<PaginaVitrine>(rota('GET', 'produtos'), usuario('vendedor'), { query: { customer_id: CLIENTE_VAREJO, limit: '2', offset: '0' } });
+    expect(antes.status).toBe(200);
+    expect(antes.corpo.items).toHaveLength(2);
+    const alvoId = antes.corpo.items[0]!.id;
+
+    inativados.add(alvoId);
+    const depois = await chamar<PaginaVitrine>(rota('GET', 'produtos'), usuario('vendedor'), { query: { customer_id: CLIENTE_VAREJO, limit: '2', offset: '0' } });
+    expect(depois.status).toBe(200);
+    expect(depois.corpo.items.map((i) => i.id)).not.toContain(alvoId);
+    expect(depois.corpo.items).toHaveLength(2);
+    expect(depois.corpo.total).toBe(antes.corpo.total - 1);
+    expect(descartes).toEqual([TENANT_A]);
+  });
+
+  it('A-2C-05 (RN-CAT-01): GET /produtos no fallback (!recarregarSeInativo / sem aposGravar) nunca vaza produto inativo e ajusta total', async () => {
+    const inativados = new Set<string>();
+    let chamadasCache = 0;
+    const fabrica: DependenciasRotas['repositorio'] = (ctx, db, tx) => {
+      const base = memoria.fabrica(ctx, db, tx);
+      return {
+        ...base,
+        async produtosEmCache() {
+          chamadasCache++;
+          // Sem aposGravar, o retrato permanece com o produto marcado como ativo mesmo na recarga (recarregarSeInativo = false)
+          return base.produtos();
+        },
+        async ativosNoCore(ids) {
+          return new Set(ids.filter((id) => !inativados.has(id)));
+        },
+      };
+    };
+    const { rota } = montar({ repositorio: fabrica });
+    const antes = await chamar<PaginaVitrine>(rota('GET', 'produtos'), usuario('vendedor'), { query: { customer_id: CLIENTE_VAREJO, limit: '3', offset: '0' } });
+    expect(antes.status).toBe(200);
+    expect(antes.corpo.items).toHaveLength(3);
+    const alvoId = antes.corpo.items[0]!.id;
+
+    inativados.add(alvoId);
+    chamadasCache = 0;
+    const depois = await chamar<PaginaVitrine>(rota('GET', 'produtos'), usuario('vendedor'), { query: { customer_id: CLIENTE_VAREJO, limit: '3', offset: '0' } });
+    expect(depois.status).toBe(200);
+    expect(chamadasCache).toBe(2);
+    expect(depois.corpo.items.map((i) => i.id)).not.toContain(alvoId);
+    expect(depois.corpo.items).toHaveLength(2);
+    expect(depois.corpo.total).toBe(antes.corpo.total - 1);
+  });
 });
+
 

@@ -38,6 +38,12 @@ async function idsComPreco(db: ClienteBanco): Promise<string[]> {
   return r.rows.map((x) => x.produto_id);
 }
 
+async function lerArvore(db: ClienteBanco): Promise<{ nos: NoCatalogo[]; vinculos: VinculoProdutoNo[] }> {
+  const nos = await db.query<NoCatalogo>(`select id, pai_id, nivel, codigo, nome, ordem, ativo from catalogo.catalogo_no where deleted_at is null`);
+  const vinculos = await db.query<VinculoProdutoNo>(`select produto_id, no_id from catalogo.produto_no where deleted_at is null`);
+  return { nos: nos.rows, vinculos: vinculos.rows };
+}
+
 async function cadastroDoCore(tx: TransacaoTenant, ids: readonly string[]): Promise<ProdutoCatalogo[]> {
   const saida: ProdutoCatalogo[] = [];
   for (let i = 0; i < ids.length; i += LOTE_CONSULTA) {
@@ -467,13 +473,10 @@ export function criarRepositorioPostgres(opcoes: { marcas?: ResolvedorMarcas } =
       return ativos;
     },
     async arvoreCatalogo() {
-      const nos = await db.query<NoCatalogo>(`select id, pai_id, nivel, codigo, nome, ordem, ativo from catalogo.catalogo_no where deleted_at is null`);
-      const vinculos = await db.query<VinculoProdutoNo>(`select produto_id, no_id from catalogo.produto_no where deleted_at is null`);
-      return { nos: nos.rows, vinculos: vinculos.rows };
+      return lerArvore(db);
     },
     async dadosExportacao() {
-      const nos = await db.query<NoCatalogo>(`select id, pai_id, nivel, codigo, nome, ordem, ativo from catalogo.catalogo_no where deleted_at is null`);
-      const vinculos = await db.query<VinculoProdutoNo>(`select produto_id, no_id from catalogo.produto_no where deleted_at is null`);
+      const { nos, vinculos } = await lerArvore(db);
       const rel = await db.query<{ produto_id: string; relacionado_id: string }>(
         `select produto_id, relacionado_id from catalogo.produto_relacao where tipo = 'complementar' and ativo and deleted_at is null order by produto_id, ordem, id`,
       );
@@ -486,7 +489,7 @@ export function criarRepositorioPostgres(opcoes: { marcas?: ResolvedorMarcas } =
         }
         lista.push(r.relacionado_id);
       }
-      return { nos: nos.rows, vinculos: vinculos.rows, ofereceJunto };
+      return { nos, vinculos, ofereceJunto };
     },
     async extrasFicha(produtoId) {
       const rel = await db.query<{ relacionado_id: string }>(

@@ -405,12 +405,18 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
             const item = porId.get(id);
             return item ? [item] : [];
           });
-          if (daPagina.length > 0) {
-            const checado = await filtrarAtivosNoCore(ctx, dep, repo, daPagina);
-            if (checado.inativou && recarregarSeInativo) return montarPagina(false);
+          let paginaProdutos: readonly ProdutoCatalogo[] = daPagina;
+          let totalPagina = pag.total;
+          if (paginaProdutos.length > 0) {
+            const checado = await filtrarAtivosNoCore(ctx, dep, repo, paginaProdutos);
+            if (checado.inativou) {
+              if (recarregarSeInativo) return montarPagina(false);
+              totalPagina = Math.max(0, totalPagina - (paginaProdutos.length - checado.lista.length));
+              paginaProdutos = checado.lista;
+            }
           }
-          const contextoPagina = await contextoVitrine(ctx, repo, p, clienteId, daPagina);
-          return { items: daPagina.map((prod) => itemDaVitrine(prod, contextoPagina)), total: pag.total, next_offset: pag.next_offset };
+          const contextoPagina = await contextoVitrine(ctx, repo, p, clienteId, paginaProdutos);
+          return { items: paginaProdutos.map((prod) => itemDaVitrine(prod, contextoPagina)), total: totalPagina, next_offset: pag.next_offset };
         };
         return montarPagina(true);
       });

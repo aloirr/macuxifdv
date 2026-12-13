@@ -16,11 +16,15 @@ import { CatalogoNoPayload, ClientePayload, EVENTO_ERP_CLIENTE_ATUALIZADO, Estoq
 import { codigoCompacto, codigoDesambiguadoNo, decidirColisaoEscalonada, parametrosDoTenant, planejarCadastroCatalogoDoErp, marcasDesconhecidasDaLinha, resolverReferenciasDoErp, planejarEscalonadaDoErp, planejarEstoqueDoErp, planejarNoDoErp, planejarPrecoDoErp, planejarProdutoNoDoErp, planejarVinculoTabelaDoErp, type EventoErpBase, type MarcaDoCadastro, type SegmentoArvoreCatalogo } from '../domain';
 import { esquecerRetratoCatalogo } from './repositorio-postgres';
 
-/** A-2C-05: invalida o retrato do catálogo em memória do tenant quando chegam mutações do ERP no mesmo processo. */
+/** A-2C-05: invalida o retrato do catálogo em memória do tenant quando chegam mutações do ERP no mesmo processo (agora e após commit). */
 function invalidarRetratoDoTenant(ctx: ContextoConsumo): void {
-  const c = ctx as unknown as { tenantId?: string; envelope?: { tenant_id?: string } };
+  const c = ctx as unknown as { tenantId?: string; envelope?: { tenant_id?: string }; aposConfirmar?: ContextoConsumo['aposConfirmar'] };
   const tenantId = c.tenantId ?? c.envelope?.tenant_id;
-  if (tenantId) esquecerRetratoCatalogo(tenantId);
+  if (!tenantId) return;
+  esquecerRetratoCatalogo(tenantId);
+  c.aposConfirmar?.(async () => {
+    esquecerRetratoCatalogo(tenantId);
+  });
 }
 
 export class ReferenciaAusenteErp extends Error {
