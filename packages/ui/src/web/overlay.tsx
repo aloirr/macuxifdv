@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type SyntheticEvent } from 'react';
 import { Abas, type ItemAba } from './abas';
 import { IconAlert, IconX } from './icons';
-import { acaoAoFechar, CAMPO_HABILITADO, focoInicialDaJanela, larguraDaJanela, TEXTOS_JANELA, type TamanhoDaJanela } from './janela-cadastro';
+import { acaoAoFechar, CAMPO_HABILITADO, CLASSE_VEU_JANELA, focoInicialDaJanela, larguraDaJanela, TEXTOS_JANELA, type TamanhoDaJanela } from './janela-cadastro';
 import { campoVazio, ESPERA_VALIDACAO_MS, lerCamposDaGaveta, mostraAvisoObrigatorio, TEXTO_AVISO_OBRIGATORIO, validacaoMudou } from './obrigatorios';
 import { bordaDoAviso, classesDaPilhaDeAvisos, RESPIRO_ACIMA_DO_RODAPE } from './rodape-fixo';
 import { Button, cx, FOCO_VISIVEL, Notice, type NoticeTone } from './ui';
@@ -109,11 +109,13 @@ const MAX_LARGURA: Record<LarguraDoDialog, string> = {
 
 /**
  * Classes da caixa do popup; até 640 px é folha na largura toda. A janela de cadastro, até 640 px, é tela
- * cheia (sem cantos nem sombra; `dvh` para o rodapé ficar à vista com o teclado do celular aberto).
+ * cheia abaixo do topo fixo do FDV (`CabecalhoBko`, `h-16` = `64 px`, preservando 100% do cabeçalho Azul noite,
+ * dos botões de `44 px` e da área de proteção da logo; sem cantos nem sombra; `h-dvh max-h-full` mantém o rodapé
+ * à vista com o teclado do celular aberto sem ultrapassar o véu que inicia em `top-16`).
  */
 export function classesDoDialog(largura: LarguraDoDialog = 'padrao'): string {
   if (largura === 'janela-media' || largura === 'janela-grande')
-    return `flex h-dvh w-full flex-col overflow-hidden rounded-none bg-surface shadow-none outline-none ${MAX_LARGURA[largura]} min-[641px]:h-auto min-[641px]:max-h-[calc(100dvh-4rem)] min-[641px]:rounded-2xl min-[641px]:shadow-xl`;
+    return `flex h-dvh max-h-full w-full flex-col overflow-hidden rounded-none bg-surface shadow-none outline-none ${MAX_LARGURA[largura]} min-[641px]:h-auto min-[641px]:max-h-[calc(100dvh-64px-4rem)] min-[641px]:rounded-2xl min-[641px]:shadow-xl`;
   return `flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-surface shadow-xl outline-none ${MAX_LARGURA[largura]} sm:rounded-2xl`;
 }
 
@@ -551,7 +553,7 @@ export function JanelaCadastro<T extends string = string>({
   }, [open, confirmando]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-ink/45 min-[641px]:items-center min-[641px]:p-8">
+    <div data-veu-janela="" className={CLASSE_VEU_JANELA}>
       <div
         ref={ref}
         role="dialog"
@@ -579,17 +581,17 @@ export function JanelaCadastro<T extends string = string>({
         </div>
         <div
           data-rodape
-          className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-6 py-3.5 max-[641px]:px-4 max-[641px]:pt-3 max-[641px]:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+          className="flex shrink-0 flex-wrap items-center justify-start gap-x-3 gap-y-2 border-t border-line bg-surface px-6 py-3.5 max-[641px]:px-4 max-[641px]:pt-3 max-[641px]:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
         >
-          {/* Salvar à esquerda e Cancelar ao lado (F12); até 640 px, os dois dividem a linha. */}
-          <div data-botoes-rodape className="flex min-w-0 flex-wrap items-center gap-2 max-[641px]:w-full">
+          {/* Salvar à esquerda e Cancelar logo ao lado (F12; paridade 1:1 com o ERP — sem esticar 50/50 em <= 640 px). */}
+          <div data-botoes-rodape className="flex min-w-0 flex-wrap items-center justify-start gap-2">
             {!somenteLeitura && (
-              <Button variant="primary" data-salvar disabled={salvando || salvarDesligado} onClick={aoSalvar} data-testid={acaoSalvar?.testId ?? `${testId}.salvar`} className="min-w-[112px] max-[641px]:h-11 max-[641px]:flex-1">
+              <Button variant="primary" data-salvar disabled={salvando || salvarDesligado} onClick={aoSalvar} data-testid={acaoSalvar?.testId ?? `${testId}.salvar`} className="min-w-[112px] max-[641px]:h-11">
                 {salvando ? (acaoSalvar?.executando ?? TEXTOS_JANELA.salvando) : (acaoSalvar?.rotulo ?? TEXTOS_JANELA.salvar)}
               </Button>
             )}
             {complementoRodape}
-            <Button data-salvar="false" disabled={salvando} onClick={pedirFechar} data-testid={`${testId}.cancelar`} className="min-w-[112px] max-[641px]:h-11 max-[641px]:flex-1">
+            <Button data-salvar="false" disabled={salvando} onClick={pedirFechar} data-testid={`${testId}.cancelar`} className="min-w-[112px] max-[641px]:h-11">
               {somenteLeitura ? TEXTOS_JANELA.fechar : TEXTOS_JANELA.cancelar}
             </Button>
           </div>

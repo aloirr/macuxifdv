@@ -4,6 +4,20 @@
  */
 import type { CaixaDoFoco, LarguraDoDialog } from './overlay';
 
+/**
+ * Altura real do topo fixo do FDV (`CabecalhoBko`, `h-16` = `64 px`), preservada acima da `JanelaCadastro`
+ * (mantendo 100% do cabeçalho Azul noite, dos botões de `44 px` e da área de proteção da logo; ACH-3B-05).
+ */
+export const ALTURA_TOPO_JANELA_PX = 64;
+
+/**
+ * Véu da `JanelaCadastro`: inicia abaixo do topo fixo do FDV (`CabecalhoBko`, `h-16` = `64 px`, usando `top-16` e
+ * jamais `inset-0`), preservando 100% do cabeçalho Azul noite, dos botões de `44 px` e da área de proteção da logo
+ * em `<= 640 px` e sem escurecer o topo no desktop.
+ */
+export const CLASSE_VEU_JANELA =
+  'fixed inset-x-0 top-16 bottom-0 z-50 flex items-stretch justify-center bg-surface min-[641px]:items-center min-[641px]:bg-ink/45 min-[641px]:p-8';
+
 /** `media` = 640 px (uma coluna, pares curtos lado a lado); `grande` = 960 px (abas ou lista dentro, campos em 2 colunas). */
 export type TamanhoDaJanela = 'media' | 'grande';
 

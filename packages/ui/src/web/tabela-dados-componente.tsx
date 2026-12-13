@@ -27,7 +27,7 @@ import {
   type OrdemDaTabela,
   type PrioridadeDaColuna,
 } from './tabela-dados';
-import { CLASSE_MOLDURA_TABELA, CLASSE_ZEBRA_TABELA, cx, FOCO_VISIVEL, td, tdNum, th, thNum } from './ui';
+import { CLASSE_MOLDURA_TABELA, CLASSE_ROLAGEM_TABELA, CLASSE_ZEBRA_TABELA, cx, FOCO_VISIVEL, td, tdNum, th, thNum } from './ui';
 
 export interface ColunaDaTabela<T> {
   id: string;
@@ -149,7 +149,7 @@ export function TabelaDados<T>({
     );
   }
   return (
-    <div className="@container/tabela w-full min-w-0">
+    <div className="@container/tabela w-full min-w-0 max-w-full">
       {ocultasOrdenaveis.length > 0 && (
         <div role="group" aria-labelledby={rotuloOrdemId} className={cx('flex flex-wrap items-center gap-x-2', classeOcultaOrdem(maiorPrioridadeOculta))}>
           <span id={rotuloOrdemId} className="text-[13px] font-semibold text-ink-2">
@@ -162,7 +162,7 @@ export function TabelaDados<T>({
           ))}
         </div>
       )}
-      <div className={cx('overflow-x-auto rounded-[10px]', CLASSE_ZEBRA_TABELA, comMoldura && CLASSE_MOLDURA_TABELA)}>
+      <div className={cx(CLASSE_ROLAGEM_TABELA, comMoldura ? CLASSE_MOLDURA_TABELA : 'rounded-[10px]', CLASSE_ZEBRA_TABELA)}>
         <table className="w-full table-auto border-collapse text-[13px]" data-testid={testId}>
           <caption className="sr-only">{rotulo}</caption>
           <thead>

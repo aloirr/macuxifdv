@@ -100,7 +100,7 @@ export function ListaCadastro<T>({ titulo, subtitulo, topo, busca, filtros, tabe
   // T-0223: abre pela coluna Nome/Descrição (A→Z) e o título dela troca a ordem.
   const colunas = colunasDaListaCadastro<T, ColunaDaTabela<T>>(tabela.colunas);
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-5" data-testid={testId}>
+    <div className="flex min-w-0 max-w-full flex-1 flex-col gap-5" data-testid={testId}>
       <PageHeader title={titulo} subtitle={subtitulo} />
       {topo}
       {(busca || filtros) && (
