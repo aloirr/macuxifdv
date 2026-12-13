@@ -10,7 +10,8 @@
  * v1.0.28 (pré-cadastro, docs/design/telas/campo-cliente-pre-cadastro.md §3):
  * - `mascara` ('documento' | 'cep' | 'telefone'): pontuação ao digitar e teclado numérico (`../comum/campo-mascara.ts`); `aoMudar`
  *   recebe o texto formatado (o módulo guarda `somenteDigitos`).
- * - `opcional`: "Complemento (opcional)" no rótulo; obrigatório não leva marca.
+ * - `opcional`: "Complemento (opcional)" no rótulo.
+ * - `obrigatorio`: fundo `#FFF8EB`, borda `#A47838` (1,5 dp) e asterisco `*` em `danger` (Manual da Marca §3, ACH-3B-15).
  * - `falta`: a marca do formulário do Campo (T-0166: borda `danger` de 2 dp + `TextoDaFalta`); use com `faltaVisivel`.
  */
 import type { Ref } from 'react';
@@ -39,11 +40,18 @@ export const ESTILO_CAMPO = StyleSheet.create({
     color: colors.ink,
     backgroundColor: colors.surface,
   },
+  /** Destaque oficial de campo obrigatório (Manual da Marca §3, ACH-3B-15). */
+  entradaObrigatoria: {
+    backgroundColor: colors.campoObrigatorioBg,
+    borderColor: colors.campoObrigatorioBorda,
+    borderWidth: 1.5,
+  },
   entradaComErro: { borderColor: colors.danger },
   /** A mesma marca do `bordaDaFalta` (T-0166), tipada para o TextInput. */
   entradaComFalta: { borderColor: MARCA_DA_FALTA.cor, borderWidth: MARCA_DA_FALTA.larguraBorda },
   erro: { ...fonte.body, fontSize: 12, color: colors.danger },
   opcional: { ...fonte.body, color: colors.ink3 },
+  obrigatorio: { ...fonte.bold, color: colors.danger },
   /** `CampoLeitura`: a mesma caixa, no fundo `ground` e com a borda fraca (`line`), sem cursor (ADR 0072). */
   leitura: { justifyContent: 'center', backgroundColor: colors.ground, borderColor: colors.line },
   valorLeitura: { ...fonte.body, fontSize: 16, color: colors.ink },
@@ -82,17 +90,22 @@ export function RotuloCampo({
   nativeID,
   numberOfLines,
   opcional,
+  obrigatorio,
 }: {
   children: string;
   nativeID?: string;
   numberOfLines?: number;
   /** Campo que a empresa deixou opcional: " (opcional)" em `ink3`. */
   opcional?: boolean;
+  /** Campo obrigatório: exibe `*` em `colors.danger` (Manual da Marca §3, ACH-3B-15). */
+  obrigatorio?: boolean;
 }) {
+  const mostrarObrigatorio = Boolean(obrigatorio) && !opcional;
   return (
     <Text style={ESTILO_CAMPO.rotulo} nativeID={nativeID} numberOfLines={numberOfLines} accessibilityLabel={leituraDoRotulo(children, opcional)}>
       {children}
       {opcional ? <Text style={ESTILO_CAMPO.opcional}>{` ${SUFIXO_OPCIONAL}`}</Text> : null}
+      {mostrarObrigatorio ? <Text style={ESTILO_CAMPO.obrigatorio}>*</Text> : null}
     </Text>
   );
 }
@@ -107,18 +120,23 @@ export type CampoTextoProps = Omit<TextInputProps, 'value' | 'onChangeText' | 's
   inputRef?: Ref<TextInput>;
   /** Pontuação ao digitar e teclado numérico; `aoMudar` recebe o texto já formatado. */
   mascara?: MascaraCampo;
-  /** " (opcional)" no rótulo. Obrigatório não leva marca. */
+  /** " (opcional)" no rótulo. */
   opcional?: boolean;
+  /** Campo obrigatório: aplica fundo `#FFF8EB`, borda `#A47838` e `*` vermelho no rótulo (ACH-3B-15). */
+  obrigatorio?: boolean;
   /** Falta já visível (`faltaVisivel`): borda `danger` de 2 dp e o texto embaixo, com ícone (padrão do formulário, T-0166). */
   falta?: string | null;
 };
 
-export function CampoTexto({ rotulo, valor, aoMudar, erro, inputRef, mascara, opcional, falta, ...resto }: CampoTextoProps) {
+export function CampoTexto({ rotulo, valor, aoMudar, erro, inputRef, mascara, opcional, obrigatorio, falta, ...resto }: CampoTextoProps) {
   const teclado = mascara ? propsDeTecladoDaMascara(mascara) : null;
   const leitura = [leituraDoRotulo(rotulo, opcional), falta?.trim() ?? ''].filter(Boolean).join(', ');
+  const destacarObrigatorio = Boolean(obrigatorio) && !opcional;
   return (
     <View style={ESTILO_CAMPO.caixa}>
-      <RotuloCampo opcional={opcional}>{rotulo}</RotuloCampo>
+      <RotuloCampo opcional={opcional} obrigatorio={destacarObrigatorio}>
+        {rotulo}
+      </RotuloCampo>
       <TextInput
         autoCorrect={false}
         placeholderTextColor={colors.ink3}
@@ -128,7 +146,12 @@ export function CampoTexto({ rotulo, valor, aoMudar, erro, inputRef, mascara, op
         value={mascara ? aplicarMascara(mascara, valor) : valor}
         onChangeText={mascara ? (texto) => aoMudar(aplicarMascara(mascara, texto)) : aoMudar}
         accessibilityLabel={leitura}
-        style={[ESTILO_CAMPO.entrada, erro ? ESTILO_CAMPO.entradaComErro : null, falta ? ESTILO_CAMPO.entradaComFalta : null]}
+        style={[
+          ESTILO_CAMPO.entrada,
+          destacarObrigatorio ? ESTILO_CAMPO.entradaObrigatoria : null,
+          erro ? ESTILO_CAMPO.entradaComErro : null,
+          falta ? ESTILO_CAMPO.entradaComFalta : null,
+        ]}
       />
       {typeof erro === 'string' && erro ? <Text style={ESTILO_CAMPO.erro}>{erro}</Text> : null}
       <TextoDaFalta texto={falta} />

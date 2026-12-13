@@ -80,7 +80,7 @@ export function indiceDaTecla(tecla: string, atual: number, desligadas: Readonly
 // T-0213, F9 A: o indicador é desenhado dentro da aba (sombra interna de 3 px). A borda com -mb-px era cortada pelo
 // overflow-x da lista e a ativa aparecia com 1 px a menos.
 const ABA_BASE =
-  'relative inline-flex min-h-[44px] shrink-0 items-center justify-center bg-transparent px-4 text-[15px] whitespace-nowrap transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:shadow-none disabled:text-disabled';
+  'relative inline-flex min-h-[44px] shrink-0 items-center justify-center bg-transparent px-4 text-[15px] max-[641px]:px-2.5 max-[641px]:text-[13px] whitespace-nowrap transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:shadow-none disabled:text-disabled';
 const ABA_ATIVA = 'shadow-[inset_0_-3px_0_var(--color-accent)] font-semibold text-accent-ink';
 const ABA_INATIVA = 'font-medium text-ink-2 hover:shadow-[inset_0_-3px_0_var(--color-line)] hover:text-ink';
 

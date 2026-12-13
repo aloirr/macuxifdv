@@ -141,6 +141,7 @@ describe('Abas: árvore', () => {
     for (const c of [ativa, inativa]) {
       expect(c).toContain('min-h-[44px]');
       expect(c).toContain('px-4 text-[15px]');
+      expect(c).toContain('max-[641px]:px-2.5 max-[641px]:text-[13px]');
       expect(c).not.toContain('-mb-px');
       expect(c).not.toContain('border-b-2');
       expect(c).toContain('focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent');

@@ -484,18 +484,22 @@ export function CampoBusca({
 export function RotuloSecao({
   texto,
   acao,
+  obrigatorio,
   testID,
 }: {
   /** Mostrado em maiúsculas ("Entrega", "Observações"). */
   texto: string;
   /** Link à direita (ex.: "Trocar"). */
   acao?: { rotulo: string; onPress: () => void; rotuloAcessivel?: string; testID?: string };
+  /** Campo/seção obrigatória: exibe `*` em `colors.danger` (Manual da Marca §3, ACH-3B-15). */
+  obrigatorio?: boolean;
   testID?: string;
 }) {
   return (
     <View style={s.rotuloLinha} testID={testID}>
       <Text style={s.rotulo} accessibilityRole="header" numberOfLines={1}>
         {texto}
+        {obrigatorio ? <Text style={s.rotuloObrigatorio}>*</Text> : null}
       </Text>
       {acao ? (
         <Pressable
@@ -653,6 +657,7 @@ const s = StyleSheet.create({
   // .lbl (+ link "Trocar")
   rotuloLinha: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 20 },
   rotulo: { ...t.rotulo, flexShrink: 1 },
+  rotuloObrigatorio: { ...fonte.bold, color: colors.danger },
   rotuloAcao: { minHeight: 24, justifyContent: 'center' },
   rotuloAcaoTexto: { ...fonte.semibold, fontSize: 14, color: colors.accentInk },
   // .chip (medida)
