@@ -244,7 +244,9 @@ describe('Frente D: Tela Única Banco de Dados (/config › Banco de Dados)', ()
     expect(html).toContain('font-mono');
     expect(html).toContain('truncate');
     expect(html).toContain('whitespace-nowrap');
-    expect(html).toContain('macuxi-backup.timer · 05/12 às 02:15');
+    expect(html).toContain('Automático diário · 05/12 às 02:15');
+    expect(html).not.toContain('macuxi-backup.timer');
+    expect(html).toContain('id="bd-tabelas-wrap"');
 
     // Tabelas de monitoramento preservadas
     expect(html).toContain('Maiores tabelas / schemas');
@@ -294,6 +296,25 @@ describe('Frente D: Tela Única Banco de Dados (/config › Banco de Dados)', ()
     const rodapeSemReverter = htmlSemReverter.slice(htmlSemReverter.indexOf('data-testid="rodape-fixo"'));
     expect(rodapeSemReverter).not.toContain('banco.btn.reverter');
     expect([...rodapeSemReverter.matchAll(/<button\b[^>]*>/g)]).toHaveLength(2);
+
+    // RD-3C-01: quando tls_ativo=false, "Sem TLS" aparece uma única vez (só no selo, nunca duplicado no texto) e sem macuxi-backup.timer
+    const htmlSemTls = renderToStaticMarkup(
+      <QueryClientProvider client={qc}>
+        <ConteudoBancoDados
+          consulta={{
+            data: { ...STATUS_OK, servidor: { ...STATUS_OK.servidor, tls_ativo: false } },
+            isPending: false,
+            isFetching: false,
+            isError: false,
+            error: null,
+            refetch: async () => undefined,
+          }}
+        />
+      </QueryClientProvider>,
+    );
+    expect([...htmlSemTls.matchAll(/Sem TLS/g)]).toHaveLength(1);
+    expect(htmlSemTls).not.toContain('macuxi-backup.timer');
+    expect(htmlSemTls).not.toContain('minWidth:560');
 
     // Enquanto refetch() executa, exibe Atualizando… e desabilita o botão
     const htmlBuscando = renderToStaticMarkup(

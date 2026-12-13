@@ -627,7 +627,7 @@ export function ConteudoPrimeiraConfiguracao({
                   rows={3}
                   autoComplete="off"
                   spellCheck={false}
-                  placeholder="Cole o certificado CA (opcional)"
+                  placeholder="Cole o certificado CA"
                   value={formBanco.ca_pem}
                   onChange={(e) => atualizarCampoBanco('ca_pem', e.target.value)}
                   className={cx(CLASSE_CAMPO, 'min-h-[68px] resize-y py-1.5 font-mono text-[12px]')}

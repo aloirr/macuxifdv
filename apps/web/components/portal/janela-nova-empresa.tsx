@@ -147,7 +147,7 @@ export function MolduraPopupNovaEmpresa({
         </div>
         <div
           data-rodape
-          className="relative z-10 flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-line bg-surface px-6 py-3.5 max-[641px]:px-4 max-[641px]:pt-3 max-[641px]:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+          className="relative z-10 flex shrink-0 flex-wrap items-center justify-start gap-2 border-t border-line bg-surface px-6 py-3.5 max-[641px]:px-4 max-[641px]:pt-3 max-[641px]:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
         >
           {rodape(pedirFechar)}
         </div>

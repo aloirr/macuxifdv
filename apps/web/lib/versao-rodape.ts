@@ -17,6 +17,16 @@ export function versaoInicialDoRodape(): string | undefined {
   return normalizarVersaoRodape(process.env.NEXT_PUBLIC_VERSAO) ?? undefined;
 }
 
+/**
+ * ACH-3B-11: não rebaixa a versão válida do build (`NEXT_PUBLIC_VERSAO`) para o fallback de dev `0.1.0`
+ * devolvido por `/api-proxy/saude` quando `MACUXI_VERSAO` não está definida na API.
+ */
+export function escolherVersaoRodape(viva: string | null, inicial: string | undefined): string | null {
+  if (viva && viva !== '0.1.0') return viva;
+  if (inicial && inicial !== '0.1.0') return inicial;
+  return viva ?? inicial ?? null;
+}
+
 let versaoVivaCache: string | null | undefined;
 let consultaEmAndamento: Promise<string | null> | null = null;
 
@@ -25,11 +35,12 @@ export function consultarVersaoViva(): Promise<string | null> {
   if (versaoVivaCache !== undefined) return Promise.resolve(versaoVivaCache);
   if (consultaEmAndamento) return consultaEmAndamento;
   if (typeof window === 'undefined' || typeof fetch !== 'function') return Promise.resolve(null);
+  const inicial = versaoInicialDoRodape();
   consultaEmAndamento = fetch('/api-proxy/saude', { cache: 'no-store' })
     .then(async (res) => {
       if (!res.ok) return null;
       const corpo = (await res.json()) as { versao?: unknown };
-      const v = normalizarVersaoRodape(corpo?.versao);
+      const v = escolherVersaoRodape(normalizarVersaoRodape(corpo?.versao), inicial);
       if (v) versaoVivaCache = v;
       return v;
     })
