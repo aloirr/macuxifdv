@@ -12,7 +12,7 @@ on:
       roteiro:
         description: Roteiro para testar-* (use aleatorio nas consultas)
         type: choice
-        options: [aleatorio, appium]
+        options: [aleatorio, appium, appium-isolado]
         default: aleatorio
       aparelhos:
         description: "Android físicos por app para testar-* (demais operações usam 1)"
@@ -24,7 +24,7 @@ on:
         type: string
         required: true
       build:
-        description: Para envio ou teste, ID do android-build de homologação
+        description: ID do android-build de homologação (vazio no appium-isolado)
         type: string
       versao:
         description: Para envio ou teste, versão X.Y.Z

@@ -37,7 +37,7 @@ jobs:
       group: ${{ startsWith(inputs.operacao, 'testar-') && format('fdv-device-farm-{0}', inputs.operacao) || github.run_id }}
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: ${{ inputs.roteiro == 'appium-isolado' && 90 || 12 }}
     permissions:
       contents: read
       actions: read
@@ -74,6 +74,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/device-farm.mjs conferir
+      - name: Compilar e testar a homologação local antes de acessar a AWS
+        if: inputs.roteiro == 'appium-isolado'
+        run: bash scripts/ci/device-farm/preparar-isolado.sh
       - name: Obter sessão de 15 minutos para o Device Farm
         uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
         with:

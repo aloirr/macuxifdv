@@ -243,12 +243,11 @@ export async function dirigir(d, config, gravar, relatorio) {
   }
 }
 
-async function iniciar(e) {
+export async function iniciar(e, consulta = saude()) {
   const { pacote, variante } = JSON.parse(readFileSync(new URL('app.json', import.meta.url), 'utf8'));
   const dir = join(e.DEVICEFARM_LOG_DIR, 'fdv');
   mkdirSync(dir, { recursive: true });
   const relatorio = { variante, etapas: [], resultado: 'falhou' };
-  const consulta = saude();
   const gravar = (nome, dados) => {
     writeFileSync(join(dir, nome), dados, { mode: 0o600 });
     if (e.DEVICEFARM_SCREENSHOT_PATH) {
