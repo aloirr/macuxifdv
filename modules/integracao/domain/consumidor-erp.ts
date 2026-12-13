@@ -308,6 +308,41 @@ function removerIndefinidos(obj: Record<string, unknown>): Record<string, unknow
 }
 
 /**
+ * 2B-01: normaliza EAN/GTIN vindo do ERP antes da validação do Hub.
+ * A SEFAZ usa o sentinela `"SEM GTIN"` (e ERPs também enviam string vazia/espaços) para itens sem código de barras;
+ * convertê-los para `null` evita rejeição do produto e falha em cascata em preços, estoque e clientes.
+ */
+function normalizarEanErp(valor: unknown): unknown {
+  if (valor === undefined) return undefined;
+  if (valor === null) return null;
+  if (typeof valor !== 'string') return valor;
+  const limpo = valor.trim();
+  if (limpo === '' || limpo.replace(/\s+/g, ' ').toUpperCase() === 'SEM GTIN') return null;
+  return limpo;
+}
+
+function resolverEanProdutoErp(ean: unknown, gtin: unknown): unknown {
+  const eanNorm = normalizarEanErp(ean);
+  if (eanNorm !== undefined && eanNorm !== null) return eanNorm;
+  const gtinNorm = normalizarEanErp(gtin);
+  if (gtinNorm !== undefined) return gtinNorm;
+  return eanNorm;
+}
+
+const REGEX_EXT_ID_PRE_CADASTRO_UUID = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?::r\d+)?$/i;
+
+/**
+ * 2B-04: extrai o `cliente_uuid` puro a partir de `cliente_uuid` ou `external_id` (`<uuid>` ou `<uuid>:rN`)
+ * retornado pelo ERP em `GET /v1/pre-cadastros/...` ou em webhooks `cadastros.pre_cadastro.decidido@v1`.
+ */
+export function extrairClienteUuidPreCadastro(valor: unknown): string | null {
+  const limpo = textoLimpo(valor);
+  if (!limpo) return null;
+  const m = REGEX_EXT_ID_PRE_CADASTRO_UUID.exec(limpo);
+  return m?.[1] ?? null;
+}
+
+/**
  * Traduz um registro retornado pela API REST do Macuxi ERP (`GET /v1/<recurso>`) para o(s) registro(s) canônico(s)
  * do pipeline único do Hub FDV (`RN-INT-29`):
  * - `deleted_at !== null` propaga inativação lógica (`ativo: false`) na mesma regra da `RN-INT-06`;
@@ -417,7 +452,7 @@ export function traduzirRegistroErpRestParaHub(
       const produtoRegistro = removerIndefinidos({
         ...base,
         sku: item.sku ?? item.codigo,
-        ean: item.ean ?? item.gtin,
+        ean: resolverEanProdutoErp(item.ean, item.gtin),
         nome: item.nome ?? item.descricao,
         marca: item.marca ?? item.marca_nome,
         marca_codigo: item.marca_codigo,
@@ -427,7 +462,7 @@ export function traduzirRegistroErpRestParaHub(
         embalagem_quantidade: item.embalagem_quantidade,
         caixa_master_unidade: item.caixa_master_unidade,
         caixa_master_quantidade: numOuNull(item.caixa_master_quantidade),
-        caixa_master_ean: item.caixa_master_ean,
+        caixa_master_ean: normalizarEanErp(item.caixa_master_ean),
         catalogo_no_external_id: item.catalogo_no_external_id ?? item.catalogo_no_id,
         arvore_catalogo: arvoreCatalogo,
         preco_venda_cents: item.preco_venda_cents,
@@ -457,7 +492,7 @@ export function traduzirRegistroErpRestParaHub(
               produto_external_id: externalId,
               unidade: uUnidade.toUpperCase(),
               fator: numOuNull(u.fator),
-              ean: u.ean,
+              ean: normalizarEanErp(u.ean),
               padrao: u.padrao === true,
             }),
           });
@@ -862,7 +897,12 @@ export function traduzirRetornoPreCadastroRestParaHub(
 
   let candidato: Record<string, unknown> | null = null;
   if (statusBruto === 'vinculado' || statusBruto === 'aprovado' || statusBruto === 'aceito') {
-    const extId = textoLimpo(respostaErp.cliente_external_id ?? respostaErp.cliente_id ?? respostaErp.external_id_erp);
+    // 2B-04: prioriza sempre `cliente_external_id` (código externo canônico do cliente no ERP) para alinhar com o
+    // delta seguinte de `/v1/clientes` e evitar duplicação; só cai em `cliente_id` (UUID) quando ausente/vazio.
+    const extId =
+      textoLimpo(respostaErp.cliente_external_id) ??
+      textoLimpo(respostaErp.external_id_erp) ??
+      textoLimpo(respostaErp.cliente_id);
     if (!extId) return null;
     candidato = removerIndefinidos({
       versao_contrato: VERSAO_CONTRATO,

@@ -190,6 +190,17 @@ describe('RN-INT-30: mapeamento de eventos da ADR 0027 §7.1 e máquina de estad
       clienteUuid: '33333333-3333-4333-8333-333333333333',
     });
 
+    // Regressão 2B-04: revisão >= 2 chega com external_id "<uuid>:r2" e deve resolver para o UUID puro
+    expect(
+      resolverAcaoWebhookErp('cadastros.pre_cadastro.decidido@v1', {
+        dados: { id: 'erp-pre-2', external_id: '33333333-3333-4333-8333-333333333333:r2' },
+      }),
+    ).toEqual({
+      tipo: 'sincronizar_pre_cadastro_retorno',
+      preCadastroId: 'erp-pre-2',
+      clienteUuid: '33333333-3333-4333-8333-333333333333',
+    });
+
     expect(resolverAcaoWebhookErp('faturamento.nota.autorizada@v1')).toEqual({
       tipo: 'sincronizar_recurso',
       recurso: 'notas-fiscais',

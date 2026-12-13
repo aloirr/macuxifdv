@@ -387,11 +387,10 @@ export function contarChavesFdvTexto(visiveis: readonly Pick<ConectorResumo, 'at
   return `${total} ${total === 1 ? 'chave' : 'chaves'} · ${ativas} ${ativas === 1 ? 'ativa' : 'ativas'}`;
 }
 
-/** Contador enxuto da barra de filtros em paridade com o ERP: ex. `"3 integrações · 2 ativas"`. */
+/** Contador enxuto da barra de filtros: ex. `"2 integrações"` / `"1 integração"`. */
 export function contarIntegracoesFdvTexto(visiveis: readonly Pick<ConectorResumo, 'ativo'>[]): string {
   const total = visiveis.length;
-  const ativas = visiveis.filter((c) => c.ativo).length;
-  return `${total} ${total === 1 ? 'integração' : 'integrações'} · ${ativas} ${ativas === 1 ? 'ativa' : 'ativas'}`;
+  return `${total} ${total === 1 ? 'integração' : 'integrações'}`;
 }
 
 type ValidacaoFormularioFdv<T> =

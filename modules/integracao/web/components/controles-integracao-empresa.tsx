@@ -105,9 +105,9 @@ function entidadesLivres(conectores: readonly ConectorResumo[], ignorarId?: stri
 /**
  * Tela `Empresa › Integração` padrão e 100% agnóstica:
  * - 4 abas padrão com sublinhado Azul Noite `#1E3350`:
- *   `API do FDV` · `API do ERP` · `Conector local` · `Compatibilidade maxPedido (Plug-and-Play)`;
+ *   `API do FDV` · `API do ERP` · `Conector local` · `Compatibilidade ERP legado`;
  * - Tabela Padrão Modelo 1 (Corporativo Denso) em `API do FDV`;
- * - Conexão agnóstica em `API do ERP` (URL HTTPS + chave/token de qualquer ERP via REST, sem botão `+ Nova integração` no rodapé);
+ * - Conexão agnóstica em `API do ERP` (URL HTTPS + chave/token de qualquer ERP via REST, sem botão `+ Novo` no rodapé);
  * - Zero badge verde decorativo, zero presets, zero vínculo com ERP específico.
  */
 export function ControlesIntegracaoEmpresa(props: ControlesIntegracaoEmpresaProps) {
@@ -472,7 +472,7 @@ function ConteudoIntegracaoEmpresa({
           data-testid="integracao.aba-compat-maxpedido"
           onClick={() => setAbaAtiva('compat_maxpedido')}
         >
-          Compatibilidade maxPedido (Plug-and-Play)
+          Compatibilidade ERP legado
         </button>
       </nav>
 
@@ -569,7 +569,7 @@ function ConteudoIntegracaoEmpresa({
               <div className="vazio-integracoes-rest" data-testid="integracao.vazio">
                 <p>
                   {todos.length === 0
-                    ? 'Nenhuma integração configurada ainda. Clique em "+ Nova integração" no rodapé para começar.'
+                    ? 'Nenhuma integração configurada ainda. Clique em "+ Novo" no rodapé para começar.'
                     : 'Nenhuma integração encontrada com este filtro.'}
                 </p>
               </div>
@@ -649,7 +649,7 @@ function ConteudoIntegracaoEmpresa({
               data-testid="integracao.nova-chave"
               onClick={() => setModalChave({ modo: 'criar', alvo: null })}
             >
-              + Nova integração
+              + Novo
             </Button>
             <Button
               variant="secondary"

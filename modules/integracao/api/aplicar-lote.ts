@@ -696,13 +696,13 @@ async function formasPagamentoDoVendedor(
   }
 }
 
-/** FDV-02 / RN-VEN-24: formas de pagamento vivas do tenant no Hub (`integracao.registro_atual`) para validar unicidade de código normalizado antes de gravar e evitar efeito cascata nos prazos filhos. */
+/** FDV-02 / 1D-03 / RN-VEN-24: formas de pagamento ativas do tenant no Hub (`integracao.registro_atual`) para validar unicidade de código normalizado antes de gravar, sem conflitar com formas inativas ausentes do Vendedor. */
 async function formasPagamentoDoHub(
   db: ClienteBanco,
   tenantId: string,
 ): Promise<FormaPagamentoExistenteHub[]> {
   const { rows } = await db.query<{ external_id: string; codigo: string | null }>(
-    "select external_id, payload->>'codigo' as codigo from integracao.registro_atual where tenant_id = $1 and entidade = 'forma_pagamento' and deleted_at is null order by aplicado_em asc, external_id asc",
+    "select external_id, payload->>'codigo' as codigo from integracao.registro_atual where tenant_id = $1 and entidade = 'forma_pagamento' and ativo and deleted_at is null order by aplicado_em asc, external_id asc",
     [tenantId],
   );
   return rows;

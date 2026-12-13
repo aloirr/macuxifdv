@@ -48,6 +48,7 @@ import {
   calcularProximoWatermarkErp,
   classificarErroHttpErp,
   externalIdPreCadastroErp,
+  extrairClienteUuidPreCadastro,
   conteudoCanonicoLote,
   montarIdempotencyKeyCancelarPedidoErp,
   montarRequisicaoEnvioPedidoErp,
@@ -1097,7 +1098,10 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
     }
 
     const item = res.json as Record<string, unknown>;
-    const clienteUuid = typeof item.cliente_uuid === 'string' ? item.cliente_uuid : entrada.clienteUuid;
+    const clienteUuid =
+      extrairClienteUuidPreCadastro(item.cliente_uuid) ??
+      extrairClienteUuidPreCadastro(item.external_id) ??
+      extrairClienteUuidPreCadastro(entrada.clienteUuid);
     if (!clienteUuid) return { status: 'erro', codigoErro: 'IDENTIFICADOR_PRE_CADASTRO_AUSENTE' };
     const retorno = traduzirRetornoPreCadastroRestParaHub(clienteUuid, item, agoraIso);
     if (!retorno) return { status: 'sem_novidade' };
