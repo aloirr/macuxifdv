@@ -1,0 +1,98 @@
+[
+  {
+    "lote": 4,
+    "app": "campo",
+    "falha": {
+      "run": 49133019945,
+      "job": 151140322729,
+      "operacao": "testar-campo",
+      "roteiro": "appium-isolado",
+      "versao": "1.0.87",
+      "aparelhos": 2,
+      "lote": 4,
+      "erro": "2026-12-13T16:22:18.9096670Z       > Could not find org.jetbrains.kotlin:kotlin-stdlib:2.2.21."
+    },
+    "reposicao": {
+      "run": 49137184332,
+      "job": 151153555487,
+      "operacao": "testar-campo",
+      "roteiro": "appium-isolado",
+      "versao": "1.0.87",
+      "aparelhos": 2,
+      "lote": 4,
+      "artefato": "sha256:1188cdb8164f031b04a4cf726102b2e9f4ab94647a7e3d4cfaddf51209db3f4f",
+      "execucaoSha256": "9c244c31f64b6a5a12f9b8c503ece21eaa85f1012470a0c730f5bb31e55d90f2"
+    },
+    "coleta": {
+      "run": 49139458946,
+      "job": 151160750374,
+      "operacao": "evidencias",
+      "artefato": "sha256:126d3e7f712bd6c552d159624d5c0bd1aed9176f46590c3a65b464d930881c46",
+      "execucaoSha256": "9c244c31f64b6a5a12f9b8c503ece21eaa85f1012470a0c730f5bb31e55d90f2"
+    }
+  },
+  {
+    "lote": 5,
+    "app": "gestao",
+    "falha": {
+      "run": 49139228385,
+      "job": 151160035203,
+      "operacao": "testar-gestao",
+      "roteiro": "appium-isolado",
+      "versao": "1.0.87",
+      "aparelhos": 2,
+      "lote": 5,
+      "erro": "2026-12-13T17:17:23.7401954Z - Plugin Repositories (could not resolve plugin artifact 'org.gradle.toolchains.foojay-resolver-convention…"
+    },
+    "reposicao": {
+      "run": 49142091215,
+      "job": 151169147486,
+      "operacao": "testar-gestao",
+      "roteiro": "appium-isolado",
+      "versao": "1.0.87",
+      "aparelhos": 2,
+      "lote": 5,
+      "artefato": "sha256:a81e001a6b99399a67dfcd3ae50d696f6edc9762791bfc7682503be177446c84",
+      "execucaoSha256": "e1db06ece01f44bd63afbf9cae7d087446c25f2f973f22e08ff283c7841ce0e7"
+    },
+    "coleta": {
+      "run": 49145188144,
+      "job": 151179099905,
+      "operacao": "evidencias",
+      "artefato": "sha256:c9253541a929544ac82a10029cfef580fb3dfabe00e00882a640ae2dd7b3f745",
+      "execucaoSha256": "e1db06ece01f44bd63afbf9cae7d087446c25f2f973f22e08ff283c7841ce0e7"
+    }
+  },
+  {
+    "lote": 9,
+    "app": "gestao",
+    "falha": {
+      "run": 49138779883,
+      "job": 151158604049,
+      "operacao": "testar-gestao",
+      "roteiro": "appium-isolado",
+      "versao": "1.0.87",
+      "aparelhos": 2,
+      "lote": 9,
+      "erro": "2026-12-13T17:16:16.3720251Z - Plugin Repositories (could not resolve plugin artifact 'org.gradle.toolchains.foojay-resolver-convention…"
+    },
+    "reposicao": {
+      "run": 49140758369,
+      "job": 151164909156,
+      "operacao": "testar-gestao",
+      "roteiro": "appium-isolado",
+      "versao": "1.0.87",
+      "aparelhos": 2,
+      "lote": 9,
+      "artefato": "sha256:4f55c5bf7c4fedea0ee533c26d52045f0152c0903b7e10fa11fa930f428ab8b0",
+      "execucaoSha256": "74abfa9fb1d952d29c53630fa43ac93e8742f09fd3e94a469defad3131f07e63"
+    },
+    "coleta": {
+      "run": 49143585731,
+      "job": 151173926906,
+      "operacao": "evidencias",
+      "artefato": "sha256:3d21ea848834495b20f21379d0fc1727741b539e8f306248bfab6e8827e6fbce",
+      "execucaoSha256": "74abfa9fb1d952d29c53630fa43ac93e8742f09fd3e94a469defad3131f07e63"
+    }
+  }
+]

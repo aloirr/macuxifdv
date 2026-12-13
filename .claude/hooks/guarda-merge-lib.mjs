@@ -24,6 +24,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, win32, posix } from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   tokenizar, comandosSimples, alvosDoComando, SO_LEITURA, COORD_SO_LEITURA, PACOTES_SO_LEITURA, DESCARTE,
 } from './guarda-bash-lib.mjs';
@@ -1180,14 +1181,150 @@ export function motivoIdentidadeMcp({ agente, origem = '', subagente = false }) 
 export function avaliarChecks(resposta) {
   if (!resposta || !Array.isArray(resposta.check_runs)) return { verde: false, detalhe: 'resposta sem check_runs' };
   const runs = resposta.check_runs;
-  if (typeof resposta.total_count !== 'number') return { verde: false, detalhe: 'resposta sem total_count' };
-  if (resposta.total_count > runs.length) return { verde: false, detalhe: `a API devolveu ${runs.length} de ${resposta.total_count} checks (lista incompleta)` };
+  if (!Number.isSafeInteger(resposta.total_count)) return { verde: false, detalhe: 'resposta sem total_count' };
+  if (resposta.total_count !== runs.length) return { verde: false, detalhe: `a API devolveu ${runs.length} de ${resposta.total_count} checks (lista incompleta)` };
   if (!runs.length) return { verde: false, detalhe: 'nenhum check no commit (o CI não rodou)' };
   const pendentes = runs.filter((r) => r?.status !== 'completed').map((r) => r?.name || '?');
   const falhos = runs.filter((r) => r?.status === 'completed' && !CONCLUSOES_VERDES.includes(String(r.conclusion))).map((r) => `${r?.name || '?'}: ${r?.conclusion}`);
   if (falhos.length) return { verde: false, detalhe: `vermelho (${falhos.slice(0, 5).join('; ')}${falhos.length > 5 ? '; ...' : ''})` };
   if (pendentes.length) return { verde: false, detalhe: `ainda rodando (${pendentes.slice(0, 5).join('; ')}${pendentes.length > 5 ? '; ...' : ''})` };
   return { verde: true, detalhe: `${runs.length} check(s) verdes` };
+}
+
+// O primeiro GET conserva o contrato anterior. Não se deduz o fim por uma página curta.
+// O prazo global da consulta vale também para a paginação e para a comprovação no main.
+function listarChecks(api, ref) {
+  const url = `repos/${REPO_OFICIAL}/commits/${ref}/check-runs?per_page=100`;
+  const primeira = api(url);
+  const total = primeira?.total_count;
+  if (!Number.isSafeInteger(total) || total < 0 || total > 10000) throw new Error('total_count de checks inválido ou fora do limite');
+  const checks = [];
+  const ids = new Set();
+  const sha = primeira.check_runs?.[0]?.head_sha;
+  for (let pagina = 1; pagina === 1 || checks.length < total; pagina++) {
+    const parte = pagina === 1 ? primeira : api(`${url}&page=${pagina}`);
+    if (parte?.total_count !== total || !Array.isArray(parte.check_runs) ||
+        parte.check_runs.length !== Math.min(100, total - checks.length)) {
+      throw new Error('lista de checks incompleta ou alterada durante a paginação');
+    }
+    for (const check of parte.check_runs) {
+      if (!Number.isSafeInteger(check?.id) || check.id < 1 || ids.has(check.id) ||
+          !SHA_COMPLETO.test(sha) || check.head_sha !== sha || (ref !== 'main' && sha !== ref)) {
+        throw new Error('identidade de check inválida, repetida ou de outro commit');
+      }
+      ids.add(check.id);
+      checks.push(check);
+    }
+  }
+  return { total_count: total, check_runs: checks };
+}
+
+// Registro histórico sob governança. Os parâmetros, a causa e o vínculo entre os dois
+// relatórios cifrados foram conferidos nos logs e nas coletas dos dois Android por lote.
+// A API de jobs não traz os inputs. Não inferir o lote pelo nome nem aceitar atestados do PR.
+// Nova ocorrência requer nova revisão nominal. O hash protege também a leitura local do JSON.
+const SHA_COLETA = '2e292baf3eb10fd210e2ee51f5ab53382a8fc2cf';
+const SHA_REGISTRO = '47d0f51c2149192de6d1164667caf68e6746b0d4bf6d636580f55a06084a4761';
+const ETAPAS_DEVICE_FARM = [
+  'Compilar e testar a homologação local antes de acessar a AWS',
+  'Obter sessão de 15 minutos para o Device Farm',
+  'Consultar franquia e executar a operação de homologação',
+  'Cifrar o relatório e as evidências',
+  'Guardar somente o pacote cifrado por um dia',
+];
+
+function etapasConferem(job, fase) {
+  const falha = fase === 'falha';
+  const numeros = falha ? [1,2,3,4,5,6,7,8,9,10,19,20,21] : [1,2,3,4,5,6,7,8,9,10,18,19,20,21];
+  if (!Array.isArray(job.steps) || job.steps.length !== numeros.length) return false;
+  return job.steps.every((etapa, i) => {
+    const n = numeros[i];
+    if (etapa?.number !== n || etapa.status !== 'completed') return false;
+    if (n >= 6 && n <= 10 && etapa.name !== ETAPAS_DEVICE_FARM[n - 6]) return false;
+    if (falha && n === 6) return etapa.conclusion === 'failure';
+    const pulada = (falha && ((n >= 7 && n <= 10) || n === 19)) || (fase === 'coleta' && n === 6);
+    return etapa.conclusion === (pulada ? 'skipped' : 'success');
+  });
+}
+
+function comprovarFase(api, checks, fase, registro) {
+  const { run, job, operacao, artefato } = registro;
+  const check = checks.get(job);
+  const nome = `homologacao (${operacao}) / conferir`;
+  const falha = fase === 'falha';
+  const conclusao = falha ? 'failure' : 'success';
+  if (check?.app?.id !== 15368 || check.name !== nome || check.status !== 'completed' ||
+      check.conclusion !== conclusao || check.head_sha !== SHA_COLETA ||
+      check.details_url !== `https://github.com/${REPO_OFICIAL}/actions/runs/${run}/job/${job}`) return false;
+
+  const base = `repos/${REPO_OFICIAL}/actions/runs/${run}`;
+  const execucao = api(base);
+  if (execucao?.id !== run || execucao.repository?.full_name !== REPO_OFICIAL ||
+      execucao.head_repository?.full_name !== REPO_OFICIAL || execucao.head_branch !== 'main' ||
+      execucao.head_sha !== SHA_COLETA || execucao.run_attempt !== 1 || execucao.event !== 'workflow_dispatch' ||
+      execucao.workflow_id !== 451612087 || execucao.path !== '.github/workflows/device-farm.yml' ||
+      !execucao.check_suite_id || execucao.check_suite_id !== check.check_suite?.id ||
+      execucao.status !== 'completed' || execucao.conclusion !== conclusao) return false;
+  const lista = api(`${base}/jobs`);
+  if (lista?.total_count !== (falha ? 2 : 1) || !Array.isArray(lista.jobs) || lista.jobs.length !== lista.total_count) return false;
+  const tarefa = lista.jobs.find((j) => j?.id === job);
+  if (tarefa?.run_id !== run || tarefa.run_attempt !== 1 || tarefa.name !== nome ||
+      tarefa.head_sha !== SHA_COLETA || tarefa.head_branch !== 'main' || tarefa.status !== 'completed' ||
+      tarefa.conclusion !== conclusao || !etapasConferem(tarefa, fase)) return false;
+  if (falha) {
+    const outra = lista.jobs.find((j) => j?.id !== job);
+    const instante = Date.parse(registro.erro.split(' ')[0]);
+    return outra?.run_id === run && outra.conclusion === 'success' && checks.get(outra.id)?.conclusion === 'success' &&
+      instante >= Date.parse(tarefa.steps[5].started_at) && instante <= Date.parse(tarefa.steps[5].completed_at) + 999;
+  }
+  const pacote = api(`${base}/artifacts`);
+  const a = pacote?.artifacts?.[0];
+  const sufixo = fase === 'coleta' ? '' : `-${operacao.slice('testar-'.length)}`;
+  return pacote?.total_count === 1 && pacote.artifacts?.length === 1 &&
+    a?.name === `device-farm-${run}-1${sufixo}` && a.digest === artefato && a.expired === false &&
+    a.workflow_run?.id === run && a.workflow_run.head_sha === SHA_COLETA;
+}
+
+function reposicaoConfere(api, checks, { app, lote, falha, reposicao, coleta }) {
+  if (![falha, reposicao].every((r) => r.operacao === `testar-${app}` && r.lote === lote &&
+      r.versao === '1.0.87' && r.roteiro === 'appium-isolado' && r.aparelhos === 2) ||
+      !/Could not find org\.jetbrains\.kotlin:kotlin-stdlib:2\.2\.21\.|could not resolve plugin artifact 'org\.gradle\.toolchains\.foojay-resolver-convention/.test(falha.erro) ||
+      coleta.operacao !== 'evidencias' || !/^[0-9a-f]{64}$/.test(reposicao.execucaoSha256) ||
+      coleta.execucaoSha256 !== reposicao.execucaoSha256) return false;
+  const terminou = (id) => Date.parse(checks.get(id)?.completed_at);
+  const iniciou = (id) => Date.parse(checks.get(id)?.started_at);
+  return terminou(falha.job) < iniciou(reposicao.job) && terminou(reposicao.job) < iniciou(coleta.job) &&
+    comprovarFase(api, checks, 'falha', falha) && comprovarFase(api, checks, 'reposicao', reposicao) &&
+    comprovarFase(api, checks, 'coleta', coleta);
+}
+
+/** Mesma consulta para Bash e MCP. Somente o main histórico admite reposições comprovadas. */
+export function consultarChecks(api, ref) {
+  const resposta = listarChecks(api, ref);
+  const normal = avaliarChecks(resposta);
+  const lista = resposta.check_runs;
+  if (ref !== 'main' || lista[0]?.head_sha !== SHA_COLETA) return normal;
+  const checks = new Map(lista.map((r) => [r.id, r]));
+  const ci = checks.get(151112541104);
+  if (ci?.name !== 'ci-ok' || ci.app?.id !== 15368 || ci.conclusion !== 'success' || ci.status !== 'completed') {
+    return { verde: false, detalhe: 'ci-ok obrigatório da coleta ausente ou sem sucesso' };
+  }
+  const dados = readFileSync(new URL('./reposicoes-device-farm.json', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  if (createHash('sha256').update(dados).digest('hex') !== SHA_REGISTRO) throw new Error('registro de reposições alterado');
+  const provas = JSON.parse(dados);
+  const ids = new Set(provas.map((p) => p.falha.job));
+  const demais = lista.filter((r) => !ids.has(r.id));
+  const resultado = avaliarChecks({ total_count: demais.length, check_runs: demais });
+  if (!resultado.verde) return resultado;
+  if (!provas.every((p) => reposicaoConfere(api, checks, p))) {
+    return { verde: false, detalhe: 'reposição do Device Farm sem comprovação integral' };
+  }
+  // Recusar mudanças de SHA, jobs novos e reexecuções durante a consulta, sem alterar o CI remoto.
+  const retrato = (runs) => runs.map((r) => [r.id, r.head_sha, r.status, r.conclusion, r.completed_at]);
+  if (JSON.stringify(retrato(lista)) !== JSON.stringify(retrato(listarChecks(api, ref).check_runs))) {
+    return { verde: false, detalhe: 'checks do main mudaram durante a comprovação' };
+  }
+  return { verde: true, detalhe: `${resultado.detalhe}, ${provas.length} falhas pré-AWS com reposição comprovada` };
 }
 
 /**
@@ -1236,8 +1373,8 @@ export function consultarPrRest(pr, { env = process.env, timeout = 15000, prazo 
       ok: true, headRefOid: head, arquivos: [...new Set(arquivos)],
       total: typeof p.changed_files === 'number' ? p.changed_files : undefined,
       estado: String(p.state || ''), mesclado: Boolean(p.merged),
-      ciPr: avaliarChecks(api(`${base}/commits/${head}/check-runs?per_page=100`)),
-      ciMain: avaliarChecks(api(`${base}/commits/main/check-runs?per_page=100`)),
+      ciPr: consultarChecks(api, head),
+      ciMain: consultarChecks(api, 'main'),
     };
   } catch (e) {
     return { ok: false, erro: String(e?.message || e) };
