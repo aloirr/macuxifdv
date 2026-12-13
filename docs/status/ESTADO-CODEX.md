@@ -1,6 +1,23 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **13/12/2026 09h00 (Manaus, UTC−4)**.
+Atualizado em **13/12/2026 12h59 (Manaus, UTC−4)**.
+
+## Auditoria 12/12/2026 — Onda 1 / Lote P2/P3 validado e pronto (`6 PRs comuns + 1A-04`)
+
+Todos os **6 PRs comuns** de correção não visual do Macuxi FDV estão validados localmente (incluindo Postgres 16 sem Docker), com **`ci-ok: pass`** e parecer **`LIBERADO`** na revisão independente:
+- **`#1448`** (`8fa8e865`, `modulo-core`): `senha-regra.ts` sem contar espaços (`2A-09`), limite FIFO de 5 sessões (`2A-07`), `login-limite` rápido em memória (`2A-08`) e omissão de `pedidos_metas` para promotor na carga inicial (`RN-PRO-01`, `1A-05`).
+- **`#1455`** (`5787a689`, `modulo-catalogo`): oculta `marca_concorrente` inativa no Equivale a local.
+- **`#1462`** R2 (`0b4864f3`, `modulo-vendedor`): preservação integral de `observacao_entrega` na fila, cópia/edição/conversão, `order_note` e PDF (217 testes).
+- **`#1464`** (`4c99a227`, `modulo-integracao`): notas fiscais, monitor BKO e importação faltante de `eventoTolerante` em `aplicar-lote.ts`.
+- **`#1467`** (`2254fb7e`, `engenheiro-software`): expurgo/retenção de outbox e integração no worker (`worker.ts`, PG16) e `senhaOperador` (`2A-09`).
+- **`#1469`** (`61a4870e`, `engenheiro-apps`): `1A-04` mantendo `googleServicesFile` relativo em `apps/mobile/app.config.ts` (desbloqueador do `#1461`).
+
+- **Bloqueio externo atual no `main` (`2e292baf`):** a execução externa `49133019945` (`homologacao (testar-campo) / conferir`) no HEAD do `main` concluiu com `failure` (Guardião bloqueia merges enquanto houver falha no HEAD do `main`). Os 6 PRs comuns seguem prontos para squash assim que o `main` ficar verde.
+- **Fila imediatamente após o destravamento do `main`:**
+  1. Mesclar `#1448`, `#1455`, `#1462`, `#1464`, `#1467` e `#1469`.
+  2. Abrir e mesclar `testes` (`T-0093` em `tests/integracao/api/portal-email-senha-t0093.test.ts:192` e `docs/testes/T-0093.md:27`) e `engenheiro-apps` (`1A-05` ativando teste `RN-PRO-01` em `apps/mobile/src/components/tela-carga.test.tsx`).
+  3. Atualizar [`#1461`](https://github.com/aloirr/macuxifdv/pull/1461) (`[GOVERNANÇA] 1A-04`, esquema v3 APK) com `origin/main` após `#1469`, re-testar, obter `LIBERADO` final e aguardar `"autorizo o merge do PR #1461 no commit <sha40>"` do Alexandre.
+- **Documentação:** `RN-CORE-32` (`2A-09` e `2A-07`) alinhada em `docs/produto/03-regras-de-negocio.md`.
 
 ## Produção atual — Macuxi FDV `v1.0.87` + APKs Campo e Gestão `v1.0.87` (13/12/2026 09h00 Manaus)
 
