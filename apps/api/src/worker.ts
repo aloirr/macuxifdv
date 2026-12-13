@@ -54,6 +54,13 @@ import { criarGeradorPacotes, criarRepositorioPacotesSql } from './sync-pacotes-
 import { criarLacoTrabalhos } from './trabalhos';
 import { expurgarRastreamento, INTERVALO_EXPURGO_MS, SQL_EXISTE_EXPURGO } from './expurgo-rastreamento';
 import { expurgarArquivos, INTERVALO_EXPURGO_ARQUIVOS_MS, SQL_EXISTE_EXPURGO_ARQUIVOS } from './expurgo-arquivos';
+import {
+  expurgarOutbox,
+  expurgarRetencaoIntegracao,
+  INTERVALO_EXPURGO_RETENCAO_MS,
+  SQL_EXISTE_EXPURGO_INTEGRACAO,
+  SQL_EXISTE_EXPURGO_OUTBOX,
+} from './expurgo-retencao';
 import { iniciarZerarEmpresa } from './empresa-zerar-worker';
 import { detectarModoServidor } from './setup/estado';
 
@@ -118,10 +125,14 @@ async function principal(): Promise<void> {
   const trabalhos = await iniciarTrabalhos();
   const expurgo = await iniciarExpurgoRastreamento();
   const expurgoArquivos = await iniciarExpurgoArquivos();
+  const expurgoOutbox = await iniciarExpurgoOutbox();
+  const expurgoIntegracao = await iniciarExpurgoIntegracao();
   const zerar = iniciarZerarEmpresa(urlWorker(cfg), log); // ADR 0068
   const encerrar = async () => {
     expurgo?.parar();
     expurgoArquivos?.parar();
+    expurgoOutbox?.parar();
+    expurgoIntegracao?.parar();
     await zerar.parar();
     if (timerMetricas) clearInterval(timerMetricas);
     await trabalhos?.parar();
@@ -364,6 +375,62 @@ async function iniciarExpurgoArquivos(): Promise<{ parar(): void } | undefined> 
       if (r.removidos > 0 || r.falhas > 0) log.info({ tipo: 'expurgo_arquivos', ...r }, 'expurgo de arquivos');
     } catch (e) {
       log.warn({ tipo: 'expurgo_arquivos', erro: mensagemSegura(e) }, 'expurgo de arquivos falhou; tenta no próximo laço');
+    } finally {
+      rodando = false;
+    }
+  };
+  void rodar();
+  const timer = setInterval(() => void rodar(), intervalo);
+  timer.unref();
+  return { parar: () => clearInterval(timer) };
+}
+
+/** 1D-07 (0011): expurgo diário de eventos já publicados e consumidos na outbox após a retenção do tenant. */
+async function iniciarExpurgoOutbox(): Promise<{ parar(): void } | undefined> {
+  const intervalo = Number(process.env.MACUXI_EXPURGO_RETENCAO_MS ?? INTERVALO_EXPURGO_RETENCAO_MS);
+  if (!(intervalo > 0)) return undefined;
+  const existe = await poolWorker.query<{ ok: boolean }>(SQL_EXISTE_EXPURGO_OUTBOX);
+  if (!existe.rows[0]?.ok) {
+    log.info({}, 'expurgo da outbox desligado: falta plataforma.expurgar_outbox no banco');
+    return undefined;
+  }
+  let rodando = false;
+  const rodar = async () => {
+    if (rodando) return;
+    rodando = true;
+    try {
+      const r = await expurgarOutbox(poolWorker, new Date());
+      if (r.evento > 0 || r.evento_consumo > 0) log.info({ tipo: 'expurgo_outbox', ...r }, 'expurgo da outbox');
+    } catch (e) {
+      log.warn({ tipo: 'expurgo_outbox', erro: mensagemSegura(e) }, 'expurgo da outbox falhou; tenta no próximo ciclo');
+    } finally {
+      rodando = false;
+    }
+  };
+  void rodar();
+  const timer = setInterval(() => void rodar(), intervalo);
+  timer.unref();
+  return { parar: () => clearInterval(timer) };
+}
+
+/** 1D-07 (0010/0124): expurgo diário da retenção da integração (staging, idempotencia_api e payloads expirados). */
+async function iniciarExpurgoIntegracao(): Promise<{ parar(): void } | undefined> {
+  const intervalo = Number(process.env.MACUXI_EXPURGO_RETENCAO_MS ?? INTERVALO_EXPURGO_RETENCAO_MS);
+  if (!(intervalo > 0)) return undefined;
+  const existe = await poolWorker.query<{ ok: boolean }>(SQL_EXISTE_EXPURGO_INTEGRACAO);
+  if (!existe.rows[0]?.ok) {
+    log.info({}, 'expurgo da integracao desligado: falta integracao.expurgar_retencao no banco');
+    return undefined;
+  }
+  let rodando = false;
+  const rodar = async () => {
+    if (rodando) return;
+    rodando = true;
+    try {
+      const r = await expurgarRetencaoIntegracao(poolWorker, new Date());
+      if (r.total > 0) log.info({ tipo: 'expurgo_integracao', ...r }, 'expurgo da integracao');
+    } catch (e) {
+      log.warn({ tipo: 'expurgo_integracao', erro: mensagemSegura(e) }, 'expurgo da integracao falhou; tenta no próximo ciclo');
     } finally {
       rodando = false;
     }
