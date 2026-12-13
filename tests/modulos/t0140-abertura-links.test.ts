@@ -295,7 +295,15 @@ describe('T-0140 B — link do recado: só abre tela que o perfil tem; senão, a
     // 8b79045 (D2, RD-0249): o Início só mostra o sino; o recado não tem mais cartão nem navegação própria no Início
     const inicio = ler('apps/mobile/src/app/(tabs)/index.tsx');
     expect(inicio).not.toMatch(/<Recados\b|destinoDaNotificacao|recadosDoInicio/);
-    expect(inicio).toContain('<Sino testID="inicio-sino" />');
+    // Cada variante tem um único sino. Na moldura compartilhada ambos usam o contraste sobre a faixa.
+    const sinos = ['InicioCampo', 'InicioGestao'].map((tela) => {
+      const corpo = new RegExp(`function ${tela}\\(\\) \\{([\\s\\S]*?)\\n\\}`).exec(inicio)?.[1] ?? '';
+      const tags = corpo.match(/<Sino\b[^>]*\/>/g) ?? [];
+      expect(tags, tela).toHaveLength(1);
+      return tags[0];
+    });
+    const sino = inicio.includes('<MolduraInicio') ? '<Sino testID="inicio-sino" sobreFaixa />' : '<Sino testID="inicio-sino" />';
+    expect(sinos).toEqual([sino, sino]);
     // o shell entrega ao balão o "Ver todos" pela visão do usuário
     expect(ler('apps/mobile/src/components/sino.tsx')).toContain('destinoVerTodos((c) => visao.pagina(c) !== null)');
   });

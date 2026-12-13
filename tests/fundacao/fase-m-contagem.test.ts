@@ -86,8 +86,8 @@ const SUBSTITUIDOS_POR_DECISAO: { origem: string; titulo: string; novo: string; 
   {
     origem: 'apps/mobile/src/lib/helpers.test.ts',
     titulo: 'prioriza EXPO_PUBLIC_API_URL e normaliza /v1',
-    novo: 'padrão do build: EXPO_PUBLIC_API_URL completado com /v1 (não foi digitado)',
-    decisao: 'R-20261101-065547-alexandre — endereço digitado fica exatamente como digitado; só o padrão do build (EXPO_PUBLIC_API_URL) é completado com /v1',
+    novo: 'padrão do build: EXPO_PUBLIC_API_URL completado com /v1',
+    decisao: 'R-20261101-065547-alexandre — o build completa EXPO_PUBLIC_API_URL com /v1. Em 13/12/2026, Alexandre definiu que o servidor vem apenas do build.',
   },
   {
     origem: 'apps/mobile/src/lib/order-pdf.test.ts',

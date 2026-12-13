@@ -10,7 +10,7 @@
  * "Última compra" uma vez) e 3 (o Início entra na varredura de timers do CI, RN-CORE-23 / ADR 0018).
  * Matriz: docs/testes/T-0076.md.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { manifest as catalogo } from '@macuxi/catalogo/manifest';
@@ -235,8 +235,13 @@ describe('Critério 3 — o Início não cria timer automático < 15 min (RN-COR
   type Violacao = { arquivo: string; linha: number; tipo: string; atraso: string; motivo: string };
   type Varredura = { pastasAlvo(raiz: string): string[]; varrer(raiz?: string): Violacao[]; varrerTexto(texto: string, arquivo: string): Violacao[] };
   const carregar = async () => (await import(pathToFileURL(join(RAIZ, 'scripts', 'ci', 'timers-sync.mjs')).href)) as Varredura;
+  const SHELL = 'apps/mobile/src/app/(tabs)/index.tsx';
+  const CAMPO = 'modules/core/app/telas/inicio/tela-inicio-campo.tsx';
+  const MOLDURA = 'modules/core/app/telas/inicio/moldura-inicio.tsx';
   const ARQUIVOS_DO_INICIO = [
-    'apps/mobile/src/app/(tabs)/index.tsx',
+    SHELL,
+    CAMPO,
+    ...(existsSync(join(RAIZ, MOLDURA)) ? [MOLDURA] : []),
     'apps/mobile/src/components/inicio.tsx',
     'apps/mobile/src/lib/inicio.ts',
     'modules/core/app/lib/usar-inicio.ts',
@@ -264,8 +269,13 @@ describe('Critério 3 — o Início não cria timer automático < 15 min (RN-COR
 
   it('nenhum setInterval/refetchInterval nos arquivos do Início (atualização só pelo agendador do shell e pelo botão Sincronizar)', () => {
     for (const a of ARQUIVOS_DO_INICIO) expect(ler(a), a).not.toMatch(/setInterval\(|refetchInterval/);
-    // o Início usa o agendador único do shell (intervalo do parâmetro sync_auto_min, mínimo 15 min)
-    expect(ler('apps/mobile/src/app/(tabs)/index.tsx')).toContain('useAtualizacaoAutomatica(');
+    // A tela e a moldura que ela monta, juntas, consomem o agendador do shell uma única vez.
+    for (const arquivo of [CAMPO, SHELL]) {
+      const tela = ler(arquivo);
+      const inicio = tela.includes('<MolduraInicio') ? tela + ler(MOLDURA) : tela;
+      expect(inicio.match(/useAtualizacaoAutomatica\(/g), arquivo).toHaveLength(1);
+      expect(inicio.match(/testID="inicio-sincronizar"/g), arquivo).toHaveLength(1);
+    }
   });
 
   it('controle: um setInterval de 60 s no Início seria pego pela varredura', async () => {
