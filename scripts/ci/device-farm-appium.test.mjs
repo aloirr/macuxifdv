@@ -31,6 +31,7 @@ function simular(variante, { alerta = false, autenticar = false, falha = '', pac
   const config = { variante, pacote: 'br.com.macuxi.' + variante, observarPermissoes: true,
     conta: autenticar ? { email: 'teste@example.invalid', senha: 'somente-ficticia' } : null };
   const d = {
+    dispensarNotificacoes: async () => false,
     abrir: async (_, __, auto) => sessoes.push(auto), fechar: async () => sessoes.push('fim'),
     procurar: async id => {
       if (id.startsWith('texto:')) return alerta;
@@ -43,8 +44,58 @@ function simular(variante, { alerta = false, autenticar = false, falha = '', pac
     preencher: async id => cliques.push(id),
   };
   const executar = () => dirigir(d, config, nome => capturas.push(nome), relatorio);
-  return { executar, relatorio, capturas, cliques, sessoes };
+  return { executar, relatorio, capturas, cliques, sessoes, d };
 }
+
+test('primeira abertura resolve a notificação antes do aviso de localização e mantém as duas sessões', async () => {
+  const s = simular('campo');
+  let bloqueada = true;
+  const procurar = s.d.procurar;
+  s.d.procurar = id => {
+    assert.equal(bloqueada, false, 'diálogo do Android ainda em primeiro plano');
+    return procurar(id);
+  };
+  s.d.dispensarNotificacoes = async () => {
+    const aberta = bloqueada;
+    bloqueada = false;
+    return aberta;
+  };
+  await s.executar();
+  assert.equal(s.relatorio.notificacoesRecusadas, true);
+  assert.deepEqual(s.sessoes, [false, 'fim', true, 'fim']);
+  assert.deepEqual(s.relatorio.etapas.slice(0, 2).map(e => e.nome), ['localizacao', 'permissoes']);
+  assert.equal(s.relatorio.resultado, 'entrada-verificada-sem-autenticacao');
+});
+
+test('W3C instala antes de ativar e recusa apenas notificações da variante no controlador do Android', async () => {
+  const chamadas = [];
+  let pacote = 'com.google.android.permissioncontroller';
+  let presente = true;
+  const d = appium(async (url, o) => {
+    const dados = o.body && JSON.parse(o.body);
+    chamadas.push({ url, dados });
+    const value = url.endsWith('/session') ? { sessionId: 'id' }
+      : dados?.script === 'mobile: getCurrentPackage' ? pacote
+      : url.endsWith('/elements') ? (presente ? [{ 'element-6066-11e4-a52e-4f735466cecf': 'negar' }] : []) : null;
+    return Response.json({ value });
+  });
+  await d.abrir('campo.apk', 'id', false, 'br.com.macuxi.campo');
+  assert.equal(chamadas[0].dados.capabilities.alwaysMatch['appium:autoLaunch'], false);
+  assert.deepEqual(chamadas[1].dados, { script: 'mobile: activateApp', args: [{ appId: 'br.com.macuxi.campo' }] });
+  assert.equal(await d.dispensarNotificacoes('campo'), true);
+  const seletor = chamadas.find(c => c.url.endsWith('/elements')).dados.value;
+  for (const parte of ['permission_message', 'Macuxi Campo', 'notifications', 'notificações', 'permission_deny_button'])
+    assert.ok(seletor.includes(parte));
+  pacote = 'com.android.permissioncontroller';
+  presente = false;
+  assert.equal(await d.dispensarNotificacoes('gestao'), false);
+  assert.match(chamadas.at(-1).dados.value, /Macuxi Gestão/);
+  pacote = 'outro.app';
+  presente = true;
+  assert.equal(await d.dispensarNotificacoes('campo'), false);
+  assert.equal(chamadas.filter(c => c.url.endsWith('/element/negar/click')).length, 1);
+  await d.fechar();
+});
 
 for (const variante of ['campo', 'gestao']) {
   test('entrada sem envio de e-mail ou senha em ' + variante, async () => {

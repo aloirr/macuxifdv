@@ -55,11 +55,15 @@ gh workflow run device-farm.yml --ref main -f operacao=testar-ambos -f aparelhos
   -f build="$BUILD" -f versao="$VERSAO" -f destinatario="$(age-keygen -y "$pasta/identidade")"
 ```
 
-O segundo Android, quando presente, registra a primeira abertura e as permissões exibidas antes de reiniciar a sessão. Ambos usam permissões pré-concedidas na etapa de entrada. O teste confere os dois erros de formulário vazio, abre a recuperação, dá foco ao e-mail e volta ao login sem enviar mensagens. O alerta de servidor indisponível reprova a execução mesmo se as telas abrirem. A consulta de saúde no host é diagnóstica e pode ter resultado diferente da conexão do telefone.
+Antes de enviar arquivos para uma nova execução Appium, o runner verifica `https://api-homolog.macuxifdv.com.br/v1/saude` sem seguir redirecionamentos. A API deve responder em até seis segundos com HTTP 200, `ok: true`, serviço `macuxi-api` e banco `ok`. Em caso de falha, o job informa o motivo e termina sem agendar aparelhos. A consulta de uma execução já agendada e a coleta de evidências continuam disponíveis.
+
+No segundo Android, o Appium instala o APK, obtém a sessão e só então abre o app. Se o controlador do Android pedir permissão para notificações da variante testada em inglês ou português, o roteiro recusa essa permissão e registra `notificacoesRecusadas`. Não toca em outros diálogos do sistema. Após observar a primeira abertura, reinicia a sessão.
+
+Ambos usam permissões pré-concedidas na etapa de entrada. O teste confere os dois erros de formulário vazio, abre a recuperação, dá foco ao e-mail e volta ao login sem enviar mensagens. O alerta de servidor indisponível reprova a execução mesmo se as telas abrirem. A consulta de saúde no host é diagnóstica e pode ter resultado diferente da conexão do telefone.
 
 A execução padrão na AWS termina na entrada. O relatório distingue essa cobertura de consultas autenticadas. Para ensaiar a parte autenticada em um host de testes isolado, use apenas APK Homolog, aparelho descartável e conta fictícia pré-provisionada com domínio `@example.invalid`. O processo Node aceita `FDV_E2E_EMAIL` e `FDV_E2E_SENHA` juntos no ambiente do host de teste. O workflow não transporta essas variáveis. Nunca as coloque em parâmetros do GitHub, ZIP ou YAML. Não use dados de clientes, pois o serviço grava a tela. O perfil precisa ter acesso às rotas, clientes, pedidos e catálogo. No Gestão, também a equipe, aprovações e alertas. A navegação é de consulta e não grava pedidos ou aprovações.
 
-Solicite `evidencias` com o roteiro padrão, inclusive se o teste Appium falhar. Além das mídias disponíveis, cada ZIP de artefatos personalizados fica fechado no pacote cifrado. O diretório `fdv` contém as telas e `etapas.json` com os tempos entre etapas, a situação da API vista pelo host e a última etapa tentada. Os tempos incluem automação e não representam a latência da API. Ao mudar o roteiro, atualize a revisão em `-appium-v1` para não reutilizar o resultado anterior.
+Solicite `evidencias` com o roteiro padrão, inclusive se o teste Appium falhar. Além das mídias disponíveis, cada ZIP de artefatos personalizados fica fechado no pacote cifrado. O diretório `fdv` contém as telas e `etapas.json` com os tempos entre etapas, a situação da API vista pelo host e a última etapa tentada. Os tempos incluem automação e não representam a latência da API. A revisão `-appium-v2` distingue este roteiro da rodada anterior. Atualize a revisão quando mudar o roteiro.
 
 ### Consulta dos resultados
 
