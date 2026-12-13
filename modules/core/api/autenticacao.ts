@@ -49,7 +49,7 @@ import {
   type SessaoResposta,
   type TrocarSenhaRequest,
 } from '../contracts';
-import type { z } from 'zod';
+import { ZodError, type z } from 'zod';
 import {
   SENHA_TEMPORARIA_HORAS,
   avaliarSenhaDoLogin,
@@ -529,6 +529,11 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
 
   async function logout(ctx: ContextoPublico<z.infer<typeof LogoutRequestSchema>>): Promise<Record<string, never>> {
     const agoraData = ctx.agora();
+    const tokenBearer = tokenDoCabecalho(ctx.cabecalhos?.authorization);
+    // T-0117 CK-05 (CSRF): corpo vazio sem refresh_token (injetado via cookie só com X-Macuxi-CSRF: 1) nem Authorization: Bearer → 400 VALIDACAO
+    if (!ctx.corpo.refresh_token && !tokenBearer) {
+      throw new ZodError([{ code: 'custom', path: ['refresh_token'], message: 'Informe o refresh_token ou o cabeçalho Authorization.' }]);
+    }
     const lido = ctx.corpo.refresh_token ? lerRefresh(ctx.corpo.refresh_token) : null;
     const familiaRevogada: string | null = lido
       ? await ctx.banco.comTenant<string | null>(lido.tenantId, async (db) => {
@@ -543,7 +548,7 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
       : null;
     // 2A-04: também revoga a família pelo Bearer JWT (quando o cliente faz logout sem refresh_token ou com outro refresh)
     const seg = deps.segredo();
-    const bearer = seg && seg.length >= 32 ? tokenDoCabecalho(ctx.cabecalhos?.authorization) : null;
+    const bearer = seg && seg.length >= 32 ? tokenBearer : null;
     const claims = bearer && seg ? verificarJwtAcesso(bearer, agoraData, seg) : null;
     const fidBearer = claims?.fid;
     if (claims && fidBearer && fidBearer !== familiaRevogada) {
