@@ -213,7 +213,7 @@ export function ModalConexaoErpFdv({
           </label>
 
           <label className="campo-rest col-rest-6">
-            <span className="rotulo-rest">Segredo de assinatura HMAC (opcional)</span>
+            <span className="rotulo-rest">Segredo de assinatura HMAC</span>
             <input
               name="webhook_segredo"
               type="password"

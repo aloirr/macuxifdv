@@ -383,7 +383,7 @@ function FormularioDePara({
       {!editando && (
         <TextField label="No ERP" required value={v.codigo_erp} maxLength={60} onChange={(e) => setV({ ...v, codigo_erp: e.target.value })} className="w-full" data-testid="integracao.mapeamento.codigo-erp" />
       )}
-      <TextField label="Descrição (opcional)" value={v.descricao ?? ''} maxLength={200} onChange={(e) => setV({ ...v, descricao: e.target.value })} className="w-full" />
+      <TextField label="Descrição" value={v.descricao ?? ''} maxLength={200} onChange={(e) => setV({ ...v, descricao: e.target.value })} className="w-full" />
       <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
     </form>
   );
