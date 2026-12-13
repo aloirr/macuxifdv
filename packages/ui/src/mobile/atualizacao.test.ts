@@ -10,6 +10,7 @@ import {
   criarAgendadorSync,
   dentroDoIntervaloManual,
   desenhoBotaoSincronizar,
+  horaLateralDoInicio,
   desenhoSeloAtualizacao,
   intervaloSyncAutoMs,
   PARAMETRO_SYNC_AUTO,
@@ -118,9 +119,16 @@ describe('textos', () => {
     }
     expect(desenhoBotaoSincronizar({ ...base, avisoDados: 'Dados de 06/11, 6h28' }).situacao).not.toMatch(/Sincronizar/);
   });
+  it('Início dos dois apps usa a hora local e a fila uma vez, sem substituir o aviso de dados antigos', () => {
+    const ultima = 'Últ.\u00a0sincronização\n11:00';
+    expect(horaLateralDoInicio(ultima, 0, 'neutro')).toBe(ultima + ' · 0 na fila');
+    expect(horaLateralDoInicio(ultima, 152, 'neutro')).toBe(ultima + ' · 152 na fila');
+    expect(horaLateralDoInicio(null, 3, 'neutro')).toBeNull();
+    expect(horaLateralDoInicio(ultima, 3, 'atencao')).toBeNull();
+  });
   it('BotaoSincronizar (T-0076): botão de 52 dp e linha de situação centralizada, como na referência', () => {
     const src = readFileSync(new URL('./sincronizacao.tsx', import.meta.url), 'utf8');
-    expect(src).toContain('height={ALTURA.principal}');
+    expect(src).toContain('height={compacto?.altura ?? ALTURA.principal}');
     expect(src.match(/testID=\{`\$\{testID\}-situacao`\}/g)?.length).toBe(2);
     // aviso sem sinal, aviso do intervalo (R-20261115-130000), situação (normal e em atenção) e a dica do segurar
     expect(src.match(/textAlign: 'center'/g)?.length).toBe(5);
