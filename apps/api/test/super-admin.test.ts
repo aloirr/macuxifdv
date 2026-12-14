@@ -738,9 +738,10 @@ describe('super-admin redefine a senha do admin do cliente pelo portal (T-0094 f
     const email = renderizarEmail('nova_senha', carga);
     expect(email.texto).not.toContain('backoffice');
     expect(email.texto).toContain('Crie a sua senha no Macuxi\n');
-    // o admin que entra no portal continua sendo mandado ao backoffice
+    // o admin que entra no portal continua sendo mandado ao Macuxi FDV (sem repetir "backoffice", RD-3C-02)
     const portal = renderizarEmail('nova_senha', { ...carga, dados: { ...(carga as { dados: object }).dados, apps: ['web'] } });
-    expect(portal.texto).toContain('Crie a sua senha no backoffice\n');
+    expect(portal.texto).toContain('Crie a sua senha no Macuxi FDV\n');
+    expect(portal.texto.toLowerCase()).not.toContain('backoffice');
   });
 
   it('admin do cliente: 403 (recupera pelo Esqueci a senha); sem e-mail configurado: 503 sem chamar o banco', async () => {

@@ -103,13 +103,13 @@ describe('RN-CORE-34 — assunto, título e contexto (docs/design/emails/redefin
   });
 });
 
-describe('RN-CORE-34 — destino conforme o perfil (spec §4)', () => {
+describe('RN-CORE-34 — destino conforme o perfil (spec §4, RD-3C-02 / V1)', () => {
   it.each([
     [['campo'], 'Crie a sua senha no app Macuxi Campo'],
     [['gestao'], 'Crie a sua senha no app Macuxi Gestão'],
-    [['gestao', 'web'], 'Crie a sua senha no app Macuxi Gestão ou no backoffice'],
-    [['web'], 'Crie a sua senha no backoffice'],
-    [['web', 'campo'], 'Crie a sua senha no app Macuxi Campo ou no backoffice'],
+    [['gestao', 'web'], 'Crie a sua senha no app Macuxi Gestão ou no Macuxi FDV'],
+    [['web'], 'Crie a sua senha no Macuxi FDV'],
+    [['web', 'campo'], 'Crie a sua senha no app Macuxi Campo ou no Macuxi FDV'],
     [[], 'Crie a sua senha no Macuxi'],
   ] as const)('apps %j → "%s" (título no texto e no HTML)', (apps, titulo) => {
     for (const [modelo, c] of [
@@ -124,23 +124,25 @@ describe('RN-CORE-34 — destino conforme o perfil (spec §4)', () => {
   });
 
   it('ondeEntrar: ordem campo, gestão, web; sem destino = "no Macuxi"', () => {
-    expect(ondeEntrar(['web', 'gestao'])).toBe('no app Macuxi Gestão ou no backoffice');
+    expect(ondeEntrar(['web', 'gestao'])).toBe('no app Macuxi Gestão ou no Macuxi FDV');
     expect(ondeEntrar([])).toBe('no Macuxi');
   });
 
-  it('botão "Abrir o backoffice" só com web no destino E o endereço configurado', () => {
+  it('botão "Entrar no Macuxi FDV" só com web no destino E o endereço configurado (zero repetição de "backoffice", RD-3C-02)', () => {
     const web = { ...redefinida, dados: { ...redefinida.dados, apps: ['web' as const] } };
     const com = renderizarEmail('nova_senha', web, { urlBackoffice: BKO });
     expect(com.html).toContain(`<a class="mx-botao-txt" href="${BKO}"`);
-    expect(com.html).toContain('>Abrir o backoffice</a>');
-    expect(com.texto).toContain(`\nAbrir o backoffice: ${BKO}\n`);
+    expect(com.html).toContain('>Entrar no Macuxi FDV</a>');
+    expect(com.texto).toContain(`\nEntrar no Macuxi FDV: ${BKO}\n`);
+    expect(com.html.toLowerCase()).not.toContain('backoffice');
+    expect(com.texto.toLowerCase()).not.toContain('backoffice');
     for (const r of [
       renderizarEmail('nova_senha', web),
       renderizarEmail('nova_senha', { ...web, dados: { ...web.dados, apps: ['campo'] } }, { urlBackoffice: BKO }),
     ]) {
-      expect(r.html).not.toContain('Abrir o backoffice');
+      expect(r.html).not.toContain('Entrar no Macuxi FDV');
       expect(r.html).not.toContain('<a ');
-      expect(r.texto).not.toContain('Abrir o backoffice');
+      expect(r.texto).not.toContain('Entrar no Macuxi FDV');
     }
   });
 });
@@ -163,11 +165,12 @@ describe('RN-CORE-32 — o e-mail não pede o código da empresa (ADR 0078, T-02
 });
 
 describe('RN-CORE-34 — bloco de dados, validade e rodapé (spec §2 e §3)', () => {
-  it('cada valor numa linha só dele, selecionável; a senha é a maior coisa do bloco, em ênfase 600', () => {
+  it('cada valor numa linha só dele, selecionável; e-mail com @<wbr> (V1); a senha é a maior coisa do bloco, em ênfase 600', () => {
     const r = renderizarEmail('nova_senha', redefinida);
     expect(r.texto).toContain('\nE-mail\njoaquina.teste@exemplo.com.br\n\nSenha temporária\nN0va-Senh4-Kz\nVale por 72 horas.\n');
     expect(r.texto).not.toContain('Toque e segure');
-    expect(r.html).toContain('user-select:all;word-break:break-all">joaquina.teste@exemplo.com.br</td>');
+    expect(r.html).toContain('class="mx-valor mx-email-val"');
+    expect(r.html).toContain('user-select:all;word-break:normal;overflow-wrap:anywhere">joaquina.teste@<wbr>exemplo.com.br</td>');
     expect(r.html).toMatch(/font-size:24px;line-height:30px;font-weight:600;[^"]*user-select:all;word-break:break-all">N0va-Senh4-Kz<\/td>/);
     expect(r.html).toContain('>Vale por 72 horas.</td>');
     expect(VALIDADE_SENHA_PROVISORIA_HORAS).toBe(72);
@@ -246,7 +249,11 @@ describe('RN-CORE-34 — bloco de dados, validade e rodapé (spec §2 e §3)', (
       const r = renderizarEmail(modelo, c, comTudo);
       let desde = 0;
       for (const linha of r.texto.split('\n').filter((l) => l !== '' && l !== '--')) {
-        const alvo = linha.startsWith('Abrir o backoffice: ') ? 'Abrir o backoffice' : escaparHtml(linha);
+        const alvo = linha.startsWith('Entrar no Macuxi FDV: ')
+          ? 'Entrar no Macuxi FDV'
+          : linha.includes('@')
+            ? escaparHtml(linha).replace('@', '@<wbr>')
+            : escaparHtml(linha);
         const pos = r.html.indexOf(alvo, desde);
         expect(pos, linha).toBeGreaterThan(-1);
         desde = pos + alvo.length;
@@ -261,11 +268,11 @@ describe('fonte do sistema, pesos e tamanhos (manual da marca §5, R-20261115-11
 
   it('texto e título na pilha do sistema do e-mail; mono com tabular-nums só na senha', () => {
     expect(html).not.toMatch(/Archivo|IBM Plex/);
-    expect(html).toContain(`>Crie a sua senha no backoffice</td>`);
-    expect(estiloDo('Crie a sua senha no backoffice')).toContain(`font-family:${PILHA_SISTEMA_EMAIL};`);
-    expect(estiloDo('joaquina.teste@exemplo.com.br')).toContain(`font-family:${PILHA_SISTEMA_EMAIL};`);
+    expect(html).toContain(`>Crie a sua senha no Macuxi FDV</td>`);
+    expect(estiloDo('Crie a sua senha no Macuxi FDV')).toContain(`font-family:${PILHA_SISTEMA_EMAIL};`);
+    expect(estiloDo('joaquina.teste@<wbr>exemplo.com.br')).toContain(`font-family:${PILHA_SISTEMA_EMAIL};`);
     expect(estiloDo('N0va-Senh4-Kz')).toContain(`font-family:${PILHA_MONO_EMAIL};font-variant-numeric:tabular-nums;`);
-    expect(estiloDo('joaquina.teste@exemplo.com.br')).not.toContain(PILHA_MONO_EMAIL);
+    expect(estiloDo('joaquina.teste@<wbr>exemplo.com.br')).not.toContain(PILHA_MONO_EMAIL);
   });
 
   it('só os quatro pesos; 700 só no título e no texto alternativo do logo; nada abaixo de 12 px', () => {
