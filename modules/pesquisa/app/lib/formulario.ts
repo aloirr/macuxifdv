@@ -4,7 +4,7 @@
  * (`calcularVisiveis`, `descartarRespostasOcultas`, `validarResposta`) — o servidor revalida tudo.
  */
 import type { ItemResposta, Pergunta, QuestionarioVersao, RespostaEnvio } from '../../contracts';
-import { calcularVisiveis, descartarRespostasOcultas, itemRespondido, validarResposta, type AvisoResposta, type ErroResposta, type ParametrosPesquisa } from '../../domain';
+import { calcularVisiveis, descartarRespostasOcultas, itemRespondido, validarItem, validarResposta, type AvisoResposta, type ErroResposta, type ParametrosPesquisa } from '../../domain';
 
 /** Rascunho só no aparelho (premissa T-0012 §4): não sobe ao servidor nem entra no sync. */
 export interface RascunhoResposta {
@@ -78,11 +78,46 @@ export function prepararEnvio(versao: QuestionarioVersao, r: RascunhoResposta, a
   return v.valida ? { ok: true, envio, avisos: v.avisos } : { ok: false, erros: v.erros, avisos: v.avisos };
 }
 
+const OBRIGATORIA = 'Responda para continuar.';
+
+/** No cartão a pergunta já é o título. Remova apenas o rótulo exato, mantendo os limites calculados pelo domínio. */
+function instrucaoLocal(erro: ErroResposta, pergunta?: Pergunta): string {
+  if (erro.codigo === 'OBRIGATORIA') return OBRIGATORIA;
+  if (!pergunta) return erro.mensagem;
+  const titulo = `"${pergunta.enunciado}"`;
+  const inicio = `Em ${titulo}, `;
+  if (erro.mensagem.startsWith(inicio)) {
+    const instrucao = erro.mensagem.slice(inicio.length);
+    return instrucao.charAt(0).toUpperCase() + instrucao.slice(1);
+  }
+  return erro.mensagem.replace(` em ${titulo}`, '').replace(` de ${titulo}`, '').replace(` (${titulo})`, '').replace(` ${titulo}`, '');
+}
+
 /** Erros por pergunta para mostrar embaixo de cada campo (o primeiro de cada uma). */
-export function errosPorPergunta(erros: readonly ErroResposta[]): Record<string, string> {
+export function errosPorPergunta(erros: readonly ErroResposta[], perguntas: readonly Pergunta[]): Record<string, string> {
+  const porId = new Map(perguntas.map((p) => [p.id, p]));
   const m: Record<string, string> = {};
-  for (const e of erros) if (e.pergunta_id && !(e.pergunta_id in m)) m[e.pergunta_id] = e.mensagem;
+  for (const e of erros) {
+    if (!e.pergunta_id || e.pergunta_id in m) continue;
+    m[e.pergunta_id] = instrucaoLocal(e, porId.get(e.pergunta_id));
+  }
   return m;
+}
+
+/** Durante a edição, reavalie apenas a pergunta que já exibiu um aviso. */
+export function revalidarCampo(erros: Record<string, string>, pergunta: Pergunta, item?: ItemResposta, parametros?: ParametrosPesquisa): Record<string, string> {
+  if (!erros[pergunta.id]) return erros;
+  const novos = { ...erros };
+  const respondida = item && itemRespondido(item);
+  const falha = respondida ? validarItem(pergunta, item, parametros)[0] : undefined;
+  if (falha) novos[pergunta.id] = instrucaoLocal(falha, pergunta);
+  else if (!respondida && pergunta.obrigatoria) novos[pergunta.id] = OBRIGATORIA;
+  else delete novos[pergunta.id];
+  return novos;
+}
+
+export function primeiraPerguntaComErro(campos: readonly CampoDoFormulario[], erros: Record<string, string>): string | undefined {
+  return campos.find((c) => erros[c.pergunta.id])?.pergunta.id;
 }
 
 /** Mensagem do 1º erro que não é de pergunta (a faixa só existe para esse caso; erro de pergunta fica na própria pergunta). */

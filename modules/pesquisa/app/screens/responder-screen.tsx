@@ -2,17 +2,18 @@
  * Responder pesquisa (RF-PES-01/04, RN-PES-01): formulário da versão vigente quando abre, rascunho salvo a cada toque
  * no aparelho, regras condicionais aplicadas na hora e envio pela fila do motor (funciona sem sinal).
  * Parâmetros: `questionario` (obrigatório), `cliente` e `visita` (pesquisa do cliente ou da etapa do checkout).
- * Visual T-0072: progresso "3 de 5" (RD-0184: sem chips), um só principal ("Enviar resposta") que abre Folha de confirmação (resposta é
+ * Visual T-0072: progresso "3 de 5" (RD-0184: sem chips), um só principal ("Enviar") que abre Folha de confirmação (resposta é
  * imutável), descartar com Dialogo, AvisoRodape para o Desfazer da foto, estados com EstadoVazio.
- * Cabeçalho na faixa Azul noite do kit (`Screen cabecalho`, componentes.md §5.2): título da pesquisa, descrição como subtítulo e o voltar.
+ * Quando falta altura para a resposta, o kit inclui o cabeçalho e as ações na mesma rolagem.
  */
-import { AvisoRodape, Banner, Botao, ChipEstado, Dialogo, EstadoVazio, Folha, Icon, Loading, OpcaoFolha, ProgressBar, Screen, colors, type as t, useAvisoRodape } from '@macuxi/ui/mobile';
+import { AvisoRodape, Banner, BarraDeAcoes, Botao, ChipEstado, Dialogo, EstadoVazio, Folha, Icon, Loading, OpcaoFolha, ProgressBar, Screen, colors, type as t, useAvisoRodape } from '@macuxi/ui/mobile';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Keyboard, KeyboardAvoidingView, Platform, StatusBar, Text, View, type ScrollView } from 'react-native';
 import type { ItemResposta, QuestionarioVersao } from '../../contracts';
 import { CampoPergunta } from '../components/campo-pergunta';
-import { camposVisiveis, chaveDoRascunho, erroGeral, errosPorPergunta, novoRascunho, prepararEnvio, progresso, responder, type RascunhoResposta } from '../lib/formulario';
+import { acompanharResposta, focarPergunta } from '../lib/foco-pergunta';
+import { camposVisiveis, chaveDoRascunho, erroGeral, errosPorPergunta, novoRascunho, prepararEnvio, primeiraPerguntaComErro, progresso, responder, revalidarCampo, type Preparo, type RascunhoResposta } from '../lib/formulario';
 import { hrefPesquisas } from '../rotas';
 import { usePesquisa } from '../state/use-pesquisa';
 
@@ -27,6 +28,8 @@ export default function ResponderScreen() {
   const [versao, setVersao] = useState<QuestionarioVersao | null>(null);
   const [rascunho, setRascunho] = useState<RascunhoResposta | null>(null);
   const [erros, setErros] = useState<Record<string, string>>({});
+  const [tentativa, setTentativa] = useState(0);
+  const [alturaRodape, setAlturaRodape] = useState(0);
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [enviada, setEnviada] = useState(false);
@@ -34,6 +37,18 @@ export default function ResponderScreen() {
   const [descartando, setDescartando] = useState(false);
   const chave = chaveDoRascunho(questionarioId, contexto);
   const iniciou = useRef(false);
+  const rolagem = useRef<ScrollView>(null);
+  const formulario = useRef<View>(null);
+  const primeiroCartao = useRef<View>(null);
+  const primeiroTitulo = useRef<Text>(null);
+  const teclado = useMemo(() => acompanharResposta(rolagem), []);
+
+  useEffect(() => {
+    if (versao && !enviada && !confirmando && !descartando) return teclado.observar();
+  }, [teclado, versao, enviada, confirmando, descartando]);
+
+  // A altura dos cartões muda com os avisos. Meça após cada tentativa, sem mover o foco durante a digitação.
+  useLayoutEffect(() => focarPergunta(rolagem, formulario, primeiroCartao, primeiroTitulo), [tentativa]);
 
   useEffect(() => {
     if (!carregado || iniciou.current) return;
@@ -54,30 +69,35 @@ export default function ResponderScreen() {
   }, [carregado, chave, contexto, lerRascunho, versaoPara, questionarioId, novoId, agora]);
 
   const alterar = useCallback(
-    (fn: (r: RascunhoResposta) => RascunhoResposta) => {
+    (perguntaId: string, item?: ItemResposta) => {
       setRascunho((atual) => {
         if (!atual) return atual;
-        const novo = fn(atual);
+        const novo = item ? responder(atual, item) : { ...atual, itens: atual.itens.filter((i) => i.pergunta_id !== perguntaId) };
         void gravarRascunho(chave, novo); // RF-PES-04: salvamento automático
         return novo;
       });
+      const pergunta = versao?.perguntas.find((p) => p.id === perguntaId);
+      if (pergunta) setErros((atuais) => revalidarCampo(atuais, pergunta, item, parametros));
       setMensagem(null);
     },
-    [chave, gravarRascunho],
+    [chave, gravarRascunho, versao, parametros],
   );
 
-  const onResponder = useCallback((it: ItemResposta) => alterar((r) => responder(r, it)), [alterar]);
-  const onLimpar = useCallback((perguntaId: string) => alterar((r) => ({ ...r, itens: r.itens.filter((i) => i.pergunta_id !== perguntaId) })), [alterar]);
+  const onResponder = useCallback((it: ItemResposta) => alterar(it.pergunta_id, it), [alterar]);
+
+  const exibirErros = (p: Extract<Preparo, { ok: false }>) => {
+    if (!versao) return;
+    setErros(errosPorPergunta(p.erros, versao.perguntas));
+    setMensagem(erroGeral(p.erros));
+    setTentativa((n) => n + 1);
+  };
 
   /** 1º toque: valida no aparelho; passando, pede a confirmação (a resposta não volta atrás). */
   const pedirEnvio = () => {
     if (!versao || !rascunho) return;
     const p = prepararEnvio(versao, rascunho, { agora: agora().toISOString(), parametros });
-    if (!p.ok) {
-      setErros(errosPorPergunta(p.erros));
-      setMensagem(erroGeral(p.erros));
-      return;
-    }
+    if (!p.ok) return exibirErros(p);
+    Keyboard.dismiss();
     setErros({});
     setMensagem(null);
     setConfirmando(true);
@@ -89,11 +109,7 @@ export default function ResponderScreen() {
     setEnviando(true);
     try {
       const p = await enviar(versao, chave, rascunho);
-      if (!p.ok) {
-        setErros(errosPorPergunta(p.erros));
-        setMensagem(erroGeral(p.erros));
-        return;
-      }
+      if (!p.ok) return exibirErros(p);
       setErros({});
       setEnviada(true);
     } finally {
@@ -133,48 +149,67 @@ export default function ResponderScreen() {
   }
 
   const campos = camposVisiveis(versao, rascunho);
+  const primeira = primeiraPerguntaComErro(campos, erros);
   const pr = progresso(versao, rascunho);
   const pct = pr.visiveis > 0 ? Math.round((pr.respondidas / pr.visiveis) * 100) : 0;
 
   return (
-    <View style={{ flex: 1 }}>
-      <Screen
-        testID="pesquisa.responder"
-        cabecalho={{ titulo: versao.titulo, ...(versao.descricao ? { subtitulo: versao.descricao } : {}), voltar: { label: 'Pesquisas', fallback: hrefPesquisas() } }}>
-        <View style={{ gap: 8 }}>
-          <ProgressBar pct={pct} />
-          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-            <Text style={t.bodyStrong} testID="pesquisa.progresso">
-              {pr.respondidas} de {pr.visiveis}
-            </Text>
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior="padding"
+      keyboardVerticalOffset={Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0}
+    >
+      <View style={{ flex: 1 }} onLayout={teclado.revelar} onFocus={teclado.revelar}>
+        <Screen
+          testID="pesquisa.responder"
+          compacta
+          adaptarAltura
+          rolagemRef={rolagem}
+          rodape={
+            <View onLayout={(e) => {
+              setAlturaRodape(e.nativeEvent.layout.height);
+              teclado.revelar();
+            }}>
+              {mensagem ? <Banner tone="danger" icon="alert" testID="pesquisa.erro">{mensagem}</Banner> : null}
+              <BarraDeAcoes acoes={[
+                { id: 'enviar', testID: 'pesquisa.enviar', papel: 'principal', rotulo: 'Enviar', carregando: enviando, aoAcionar: pedirEnvio },
+                { id: 'descartar', testID: 'pesquisa.descartar', papel: 'perigo', rotulo: 'Descartar', desabilitada: enviando, aoAcionar: () => { Keyboard.dismiss(); setDescartando(true); } },
+              ]} />
+            </View>
+          }
+          cabecalho={{ titulo: versao.titulo, ...(versao.descricao ? { subtitulo: versao.descricao } : {}), voltar: { label: 'Pesquisas', fallback: hrefPesquisas() } }}>
+          <View ref={formulario} collapsable={false} style={{ gap: 14 }}>
+            <View style={{ gap: 8 }}>
+              <ProgressBar pct={pct} />
+              <Text style={t.bodyStrong} testID="pesquisa.progresso">
+                {pr.respondidas} de {pr.visiveis}
+              </Text>
+            </View>
+            {campos.map((c) => (
+              <View key={c.pergunta.id} ref={c.pergunta.id === primeira ? primeiroCartao : undefined} collapsable={c.pergunta.id !== primeira}>
+                <CampoPergunta
+                  tituloRef={c.pergunta.id === primeira ? primeiroTitulo : undefined}
+                  pergunta={c.pergunta} item={c.item} ordem={c.ordem} erro={erros[c.pergunta.id]}
+                  agora={agora} onResponder={onResponder} onLimpar={() => alterar(c.pergunta.id)} avisar={aviso.mostrar}
+                />
+              </View>
+            ))}
           </View>
-        </View>
+        </Screen>
 
-        {campos.map((c) => (
-          <CampoPergunta key={c.pergunta.id} pergunta={c.pergunta} item={c.item} ordem={c.ordem} erro={erros[c.pergunta.id]} agora={agora} onResponder={onResponder} onLimpar={() => onLimpar(c.pergunta.id)} avisar={aviso.mostrar} />
-        ))}
-
-        {mensagem ? (
-          <Banner tone="danger" icon="alert" testID="pesquisa.erro">
-            {mensagem}
-          </Banner>
-        ) : null}
-        <Botao testID="pesquisa.enviar" nivel="principal" rotulo="Enviar resposta" icone="send" ocupado={enviando} onPress={pedirEnvio} />
-        <Botao testID="pesquisa.descartar" nivel="perigo" rotulo="Descartar rascunho" onPress={() => setDescartando(true)} />
-      </Screen>
-
-      <Folha visivel={confirmando} onFechar={() => setConfirmando(false)} rotuloFechar="Fechar" titulo="Enviar resposta?" rodape={{ rotulo: 'Voltar', onPress: () => setConfirmando(false) }} testID="pesquisa.folha-enviar">
-        <OpcaoFolha testID="pesquisa.confirmar-enviar" icone="send" titulo="Enviar agora" onPress={() => void concluir()} />
-      </Folha>
-      <Dialogo
-        visivel={descartando}
-        perigo
-        titulo="Descartar o rascunho?"
-        cancelar={{ rotulo: 'Voltar', onPress: () => setDescartando(false) }}
-        confirmar={{ rotulo: 'Descartar', onPress: () => void descartar(), testID: 'pesquisa.confirmar-descartar' }}
-        testID="pesquisa.dialogo-descartar"
-      />
-      <AvisoRodape {...aviso.props} respiroInferior={0} />
-    </View>
+        <Folha visivel={confirmando} onFechar={() => setConfirmando(false)} rotuloFechar="Fechar" titulo="Enviar resposta?" rodape={{ rotulo: 'Voltar', onPress: () => setConfirmando(false) }} testID="pesquisa.folha-enviar">
+          <OpcaoFolha testID="pesquisa.confirmar-enviar" icone="send" titulo="Enviar agora" onPress={() => void concluir()} />
+        </Folha>
+        <Dialogo
+          visivel={descartando}
+          perigo
+          titulo="Descartar o rascunho?"
+          cancelar={{ rotulo: 'Voltar', onPress: () => setDescartando(false) }}
+          confirmar={{ rotulo: 'Descartar', onPress: () => void descartar(), testID: 'pesquisa.confirmar-descartar' }}
+          testID="pesquisa.dialogo-descartar"
+        />
+        <AvisoRodape {...aviso.props} respiroInferior={alturaRodape} />
+      </View>
+    </KeyboardAvoidingView>
   );
 }
