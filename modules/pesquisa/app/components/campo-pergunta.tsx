@@ -5,7 +5,7 @@
  * remoção com Desfazer (AvisoRodape do ResponderScreen via `avisar`).
  */
 import { BotaoIcone, Botao, Cartao, ChipEstado, colors, fonte, Icon, Pressionavel, radius, type EstadoAviso, type as t } from '@macuxi/ui/mobile';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type Ref } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import type { FotoResposta, ItemResposta, Pergunta } from '../../contracts';
 import { dataBr, lerData, lerNumero } from '../lib/entrada';
@@ -18,6 +18,7 @@ export interface PropsCampo {
   item: ItemResposta | undefined;
   ordem: number;
   erro?: string;
+  tituloRef?: Ref<Text>;
   agora: () => Date;
   onResponder: (item: ItemResposta) => void;
   onLimpar: () => void;
@@ -61,7 +62,7 @@ function CampoTexto({ valorInicial, teclado, placeholder, multilinha, onTexto, t
   );
 }
 
-export function CampoPergunta({ pergunta: p, item, ordem, erro, agora, onResponder, onLimpar, avisar }: PropsCampo) {
+export function CampoPergunta({ pergunta: p, item, ordem, erro, tituloRef, agora, onResponder, onLimpar, avisar }: PropsCampo) {
   const id = p.id;
   const tid = (s: string) => `pesquisa.pergunta-${ordem}.${s}`;
   let corpo: React.ReactNode = null;
@@ -76,10 +77,12 @@ export function CampoPergunta({ pergunta: p, item, ordem, erro, agora, onRespond
               key={String(b)}
               testID={tid(b ? 'sim' : 'nao')}
               accessibilityRole="radio"
+              accessibilityLabel={b ? 'Sim' : 'Não'}
               accessibilityState={{ checked: v === b }}
               onPress={() => onResponder({ pergunta_id: id, tipo: 'sim_nao', valor: b })}
-              style={[estilos.botaoMetade, v === b && estilos.opcaoMarcada]}>
-              <Text style={t.bodyStrong}>{b ? 'Sim' : 'Não'}</Text>
+              style={[estilos.botaoMetade, v === b && estilos.marcaAtiva]}>
+              {v === b ? <Icon name="check" size={18} color={colors.onAccent} /> : null}
+              <Text style={[t.bodyStrong, v === b && { color: colors.onAccent }]}>{b ? 'Sim' : 'Não'}</Text>
             </Pressionavel>
           ))}
         </View>
@@ -215,7 +218,7 @@ export function CampoPergunta({ pergunta: p, item, ordem, erro, agora, onRespond
 
   return (
     <Cartao testID={`pesquisa.pergunta-${ordem}`} gap={10} style={erro ? { borderColor: colors.danger } : undefined}>
-      <Text style={t.bodyStrong}>
+      <Text ref={tituloRef} accessible accessibilityRole="header" style={t.bodyStrong}>
         {ordem}. {p.enunciado}
       </Text>
       {p.obrigatoria ? <ChipEstado pequeno tom="neutro" texto="Obrigatória" /> : null}
@@ -224,7 +227,7 @@ export function CampoPergunta({ pergunta: p, item, ordem, erro, agora, onRespond
       {erro ? (
         <View style={estilos.linha}>
           <Icon name="alert" size={14} color={colors.danger} />
-          <Text style={[t.small, { color: colors.danger, flex: 1 }]} testID={tid('erro')}>
+          <Text accessible accessibilityRole="alert" style={[t.small, { color: colors.danger, flex: 1 }]} testID={tid('erro')}>
             {erro}
           </Text>
         </View>
@@ -240,7 +243,7 @@ const estilos = StyleSheet.create({
   radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: colors.lineStrong },
   caixa: { width: 20, height: 20, borderRadius: 4, borderWidth: 2, borderColor: colors.lineStrong },
   marcaAtiva: { borderColor: colors.accent, backgroundColor: colors.accent },
-  botaoMetade: { flex: 1, minHeight: ALVO, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line, borderRadius: radius.md },
+  botaoMetade: { flex: 1, minHeight: ALVO, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radius.md },
   ponto: { width: ALVO, height: ALVO, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line, borderRadius: radius.md },
   entrada: { minHeight: ALVO, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radius.md, paddingHorizontal: 12, ...fonte.body, fontSize: 16, color: colors.ink },
 });

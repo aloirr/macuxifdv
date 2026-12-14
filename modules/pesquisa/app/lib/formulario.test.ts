@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { foto, item, publicada, regra, sim_nao, texto, u } from '../../domain/util-teste';
-import { camposVisiveis, chaveDoRascunho, erroGeral, errosPorPergunta, fotosDoEnvio, novoRascunho, prepararEnvio, progresso, responder } from './formulario';
+import { foto, item, multipla, numero, publicada, regra, sim_nao, texto, u } from '../../domain/util-teste';
+import { camposVisiveis, chaveDoRascunho, erroGeral, errosPorPergunta, fotosDoEnvio, novoRascunho, prepararEnvio, primeiraPerguntaComErro, progresso, responder, revalidarCampo } from './formulario';
 
 const AGORA = '2026-10-31T13:00:00Z';
 // P1 "Tem ponto extra?"; P2 obrigatória, só aparece se P1 = sim; P3 foto opcional
@@ -45,7 +45,10 @@ describe('RF-PES-04 / RN-PES-04: envio para a fila', () => {
   it('RF-PES-01: obrigatória visível sem resposta impede o envio, com o erro na pergunta', () => {
     const p = prepararEnvio(v, responder(base(), item.simNao(1, true)), { agora: AGORA });
     expect(p.ok).toBe(false);
-    if (!p.ok) expect(errosPorPergunta(p.erros)).toEqual({ [u(2)]: expect.stringMatching(/Responda a pergunta obrigatória/) });
+    if (!p.ok) {
+      expect(errosPorPergunta(p.erros, v.perguntas)).toEqual({ [u(2)]: 'Responda para continuar.' });
+      expect(p.erros[0]?.mensagem).toContain(v.perguntas[1]!.enunciado);
+    }
   });
 
   it('RF-PES-01: resposta de pergunta que ficou oculta é descartada antes de enviar', () => {
@@ -68,6 +71,45 @@ describe('RF-PES-04 / RN-PES-04: envio para a fila', () => {
 });
 
 describe('RD-0184: erro na própria pergunta, faixa só para erro geral', () => {
+  it('RF-PES-01: a primeira pergunta inválida segue a ordem da tela e ignora perguntas ocultas', () => {
+    const erros = errosPorPergunta([
+      { codigo: 'FOTO_GRANDE_DEMAIS', pergunta_id: u(3), mensagem: 'Reduza o tamanho da foto.' },
+      { codigo: 'OBRIGATORIA', pergunta_id: u(2), mensagem: 'Enunciado da pergunta' },
+    ], v.perguntas);
+    expect(erros[u(3)]).toBe('Reduza o tamanho da foto.');
+    expect(primeiraPerguntaComErro(camposVisiveis(v, responder(base(), item.simNao(1, true))), erros)).toBe(u(2));
+    expect(primeiraPerguntaComErro(camposVisiveis(v, base()), erros)).toBe(u(3));
+    expect(primeiraPerguntaComErro(camposVisiveis(v, base()), {})).toBeUndefined();
+  });
+
+  it('revalida só o cartão alterado e preserva os outros avisos', () => {
+    const pergunta = texto(2, { obrigatoria: true, min_caracteres: 3, max_caracteres: 5 });
+    const avisos = { [u(1)]: 'Responda para continuar.', [u(2)]: 'Responda para continuar.' };
+    expect(revalidarCampo(avisos, pergunta, item.texto(2, '  '))).toEqual(avisos);
+    const parcial = revalidarCampo(avisos, pergunta, item.texto(2, 'ab'));
+    expect(parcial[u(2)]).toBe('Escreva de 3 a 5 caracteres (agora são 2).');
+    const corrigido = revalidarCampo(parcial, pergunta, item.texto(2, 'abc'));
+    expect(corrigido).toEqual({ [u(1)]: avisos[u(1)] });
+    expect(revalidarCampo(corrigido, sim_nao(1, { obrigatoria: true }), item.simNao(1, false))).toEqual({});
+    expect(revalidarCampo(corrigido, pergunta, undefined)).toBe(corrigido);
+  });
+
+  it('mantém os limites e deixa o enunciado só no título, mesmo com aspas ou vírgula', () => {
+    const versao = publicada({ perguntas: [
+      numero(1, { enunciado: 'Qual "máximo", hoje?', minimo: 5, maximo: 10 }),
+      multipla(2, [101, 102, 103], { min_selecoes: 2, max_selecoes: 3 }),
+    ] });
+    const r = responder(responder(base(), item.numero(1, 2)), item.multipla(2, [101]));
+    const p = prepararEnvio(versao, r, { agora: AGORA });
+    expect(p.ok).toBe(false);
+    if (p.ok) return;
+    const erros = errosPorPergunta(p.erros, versao.perguntas);
+    expect(erros[u(1)]).toBe('Digite um valor entre 5 e 10.');
+    expect(erros[u(2)]).toContain('Marque de 2 a 3');
+    expect(erros[u(2)]).not.toContain(versao.perguntas[1]!.enunciado);
+    expect(p.erros[0]!.mensagem).toContain(versao.perguntas[0]!.enunciado);
+  });
+
   it('RN-CORE-36: erro de pergunta não vira faixa; erro sem pergunta vira', () => {
     expect(erroGeral([{ pergunta_id: 'a', mensagem: 'x' } as never])).toBeNull();
     expect(erroGeral([{ pergunta_id: 'a', mensagem: 'x' } as never, { mensagem: 'geral' } as never])).toBe('geral');
