@@ -207,10 +207,12 @@ describe('cascata-rn.tsx: conferência estática', () => {
 
 describe('Folha: rodapé fixo e Voltar do Android (aditivos)', () => {
   const f = ler('./folha.tsx');
-  it('rodapeFixo fica fora da rolagem; onVoltar substitui o fechar no Voltar do Android', () => {
+  it('mantém o rodapé fora da rolagem enquanto couber e preserva Voltar do Android', () => {
     expect(f).toContain('rodapeFixo?: ReactNode');
     expect(f).toContain('onRequestClose={onVoltar ?? onFechar}');
     expect(f).toMatch(/rodapeFixo \? <View style=\{s\.rodapeFixo\}/);
+    expect(f).toMatch(/\{rolarTudo \? topo : null\}\s*\{children\}\s*\{rolarTudo \? acoes : null\}\s*<\/ScrollView>/);
+    expect(f).toMatch(/<\/ScrollView>[\s\S]*\{rolarTudo \? null : acoes\}/);
   });
 });
 

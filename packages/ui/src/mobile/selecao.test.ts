@@ -87,7 +87,9 @@ describe('lista suspensa (Forma de pagamento e Prazo)', () => {
     expect(f).toMatch(/\{motivo !== null \? \(\s*<Text testID=\{`\$\{o\.testID \?\? `\$\{testID\}-\$\{o\.id\}`\}-motivo`\} style=\{s\.opcaoMotivo\} numberOfLines=\{MOTIVO_OPCAO\.linhas\}>/);
     expect(f).toMatch(/opcaoMotivo: \{[^}]*color: MOTIVO_OPCAO\.cor/);
     expect(f).toContain('const alturaConteudo = alturaDoMenu(opcoes);');
-    expect(f).toContain('larguraMinima, alturaConteudo }');
+    expect(f).toContain('larguraMinima, alturaConteudo, alturaPrimeiraComBorda, preferirAcima');
+    expect(f).toContain('preferirAcima ? alturaDoMenu(opcoes, 1)');
+    expect(f).toContain('useAncora(opcoes, { preferirAcima })');
   });
 
   it('campo fechado: rótulo da marcada; sem marcada ou id fora da lista, o placeholder', () => {
@@ -101,6 +103,32 @@ describe('lista suspensa (Forma de pagamento e Prazo)', () => {
     expect(p).toEqual({ left: 16, width: 160, top: 172, maxHeight: 3 * 48 + 2, acima: false });
     const muitas = posicaoDoMenu({ campo: { x: 16, y: 120, largura: 160, altura: 48 }, janela: { largura: 360, altura: 780 }, quantidade: 9 });
     expect(muitas.maxHeight).toBe(5 * 48 + 2);
+  });
+
+  it('junto às ações do rodapé, até um prazo único abre acima sem mudar a posição padrão das demais listas', () => {
+    const janela = { largura: 360, altura: 760 };
+    const campo = { x: 190, y: 574, largura: 150, altura: 48 };
+    expect(posicaoDoMenu({ campo, janela, quantidade: 1, preferirAcima: true })).toEqual({ left: 190, width: 150, bottom: 190, maxHeight: 50, acima: true });
+    expect(posicaoDoMenu({ campo, janela, quantidade: 1 }).acima).toBe(false);
+  });
+
+  it('a preferência mantém ao menos uma opção inteira acima ou abre abaixo se nem uma couber', () => {
+    const janela = { largura: 360, altura: 760 };
+    const abrir = (y: number) => posicaoDoMenu({ campo: { x: 20, y, largura: 150, altura: 48 }, janela, quantidade: 3, preferirAcima: true });
+    expect(abrir(90)).toMatchObject({ acima: true, maxHeight: 78 });
+    expect(abrir(62)).toMatchObject({ acima: true, maxHeight: 50 });
+    expect(abrir(61)).toMatchObject({ acima: false, maxHeight: 146 });
+  });
+
+  it('o primeiro prazo bloqueado precisa caber com o motivo antes de preferir a parte de cima', () => {
+    const janela = { largura: 360, altura: 760 };
+    const opcoes = prazos.slice(2);
+    const abrir = (y: number) => posicaoDoMenu({
+      campo: { x: 20, y, largura: 150, altura: 48 }, janela, quantidade: opcoes.length,
+      preferirAcima: true, alturaConteudo: alturaDoMenu(opcoes), alturaPrimeiraComBorda: alturaDoMenu(opcoes, 1),
+    });
+    expect(abrir(62)).toMatchObject({ acima: false, maxHeight: 72 });
+    expect(abrir(84)).toMatchObject({ acima: true, maxHeight: 72 });
   });
 
   it('sem espaço embaixo (campo perto do teclado ou do fim), abre acima; nunca sai da janela', () => {

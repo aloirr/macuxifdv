@@ -37,8 +37,11 @@ describe('cabeçalho na faixa Azul noite (T-0172, manual §4)', () => {
     const ui = ler('./ui.tsx');
     expect(ui).toContain('export function CabecalhoTela(');
     expect(ui).toContain('<CabecalhoTela {...cabecalho} />');
-    expect(ui).toMatch(/<Text style=\{styles\.cabecalhoTitulo\} accessibilityRole="header"/);
-    expect(ui).toContain('<BackLink {...voltar} sobreFaixa />');
+    expect(ui).toContain('<Text style={styles.cabecalhoTitulo} accessibilityRole="header"');
+    expect(ui).toContain('<BackLink {...voltar} />');
+    expect(ui).not.toContain('<BackLink {...voltar} sobreFaixa');
+    expect(contraste(colors.ink2, colors.surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contraste(colors.faixa, colors.surface)).toBeGreaterThanOrEqual(4.5);
   });
 });
 

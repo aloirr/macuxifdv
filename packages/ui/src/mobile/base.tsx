@@ -11,9 +11,9 @@
  * Nenhum texto fixo: tudo chega por props. Alvo de toque ≥ 48 dp. Movimento respeita "reduzir movimento".
  */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Animated, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Animated, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { folgaDeToque } from './componentes';
+import { baseDasAbas, folgaDeToque } from './componentes';
 import { Icon, type IconName } from './icon';
 import { duracaoMovimento, tempoDoAviso } from './movimento';
 import { curvaPadrao, Pressionavel, useLeitorDeTela, useReduzirMovimento } from './movimento-rn';
@@ -25,6 +25,7 @@ export function Botao({
   onPress,
   nivel = 'secundario',
   icone,
+  desenharIcone,
   seta,
   alto,
   desligado,
@@ -41,6 +42,8 @@ export function Botao({
   /** `principal`: um só por tela. Padrão: `secundario`. */
   nivel?: NivelBotao;
   icone?: IconName;
+  /** Usa o desenho específico da ação com a mesma cor, escala e estado de espera do kit. */
+  desenharIcone?: (cor: string, tamanho: number) => ReactNode;
   /** Desenha › depois do rótulo (Avançar). */
   seta?: boolean;
   /** Secundário/neutro/perigo com 52 dp, para acompanhar o principal lado a lado. */
@@ -56,8 +59,8 @@ export function Botao({
    */
   sobreEscuro?: boolean;
   /**
-   * Rótulo em até 2 linhas, centralizado (T-0133): para dois botões lado a lado, metade da largura cada, com rótulo longo
-   * ("Salvar como orçamento" no Resumo do pedido). Use com `alto` (52 dp) para caber as 2 linhas. Sem a prop, 1 linha.
+   * Rótulo centralizado em quantas linhas forem necessárias (T-0133).
+   * A altura passa a ser mínima para acomodar texto ampliado. Sem a prop, uma linha.
    */
   quebrarLinha?: boolean;
   rotuloAcessivel?: string;
@@ -78,11 +81,16 @@ export function Botao({
       hitSlop={v.altura < ALTURA.toque ? { top: folgaDeToque(v.altura), bottom: folgaDeToque(v.altura) } : undefined}
       style={[
         s.botao,
-        { height: v.altura, borderRadius: v.raio, backgroundColor: v.fundo, borderWidth: v.larguraBorda, borderColor: v.borda ?? 'transparent' },
+        quebrarLinha ? { minHeight: v.altura, paddingVertical: 6 } : { height: v.altura },
+        { borderRadius: v.raio, backgroundColor: v.fundo, borderWidth: v.larguraBorda, borderColor: v.borda ?? 'transparent' },
         style,
       ]}>
-      {ocupado ? <ActivityIndicator color={v.texto} size="small" /> : icone ? <Icon name={icone} size={v.tamanhoFonte + 2} color={v.texto} /> : null}
-      <Text style={[s.botaoTexto, { color: v.texto, fontSize: v.tamanhoFonte }, quebrarLinha && s.botaoTextoQuebra]} numberOfLines={quebrarLinha ? 2 : 1}>
+      {ocupado ? (
+        <ActivityIndicator color={v.texto} size="small" />
+      ) : desenharIcone ? desenharIcone(v.texto, v.tamanhoFonte + 2) : icone ? <Icon name={icone} size={v.tamanhoFonte + 2} color={v.texto} /> : null}
+      <Text
+        style={[nivel === 'secundario' ? fonte.medium : fonte.semibold, { color: v.texto, fontSize: v.tamanhoFonte }, quebrarLinha && s.botaoTextoQuebra]}
+        numberOfLines={quebrarLinha ? undefined : 1}>
         {rotulo}
       </Text>
       {seta ? <Icon name="chevron" size={v.tamanhoFonte} color={v.texto} strokeWidth={2.4} /> : null}
@@ -197,7 +205,7 @@ export interface AcaoAviso {
 
 const ICONE_AVISO: Record<TomAviso, { icone: IconName | null; cor: string }> = {
   sucesso: { icone: 'check', cor: colors.successOnDark },
-  erro: { icone: 'alert', cor: colors.accentLight },
+  erro: { icone: 'alert', cor: colors.dangerOnDark },
   info: { icone: null, cor: colors.surface },
 };
 
@@ -260,20 +268,19 @@ export function AvisoRodape({
   const deslocar = reduzir ? 0 : 16;
   return (
     <Animated.View
-      pointerEvents="box-none"
+      pointerEvents={acao ? 'box-none' : 'none'}
       style={[s.avisoCamada, { bottom: space.md + respiroInferior, opacity: anim, transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [deslocar, 0] }) }] }]}>
-      <View style={s.aviso} testID={testID} accessibilityLiveRegion="polite" accessibilityRole={tom === 'erro' ? 'alert' : 'text'}>
-        {ic.icone ? <Icon name={ic.icone} size={18} color={ic.cor} strokeWidth={2.2} /> : null}
-        <Text style={s.avisoTexto} numberOfLines={2}>
-          {texto}
-        </Text>
+      <View pointerEvents="box-none" style={s.aviso} testID={testID} accessibilityLiveRegion="polite" accessibilityRole={tom === 'erro' ? 'alert' : 'text'}>
+        <View pointerEvents="none" style={s.avisoMensagem}>
+          {ic.icone ? <Icon name={ic.icone} size={18} color={ic.cor} strokeWidth={2.2} /> : null}
+          <Text style={s.avisoTexto}>{texto}</Text>
+        </View>
         {acao ? (
           <Pressionavel
             testID={acao.testID ?? `${testID}-acao`}
             accessibilityRole="button"
             accessibilityLabel={acao.rotulo}
             vibrar
-            hitSlop={{ top: folgaDeToque(36), bottom: folgaDeToque(36) }}
             onPress={() => {
               acao.onPress();
               fecharRef.current();
@@ -335,9 +342,11 @@ export function BarraAbas({
   tomContador?: 'destaque' | 'aviso';
   testID?: string;
 }) {
+  const { width, fontScale } = useWindowDimensions();
+  const flexBasis = baseDasAbas(itens.length, width, fontScale);
   const cont = tomContador === 'aviso' ? { bg: colors.warningBg, fg: colors.warningInk } : { bg: colors.grafico, fg: colors.onAccent };
   return (
-    <View accessibilityRole="tablist" testID={testID} style={[s.barra, { paddingBottom: respiroInferior }]}>
+    <View accessibilityRole="tablist" testID={testID} style={[s.barra, { paddingBottom: respiroInferior, flexWrap: flexBasis ? 'wrap' : 'nowrap' }]}>
       {itens.map((item) => {
         const cor = item.ativo ? colors.accent : colors.ink2;
         const n = item.contador && item.contador > 0 ? item.contador : 0;
@@ -349,7 +358,7 @@ export function BarraAbas({
             accessibilityLabel={n ? `${item.rotulo}, ${item.rotuloContador ?? n}` : item.rotulo}
             accessibilityState={{ selected: item.ativo }}
             onPress={item.onPress}
-            style={s.aba}>
+            style={[s.aba, flexBasis ? { flexBasis } : null]}>
             <View>
               <Icon name={item.icone} size={22} color={cor} strokeWidth={item.ativo ? 2.2 : 1.8} />
               {n ? (
@@ -401,18 +410,19 @@ export function EstadoVazio({
 
 const s = StyleSheet.create({
   botao: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, paddingHorizontal: space.lg },
-  botaoTexto: { ...fonte.semibold },
-  botaoTextoQuebra: { flexShrink: 1, textAlign: 'center', lineHeight: 18 },
+  botaoTextoQuebra: { flexShrink: 1, textAlign: 'center' },
   chip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.xs, borderRadius: radius.pilula },
   chipTexto: { ...fonte.semibold },
   avisoCamada: { position: 'absolute', left: space.lg, right: space.lg },
-  aviso: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: ALTURA.aviso, backgroundColor: colors.ink, borderRadius: radius.cartao, paddingVertical: space.sm, paddingHorizontal: 14, ...shadow.aviso },
+  aviso: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.md, rowGap: space.xs, minHeight: ALTURA.aviso, backgroundColor: colors.ink, borderRadius: radius.cartao, paddingVertical: space.sm, paddingHorizontal: 14, ...shadow.aviso },
+  // Preserve espaço para a mensagem. Uma ação que não couber passa inteira à linha seguinte.
+  avisoMensagem: { flexDirection: 'row', flexBasis: '60%', flexGrow: 1, alignItems: 'center', gap: space.md },
   avisoTexto: { flex: 1, ...fonte.body, fontSize: 14, color: colors.surface },
-  avisoAcao: { height: 36, paddingHorizontal: space.md, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  avisoAcaoTexto: { ...fonte.semibold, fontSize: 14, color: colors.accentLight },
+  avisoAcao: { minHeight: ALTURA.toque, minWidth: ALTURA.toque, maxWidth: '100%', marginLeft: 'auto', paddingHorizontal: space.md, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  avisoAcaoTexto: { ...fonte.semibold, fontSize: 14, color: colors.darkMuted, textDecorationLine: 'underline' },
   barra: { flexDirection: 'row', flexShrink: 0, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.line },
   // Cada aba começa na largura do nome. Se a soma ultrapassa a tela, o texto quebra e a barra cresce na vertical.
-  aba: { flexGrow: 1, flexShrink: 1, minWidth: ALTURA.toque, minHeight: ALTURA.barraAbas - 1, paddingHorizontal: 2, alignItems: 'center', paddingTop: space.sm, paddingBottom: space.xs, gap: 3 },
+  aba: { flexGrow: 1, flexShrink: 1, minWidth: ALTURA.toque, minHeight: ALTURA.barraAbas - 1, paddingHorizontal: 4, alignItems: 'center', paddingTop: space.sm, paddingBottom: space.xs, gap: 3 },
   abaTexto: { ...fonte.semibold, fontSize: 12, letterSpacing: -0.3, color: colors.ink2, textAlign: 'center', maxWidth: '100%' },
   abaTextoAtiva: { ...fonte.semibold, color: colors.accentInk },
   contador: { position: 'absolute', top: -4, right: -10, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 4, borderWidth: 1, borderColor: colors.surface, alignItems: 'center', justifyContent: 'center' },

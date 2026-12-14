@@ -3,9 +3,9 @@
  * tela, fora da rolagem: principal à esquerda, secundárias depois, destrutivas por último. Spec:
  * docs/design/v1044-entrada-sem-empresa.md §6. Vai na prop `rodape` da `Screen`; com o teclado aberto, a barra sobe junto com
  * a tela (o `AcimaDoTeclado` do shell encolhe a área; a barra fica logo acima do teclado). Até 2 botões por linha, mesma
- * largura, todos com 52 de altura (o nível vem da cor). Ordem e conferência em `../comum/barra-de-acoes` (pura).
+ * largura, com altura mínima de 52 dp. Ordem e conferência em `../comum/barra-de-acoes`.
  */
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { acusarBarraDeAcoes, BARRA_DE_ACOES, ordenarAcoesDaBarra, type PapelNaBarra } from '../comum/barra-de-acoes';
@@ -27,7 +27,11 @@ const VARIANTE = { principal: 'accent', secundaria: 'outlineDark', perigo: 'dang
 export function BarraDeAcoes({ acoes, testID = 'barra-de-acoes' }: { acoes: ReadonlyArray<AcaoDaBarra>; testID?: string }) {
   acusarBarraDeAcoes(acoes);
   const insets = useSafeAreaInsets();
+  const { width, fontScale } = useWindowDimensions();
   const r = BARRA_DE_ACOES.respiro;
+  // A partir de duas larguras de alvo para o texto, mais o respiro horizontal do botão.
+  const largura = 2 * BARRA_DE_ACOES.alturaNoCelular * fontScale + 32;
+  const limite = { minWidth: Math.min(largura, Math.max(0, width - 2 * r.lados)) };
   return (
     <View
       testID={testID}
@@ -41,10 +45,11 @@ export function BarraDeAcoes({ acoes, testID = 'barra-de-acoes' }: { acoes: Read
           label={a.rotulo}
           variant={VARIANTE[a.papel]}
           height={BARRA_DE_ACOES.alturaNoCelular}
+          quebrarLinha
           disabled={a.desabilitada}
           loading={a.carregando}
           onPress={a.aoAcionar}
-          style={styles.botao}
+          style={[styles.botao, limite]}
         />
       ))}
     </View>

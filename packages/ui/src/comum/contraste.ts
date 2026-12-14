@@ -91,7 +91,7 @@ export const DESTAQUE = {
   accentInk: MARCA.azulNoite,
   /** texto e ícone sobre o Azul noite */
   onAccent: MARCA.branco,
-  /** ação e gráfico sobre o escuro (grafite e Azul noite): "Desfazer", sol do logo negativo */
+  /** Sol do logo negativo e gráficos sobre fundo escuro (grafite e Azul noite). */
   accentLight: MARCA.solClaro,
   /** fundo do chip e do cartão em destaque */
   accentSoft: MARCA.azulSuave,
@@ -214,7 +214,7 @@ export const PARES_DO_DESTAQUE: readonly ParContraste[] = [
   { uso: 'erro na faixa', fg: FAIXA.erro, bg: FAIXA.fundo, tipo: 'texto' },
   { uso: '"Tentar de novo": Azul noite no botão branco', fg: FAIXA.fundo, bg: MARCA.branco, tipo: 'texto' },
   // sobre o grafite
-  { uso: 'ação "Desfazer" e ícone de erro sobre o grafite', fg: DESTAQUE.accentLight, bg: FUNDOS.ink, tipo: 'texto' },
+  { uso: 'ação "Desfazer" sobre o grafite', fg: MARCA.claroNaFaixa, bg: FUNDOS.ink, tipo: 'texto' },
 ];
 
 /**

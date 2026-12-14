@@ -171,8 +171,10 @@ export function TabelaDados({ colunas, linhas, testID }: { colunas: readonly Col
 }
 
 /**
- * Célula de texto: principal 14/600 (ou 12/400 com `pequeno`) e, quando houver, a 2ª linha 12 `ink2` (ou vermelha). `dir` = número:
- * à direita e tabular. `encolher` = uma linha só, o valor grande encolhe até 80% em vez de quebrar (colunas numéricas do pedido).
+ * Célula de texto: principal 14/600 (ou 12/400 com `pequeno`) e, quando houver, a 2ª linha 12 `ink2` (ou vermelha).
+ * `dir` alinha à direita e ativa os algarismos tabulares por padrão. `numerica` também serve a datas em outras posições.
+ * `encolher` usa o tamanho compacto de 12 dp do kit com o mesmo peso. A linha cresce para exibir todo o texto,
+ * pois a redução automática do Android pode ultrapassar o piso de 12 dp do manual da marca (§5.3).
  */
 export function CelulaTexto({
   principal,
@@ -180,6 +182,7 @@ export function CelulaTexto({
   perigoSegunda,
   segundaCodigo,
   dir,
+  numerica = dir,
   mono,
   sublinhado,
   mudo,
@@ -193,6 +196,7 @@ export function CelulaTexto({
   /** 2ª linha é um código (produto): mono 12, sublinhado, `accentInk`. */
   segundaCodigo?: boolean;
   dir?: boolean;
+  numerica?: boolean;
   mono?: boolean;
   sublinhado?: boolean;
   /** Principal em `ink2` (ex.: ajuste "0,0%"). */
@@ -201,14 +205,14 @@ export function CelulaTexto({
   encolher?: boolean;
   testID?: string;
 }) {
-  const umaLinha = encolher ? ({ numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.8 } as const) : null;
+  const compacta = pequeno || mono || encolher;
   return (
     <View style={[s.celula, { alignItems: dir ? 'flex-end' : 'flex-start' }]}>
-      <Text style={[pequeno ? s.principalPequeno : s.principal, fonteNumerica(dir), dir && s.dir, mono && s.mono, sublinhado && s.link, mudo && s.mudo]} testID={testID} {...umaLinha}>
+      <Text style={[s.principal, compacta && s.compacta, pequeno && fonte.body, fonteNumerica(numerica), dir && s.dir, mono && s.mono, sublinhado && s.link, mudo && s.mudo]} testID={testID}>
         {principal}
       </Text>
       {segunda ? (
-        <Text style={[s.segunda, fonteNumerica(dir), dir && s.dir, perigoSegunda && s.perigoTexto, segundaCodigo && [s.mono, s.link]]} {...umaLinha}>
+        <Text style={[s.segunda, fonteNumerica(numerica), dir && s.dir, perigoSegunda && s.perigoTexto, segundaCodigo && [s.mono, s.link]]}>
           {segunda}
         </Text>
       ) : null}
@@ -259,7 +263,7 @@ const s = StyleSheet.create({
   tocado: { opacity: 0.7 },
   celula: { maxWidth: '100%' },
   principal: { ...fonte.semibold, fontSize: T.fonte.celula, lineHeight: 19, color: colors.ink },
-  principalPequeno: { ...fonte.body, fontSize: T.fonte.celulaPequena, lineHeight: 16, color: colors.ink },
+  compacta: { fontSize: T.fonte.celulaPequena, lineHeight: 16 },
   segunda: { ...fonte.body, fontSize: T.fonte.segunda, lineHeight: 16, color: colors.ink2 },
   dir: { textAlign: 'right' },
   mono: { ...fonte.mono, fontSize: 12 },

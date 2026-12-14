@@ -66,10 +66,12 @@ export function propsDeTecladoDaMascara(mascara: MascaraCampo): {
   return { keyboardType: 'number-pad', maxLength: PADRAO.cnpj.length, autoComplete: 'off' };
 }
 
-/** Sufixo do rótulo do campo que a empresa deixou opcional (os obrigatórios não levam marca). */
+/** Sufixo do rótulo de campo opcional. */
 export const SUFIXO_OPCIONAL = '(opcional)';
 
-/** TalkBack do rótulo: "Nome fantasia, opcional" · obrigatório: só o rótulo. */
-export function leituraDoRotulo(rotulo: string, opcional?: boolean): string {
-  return opcional ? `${rotulo.trim()}, opcional` : rotulo.trim();
+/** O leitor de tela anuncia a indicação visual. Um campo opcional nunca recebe asterisco. */
+export function leituraDoRotulo(rotulo: string, opcional?: boolean, obrigatorio?: boolean): string {
+  const nome = rotulo.trim();
+  if (opcional) return `${nome}, opcional`;
+  return obrigatorio ? `${nome}, obrigatório` : nome;
 }

@@ -15,9 +15,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 
+import { leituraDoRotulo } from '../comum/campo-mascara';
 import { opcoesNaOrdem, type OrdemDasOpcoes } from '../comum/ordem';
-import { RotuloCampo } from './campo-texto-rn';
+import { ESTILO_CAMPO, RotuloCampo } from './campo-texto-rn';
 import { ALVO_TOQUE } from './componentes';
+import { leituraDaFalta, leituraDoCampoComFalta } from './falta';
 import { bordaDaFalta, TextoDaFalta } from './falta-rn';
 import { Icon } from './icon';
 import { duracaoMovimento } from './movimento';
@@ -26,7 +28,6 @@ import {
   alturaDoMenu,
   ALTURA_OPCAO_MENU,
   leituraDaOpcao,
-  MAX_OPCOES_VISIVEIS,
   motivoVisivel,
   MOTIVO_OPCAO,
   PASSO_COMPACTO,
@@ -47,18 +48,22 @@ const LARGURA_MENU_TIPO = 168;
 // ---------- menu ancorado (interno) ----------
 
 /** Mede o campo na janela e devolve onde abrir o menu (a altura conta a opção com motivo, que tem 2 linhas a mais). */
-function useAncora(opcoes: ReadonlyArray<OpcaoLista>, larguraMinima?: number) {
+function useAncora(opcoes: ReadonlyArray<OpcaoLista>, { larguraMinima, preferirAcima }: { larguraMinima?: number; preferirAcima?: boolean }) {
   const quantidade = opcoes.length;
   const alturaConteudo = alturaDoMenu(opcoes);
+  const alturaPrimeiraComBorda = preferirAcima ? alturaDoMenu(opcoes, 1) : undefined;
   const ancora = useRef<View | null>(null);
   const janela = useWindowDimensions();
   const [posicao, setPosicao] = useState<PosicaoMenu | null>(null);
   const abrir = useCallback(() => {
     Keyboard.dismiss();
     ancora.current?.measureInWindow((x, y, largura, altura) => {
-      setPosicao(posicaoDoMenu({ campo: { x, y, largura, altura }, janela: { largura: janela.width, altura: janela.height }, quantidade, larguraMinima, alturaConteudo }));
+      setPosicao(posicaoDoMenu({
+        campo: { x, y, largura, altura }, janela: { largura: janela.width, altura: janela.height },
+        quantidade, larguraMinima, alturaConteudo, alturaPrimeiraComBorda, preferirAcima,
+      }));
     });
-  }, [janela.width, janela.height, quantidade, larguraMinima, alturaConteudo]);
+  }, [janela.width, janela.height, quantidade, larguraMinima, alturaConteudo, alturaPrimeiraComBorda, preferirAcima]);
   const fechar = useCallback(() => setPosicao(null), []);
   return { ancora, posicao, abrir, fechar };
 }
@@ -106,8 +111,6 @@ function MenuAncorado<T extends string>({
   }, [visivel, reduzir, opacidade]);
   const p = posicao ?? ultima;
   if (!(montado || visivel) || !p) return null;
-  // com motivo, a altura é um teto estimado: deixa rolar para nunca cortar a última opção
-  const rolar = opcoes.length > MAX_OPCOES_VISIVEIS || opcoes.some((o) => motivoVisivel(o) !== null);
   return (
     <Modal visible transparent animationType="none" onRequestClose={onFechar} statusBarTranslucent>
       <Pressable style={StyleSheet.absoluteFill} onPress={onFechar} accessibilityRole="button" accessibilityLabel={rotuloFechar} testID={`${testID}-fora`} />
@@ -117,7 +120,8 @@ function MenuAncorado<T extends string>({
         accessibilityRole="menu"
         accessibilityLabel={rotuloAcessivel}
         style={[s.menu, { left: p.left, width: p.width, top: p.top, bottom: p.bottom, maxHeight: p.maxHeight, opacity: opacidade }]}>
-        <ScrollView scrollEnabled={rolar} bounces={false} keyboardShouldPersistTaps="handled">
+        {/* Até uma lista curta pode precisar rolar por causa do teclado ou do tamanho da fonte. */}
+        <ScrollView bounces={false} keyboardShouldPersistTaps="handled">
           {opcoes.map((o, i) => {
             const marcada = o.id === valor;
             const off = Boolean(o.desabilitada);
@@ -163,8 +167,10 @@ export function ListaSuspensa<T extends string>({
   placeholder,
   rotuloFechar,
   desligado,
+  obrigatorio,
   falta,
   ordem = 'alfabetica',
+  preferirAcima,
   style,
   testID = 'lista',
 }: {
@@ -182,36 +188,50 @@ export function ListaSuspensa<T extends string>({
   rotuloFechar: string;
   /** Campo inteiro sem toque (ex.: forma ainda não escolhida, para o Prazo). */
   desligado?: boolean;
+  /** A seleção é obrigatória. Só destacar quando houver uma escolha disponível. */
+  obrigatorio?: boolean;
   /** Texto curto da falta já visível (`faltaVisivel`, ex.: "Obrigatório"): borda `danger` 2 e o texto embaixo do campo. */
   falta?: string | null;
   /** T-0223: `alfabetica` (padrão, pt-BR) ou `recebida`, quando a ordem do módulo tem sentido (prazos, níveis, períodos). */
   ordem?: OrdemDasOpcoes;
+  /** Reserva espaço para as ações logo abaixo do campo. */
+  preferirAcima?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
   const opcoes = opcoesNaOrdem(recebidas, ordem);
-  const { ancora, posicao, abrir, fechar } = useAncora(opcoes);
+  const { ancora, posicao, abrir, fechar } = useAncora(opcoes, { preferirAcima });
   const { texto, vazio } = textoDaSelecao(opcoes, valor, placeholder);
   const aberto = posicao !== null;
   const off = Boolean(desligado) || opcoes.length === 0;
+  const destacarObrigatorio = Boolean(obrigatorio) && !off && opcoes.some((opcao) => !opcao.desabilitada);
   const nome = rotuloAcessivel ?? rotulo ?? placeholder;
+  const leitura = destacarObrigatorio
+    ? leituraDoCampoComFalta(leituraDoRotulo(nome, false, true), texto, leituraDaFalta(falta, true))
+    : leituraDoCampoComFalta(`${nome}: ${texto}`, null, falta);
   return (
     <View style={[s.campoBloco, style]}>
       {rotulo ? (
-        <RotuloCampo numberOfLines={2}>{rotulo}</RotuloCampo>
+        <RotuloCampo somenteVisual obrigatorio={destacarObrigatorio} numberOfLines={destacarObrigatorio ? undefined : 2}>{rotulo}</RotuloCampo>
       ) : null}
       <View>
         <View ref={ancora} collapsable={false}>
           <Pressionavel
             testID={testID}
             accessibilityRole="combobox"
-            accessibilityLabel={falta ? `${nome}: ${texto}, ${falta}` : `${nome}: ${texto}`}
+            accessibilityLabel={leitura}
             accessibilityState={{ expanded: aberto, disabled: off }}
             disabled={off}
             escala={false}
             onPress={abrir}
-            style={[s.campo, aberto && s.campoAberto, !aberto && bordaDaFalta(falta), off && s.campoDesligado]}>
-            <Text style={[s.campoTexto, vazio && s.campoTextoVazio, off && s.campoTextoDesligado]} numberOfLines={1}>
+            style={[
+              s.campo,
+              destacarObrigatorio && ESTILO_CAMPO.entradaObrigatoria,
+              aberto && s.campoAberto,
+              !aberto && bordaDaFalta(falta),
+              off && s.campoDesligado,
+            ]}>
+            <Text style={[s.campoTexto, vazio && s.campoTextoVazio, off && s.campoTextoDesligado]} numberOfLines={destacarObrigatorio ? undefined : 1}>
               {texto}
             </Text>
             <View style={aberto ? s.setaAberta : null}>
@@ -277,7 +297,7 @@ export function CampoAjuste<T extends string>({
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
-  const { ancora, posicao, abrir, fechar } = useAncora(tipos, LARGURA_MENU_TIPO);
+  const { ancora, posicao, abrir, fechar } = useAncora(tipos, { larguraMinima: LARGURA_MENU_TIPO });
   const atual = tipos.find((t) => t.id === tipo);
   const aberto = posicao !== null;
   return (

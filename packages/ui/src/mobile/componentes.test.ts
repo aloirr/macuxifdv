@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ALVO_TOQUE,
+  baseDasAbas,
   folgaDeToque,
   formaDoBadge,
   leituraDoAtalho,
@@ -109,7 +110,7 @@ describe('componentes genéricos (T-0071, fatia 4): parte pura', () => {
     expect(folgaDeToque(40)).toBe(4);
     expect(folgaDeToque(27)).toBe(11);
     expect(folgaDeToque(56)).toBe(0);
-    for (const v of [24, 28, 33, 36, 40, 48]) expect(v + 2 * folgaDeToque(v)).toBeGreaterThanOrEqual(ALVO_TOQUE);
+    for (const v of [24, 28, 32, 33, 36, 40, 48]) expect(v + 2 * folgaDeToque(v)).toBeGreaterThanOrEqual(ALVO_TOQUE);
   });
 });
 
@@ -156,11 +157,25 @@ describe('componentes genéricos (T-0071, fatia 4): conferência estática', () 
     const base = ler('./base.tsx');
     const barra = base.slice(base.indexOf('export function BarraAbas('), base.indexOf('// ---------- EstadoVazio'));
     expect(barra).not.toContain('ScrollView');
-    expect(base).toMatch(/aba: \{[^}]*paddingHorizontal: 2/);
+    expect(base).toMatch(/aba: \{[^}]*paddingHorizontal: 4/);
+    expect(barra).toContain('baseDasAbas(itens.length, width, fontScale)');
     expect(barra).toContain('textBreakStrategy="balanced"');
     expect(barra).toContain('accessibilityState={{ selected: item.ativo }}');
     expect(barra).not.toMatch(/allowFontScaling|adjustsFontSizeToFit|numberOfLines/);
     expect(base).toMatch(/aba: \{[^}]*flexShrink: 1[^}]*minWidth: ALTURA.toque/);
+  });
+
+  it('a barra preserva uma linha quando cabe e distribui seis alvos em 3 + 3 com texto grande', () => {
+    expect(baseDasAbas(6, 320, 1)).toBe('33%');
+    expect(baseDasAbas(6, 360, 1)).toBeUndefined();
+    expect(baseDasAbas(6, 390, 1)).toBeUndefined();
+    expect(baseDasAbas(6, 320, 1.3)).toBe('33%');
+    expect(baseDasAbas(6, 390, 1.3)).toBe('33%');
+    expect(baseDasAbas(6, 768, 2)).toBeUndefined();
+    expect(baseDasAbas(5, 320, 1.3)).toBe('33%');
+    expect(baseDasAbas(4, 320, 2)).toBe('50%');
+    expect(baseDasAbas(6, 270, 0.8)).toBe('33%');
+    expect(baseDasAbas(0, 320, 1)).toBeUndefined();
   });
 
   it('Abas tem o modo rolável (faixa horizontal) sem mudar o padrão', () => {
@@ -185,7 +200,10 @@ describe('componentes genéricos (T-0071, fatia 4): conferência estática', () 
   it('Chip do kit com alvo de 48 dp (36 de altura + 6 em cima e embaixo)', () => {
     const ui = ler('./ui.tsx');
     expect(ui).toContain('hitSlop={{ top: 6, bottom: 6 }}');
-    expect(ui).toMatch(/chip: \{ height: 36,/);
+    expect(ui).toMatch(/chip: \{ minHeight: 36,/);
+    const navegacao = ler('./navegacao.tsx');
+    expect(navegacao).toContain("flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 12, paddingVertical: 6");
+    expect(navegacao).toContain('quebrarLinhas = false');
   });
 
   it('Chip lê o rótulo completo quando o visível é abreviado ("28 d" → "28 dias")', () => {
@@ -276,6 +294,7 @@ describe('Folha Android: barra de 3 botões e teclado edge-to-edge (navigationBa
 
     // Cobertura do teclado no Android edge-to-edge: usa screenY quando > 0 e cai para height quando screenY retorna 0
     expect(coberturaDoTecladoNoAndroid({ baseDaCamada: 900, topoDoTeclado: 580, alturaTeclado: 320, ehAndroid: true })).toBe(320);
+    expect(coberturaDoTecladoNoAndroid({ baseDaCamada: 900, topoDoTeclado: 0, alturaTeclado: 320, ehAndroid: true })).toBe(320);
     expect(coberturaDoTecladoNoAndroid({ baseDaCamada: 580, topoDoTeclado: 580, alturaTeclado: 310, ehAndroid: true })).toBe(310);
     expect(coberturaDoTecladoNoAndroid({ baseDaCamada: 900, topoDoTeclado: 900, alturaTeclado: 0, ehAndroid: true })).toBe(0);
   });

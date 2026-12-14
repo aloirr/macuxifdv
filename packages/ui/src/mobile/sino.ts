@@ -27,8 +27,8 @@ export interface CoresDoSino {
 }
 
 /**
- * Na faixa Azul noite (padrão de todas as telas, inclusive o Início): botão vazado com borda `faixaTrilho`, ícone branco e bolinha
- * Sol claro (`graficoEscuro`, 5,85:1 na faixa) com aro `faixa`. Fora da faixa (tela sem cabeçalho, no Pérola): botão branco e
+ * Na faixa Azul noite (compatibilidade): botão vazado com borda `faixaTrilho`, ícone branco e bolinha
+ * Sol claro (`graficoEscuro`, 5,85:1 na faixa) com aro `faixa`. Na linha de ações e no Pérola, botão branco e
  * bolinha laranja (`grafico`) com aro `ground`.
  */
 export function coresDoSino(sobreFaixa: boolean): CoresDoSino {

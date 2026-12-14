@@ -46,10 +46,17 @@ describe('máscaras do CampoTexto (v1.0.28, campo-cliente-pre-cadastro.md §3)',
     expect(propsDeTecladoDaMascara('telefone')).toEqual({ keyboardType: 'phone-pad', maxLength: 15, autoComplete: 'tel' });
   });
 
-  it('opcional: sufixo no rótulo e leitura do TalkBack; obrigatório sem marca', () => {
+  it('anuncia o campo opcional e preserva o rótulo quando não há indicação', () => {
     expect(SUFIXO_OPCIONAL).toBe('(opcional)');
     expect(leituraDoRotulo('Nome fantasia', true)).toBe('Nome fantasia, opcional');
     expect(leituraDoRotulo('Razão social')).toBe('Razão social');
+  });
+
+  it('o TalkBack anuncia a obrigatoriedade indicada pelo asterisco, sem misturar estados', () => {
+    expect(leituraDoRotulo(' Senha ', false, true)).toBe('Senha, obrigatório');
+    expect(leituraDoRotulo('E-mail', undefined, true)).toBe('E-mail, obrigatório');
+    expect(leituraDoRotulo('Entrega', true, true)).toBe('Entrega, opcional');
+    expect(fonteRn).toContain('leituraDoRotulo(rotulo, opcional, obrigatorio)');
   });
 
   it('CampoTexto liga máscara, opcional e falta (borda de 2 dp + TextoDaFalta do T-0166)', () => {

@@ -5,7 +5,7 @@
  * Para tela nova, prefira `Botao`, `Cartao` e `ChipEstado` (base.tsx).
  */
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode, type Ref } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -13,6 +13,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
   type AccessibilityActionEvent,
   type AccessibilityActionInfo,
@@ -27,7 +28,7 @@ import { DentroDeCartao, useDentroDeCartao } from './base';
 import { leituraDosCodigos, partesDosCodigos, SEPARADOR_CODIGOS, type CodigosDoCliente } from '../comum/codigos-cliente';
 import { TrechosDosCodigos } from './codigos-cliente-rn';
 import { alturaMinimaCabecalho, CABECALHO, layoutCabecalho, respiroTopoDoConteudo } from './cabecalho';
-import { formaDoBadge, layoutCarregando, leituraDoChip, type LinhasBadge, rotuloDoVoltar, textoDaContagem, tocarNoVoltar } from './componentes';
+import { formaDoBadge, layoutCarregando, leituraDoChip, rolarFormularioInteiro, type LinhasBadge, rotuloDoVoltar, textoDaContagem, tocarNoVoltar } from './componentes';
 import { Icon, type IconName } from './icon';
 import { Pressionavel } from './movimento-rn';
 import { formatHHMM } from './time';
@@ -36,8 +37,10 @@ import { BOTAO_DESABILITADO, colors, CORES_CHIP, fonte, radius, toneColors, TOUC
 
 export interface PropsCabecalhoTela {
   titulo: string;
-  /** Uma linha em `#C9CED5` (ex.: "Quinta, 12 de novembro", "12 clientes"). Sem frase sobre o que o app faz por trás. */
+  /** Até duas linhas por padrão. */
   subtitulo?: string;
+  /** Exibe toda a identificação quando a tela pode rolar o cabeçalho junto com o corpo. */
+  subtituloCompleto?: boolean;
   /** `acima`: o subtítulo vem antes do título (a data acima de "Bom dia, Lucas" no Início). Padrão: abaixo. */
   posicaoSubtitulo?: 'acima' | 'abaixo';
   /**
@@ -45,30 +48,33 @@ export interface PropsCabecalhoTela {
    * valor em `fonte.mono`; o TalkBack lê `Código ERP C5007, Código FDV 00012, <subtitulo>`. Código vazio não aparece.
    */
   codigos?: CodigosDoCliente;
-  /** Voltar dentro da faixa ("‹ Pedidos"), com as mesmas regras do `BackLink`. */
+  /** Voltar na linha clara ("‹ Pedidos"), com as mesmas regras do `BackLink`. */
   voltar?: { label: string; fallback: string; aoVoltar?: () => void; testID?: string };
   /**
-   * Ação curta à direita do título (ícone de 48 dp). Nunca o botão principal da tela e nada grafite (some no Azul noite).
-   * Nunca filtro no Campo (filtro-padrao-campo §0); hora da sincronização: ver `SeloAtualizacao`.
+   * Ações na primeira linha clara, antes do sino. Sem Voltar ou subtítulo,
+   * um grupo com flex: 1 pode ocupar todo o espaço disponível nessa linha.
    */
   direita?: ReactNode;
   testID?: string;
 }
 
 /**
- * Cabeçalho da tela na faixa Azul noite (marca v1, T-0172; docs/design/componentes.md §5.2): começa na barra de status, título
- * branco (sistema 700, 22) e subtítulo `#C9CED5`. Fica parado em cima; o corpo rola embaixo, no Pérola. Use pelo `Screen`
+ * A faixa Azul noite começa na barra de status e só recebe texto. Voltar, atalhos e sino ficam juntos na superfície clara.
+ * O subtítulo pode acompanhar as ações para aproveitar a linha. Use pelo `Screen`
  * (`cabecalho={{ titulo, subtitulo }}`) ou sozinho, acima de uma lista própria.
  */
-export function CabecalhoTela({ titulo, subtitulo, posicaoSubtitulo = 'abaixo', codigos, voltar, direita, testID = 'cabecalho-tela' }: PropsCabecalhoTela) {
+export function CabecalhoTela({ titulo, subtitulo, subtituloCompleto = false, posicaoSubtitulo = 'abaixo', codigos, voltar, direita, testID = 'cabecalho-tela' }: PropsCabecalhoTela) {
   const insets = useSafeAreaInsets();
   // T-0170: sino do shell (ProvedorSinoCabecalho) depois da ação da tela; sem provedor, null e nada muda
   const sino = useSinoCabecalho();
   const comCodigos = partesDosCodigos(codigos).length > 0;
-  const sub = subtitulo || comCodigos ? (
+  const temSub = Boolean(subtitulo || comCodigos);
+  const temAcoes = Boolean(voltar || direita || sino);
+  const subNaLinha = temAcoes && !voltar && posicaoSubtitulo === 'abaixo';
+  const sub = temSub ? (
     <Text
-      style={styles.cabecalhoSub}
-      numberOfLines={1}
+      style={[styles.cabecalhoSub, subNaLinha && styles.subSobreClaro]}
+      numberOfLines={subtituloCompleto ? undefined : 2}
       accessibilityLabel={comCodigos ? leituraDosCodigos(codigos, subtitulo) : undefined}
       testID={comCodigos ? `${testID}.codigos` : undefined}
     >
@@ -78,20 +84,59 @@ export function CabecalhoTela({ titulo, subtitulo, posicaoSubtitulo = 'abaixo', 
     </Text>
   ) : null;
   return (
-    // v1.0.17 (item 5): a mesma altura do Início em todas as telas (`ALTURA_CABECALHO`), conteúdo centralizado na vertical
-    <View testID={testID} style={[layoutCabecalho(insets.top), { minHeight: alturaMinimaCabecalho(insets.top), justifyContent: 'center' }]}>
-      {voltar ? <BackLink {...voltar} sobreFaixa /> : null}
-      <View style={styles.cabecalhoLinha}>
-        <View style={{ flex: 1, gap: 2 }}>
-          {posicaoSubtitulo === 'acima' ? sub : null}
-          <Text style={styles.cabecalhoTitulo} accessibilityRole="header" numberOfLines={2}>
-            {titulo}
-          </Text>
-          {posicaoSubtitulo === 'abaixo' ? sub : null}
-        </View>
-        {direita}
-        {sino}
+    <View testID={testID}>
+      <View style={[layoutCabecalho(insets.top), { gap: 2 }, temAcoes ? styles.faixaCompacta : { minHeight: alturaMinimaCabecalho(insets.top), justifyContent: 'center' }]}>
+        {posicaoSubtitulo === 'acima' ? sub : null}
+        <Text style={styles.cabecalhoTitulo} accessibilityRole="header" numberOfLines={2}>
+          {titulo}
+        </Text>
+        {!subNaLinha && posicaoSubtitulo === 'abaixo' ? sub : null}
       </View>
+      {temAcoes ? (
+        <View testID={`${testID}-acoes`} style={styles.cabecalhoLinha}>
+          {voltar || (subNaLinha && temSub) ? (
+            <View style={styles.cabecalhoContexto}>
+              {voltar ? <BackLink {...voltar} /> : sub}
+            </View>
+          ) : null}
+          {direita}
+          {sino}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+// Mantém os campos na mesma posição da árvore durante a abertura do teclado.
+// A faixa e as ações entram na rolagem só quando falta espaço para o campo em foco.
+function FormularioCompacto({ cabecalho, rodape, children, testID, rolagemRef }: {
+  cabecalho: PropsCabecalhoTela;
+  rodape: ReactNode;
+  children: ReactNode;
+  testID?: string;
+  rolagemRef?: Ref<ScrollView>;
+}) {
+  const { fontScale } = useWindowDimensions();
+  const [altura, medirAltura] = useState(0);
+  const [topo, medirTopo] = useState(0);
+  const [acoes, medirAcoes] = useState(0);
+  const integral = rolarFormularioInteiro(altura, topo, rodape ? acoes : 0, fontScale);
+  const faixa = <View onLayout={e => medirTopo(e.nativeEvent.layout.height)}><CabecalhoTela {...cabecalho} /></View>;
+  const barra = rodape ? <View onLayout={e => medirAcoes(e.nativeEvent.layout.height)}>{rodape}</View> : null;
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.ground }} onLayout={e => medirAltura(e.nativeEvent.layout.height)}>
+      {integral ? null : faixa}
+      <ScrollView
+        ref={rolagemRef}
+        testID={testID}
+        style={{ flexGrow: 0, flexShrink: 1 }}
+        keyboardShouldPersistTaps="handled"
+      >
+        {integral ? faixa : null}
+        {children}
+        {integral ? barra : null}
+      </ScrollView>
+      {integral ? null : barra}
     </View>
   );
 }
@@ -109,6 +154,10 @@ export function Screen({
   contentStyle,
   cabecalho,
   rodape,
+  compacta = false,
+  adaptarAltura = false,
+  rolagemExterna = false,
+  rolagemRef,
   testID,
 }: {
   children: ReactNode;
@@ -124,22 +173,51 @@ export function Screen({
    * §6). Com o teclado aberto, sobe com a área da tela (o `AcimaDoTeclado` do shell). Sem ela, a tela fica como antes.
    */
   rodape?: ReactNode;
+  /** Aproxima as ações do conteúdo curto. Com pouco espaço, só o corpo rola. */
+  compacta?: boolean;
+  /** Formulário compacto com cabeçalho e ações. Libera a rolagem inteira quando o teclado reduz o corpo. */
+  adaptarAltura?: boolean;
+  /** O contêiner pai rola a tela inteira. Preserva a árvore e o foco ao alternar o dono da rolagem. */
+  rolagemExterna?: boolean;
+  /** Permite rolar o corpo até o primeiro campo com erro. A barra de ações continua fixa. */
+  rolagemRef?: Ref<ScrollView>;
   testID?: string;
 }) {
   const insets = useSafeAreaInsets();
+  const estiloTela = {
+    backgroundColor: colors.ground,
+    ...(rolagemExterna ? { flexGrow: 0, flexShrink: 0 } : compacta ? { flexGrow: 0, flexShrink: 1 } : { flex: 1 }),
+  };
+  const margens = { paddingTop: respiroTopoDoConteudo(Boolean(cabecalho), top, insets.top), paddingHorizontal: 20, paddingBottom: 20, gap };
+  if (adaptarAltura && compacta && cabecalho && !rolagemExterna && !onRefresh) {
+    return (
+      <FormularioCompacto cabecalho={cabecalho} rodape={rodape} testID={testID} rolagemRef={rolagemRef}>
+        <View style={[margens, contentStyle]}>{children}</View>
+      </FormularioCompacto>
+    );
+  }
   const rolavel = (
     <ScrollView
+      ref={rolagemRef}
       testID={testID}
-      style={{ flex: 1, backgroundColor: colors.ground }}
-      contentContainerStyle={[{ paddingTop: respiroTopoDoConteudo(Boolean(cabecalho), top, insets.top), paddingHorizontal: 20, paddingBottom: 20, gap }, contentStyle]}
+      style={estiloTela}
+      scrollEnabled={!rolagemExterna}
+      contentContainerStyle={[margens, contentStyle]}
       keyboardShouldPersistTaps="handled"
-      refreshControl={onRefresh ? <RefreshControl refreshing={Boolean(refreshing)} onRefresh={onRefresh} tintColor={colors.accent} /> : undefined}>
+      refreshControl={onRefresh ? (
+        <RefreshControl
+          enabled={!rolagemExterna}
+          refreshing={!rolagemExterna && Boolean(refreshing)}
+          onRefresh={rolagemExterna ? undefined : onRefresh}
+          tintColor={colors.accent}
+        />
+      ) : undefined}>
       {children}
     </ScrollView>
   );
   if (!cabecalho && !rodape) return rolavel;
   return (
-    <View style={{ flex: 1, backgroundColor: colors.ground }}>
+    <View style={estiloTela}>
       {cabecalho ? <CabecalhoTela {...cabecalho} /> : null}
       {rolavel}
       {rodape}
@@ -165,7 +243,7 @@ export function BackLink({
    * "Sair do pedido?" antes de sair (RN-VEN-38). Sem a prop, volta na pilha (ou vai ao `fallback`).
    */
   aoVoltar?: () => void;
-  /** Dentro da faixa Azul noite (`CabecalhoTela`): seta e rótulo em `#C9CED5`. */
+  /** @deprecated Compatibilidade com a faixa antiga. Use a linha clara do `CabecalhoTela`. */
   sobreFaixa?: boolean;
   testID?: string;
 }) {
@@ -183,7 +261,7 @@ export function BackLink({
       escala={false}
       style={styles.back}>
       <Icon name="back" size={18} color={cor} />
-      <Text style={[styles.backText, { color: cor }]} numberOfLines={1}>
+      <Text style={[styles.backText, { color: cor }]} numberOfLines={2}>
         {rotulo.visivel}
       </Text>
     </Pressionavel>
@@ -200,6 +278,7 @@ export function Button({
   disabled,
   loading,
   height = 44,
+  quebrarLinha = false,
   style,
   textStyle,
   testID,
@@ -217,6 +296,8 @@ export function Button({
   disabled?: boolean;
   loading?: boolean;
   height?: number;
+  /** Com texto longo ou ampliado, a altura passa a ser o mínimo do alvo. */
+  quebrarLinha?: boolean;
   style?: StyleProp<ViewStyle>;
   textStyle?: StyleProp<TextStyle>;
   testID?: string;
@@ -249,11 +330,14 @@ export function Button({
       vibrar={variant === 'accent'}
       style={[
         styles.button,
-        { height, backgroundColor: v.bg, borderColor: v.border, borderWidth: v.borderWidth, borderRadius: grande ? radius.botao : radius.botaoMedio },
+        quebrarLinha ? { minHeight: height } : { height },
+        { backgroundColor: v.bg, borderColor: v.border, borderWidth: v.borderWidth, borderRadius: grande ? radius.botao : radius.botaoMedio },
         style,
       ]}>
       {loading ? <ActivityIndicator color={v.fg} size="small" /> : desenharIcone ? desenharIcone(v.fg) : icon ? <Icon name={icon} size={tamIcone} color={v.fg} /> : null}
-      <Text style={[styles.buttonText, PESO_SECUNDARIO.has(variant) && fonte.medium, { color: v.fg, fontSize: grande ? 16 : 14 }, textStyle]} numberOfLines={1}>
+      <Text
+        style={[styles.buttonText, PESO_SECUNDARIO.has(variant) && fonte.medium, { color: v.fg, fontSize: grande ? 16 : 14 }, quebrarLinha && styles.textoMultilinha, textStyle]}
+        numberOfLines={quebrarLinha ? undefined : 1}>
         {label}
       </Text>
     </Pressionavel>
@@ -486,17 +570,21 @@ export function Loading({ embutido, testID }: { embutido?: boolean; testID?: str
 export const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   disabled: { opacity: 0.45 },
-  back: { alignSelf: 'flex-start', height: TOUCH, flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%' },
-  backText: { ...fonte.medium, fontSize: 14, color: colors.ink2 },
-  cabecalhoLinha: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  back: { alignSelf: 'flex-start', minHeight: TOUCH, flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%' },
+  backText: { ...fonte.medium, fontSize: 14, color: colors.ink2, flexShrink: 1 },
+  faixaCompacta: { paddingBottom: CABECALHO.respiroBaixoCompacto },
+  cabecalhoLinha: { flexDirection: 'row', minHeight: TOUCH, alignItems: 'center', justifyContent: 'flex-end', gap: 8, paddingHorizontal: CABECALHO.lateral, backgroundColor: colors.surface },
+  cabecalhoContexto: { flex: 1, minWidth: 0 },
+  subSobreClaro: { color: colors.ink2 },
   cabecalhoTitulo: { ...fonte.bold, fontSize: CABECALHO.tamanhoTitulo, lineHeight: CABECALHO.alturaLinhaTitulo, letterSpacing: -0.2, color: CABECALHO.cores.titulo },
   cabecalhoSub: { ...fonte.body, fontSize: CABECALHO.tamanhoSubtitulo, color: CABECALHO.cores.subtitulo },
   button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16 },
   buttonText: { ...fonte.semibold, fontSize: 14 },
+  textoMultilinha: { flexShrink: 1, textAlign: 'center', paddingVertical: 4 },
   /** chip de estado pequeno do guia (24 dp, pílula); a cor sempre vem com o texto */
   badge: { borderRadius: radius.pilula, paddingHorizontal: 10, minHeight: 24, justifyContent: 'center', alignSelf: 'flex-start' },
   badgeText: { ...fonte.semibold, fontSize: 12 },
-  chip: { height: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  chip: { minHeight: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   chipOn: { backgroundColor: CORES_CHIP.ativo.fundo, borderColor: CORES_CHIP.ativo.borda },
   chipOff: { backgroundColor: CORES_CHIP.inativo.fundo, borderColor: CORES_CHIP.inativo.borda },
   chipText: { ...fonte.semibold, fontSize: 14 },

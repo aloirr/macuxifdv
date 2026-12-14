@@ -12,6 +12,12 @@ import { colors } from './tokens';
 /** Texto do obrigatório vazio (o mais comum). Os outros vêm do domain: "Saiu da lista", "CNPJ inválido", "Máx. 10,0%". */
 export const FALTA_OBRIGATORIO = 'Obrigatório';
 
+/** O nome acessível do campo obrigatório já contém essa indicação. Preserve as demais faltas. */
+export function leituraDaFalta(falta: string | null | undefined, obrigatorio?: boolean): string {
+  const texto = falta?.trim() ?? '';
+  return obrigatorio && texto.toLowerCase() === FALTA_OBRIGATORIO.toLowerCase() ? '' : texto;
+}
+
 /**
  * - `vazio`: obrigatório sem valor → só depois da tentativa;
  * - `invalido`: valor digitado que não vale → ao sair do campo ou na tentativa;

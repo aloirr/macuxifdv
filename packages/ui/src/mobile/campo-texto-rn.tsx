@@ -18,7 +18,7 @@ import type { Ref } from 'react';
 import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 
 import { aplicarMascara, leituraDoRotulo, propsDeTecladoDaMascara, SUFIXO_OPCIONAL, type MascaraCampo } from '../comum/campo-mascara';
-import { MARCA_DA_FALTA } from './falta';
+import { leituraDaFalta, leituraDoCampoComFalta, MARCA_DA_FALTA } from './falta';
 import { TextoDaFalta } from './falta-rn';
 import { colors, fonte, radius } from './theme';
 
@@ -65,7 +65,7 @@ export const ESTILO_CAMPO = StyleSheet.create({
 export function CampoLeitura({ rotulo, valor, testID }: { rotulo: string; valor: string; testID?: string }) {
   return (
     <View style={ESTILO_CAMPO.caixa}>
-      <RotuloCampo>{rotulo}</RotuloCampo>
+      <RotuloCampo somenteVisual>{rotulo}</RotuloCampo>
       <View
         testID={testID}
         accessible
@@ -91,10 +91,13 @@ export function RotuloCampo({
   numberOfLines,
   opcional,
   obrigatorio,
+  somenteVisual = false,
 }: {
   children: string;
   nativeID?: string;
   numberOfLines?: number;
+  /** O próprio controle já anuncia o rótulo, sua condição e o valor. */
+  somenteVisual?: boolean;
   /** Campo que a empresa deixou opcional: " (opcional)" em `ink3`. */
   opcional?: boolean;
   /** Campo obrigatório: exibe `*` em `colors.danger` (Manual da Marca §3, ACH-3B-15). */
@@ -102,7 +105,14 @@ export function RotuloCampo({
 }) {
   const mostrarObrigatorio = Boolean(obrigatorio) && !opcional;
   return (
-    <Text style={ESTILO_CAMPO.rotulo} nativeID={nativeID} numberOfLines={numberOfLines} accessibilityLabel={leituraDoRotulo(children, opcional)}>
+    <Text
+      style={ESTILO_CAMPO.rotulo}
+      nativeID={nativeID}
+      numberOfLines={numberOfLines}
+      accessible={!somenteVisual}
+      accessibilityElementsHidden={somenteVisual}
+      importantForAccessibility={somenteVisual ? 'no-hide-descendants' : 'auto'}
+      accessibilityLabel={somenteVisual ? undefined : leituraDoRotulo(children, opcional, obrigatorio)}>
       {children}
       {opcional ? <Text style={ESTILO_CAMPO.opcional}>{` ${SUFIXO_OPCIONAL}`}</Text> : null}
       {mostrarObrigatorio ? <Text style={ESTILO_CAMPO.obrigatorio}>*</Text> : null}
@@ -130,13 +140,21 @@ export type CampoTextoProps = Omit<TextInputProps, 'value' | 'onChangeText' | 's
 
 export function CampoTexto({ rotulo, valor, aoMudar, erro, inputRef, mascara, opcional, obrigatorio, falta, ...resto }: CampoTextoProps) {
   const teclado = mascara ? propsDeTecladoDaMascara(mascara) : null;
-  const leitura = [leituraDoRotulo(rotulo, opcional), falta?.trim() ?? ''].filter(Boolean).join(', ');
   const destacarObrigatorio = Boolean(obrigatorio) && !opcional;
+  const leitura = leituraDoCampoComFalta(leituraDoRotulo(rotulo, opcional, obrigatorio), null, leituraDaFalta(falta, destacarObrigatorio));
+  const titulo = (
+    <RotuloCampo somenteVisual opcional={opcional} obrigatorio={destacarObrigatorio}>
+      {rotulo}
+    </RotuloCampo>
+  );
   return (
     <View style={ESTILO_CAMPO.caixa}>
-      <RotuloCampo opcional={opcional} obrigatorio={destacarObrigatorio}>
-        {rotulo}
-      </RotuloCampo>
+      {/* Na folha, o roteiro toca no rótulo para recolher o teclado. Só a entrada deve anunciá-lo. */}
+      {resto.testID ? (
+        <View testID={`${resto.testID}-rotulo`} collapsable={false} accessible={false}>
+          {titulo}
+        </View>
+      ) : titulo}
       <TextInput
         autoCorrect={false}
         placeholderTextColor={colors.ink3}

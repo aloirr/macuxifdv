@@ -14,7 +14,7 @@ export interface PropsSinoNotificacoes {
   /** recados não lidos + tarefas novas; 0 = sem bolinha */
   total: number;
   onPress: () => void;
-  /** padrão `true`: o sino fica na faixa Azul noite do cabeçalho */
+  /** Fundo claro por padrão, inclusive na linha de ações do cabeçalho. */
   sobreFaixa?: boolean;
   /** troca a leitura padrão do TalkBack ("Recados e tarefas", "…, há novos") */
   accessibilityLabel?: string;
@@ -23,7 +23,7 @@ export interface PropsSinoNotificacoes {
 
 const cor = (token: 'transparente' | keyof typeof colors) => (token === 'transparente' ? 'transparent' : colors[token]);
 
-export function SinoNotificacoes({ total, onPress, sobreFaixa = true, accessibilityLabel, testID = 'sino' }: PropsSinoNotificacoes) {
+export function SinoNotificacoes({ total, onPress, sobreFaixa = false, accessibilityLabel, testID = 'sino' }: PropsSinoNotificacoes) {
   const c = coresDoSino(sobreFaixa);
   return (
     <Pressionavel

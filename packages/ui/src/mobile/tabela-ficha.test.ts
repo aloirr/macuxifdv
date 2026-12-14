@@ -1,5 +1,8 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { createElement, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { TextProps } from 'react-native';
+import { describe, expect, it, vi } from 'vitest';
 
 import { ehSemDado, leituraDaLinhaDeValor, VALOR_SEM_DADO } from './componentes';
 import {
@@ -14,6 +17,16 @@ import {
   TABELA_FICHA,
 } from './tabela-ficha';
 import * as puro from './puro';
+import { CelulaTexto } from './tabela-ficha-rn';
+
+const textoNativo = vi.hoisted(() => vi.fn((props: TextProps) => props.children));
+vi.mock('./icon', () => ({ Icon: () => null }));
+vi.mock('react-native', () => ({
+  Text: textoNativo,
+  View: ({ children }: { children: ReactNode }) => children,
+  Platform: { OS: 'android', select: (mapa: { android: unknown }) => mapa.android },
+  StyleSheet: { create: (s: object) => s },
+}));
 
 const ler = (arq: string) => readFileSync(new URL(arq, import.meta.url), 'utf8');
 
@@ -110,6 +123,35 @@ describe('Tabelas da ficha: desenho (tabela-ficha-rn.tsx)', () => {
     expect(src).toMatch(/linhaRV: \{[^}]*minHeight: T\.alturaLinha/);
     expect(src).toMatch(/linha: \{[^}]*minHeight: T\.alturaLinha/);
     expect(src).toMatch(/botao: \{ width: T\.botao\.lado, height: T\.botao\.lado/);
+  });
+  it('separa a tipografia numérica do alinhamento da célula de data', () => {
+    expect(src).toContain('numerica = dir');
+    expect(src.match(/fonteNumerica\(numerica\)/g)).toHaveLength(2);
+    expect(src).toContain("alignItems: dir ? 'flex-end' : 'flex-start'");
+  });
+  it.each([
+    { principal: '31/12/2026', props: { numerica: true, encolher: true }, corpo: 12, peso: '600' },
+    { principal: '1.234.567,89', props: { dir: true, encolher: true }, corpo: 12, peso: '600' },
+    { principal: '1.234,56', props: { dir: true, encolher: true, pequeno: true }, corpo: 12, peso: '400' },
+    { principal: '1.234,56', props: { dir: true }, corpo: 14, peso: '600' },
+  ])('preserva o valor de $principal em $corpo dp e permite quebrar as duas linhas', ({ principal, props, corpo, peso }) => {
+    textoNativo.mockClear();
+    const segunda = 'Caixa com 120 unidades';
+    const html = renderToStaticMarkup(createElement(CelulaTexto, { principal, segunda, ...props }));
+    expect(html).toContain(principal);
+    expect(html).toContain(segunda);
+    expect(textoNativo).toHaveBeenCalledTimes(2);
+    textoNativo.mock.calls.forEach(([texto], i) => {
+      const estilo = Object.assign({}, ...[texto.style].flat(3).filter(Boolean));
+      expect(estilo.fontSize).toBe(i ? 12 : corpo);
+      expect(estilo.fontWeight).toBe(i ? '400' : peso);
+      expect(estilo.fontVariant).toEqual(['tabular-nums']);
+      expect(estilo.textAlign).toBe('dir' in props ? 'right' : undefined);
+      expect(texto.numberOfLines).toBeUndefined();
+      expect(texto.adjustsFontSizeToFit).toBeUndefined();
+      expect(texto.minimumFontScale).toBeUndefined();
+      expect(texto.allowFontScaling).not.toBe(false);
+    });
   });
 
   it('RD-2370: tons do valor (danger, success, ink3), carregando com barra lineSoft e ocupado, rodapé 12 ink2', () => {

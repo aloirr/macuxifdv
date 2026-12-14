@@ -1,10 +1,10 @@
 /**
  * Cabeçalho na faixa Azul noite (marca v1, T-0172; manual docs/marca/manual.md §4; guia docs/design/componentes.md §5.2).
- * Parte PURA: medidas e cores da faixa, testadas em Node. O componente é `CabecalhoTela` (cabecalho-rn.tsx), e o `Screen`
+ * Parte PURA: medidas e cores da faixa, testadas em Node. O componente é `CabecalhoTela` (ui.tsx), e o `Screen`
  * o monta com a prop `cabecalho`.
  *
- * A faixa começa na barra de status (o respiro de cima soma a área segura), leva o título em branco e o subtítulo em
- * `#C9CED5`; o corpo da tela fica no Pérola, com os cartões brancos. Sem logo (o Início também não leva logo).
+ * A faixa começa na barra de status. Título e subtítulo usam cores claras quando estão nela.
+ * A linha interativa recebe fundo claro e pode compartilhar espaço com o subtítulo.
  */
 import { colors, layout } from './tokens';
 
@@ -13,6 +13,8 @@ export const CABECALHO = {
   respiroTopo: 12,
   /** respiro abaixo do título (ou do subtítulo de baixo) */
   respiroBaixo: 16,
+  /** Faixa compacta com uma linha de ações logo abaixo. */
+  respiroBaixoCompacto: 10,
   lateral: layout.telaLateral,
   /** título: fonte do sistema 700, 22/28 (o h1Small) */
   tamanhoTitulo: 22,

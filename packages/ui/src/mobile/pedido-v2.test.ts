@@ -136,9 +136,12 @@ describe('acréscimos do kit para o Novo pedido v2 (T-0133)', () => {
     expect(TEXTO_CLIENTE_LIBERADO).toBe('Cliente liberado · sem título vencido');
   });
 
-  it('Botao quebra em 2 linhas só com a prop; Faixa tem 2ª linha', () => {
+  it('Botao cresce com o texto ampliado quando há quebra e a Faixa mantém a segunda linha', () => {
     const base = ler('./base.tsx');
-    expect(base).toContain('numberOfLines={quebrarLinha ? 2 : 1}');
+    expect(base).toContain('numberOfLines={quebrarLinha ? undefined : 1}');
+    expect(base).toContain('quebrarLinha ? { minHeight: v.altura, paddingVertical: 6 } : { height: v.altura }');
+    expect(base).toContain("nivel === 'secundario' ? fonte.medium : fonte.semibold");
+    expect(base).toMatch(/avisoAcaoTexto: [^\n]+color: colors.darkMuted, textDecorationLine: 'underline'/);
     const valores = ler('./valores.tsx');
     expect(valores).toContain('apoio?: string | null;');
   });

@@ -6,7 +6,7 @@
  * - `LinhaEtiquetas`: a linha das etiquetas, que quebra linha (sem rolagem lateral);
  * - `EtiquetaFiltro`: a etiqueta do filtro ativo ("Este mês ✕"); tocar remove;
  * - `FolhaPeriodo`: a folha "Período" sobre a `Folha` do kit: atalhos (tocar aplica e fecha), "Escolher dia, mês ou ano ›"
- *   com as abas Dia (calendário), Mês (grade com ‹ ano ›) e Ano, e o "Limpar". O Gestão passa o filtro de vendedor em `extra`.
+ *   com as abas Dia (calendário), Mês (grade com ‹ ano ›) e Ano, e o "Limpar". Pedidos inclui a busca em `extra` nos dois apps.
  * Nenhum texto fixo (rótulos por props; nomes de mês e iniciais da semana de `periodo.ts`). Sem regra: o módulo diz qual
  * período cada atalho vale e filtra a lista. Datas civis já no fuso do tenant.
  */
@@ -204,7 +204,7 @@ export function FolhaPeriodo({
   diasMarcados?: ReadonlyArray<string>;
   /** Linha curta embaixo da parte Dia/Mês/Ano (ex.: o aviso do servidor fora dos 90 dias do aparelho). */
   ajuda?: string | null;
-  /** Gestão: filtro de vendedor, embaixo dos atalhos. */
+  /** Busca de pedidos abaixo dos atalhos. O Gestão inclui também o filtro de vendedor. */
   extra?: ReactNode;
   testID?: string;
 }) {
@@ -228,7 +228,7 @@ export function FolhaPeriodo({
   const marcados = new Set(diasMarcados ?? []);
 
   return (
-    <Folha visivel={visivel} onFechar={onFechar} rotuloFechar={textos.fechar} titulo={textos.titulo} rolavel testID={testID}>
+    <Folha visivel={visivel} onFechar={onFechar} rotuloFechar={textos.fechar} titulo={textos.titulo} rolavel evitarTeclado={Boolean(extra)} testID={testID}>
       {modo === 'atalhos' ? (
         <View testID={`${testID}-atalhos`}>
           <View accessibilityRole="radiogroup" accessibilityLabel={textos.titulo}>

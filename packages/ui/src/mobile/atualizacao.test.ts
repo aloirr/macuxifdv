@@ -88,6 +88,8 @@ describe('textos', () => {
     expect(textoUltimaSincronizacao(INICIO, 0, 'America/Manaus')).toBe('Última sincronização 11:00 · 0 na fila');
     expect(textoUltimaSincronizacao('2026-11-02T15:00:00.000Z', 3, 'America/Manaus')).toBe('Última sincronização 11:00 · 3 na fila');
     expect(textoUltimaSincronizacao(null, 2)).toBe('Ainda não sincronizado · 2 na fila');
+    expect(textoUltimaSincronizacao(null, 2, 'America/Manaus', 'curto')).toBe('Ainda não sincronizado · 2 na fila');
+    expect(textoUltimaSincronizacao(INICIO, 3, 'America/Manaus', 'curto')).toBe('Última às 11:00 · 3 na fila');
   });
   it('BotaoSincronizar (T-0076): rótulo curto, situação e motivo do sem sinal numa linha própria', () => {
     expect(desenhoBotaoSincronizar({ semSinal: false, sincronizadoEm: INICIO, naFila: 0, tz: 'America/Manaus' })).toEqual({
@@ -120,7 +122,7 @@ describe('textos', () => {
     expect(desenhoBotaoSincronizar({ ...base, avisoDados: 'Dados de 06/11, 6h28' }).situacao).not.toMatch(/Sincronizar/);
   });
   it('Início dos dois apps usa a hora local e a fila uma vez, sem substituir o aviso de dados antigos', () => {
-    const ultima = 'Últ.\u00a0sincronização\n11:00';
+    const ultima = 'Última às\u00a011:00';
     expect(horaLateralDoInicio(ultima, 0, 'neutro')).toBe(ultima + ' · 0 na fila');
     expect(horaLateralDoInicio(ultima, 152, 'neutro')).toBe(ultima + ' · 152 na fila');
     expect(horaLateralDoInicio(null, 3, 'neutro')).toBeNull();
