@@ -55,7 +55,7 @@ export function parametros(e) {
   if (['campo', 'gestao'].includes(variante) && !run && /^[1-9]\d{0,19}$/.test(build ?? '') && VERSAO_APP.test(versao ?? '')) {
     const nome = nomeDoBuild(variante, 'homologacao', versao);
     // Preserva o nome das rodadas de um aparelho para reconhecer execuções anteriores.
-    const teste = testar ? nome + '-build-' + build + (appium ? '-appium-v4' : '') + (quantidade === '2' ? '-2x' : '') : null;
+    const teste = testar ? nome + '-build-' + build + (appium ? '-appium-v5' : '') + (quantidade === '2' ? '-2x' : '') : null;
     return { nome, teste, variante, appium, aparelhos: Number(quantidade), arquivo: join(e.RUNNER_TEMP, 'apk-fdv', nome + '.apk') };
   }
   throw new Error('Parâmetros incompatíveis com a operação de homologação.');

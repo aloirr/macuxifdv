@@ -16,8 +16,9 @@ const pedidos = [['menu', 'vendedor-pedidos'], ['aguarde', 'orders']];
 const todos = [...pedidos, se('chip-todos', toque('chip-todos'))];
 const vitrine = [['menu', 'catalogo-catalogo'], ['aguarde', 'catalogo-busca']];
 const sku = 'ALFA-001';
+const ajuste = 'ajuste-popup-' + sku + '-campo';
 const produto = [...vitrine, ache('catalogo-item-' + sku), toque('catalogo-item-' + sku)];
-const porFilial = [foto('estoques', 'estoque-folha'), toque('estoque-folha-fechar')];
+const porFilial = [['aguarde', 'estoque-folha'], foto('estoques', 'estoque-duas-filiais'), toque('estoque-folha-fechar')];
 const cliente = 'aaaaaaaa-0004-4000-8000-000000000001';
 const pix = 'aaaaaaaa-0037-4000-8000-000000000001';
 const prazo = 'aaaaaaaa-003a-4000-8000-000000000001';
@@ -50,11 +51,27 @@ const incluirItem = [...abrirItem, toque('popup-item-qtd-mais'), ache('popup-ite
 // RN-VEN-10. Somente nos dados descartáveis. Interromper a API local antes
 // da tentativa e voltar no diálogo. Nunca tocar em alcada-enviar.
 const salvo = [['menu', 'core-clientes'], toque('customer-Auto Peças Um'), toque('pedido-novo'),
-  ['aguarde', 'abas-pedido'], ...abrirItem, ...foco('ajuste-popup-' + sku + '-valor', '12'), teclado,
+  ['aguarde', 'abas-pedido'], ...abrirItem, ...foco(ajuste + '-valor', '12'), teclado,
   ache('popup-item-confirmar'), toque('popup-item-confirmar'), aba('resumo'), ache('salvar-pedido'),
   toque('salvar-pedido'), toque('salvar-como-pedido'), ['aguarde', 'orders'],
   ache('prefixo:order-acoes-'), toque('prefixo:order-acoes-')];
 const pergunta = [foto('alcada', 'pergunta-alcada'), toque('alcada-voltar')];
+
+// O plano original define o lote. Os passos extras entram no orçamento de
+// tempo real do mesmo lote, sem deslocar casos para outros lotes.
+const baseAssistente = caso('venda-assistente', venda, ...pedidos, toque('orders-gerar-ia'),
+  foto('assistente', 'ia-orcamento-mobile-sheet'), toque('ia-orcamento-mobile-campo'),
+  foto('teclado', 'ia-orcamento-mobile-campo'), teclado, toque('ia-orcamento-mobile-cancelar'));
+const assistente = {
+  ...baseAssistente,
+  passosBase: baseAssistente.passos,
+  passos: baseAssistente.passos.flatMap(passo => {
+    if (passo[0] !== 'toque') return [passo];
+    if (passo[1] === 'orders-gerar-ia') return [foto('atalho', 'orders-gerar-ia', '/m/pedidos'), passo];
+    if (passo[1] === 'ia-orcamento-mobile-cancelar') return [passo, foto('retorno', 'orders-gerar-ia')];
+    return [passo];
+  }),
+};
 
 export const casos = [
   caso('alcada-lista', vendedor, ...salvo, ['offline', true], toque('orders-acoes-folha-enviar'), ...pergunta),
@@ -115,10 +132,8 @@ export const casos = [
   caso('venda-cliente-ausente', venda, ...pedidos, toque('orders-novo-pedido'),
     ...foco(inicial + 'busca-cliente', 'zzzinexistente'), foto('vazio', inicial + 'cliente-vazio'),
     teclado, toque(inicial + 'cancelar'), foto('retorno', 'orders')),
-  // Sem chave de IA o atalho pode não ser exibido. Não executar geração nem gravação de voz.
-  caso('venda-assistente', venda, ...pedidos, toque('orders-gerar-ia'),
-    foto('assistente', 'ia-orcamento-mobile-sheet'), toque('ia-orcamento-mobile-campo'),
-    foto('teclado', 'ia-orcamento-mobile-campo'), teclado, toque('ia-orcamento-mobile-cancelar')),
+  // Na API de ensaio só a disponibilidade é simulada. Não gerar nem gravar voz.
+  assistente,
   ...editor('abas', aba('venda'), foto('venda', 'aba-venda-conteudo', '/m/novo-pedido'),
     se('em-nome-de', ...selecionar('em-nome-de', 'vendedor')),
     ache('card-pagamento'), foto('pagamento', 'card-pagamento'),
@@ -141,13 +156,13 @@ export const casos = [
   ...editor('foto', ...buscar, foto('resultado', 'resultados-busca'),
     toque('foto-' + sku), foto('foto', 'visor-foto')),
   ...editor('item', ...abrirItem, foto('quantidade', 'popup-item'), toque('popup-item-qtd-mais'),
-    foto('alteracao', 'popup-item-qtd-valor'), ...selecionar('ajuste-popup-' + sku + '-tipo', 'ajustes'),
+    foto('alteracao', 'popup-item-qtd-valor'), ...selecionar(ajuste + '-tipo', 'ajustes'),
     ache('popup-item-confirmar'), foto('totais', 'popup-item-confirmar'), toque('popup-item-fechar')),
   ...editor('resumo', ...incluirItem, aba('resumo'), foto('resumo', 'resumo-pedido'),
     ache('resumo-itens'), foto('itens', 'resumo-itens'), ache('resumo-entrega'), foto('entrega', 'resumo-entrega'),
     ache('salvar-pedido'), toque('salvar-pedido'), foto('opcoes', 'folha-salvar')),
   // O ajuste geral pergunta antes de substituir um ajuste individual existente.
-  ...editor('ajuste', ...abrirItem, ...foco('ajuste-popup-' + sku + '-valor', '1'), teclado,
+  ...editor('ajuste', ...abrirItem, ...foco(ajuste + '-valor', '1'), teclado,
     ache('popup-item-confirmar'), toque('popup-item-confirmar'), ache('desconto-geral-mais'),
     toque('desconto-geral-mais'), toque('desconto-geral-mais'), foto('geral', 'desconto-geral'),
     toque('desconto-geral-aplicar'), foto('troca', 'pergunta-geral'), toque('geral-voltar')),
@@ -159,7 +174,7 @@ export const casos = [
   // Na massa local ALFA-002 não tem saldo e o preço está com vigência encerrada.
   caso('produtos-sem-saldo', consulta, ...vitrine, ...foco('catalogo-busca', 'ALFA-002'), teclado,
     foto('resultado', 'catalogo-item-ALFA-002'), toque('catalogo-item-ALFA-002'),
-    foto('ficha', 'produto-preco-estoque'), se('produto-equivale-a', foto('alternativa', 'produto-equivale-a'))),
+    ['aguarde', 'produto-preco-estoque'], foto('ficha', 'estoque-zerado'), se('produto-equivale-a', foto('alternativa', 'produto-equivale-a'))),
   caso('produtos-promotor', ['promotor'], ...vitrine,
     foto('permissoes', 'catalogo-item-' + sku),
     ['ausente', 'produto-adicionar-orcamento-' + sku], ['ausente', 'produto-adicionar-pedido-' + sku]),
@@ -180,8 +195,8 @@ export const casos = [
     ache('catalogo-filtro-ver'), foto('rodape', 'catalogo-filtro-ver'),
     toque('catalogo-filtro-ver'), foto('aplicado', 'catalogo-busca')),
   caso('produtos-veiculo', consulta, ...vitrine, toque('catalogo-veiculo'),
-    foto('seletor', 'veiculo-folha'), toque('prefixo:veiculo-opcao-'),
-    foto('nivel', 'veiculo-folha')),
+    ['aguarde', 'veiculo-folha'], foto('seletor', 'veiculo-opcao-Fiat'), toque('veiculo-opcao-Fiat'),
+    ['aguarde', 'veiculo-folha'], foto('nivel', 'veiculo-opcao-Uno')),
   caso('produtos-ficha', consulta, ...produto, foto('ficha', 'produto-preco-estoque', '/m/produto'),
     se('produto-estoque-por-filial', toque('produto-estoque-por-filial'), ...porFilial),
     ache('produto-aplicacao'), foto('aplicacao', 'produto-aplicacao'),
@@ -190,7 +205,11 @@ export const casos = [
     ache('produto-atributos'), foto('atributos', 'produto-atributos')),
   caso('produtos-galeria', consulta, ...produto, toque('galeria-foto-1'),
     foto('imagem', 'visor-foto-imagem'), ['zoom', 'visor-foto-imagem'], foto('zoom', 'visor-foto-imagem')),
-  caso('produtos-estoque', consulta, ...vitrine, toque('catalogo-estoque-filial-' + sku), ...porFilial),
+  caso('produtos-estoque', ['vendedor', 'supervisor'], ...vitrine,
+    ache('catalogo-estoque-filial-' + sku), toque('catalogo-estoque-filial-' + sku), ...porFilial),
+  caso('produtos-estoque-unica', ['promotor', 'gerente'], ...vitrine, ache('catalogo-estoque-' + sku),
+    foto('unica', 'catalogo-estoque-' + sku),
+    ['ausente', 'catalogo-estoque-filial-' + sku]),
   caso('produtos-orcamento', vendedor, ...vitrine, toque('produto-adicionar-orcamento-' + sku),
     foto('escolher', 'folha-adicionar-ao-orcamento'),
     se('adicionar-ao-orcamento-lista', toque('orcamento-' + orcamento), foto('selecao', 'adicionar-ao-orcamento-confirmar')),

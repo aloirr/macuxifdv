@@ -2,6 +2,7 @@
 // continua sem as licenças usadas no ensaio e sem contas de acesso adicionais.
 import { createHash } from 'node:crypto';
 import { encode } from 'jpeg-js';
+import { criarRepositorioPostgres } from '@macuxi/gestor/api';
 import { DOIS_TENANTS } from '@macuxi/db/teste';
 
 const A = DOIS_TENANTS.A;
@@ -157,6 +158,54 @@ async function orcamento(c) {
   if (r.rowCount !== 1) throw new Error('Orçamento de teste incompleto.');
 }
 
+// RN-CAT-19 reconhece o modelo a partir de três produtos. Não mudar ALFA-001,
+// nem cadastrar preço ou saldo para ALFA-002, usado na verificação de estoque zero.
+async function catalogoVisual(c, perfil, usuario) {
+  const aplicacoes = 'Fiat Uno 1.0 2019 a 2021; Fiat Palio 1.0 2019 a 2021; Ford Fiesta 1.0 2019 a 2021';
+  const r = await c.query(`with novos as (
+    insert into core.produto (tenant_id,sku,nome,marca,categoria,unidade,ativo)
+    select $1,'ZZ-00'||n,'Vedação de teste '||n,'Teste','Vedações','PC',true
+    from generate_series(1,3) n returning tenant_id,id,sku,nome,marca,categoria),
+    busca as (
+      insert into catalogo.produto_busca (tenant_id,produto_id,sku,nome,marca,categoria,ativo,aplicacao)
+      select tenant_id,id,sku,nome,marca,categoria,true,$2 from novos)
+    insert into catalogo.produto_conteudo (tenant_id,produto_id,aplicacoes)
+    select tenant_id,id,$2 from novos`, [empresa, aplicacoes]);
+  if (r.rowCount !== 3) throw Error('Catálogo de veículos incompleto.');
+  // Em cada variante, um perfil consulta duas filiais e o outro mantém só a padrão.
+  if (perfil === 'vendedor') {
+    await c.query(`insert into core.usuario_filial (tenant_id,usuario_id,filial_id)
+      select tenant_id,$2,id from core.filial
+      where tenant_id = $1 and codigo = '0002' and ativo and deleted_at is null`, [empresa, usuario]);
+  }
+  const filiais = await c.query(`select filial_id from core.usuario_filial
+    where tenant_id = $1 and usuario_id = $2 and deleted_at is null`, [empresa, usuario]);
+  if (filiais.rowCount !== (['vendedor', 'supervisor'].includes(perfil) ? 2 : 1))
+    throw Error('Filiais de venda incompatíveis com o perfil de teste.');
+}
+
+// A fixture do Vendedor já traz o pedido pendente. O Gestor lê a projeção,
+// normalmente produzida pelo worker, que não roda na API descartável.
+async function aprovacaoGestao(c) {
+  const { rows: [p] } = await c.query(`select p.id as pedido_id,p.vendedor_id,p.cliente_id,p.numero as pedido_numero,
+      p.recebido_em,p.desconto_pct,p.total_cents,a.nivel,a.motivo
+    from vendedor.pedido p join vendedor.pedido_aprovacao a on a.tenant_id = p.tenant_id and a.pedido_id = p.id
+    where p.tenant_id = $1 and p.id = $2 and p.status = 'pending_approval'
+      and a.estado = 'pendente' and a.motivo = 'desconto' and a.nivel = 'gerente'`, [empresa, A.pedidos.p2]);
+  if (!p) throw Error('Aprovação fictícia ausente.');
+  const solicitada_em = p.recebido_em.toISOString();
+  const projecao = await criarRepositorioPostgres().aplicar({ db: c, tenant_id: empresa }, [{
+    evento_id: 'aabb1000-0000-4000-8000-000000000004', nome: 'vendedor.pedido.aprovacao_solicitada@2',
+    ocorrido_em: solicitada_em, payload: {
+      pedido_id: p.pedido_id, vendedor_id: p.vendedor_id, cliente_id: p.cliente_id, pedido_numero: p.pedido_numero,
+      solicitada_em, nivel: p.nivel, motivos: [p.motivo], desconto_efetivo_pct: Number(p.desconto_pct),
+      total_cents: Number(p.total_cents), credito: null, historico: null, inadimplencia: null,
+      aprovacoes: [{ motivo: p.motivo, nivel: p.nivel, texto: 'Desconto acima da alçada' }],
+    },
+  }]);
+  if (projecao.contagem.aplicado !== 1) throw Error('Aprovação não projetada na Gestão.');
+}
+
 export async function prepararCenarios(c, conta, midias) {
   const { perfil, email, modulos } = conta;
   const r = await c.query(`update core.usuario set email = $1
@@ -173,6 +222,10 @@ export async function prepararCenarios(c, conta, midias) {
   await agenda(c, r.rows[0].id);
   await trilha(c);
   await paradas(c);
-  if (modulos.includes('gestor')) await pesquisaGestao(c);
+  await catalogoVisual(c, perfil, r.rows[0].id);
+  if (modulos.includes('gestor')) {
+    await pesquisaGestao(c);
+    await aprovacaoGestao(c);
+  }
   if (modulos.includes('vendedor')) await orcamento(c);
 }

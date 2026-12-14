@@ -1,3 +1,22 @@
+import { setTimeout as pausa } from 'node:timers/promises';
+
+export async function capturarTeclado(d) {
+  if (await d.tecladoVisivel() !== true) throw Error('Teclado ausente.');
+  const foto = await d.foto();
+  if (await d.tecladoVisivel() !== true) throw Error('Teclado ausente.');
+  return foto;
+}
+
+export async function recolherTeclado(d, pacote, limite = Infinity) {
+  await d.ocultarTeclado();
+  for (let tentativa = 0; tentativa < 5; tentativa++) {
+    await pausa(300);
+    if (Date.now() >= limite || await d.pacote() !== pacote) throw Error('Tela indisponível.');
+    if (await d.tecladoVisivel() === false) return;
+  }
+  throw Error('Teclado aberto.');
+}
+
 // Os únicos destinos permitidos são telas conhecidas do APK da sessão.
 export function destino(pacote, caminho) {
   const variante = /^br\.com\.macuxi\.(campo|gestao)$/.exec(pacote)?.[1];
@@ -12,6 +31,7 @@ export function destino(pacote, caminho) {
 }
 
 export function seletor(id) {
+  if (id === 'esqueci-email-focado') return '@resource-id="esqueci.email" and @focused="true"';
   // Uma consulta à árvore visível. Não ler o valor dos campos nem clicar no controle.
   if (id === 'servidor-exposto') return [
     '@resource-id="login.alterar-servidor"', 'starts-with(@resource-id,"login.servidor-")',
@@ -19,6 +39,15 @@ export function seletor(id) {
     'starts-with(@content-desc,"Alterar servidor")', '@text="Testar e salvar"',
     'starts-with(@text,"https://")', 'starts-with(@text,"http://")',
   ].join(' or ');
+  // No Início o shell pode receber o sino do provedor de cabeçalho.
+  if (id === 'sino-inicio') return '@resource-id="inicio-sino" or @resource-id="sino"';
+  // O chip provisório de carga tem o mesmo ID. Só verificar ausência do botão após o saldo.
+  if (id === 'catalogo-estoque-ALFA-001')
+    return '@resource-id="catalogo-estoque-ALFA-001" and (@content-desc="Estoque 15" or @content-desc="Em estoque")';
+  if (id === 'estoque-duas-filiais')
+    return '@resource-id="estoque-folha" and count(.//*[starts-with(@resource-id,"estoque-folha-linha-")]) = 2';
+  if (id === 'estoque-zerado')
+    return '@resource-id="produto-estoque" and (@content-desc="Estoque 0" or @content-desc="Sem estoque")';
   const texto = id.slice(id.indexOf(':') + 1);
   if (!texto || /["\r\n]/.test(texto)) throw Error('Seletor inválido.');
   if (id.startsWith('campo:')) return '@class="android.widget.EditText" and @content-desc="' + texto + '"';
@@ -54,4 +83,28 @@ export function gestos(enviar, post, esperar) {
       });
     },
   };
+}
+
+export async function achar(d, id, sentido, ancora) {
+  for (let i = 0; i < 6; i++) {
+    if (await d.procurar(id)) return;
+    if (i < 5) await d.rolar(sentido, ancora);
+  }
+  throw Error('Opção ausente.');
+}
+
+// O menu comum é obrigatório quando a aba não cabe. Não contornar licença ou
+// perfil tentando outros destinos. O retorno indica se a origem foi Mais.
+export async function abrirMenu(d, id, registrar) {
+  if (await d.procurar('tab-' + id)) {
+    await d.tocar('tab-' + id);
+    return false;
+  }
+  await d.tocar('tab-mais');
+  await d.esperar('tela-mais');
+  const opcao = 'mais-' + id;
+  await achar(d, opcao);
+  if (registrar) await registrar(opcao, opcao, 6500, '/mais');
+  await d.tocar(opcao);
+  return true;
 }

@@ -1,13 +1,7 @@
 // Uma falha deixa o estado pendente. Só um parecer humano pode aprovar um PNG.
 import { setTimeout as pausa } from 'node:timers/promises';
 
-async function achar(d, id, sentido, ancora) {
-  for (let i = 0; i < 6; i++) {
-    if (await d.procurar(id)) return;
-    if (i < 5) await d.rolar(sentido, ancora);
-  }
-  throw Error('Opção ausente.');
-}
+import { abrirMenu, achar, recolherTeclado } from './gestos.mjs';
 
 // No Android o Início pode reabrir já rolado até Sincronizar. Só deslizar
 // depois de confirmar a tela e o aplicativo da sessão, sem refazer o login.
@@ -24,33 +18,33 @@ async function reabrirInicio(d, pacote, limite) {
   await d.esperar('abrir-perfil', 1500);
 }
 
-async function menu(d, variante, id) {
-  if (await d.procurar('tab-' + id)) return d.tocar('tab-' + id);
-  const gestao = variante === 'gestao';
-  await d.tocar(gestao ? 'abrir-perfil' : 'tab-mais');
-  await d.esperar(gestao ? 'profile' : 'tela-mais');
-  const opcao = (gestao ? 'perfil-' : 'mais-') + id;
-  await achar(d, opcao);
-  await d.tocar(opcao);
-}
-
 export async function auditar(d, config, registrar, relatorio) {
-  const { variante, pacote, casos, offline, limite, salvar } = config;
+  const { pacote, casos, offline, limite, salvar } = config;
   const pendentes = relatorio.pendencias = [];
-  let caso, passo;
+  let caso, passo, operacao;
+  async function estabilizar() {
+    // O teclado redimensiona a folha no Android. Não usar Voltar nem repetir
+    // a digitação, pois a ação pode fechar o modal ou duplicar o texto.
+    await pausa(300);
+    if (Date.now() >= limite || await d.pacote() !== pacote) throw Error('Tela indisponível.');
+  }
   async function executar(passos) {
     for (const [acao, a, b, rota] of passos) {
       passo++;
+      operacao = acao;
       if (Date.now() >= limite) throw Error('Janela encerrada.');
       if (await d.pacote() !== pacote) throw Error('Foco fora do aplicativo.');
       switch (acao) {
-        case 'menu': await menu(d, variante, a); break;
+        case 'menu': await abrirMenu(d, a); break;
         case 'rota': await d.rota(pacote, a); break;
         case 'toque': await d.tocar(a); break;
         case 'toques': await d.toques(a, b); break;
         case 'segure': await d.segure(a, b); break;
-        case 'escreva': await d.preencher(a, b); break;
-        case 'teclado': await d.ocultarTeclado(); break;
+        case 'escreva':
+          await estabilizar();
+          await d.preencher(a, b);
+          break;
+        case 'teclado': await recolherTeclado(d, pacote, limite); break;
         case 'voltar': await d.voltar(); break;
         case 'zoom': await d.zoom(a); break;
         case 'role': await d.rolar(a); break;
@@ -98,6 +92,7 @@ export async function auditar(d, config, registrar, relatorio) {
   for (const item of casos) {
     caso = item.id;
     passo = 0;
+    operacao = 'inicio';
     try {
       if (Date.now() >= limite) throw Error();
       // Reabrir o Início na mesma sessão sem limpar dados locais ou perder a autenticação.
@@ -105,7 +100,7 @@ export async function auditar(d, config, registrar, relatorio) {
       else await d.esperar('abrir-perfil', 16000);
       await executar(item.passos);
     } catch {
-      pendentes.push({ caso, passo, motivo: Date.now() >= limite ? 'tempo' : 'etapa' });
+      pendentes.push({ caso, passo, operacao, motivo: Date.now() >= limite ? 'tempo' : 'etapa' });
     } finally {
       offline(false);
       salvar();

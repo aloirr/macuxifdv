@@ -9,8 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as pausa } from 'node:timers/promises';
-import { iniciar, observarLoginLocal, saude } from './roteiro.mjs';
-
+import { iniciar, observarLoginLocal, saude, simularDisponibilidade } from './roteiro.mjs';
 import { distribuir, selecionar } from './plano.mjs';
 import { arquivoPdf, documento } from './documento.mjs';
 
@@ -58,6 +57,29 @@ export function controleRede(variante) {
   };
 }
 
+// Lê só a API descartável. A projeção da aprovação e o catálogo precisam estar
+// acessíveis ao perfil pelo contrato do app, não apenas gravados no banco.
+export async function validarMassaVisual(perfil, ler, aguardar = pausa) {
+  for (let i = 0; ; i++) {
+    const { itens } = await ler('sync/pull?entidade=produto_conteudo');
+    const modelos = itens.filter(x => !x.deleted_at && ['Fiat Uno','Fiat Palio','Ford Fiesta']
+      .every(nome => x.aplicacao?.includes(nome)));
+    if (new Set(modelos.map(x => x.produto_id)).size === 3) break;
+    if (i === 10) throw Error('Modelos de teste indisponíveis.');
+    await aguardar(500);
+  }
+  const { items } = await ler('catalogo/produtos');
+  const saldo = sku => items.find(i => i.erp_code === sku)?.availability;
+  const filiais = ['vendedor','supervisor'].includes(perfil) ? 2 : 1;
+  if (saldo('ALFA-001')?.by_branch?.length !== filiais || saldo('ALFA-002')?.quantity !== 0 ||
+      saldo('ALFA-002')?.band !== 'sem_estoque') throw Error('Saldos de teste divergentes.');
+  if (perfil === 'gerente' || perfil === 'supervisor') {
+    const { itens } = await ler('gestor/aprovacoes');
+    if (perfil === 'gerente' ? itens.length !== 1 || !itens[0].pode_decidir : itens.length !== 0)
+      throw Error('Fila de aprovação incompatível.');
+  }
+}
+
 async function executar() {
   const dir = process.cwd();
   const limite = Date.now() + 235000;
@@ -86,7 +108,8 @@ async function executar() {
       MACUXI_PG_MODELO: '0', MACUXI_PG_APP_SENHA: senha(), MACUXI_PG_WORKER_SENHA: senha(), MACUXI_PG_PORTAL_SENHA: senha() });
     const { criarApi } = await import(pathToFileURL(join(dir, 'db/src/api.mjs')));
     const acesso = senha();
-    api = await criarApi(variante, acesso, validar ? process.argv[3] : parte?.perfil);
+    const iaVisual = validar || simularDisponibilidade(parte?.casos);
+    api = await criarApi(variante, acesso, validar ? process.argv[3] : parte?.perfil, iaVisual);
     etapa = 'HTTPS local';
     const cert = readFileSync('localhost.crt');
     const { consultasVersao, offline, interromper } = controleRede(variante);
@@ -119,6 +142,11 @@ async function executar() {
       const permissoes = await consultar(cert, 'me/modulos', null, token);
       const lista = (await permissoes.json()).modulos;
       if (permissoes.status !== 200 || !api.modulos.every(id => lista.some(m => m.id === id))) throw Error();
+      etapa = 'disponibilidade simulada de IA';
+      const statusIa = await consultar(cert, 'vendedor/orcamentos/ia/status', null, token);
+      if (api.perfil === 'promotor') {
+        if (statusIa.status !== 403 && (statusIa.status !== 200 || (await statusIa.json()).disponivel !== false)) throw Error();
+      } else if (statusIa.status !== 200 || (await statusIa.json()).disponivel !== true) throw Error();
       etapa = 'visor de documento de teste';
       if ((await consultar(cert, 'arquivos/' + arquivoPdf)).status !== 401) throw Error();
       const pdf = await consultar(cert, 'arquivos/' + arquivoPdf, null, token);
@@ -132,7 +160,13 @@ async function executar() {
         if (i === 10) throw Error();
         await pausa(500);
       }
-      console.log('API, PostgreSQL, login e sincronização validados para ' + api.perfil + '.');
+      etapa = 'massa visual de catálogo e aprovações';
+      await validarMassaVisual(api.perfil, async caminho => {
+        const resposta = await consultar(cert, caminho, null, token);
+        if (resposta.status !== 200) throw Error();
+        return resposta.json();
+      });
+      console.log('API, PostgreSQL, login, sincronização e massa visual validados para ' + api.perfil + '.');
       return;
     }
     // A validação do runner terminou em outro processo. Só conta o login do APK.
