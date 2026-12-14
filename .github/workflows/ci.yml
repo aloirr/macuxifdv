@@ -62,14 +62,12 @@ permissions:
   # API do Actions: último push verde do main (base do escopo) e o artefato ci-verde-* (reaproveitar a mesma árvore)
   actions: read
 
-# Um grupo por workflow que dispara (o CI ou o liberar, na chamada) e por PR / por evento + branch: o run novo CANCELA o
-# antigo em todo evento, e o disparo manual no main não cancela a suíte do liberar. No push ao main, a base do escopo e da
-# verificação de donos é o último push VERDE do main (escopo.mjs), então o push cancelado não deixa commit sem verificação.
-# Sem paths/paths-ignore no gatilho: o ci-ok é check obrigatório e ficaria pendente; o escopo documentacao já roda só a
-# governança e o ci-ok.
+# Só revisões do mesmo PR compartilham o grupo. Uma reexecução antiga não deve cancelar a revisão atual.
+# Grupos exclusivos também preservam a fila, pois o GitHub substitui pendências mesmo com o cancelamento desligado.
+# O escopo do main continua partindo do último push verde. Sem filtros de caminhos para garantir o ci-ok.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('{0}-{1}', github.event_name, github.ref) }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.run_attempt == 1 && format('pr-{0}', github.event.pull_request.number) || format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
 
 env:
   # Teste de banco FALHA (em vez de pular) se o Postgres não responder. O turbo.json repassa MACUXI_PG_*.
@@ -210,7 +208,7 @@ jobs:
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         run: node scripts/ci/economia-actions.mjs commits
 
-      # Só no push ao main: cada commit novo desde o último push VERDE (o cancelado entra) × o agente do trailer "Agente:"
+      # Só no push ao main: cada commit novo desde o último push VERDE × o agente do trailer "Agente:"
       # dele (guardião v3, .coord/README.md "Por commit"). SHAs por variável de ambiente, nunca interpolados no shell.
       # Base vazia (push que cria o branch) não tem intervalo: o passo pula (o coord sairia com 2).
       - name: verificar donos por commit (push ao main)

@@ -33,9 +33,11 @@ on:
 permissions:
   contents: read
 
+# Só revisões do mesmo PR compartilham o grupo. Uma reexecução antiga não deve cancelar a revisão atual.
+# Grupos exclusivos também preservam a fila, pois o GitHub substitui pendências mesmo com o cancelamento desligado.
 concurrency:
-  group: stack-isolado-${{ github.ref }}
-  cancel-in-progress: true
+  group: stack-isolado-${{ github.event_name == 'pull_request' && github.run_attempt == 1 && format('pr-{0}', github.event.pull_request.number) || format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
 
 defaults:
   run:
