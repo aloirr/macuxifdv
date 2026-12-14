@@ -44,7 +44,7 @@ export async function auditar(d, config, registrar, relatorio) {
           await estabilizar();
           await d.preencher(a, b);
           break;
-        case 'teclado': await recolherTeclado(d, pacote, limite); break;
+        case 'teclado': await recolherTeclado(d, pacote, limite, a); break;
         case 'voltar': await d.voltar(); break;
         case 'zoom': await d.zoom(a); break;
         case 'role': await d.rolar(a); break;

@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as pausa } from 'node:timers/promises';
 import { iniciar, observarLoginLocal, saude, simularDisponibilidade } from './roteiro.mjs';
-import { distribuir, selecionar } from './plano.mjs';
+import { distribuir, selecionar, loteDoHost } from './plano.mjs';
 import { arquivoPdf, documento } from './documento.mjs';
 
 const host = '127.0.0.1', porta = 18443;
@@ -83,7 +83,8 @@ export async function validarMassaVisual(perfil, ler, aguardar = pausa) {
 async function executar() {
   const dir = process.cwd();
   const limite = Date.now() + 235000;
-  const { variante, versao, sha, lote, aparelhos } = JSON.parse(readFileSync('app.json'));
+  const { variante, versao, sha, lote: autorizado, aparelhos } = JSON.parse(readFileSync('app.json'));
+  const lote = loteDoHost(autorizado, process.argv.slice(2));
   const numero = process.env.DEVICEFARM_JOB_NUMBER;
   const parte = lote ? distribuir(selecionar(variante, lote, aparelhos), numero) : null;
   if (!['campo', 'gestao'].includes(variante)) throw Error();
