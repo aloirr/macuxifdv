@@ -189,7 +189,7 @@ describe.skipIf(semBanco() || !!SEM_PORTAL)('T-0093 portal só com e-mail e senh
       ['semespecial1', ['especial'], 'Falta um caractere especial.'],
       ['SoLetrasSemEsp', ['especial'], 'Falta um caractere especial.'],
       ['12345678!', ['letra'], 'Falta uma letra.'],
-      ['        ', ['letra', 'especial'], 'Faltam uma letra e um caractere especial.'],
+      ['        ', ['caracteres', 'letra', 'especial'], 'A senha precisa ter pelo menos 8 caracteres. Faltam uma letra e um caractere especial.'],
     ] as const)('POST /v1/core/usuarios com senha %j = 422 USUARIO_SENHA_FRACA com faltas e mensagem', async (senha, faltas, mensagem) => {
       const r = await api.chamar(tokenAdminA, { method: 'POST', url: '/v1/core/usuarios', payload: { nome: 'Pessoa Senha Fraca', email: 'fraca.t0093@exemplo.com.br', perfil: 'analista', senha } });
       expect(r.statusCode, r.body).toBe(422);
