@@ -13,10 +13,10 @@
  *  P-05 a tela de erro mostra o texto "Sem internet" (render real do `VisorDeFoto`, que o visor de PDF usa);
  *  P-06 o download pede `cache: 'no-store'` ao fetch (nada no cache HTTP do aparelho).
  *
- * O visor só existe com o branch `nuvem/v1016-pdf-engenheiro-apps` (engenheiro-apps). Sem o arquivo no `main`, a suíte PULA; o
- * import é dinâmico por caminho em variável, para o typecheck do `main` não depender do módulo novo.
+ * As duas revisões têm o visor. A que confirma a página no leitor também move a saída de erro para o rodapé
+ * e deixa o prefixo de versão a cargo da base do cliente HTTP. O teste exige a combinação inteira.
  */
-import { existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -43,6 +43,7 @@ vi.mock('react-native', async () => {
   return {
     Platform: { OS: 'android' },
     View: h('div'),
+    ScrollView: h('div'),
     Text: h('span'),
     Pressable: h('button'),
     Image: h('img'),
@@ -56,7 +57,16 @@ vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ t
 vi.mock('@macuxi/ui/mobile', async () => {
   const { createElement: ce } = await import('react');
   // T-0200 (⋮ Trocar foto no visor): o visor passou a usar também radius, shadow e TOUCH do kit
-  return { colors: new Proxy({}, { get: () => '#000' }), fonte: new Proxy({}, { get: () => ({}) }), radius: new Proxy({}, { get: () => 12 }), shadow: new Proxy({}, { get: () => ({}) }), TOUCH: 48, Icon: () => ce('i') };
+  return {
+    colors: new Proxy({}, { get: () => '#000' }),
+    fonte: new Proxy({}, { get: () => ({}) }),
+    radius: new Proxy({}, { get: () => 12 }),
+    shadow: new Proxy({}, { get: () => ({}) }),
+    TOUCH: 48,
+    Icon: () => ce('i'),
+    BarraDeAcoes: ({ acoes }: { acoes: { testID: string; rotulo: string; aoAcionar: () => void }[] }) =>
+      ce('footer', null, ...acoes.map((a) => ce('button', { key: a.testID, 'data-testid': a.testID, onClick: a.aoAcionar }, a.rotulo))),
+  };
 });
 vi.mock('expo-file-system', () => {
   const caminho = (partes: unknown[]) => partes.map((p) => (typeof p === 'string' ? p : (p as { uri: string }).uri)).join('/');
@@ -94,7 +104,8 @@ vi.mock('expo-file-system', () => {
   return { Directory, File, Paths: { cache: 'file:///cache', document: 'file:///document' } };
 });
 const RAIZ_MOBILE = join(__dirname, '../../apps/mobile/src');
-const TEM_VISOR = existsSync(join(RAIZ_MOBILE, 'services/visor-pdf.ts'));
+const leitor = readFileSync(join(RAIZ_MOBILE, 'components/visor-pdf.tsx'), 'utf8');
+const CONFIRMA_PAGINA = leitor.includes('onPageChanged=');
 const ID = '0b9f6c3e-6a7d-4c1e-9f0a-2b3c4d5e6f71';
 const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]);
 const esperar = () => new Promise((r) => setTimeout(r, 0));
@@ -104,7 +115,10 @@ interface VisorPdf {
   carregarPdf(id: string): Promise<Estado>;
   abrirPdfNaTela(id: string, aoEstado: (e: Estado) => void): () => void;
 }
-/** Import pelo caminho em variável: o typecheck do `main` (sem o visor) não resolve o módulo. */
+interface FonteDoVisor {
+  ligarFonteFotoPdv(api: () => unknown, online: () => boolean): () => void;
+}
+/** Importa a implementação real do shell com os serviços nativos simulados acima. */
 const carregar = async <T,>(rel: string): Promise<T> => (await import(/* @vite-ignore */ join(RAIZ_MOBILE, rel))) as T;
 
 /** A fonte (API e sinal) entra pela porta real do shell (`ligarFonteFotoPdv`), e o download é o real (`baixarArquivoDoVisor`). */
@@ -118,27 +132,32 @@ const apiFalsa = () => ({
 });
 
 beforeEach(async () => {
-  if (TEM_VISOR) {
-    const { ligarFonteFotoPdv } = await carregar<{ ligarFonteFotoPdv: (api: () => unknown, online: () => boolean) => () => void }>(
-      'services/foto-pdv.ts',
-    );
-    ligarFonteFotoPdv(apiFalsa, () => sim.online);
-  }
+  const { ligarFonteFotoPdv } = await carregar<FonteDoVisor>('services/foto-pdv.ts');
+  const desligar = ligarFonteFotoPdv(apiFalsa, () => sim.online);
   sim.arquivos.clear();
   sim.pedidos.length = 0;
   sim.online = true;
   sim.resposta = PDF;
   sim.atraso = null;
+  return desligar;
 });
 
-describe.runIf(TEM_VISOR)('v1.0.16 — visor de PDF: nada guardado no aparelho e "Sem internet" sem sinal', () => {
+describe('v1.0.16 — visor de PDF: nada guardado no aparelho e "Sem internet" sem sinal', () => {
+  it('o leitor usa a fonte local e confirma carga e página em conjunto quando há marcador', () => {
+    expect(leitor).toContain('source={fonteDoPdf(uri)}');
+    expect(leitor).toContain('trustAllCerts={false}');
+    expect(leitor.includes('onLoadComplete=')).toBe(CONFIRMA_PAGINA);
+    expect(leitor.includes('visor-pdf-pagina-')).toBe(CONFIRMA_PAGINA);
+    if (!CONFIRMA_PAGINA) expect(leitor).toContain('onError={aoFalhar}');
+  });
+
   it('P-01: com sinal, um único temporário enquanto a tela está aberta; ao fechar, nenhum arquivo sobra no aparelho', async () => {
     const v = await carregar<VisorPdf>('services/visor-pdf.ts');
     const estados: Estado[] = [];
     const fechar = v.abrirPdfNaTela(ID, (e) => estados.push(e));
     await esperar();
     expect(estados.map((e) => e.tipo)).toEqual(['carregando', 'ok']);
-    expect(sim.pedidos).toEqual([`/v1/arquivos/${ID}`]);
+    expect(sim.pedidos).toEqual([CONFIRMA_PAGINA ? `/arquivos/${ID}` : `/v1/arquivos/${ID}`]);
     expect([...sim.arquivos.keys()]).toHaveLength(1);
     expect([...sim.arquivos.keys()][0]!.startsWith('file:///cache/')).toBe(true);
     fechar();
@@ -197,23 +216,38 @@ describe.runIf(TEM_VISOR)('v1.0.16 — visor de PDF: nada guardado no aparelho e
     const html = renderToStaticMarkup(createElement(VisorDeFoto, { titulo: 'NF 1001', estado, aoFechar: () => undefined, conteudo: () => null }));
     expect(html).toContain('data-testid="visor-foto-erro"');
     expect(html).toContain('Sem internet');
+    const saida = CONFIRMA_PAGINA
+      ? '<footer><button data-testid="visor-foto-fechar">Voltar</button></footer>'
+      : '<div data-testid="visor-foto-topo"><button data-testid="visor-foto-fechar"><i></i></button>';
+    expect(html).toContain(saida);
+    expect(html.match(/visor-foto-fechar/g)).toHaveLength(1);
   });
 
-  it('P-06: o download pede ao fetch `cache: "no-store"` (nada no cache HTTP do aparelho)', async () => {
-    const { ApiClient } = await carregar<{ ApiClient: new (...a: unknown[]) => { bytes(p: string, o: { maxBytes: number }): Promise<Uint8Array | null> } }>('services/api.ts');
-    const chamadas: RequestInit[] = [];
-    const original = globalThis.fetch;
-    globalThis.fetch = (async (_u: unknown, init?: RequestInit) => {
-      chamadas.push(init ?? {});
-      return new Response(PDF, { status: 200, headers: { 'content-length': String(PDF.length) } });
-    }) as typeof fetch;
+  it('P-06: o visor pede o PDF autenticado em /v1/arquivos uma vez, sem cache HTTP', async () => {
+    const { ApiClient } = await carregar<{ ApiClient: new (base: string, token: string) => unknown }>('services/api.ts');
+    const { ligarFonteFotoPdv } = await carregar<FonteDoVisor>('services/foto-pdv.ts');
+    const { abrirPdfNaTela } = await carregar<VisorPdf>('services/visor-pdf.ts');
+    // O caminho anterior já incluía /v1. O serviço novo recebe a base versionada do shell.
+    const origem = 'https://api.exemplo.invalid';
+    const api = new ApiClient(CONFIRMA_PAGINA ? `${origem}/v1` : origem, 'token-de-teste');
+    const desligar = ligarFonteFotoPdv(() => api, () => true);
+    const buscar = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(PDF, { status: 200 }));
+    const estados: Estado[] = [];
+    let fechar: (() => void) | undefined;
     try {
-      const api = new ApiClient('https://api.exemplo.invalid', () => 'token-de-teste');
-      await api.bytes(`/v1/arquivos/${ID}`, { maxBytes: 1_000_000 }).catch(() => null);
+      fechar = abrirPdfNaTela(ID, (e) => estados.push(e));
+      await esperar();
+      expect(estados.map((e) => e.tipo)).toEqual(['carregando', 'ok']);
+      expect(buscar).toHaveBeenCalledTimes(1);
+      expect(buscar).toHaveBeenCalledWith(
+        `https://api.exemplo.invalid/v1/arquivos/${ID}`,
+        expect.objectContaining({ cache: 'no-store', headers: expect.objectContaining({ Authorization: 'Bearer token-de-teste' }) }),
+      );
     } finally {
-      globalThis.fetch = original;
+      buscar.mockRestore();
+      desligar();
+      fechar?.();
     }
-    expect(chamadas.length).toBeGreaterThan(0);
-    expect(chamadas[0]!.cache).toBe('no-store');
+    expect(sim.arquivos.size).toBe(0);
   });
 });
