@@ -295,17 +295,55 @@ describe('T-0140 B — link do recado: só abre tela que o perfil tem; senão, a
     // 8b79045 (D2, RD-0249): o Início só mostra o sino; o recado não tem mais cartão nem navegação própria no Início
     const inicio = ler('apps/mobile/src/app/(tabs)/index.tsx');
     expect(inicio).not.toMatch(/<Recados\b|destinoDaNotificacao|recadosDoInicio/);
-    // Cada variante tem um único sino. Na moldura compartilhada ambos usam o contraste sobre a faixa.
-    const sinos = ['InicioCampo', 'InicioGestao'].map((tela) => {
-      const corpo = new RegExp(`function ${tela}\\(\\) \\{([\\s\\S]*?)\\n\\}`).exec(inicio)?.[1] ?? '';
-      const tags = corpo.match(/<Sino\b[^>]*\/>/g) ?? [];
-      expect(tags, tela).toHaveLength(1);
-      return tags[0];
-    });
-    const sino = inicio.includes('<MolduraInicio') ? '<Sino testID="inicio-sino" sobreFaixa />' : '<Sino testID="inicio-sino" />';
-    expect(sinos).toEqual([sino, sino]);
     // o shell entrega ao balão o "Ver todos" pela visão do usuário
     expect(ler('apps/mobile/src/components/sino.tsx')).toContain('destinoVerTodos((c) => visao.pagina(c) !== null)');
+  });
+
+  it('B4a. Campo e Gestão mantêm um único sino com o contraste da superfície que o recebe', () => {
+    const inicio = ler('apps/mobile/src/app/(tabs)/index.tsx');
+    const moldura = ler('modules/core/app/telas/inicio/moldura-inicio.tsx');
+    const painelClaro = moldura.includes('<View style={[layoutCabecalho(insets.top), s.faixa]}>');
+    const saudacaoDoCore = inicio.includes('saudacao={saudacaoComNome(inicio.saudacao, nome)}');
+    const contraste = saudacaoDoCore ? 'sobreFaixa={false}' : 'sobreFaixa';
+    expect(inicio.includes('saudacao={nomeado(inicio.saudacao, firstName(nome))}')).toBe(!saudacaoDoCore);
+    for (const tela of ['InicioCampo', 'InicioGestao']) {
+      const corpo = new RegExp(`function ${tela}\\(\\) \\{([\\s\\S]*?)\\n\\}`).exec(inicio)?.[1] ?? '';
+      expect(corpo.match(/<Sino\b[^>]*>/g), tela).toEqual([`<Sino testID="inicio-sino" ${contraste} />`]);
+      expect(corpo, tela).toContain(tela === 'InicioCampo' ? '<TelaInicioCampo' : '<MolduraInicio');
+    }
+    // No Campo o sino do provedor tem preferência sobre o fornecido pela tela.
+    const campo = ler('modules/core/app/telas/inicio/tela-inicio-campo.tsx');
+    expect(campo).toContain('<MolduraInicio');
+    expect(campo).toContain('sino={sinoDoCabecalho ?? sino?.(v.sino.total)}');
+    const provedor = ler('apps/mobile/src/app/(tabs)/_layout.tsx');
+    expect(provedor.match(/resolvendo \? null : <Sino\b[^>]*>/g)).toEqual([`resolvendo ? null : <Sino ${contraste} />`]);
+
+    expect(moldura.match(/\{sinoDoPainel\}/g)).toHaveLength(1);
+    if (!painelClaro) {
+      expect(saudacaoDoCore).toBe(false);
+      expect(moldura).toContain('<View style={[layoutCabecalho(insets.top), s.painel]}>');
+      expect(moldura).toMatch(/<View style=\{s\.linhaSaudacao\}>[\s\S]*?testID="inicio\.saudacao"[\s\S]*?<View style=\{s\.sinoBox\}>\{sinoDoPainel\}<\/View>/);
+      expect(moldura).toContain('const sinoDoPainel = v.sino;');
+      return;
+    }
+    if (saudacaoDoCore) {
+      expect(ler('modules/core/app/index.ts')).toContain("export { saudacaoComNome } from '../domain/nome';");
+    }
+    // Na transição, o shell anterior entrega um sino claro. Só aceite a adaptação efetiva no painel.
+    const adaptacao = /^\s*const sinoDoPainel =\s*isValidElement<\{ sobreFaixa\?: boolean \}>\(v\.sino\)\s*&&\s*v\.sino\.props\.sobreFaixa === true\s*\?\s*cloneElement\(v\.sino, \{ sobreFaixa: false \}\)\s*:\s*v\.sino;\s*$/m;
+    if (!saudacaoDoCore || !/^\s*const sinoDoPainel = v\.sino;\s*$/m.test(moldura)) {
+      expect(moldura, 'O painel claro precisa adaptar o sino do shell anterior').toMatch(adaptacao);
+    }
+    const faixa = /<View style=\{\[layoutCabecalho\(insets\.top\), s\.faixa\]\}>([\s\S]*?)<\/View>\s*<View style=\{s\.painel\}>/.exec(moldura)?.[1];
+    expect(faixa).toMatch(/^\s*<Text\b[^>]*testID="inicio\.saudacao"[^>]*>\s*\{v\.saudacao\}\s*<\/Text>\s*$/);
+    expect(faixa).not.toMatch(/onPress|onLongPress|onTouch|accessibilityRole="button"/);
+    // O mesmo topo fica antes da rolagem ou dentro dela, conforme a altura disponível.
+    const painel = /<View style=\{s\.painel\}>([\s\S]*?)<\/View>\s*<\/>/.exec(moldura)?.[1];
+    expect(painel).toContain('testID="abrir-perfil"');
+    expect(painel).toContain('{sinoDoPainel}');
+    expect(moldura.match(/\?\s*topo\s*:\s*null/g)).toHaveLength(2);
+    expect(moldura).toMatch(/\{!esc\.rolarTudo \? topo : null\}\s*<Screen\b[^>]*>\s*\{esc\.rolarTudo \? topo : null\}/);
+    expect(moldura).toContain('painel: { backgroundColor: colors.surface');
   });
 
   it('B4b. D-T0140-1 (#1230): no balão, recado sem destino interno na visão chama `onVerTodos()` para abrir a central', () => {

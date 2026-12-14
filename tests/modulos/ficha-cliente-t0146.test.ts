@@ -226,7 +226,14 @@ describe('T-0146 — rótulo × valor e topo sem limite/vencidos (fonte das tela
     expect(formatBRL(esperado(HIST(), '2026-11-10').media_mes_cents)).toBe(formatBRL(41_667));
     // a aba mostra as linhas que a função monta, sem outra conta
     expect(resumo).toContain('const perf = linhasPerformance(performance, { gestao });');
-    expect(resumo).toContain('<TabelaRotuloValor linhas={perf.linhas} />');
+    // O Resumo com colunas adaptáveis identifica a tabela que o roteiro precisa alcançar.
+    const adaptavel = resumo.includes('const colunas = colunasDasCompras(largura, fontScale);');
+    const tabela = adaptavel
+      ? '<TabelaRotuloValor linhas={perf.linhas} testID="cliente-indicadores" />'
+      : '<TabelaRotuloValor linhas={perf.linhas} />';
+    expect(resumo.match(/<TabelaRotuloValor\b[^>]*linhas=\{perf\.linhas\}[^>]*>/g)).toEqual([tabela]);
+    expect(resumo.match(/testID="cliente-indicadores"/g) ?? []).toHaveLength(adaptavel ? 1 : 0);
+    expect(resumo.includes('testID="cliente-contatos-vazio"')).toBe(adaptavel);
   });
 
   it('Campo/Gestão (T-0186): o bloco Performance não tem limite, crédito nem vencidos; o cartão de crédito tem Limite, Saldo disponível e Prazo médio uma vez cada', () => {
