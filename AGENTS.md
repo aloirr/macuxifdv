@@ -91,6 +91,12 @@ Alexandre definiu este padrão para os projetos atuais e novos do ecossistema Ma
 - Cancelar somente execuções superadas do mesmo PR. Separar chaves de cache por ferramenta e grupo. Não reutilizar credenciais, dados de clientes ou resultados de outra revisão como evidência.
 - Manter publicação, migrações e deploy sob as autorizações próprias. Ao iniciar um projeto, incluir estas regras nas instruções do repositório e validar o CI no primeiro PR.
 
+## Correções durante a auditoria · 14/12/2026
+
+Regra fixa do Alexandre para o FDV. Assim que a evidência confirmar um defeito e a correção estiver definida, implemente e teste a correção localmente, em paralelo com a conferência das demais telas. Não espere o último lote. Preserve a versão em teste, os arquivos originais e a ligação de cada achado com a tela, o perfil e a revisão observada.
+
+Registre separadamente o que foi observado, o que foi corrigido e testado localmente e o que foi confirmado no aparelho com a correção. Mantenha a paridade entre Campo e Gestão, as revisões independentes, o CI, os Guardiões e as autorizações vigentes. Uma correção local não autoriza repetir lotes, consumir minutos pagos, fazer merge, publicar ou implantar.
+
 ## Paridade entre Macuxi Campo e Macuxi Gestão · 13/12/2026
 
 O Campo é a referência do Gestão em toda experiência equivalente. Antes de mudar uma tela, compare os dois aplicativos no mesmo estado e tamanho. Use os mesmos componentes e tokens para as cores, a tipografia, os ícones, as ações, os avisos e os espaçamentos. Confira também o comportamento do teclado, a rolagem, os pop-ups, a confirmação de saída, o retorno, a sincronização e a atualização. Corrija defeitos do Campo na origem, sem reproduzi-los no Gestão.
