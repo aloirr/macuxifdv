@@ -146,10 +146,23 @@ test('certificado: vermelho para debug, sem SHA, certificados diferentes ou espe
   assert.throws(() => certificadoDoApk(BT37, '00'.repeat(32)), /diferente do esperado/);
 });
 
-test('workflow: a assinatura é conferida pelo android-build.mjs, com a saída do apksigner no log e o resumo à parte', () => {
+test('certificadoDoApk: exige assinatura v3 quando exigirV3=true', () => {
+  const comV3 = `Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): true\n${BT37}`;
+  const comV30 = `Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3.0 scheme (APK Signature Scheme v3.0): true\n${BT37}`;
+  const semV3 = `Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\n${BT37}`;
+  assert.equal(certificadoDoApk(comV3, '', { exigirV3: true }).sha, SHA);
+  assert.equal(certificadoDoApk(comV30, '', { exigirV3: true }).sha, SHA);
+  assert.throws(() => certificadoDoApk(semV3, '', { exigirV3: true }), /assinatura v3 ativa/);
+});
+
+test('workflow: a assinatura v2+v3 e app.config limpo são conferidos pelo android-build.mjs', () => {
   const wf = ler('.github/workflows/android-build.yml');
-  assert.match(wf, /if ! CERTS="\$\("\$FERRAMENTAS\/apksigner" verify --print-certs "\$APK"\)"; then\n\s+printf '%s\\n' "\$CERTS"; echo '::error title=assinatura::/);
-  assert.match(wf, /printf '%s\\n' "\$CERTS" \| node scripts\/ci\/android-build\.mjs certificado\n/);
+  assert.match(wf, /--v3-signing-enabled true/);
+  assert.match(wf, /apps\/mobile\/google-services\.json/);
+  assert.doesNotMatch(wf, /echo "GOOGLE_SERVICES_JSON=\$ARQUIVO"/);
+  assert.match(wf, /unzip -p "\$APK" assets\/app\.config.*grep -aEq '\/home\/runner\|\/_temp\/'/);
+  assert.match(wf, /if ! CERTS="\$\("\$FERRAMENTAS\/apksigner" verify --verbose --print-certs "\$APK"\)"; then\n\s+printf '%s\\n' "\$CERTS"; echo '::error title=assinatura::/);
+  assert.match(wf, /printf '%s\\n' "\$CERTS" \| node scripts\/ci\/android-build\.mjs certificado --exigir-v3\n/);
   // a expressão antiga (só "Signer #1") não volta
   assert.doesNotMatch(wf, /\^Signer #1/);
   assert.match(wf, /SHA: \$\{\{ steps\.apk\.outputs\.sha \}\}/);
