@@ -94,13 +94,19 @@ jobs:
           role-duration-seconds: 900
           unset-current-credentials: true
       - name: Consultar franquia e executar a operação de homologação
+        id: farm
         run: node scripts/ci/device-farm.mjs aws
+      # Em um envio parcial, o relatório identifica os lotes que já chegaram à AWS.
       - name: Cifrar o relatório e as evidências
+        id: cifrar
+        if: always() && (steps.farm.outcome == 'success' || steps.farm.outcome == 'failure' || steps.farm.outcome == 'cancelled')
         working-directory: ${{ runner.temp }}
         run: |
           set -euo pipefail
+          test -s evidencias-fdv/relatorio.txt
           tar -czf - evidencias-fdv | age/age -r "$DESTINATARIO" -o fdv.tar.gz.age
       - name: Guardar somente o pacote cifrado por um dia
+        if: always() && steps.cifrar.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: device-farm-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.operacao == 'testar-campo' && '-campo' || inputs.operacao == 'testar-gestao' && '-gestao' || '' }}

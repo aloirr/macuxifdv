@@ -27,9 +27,22 @@ export function appium(requisitar = fetch) {
   const post = (caminho, dados = {}) => enviar('POST', caminho, dados);
   const mobile = nome => post('/execute/sync', { script: 'mobile: ' + nome, args: [] });
   // Em React Native o testID é um resource-id literal, sem o prefixo do pacote.
-  async function procurar(id) {
-    const itens = await post('/elements', { using: 'xpath', value: '//*[' + seletor(id) + ']' });
-    return itens[0]?.[elemento];
+  async function procurar(id, exigirVisivel = false, area) {
+    const raiz = area ? '//*[' + seletor(area.id) + ']' : '';
+    const itens = await post('/elements', { using: 'xpath', value: raiz + '//*[' + seletor(id) + ']' });
+    const alvo = itens[0]?.[elemento];
+    if (!alvo || !exigirVisivel) return alvo;
+    // O XPath também pode encontrar um campo montado fora da janela.
+    const caminho = '/element/' + encodeURIComponent(alvo);
+    if (!await enviar('GET', caminho + '/displayed')) return;
+    const r = await enviar('GET', caminho + '/rect');
+    if (!(r.width > 0 && r.height > 0)) return;
+    const x = r.x + r.width / 2, y = r.y + r.height / 2;
+    const dentro = a => x >= a.x && x < a.x + a.width && y >= a.y && y < a.y + a.height;
+    if (!dentro(await enviar('GET', '/window/rect'))) return;
+    // Um campo sob o rodapé pode estar na janela e fora da área rolável.
+    if (area && !dentro(await enviar('GET', '/element/' + encodeURIComponent(area.elementId) + '/rect'))) return;
+    return alvo;
   }
   async function esperar(id, limite = 10000) {
     const ate = Date.now() + limite;
@@ -41,13 +54,15 @@ export function appium(requisitar = fetch) {
     throw new Error('Elemento esperado ausente.');
   }
   return {
-    async abrir(app, udid, conceder, appId) {
+    async abrir(app, udid, conceder, appId, casos = []) {
       const { sessionId } = await post('', { capabilities: { alwaysMatch: {
         platformName: 'Android', 'appium:automationName': 'UiAutomator2',
         'appium:app': app, 'appium:udid': udid, 'appium:deviceName': 'Android',
         'appium:autoGrantPermissions': conceder, 'appium:noReset': false, 'appium:enforceAppInstall': true,
         'appium:autoLaunch': conceder,
         'appium:newCommandTimeout': 90,
+        // A animação de progresso pode nunca ficar ociosa antes de desaparecer.
+        ...(casos.some(c => c.id === 'inicio-sync-completa') && { 'appium:settings[waitForIdleTimeout]': 300 }),
       } } });
       if (!sessionId) throw new Error('Appium sem sessão.');
       sessao = '/' + encodeURIComponent(sessionId);
@@ -194,12 +209,29 @@ async function executarRoteiro(d, config, gravar, relatorio) {
       relatorio.etapa = 'servidor-exposto';
       throw Error('Controle de servidor visível.');
     }
+    // A caixa permanece aberta se a sincronização falhar. Só a barra
+    // distingue progresso de erro. Nunca reutilizar a foto de uma transição.
+    const progresso = nome === 'inicio-sync-completa-progresso';
+    const sincronizacao = progresso || nome === 'inicio-sync-completa-falha';
+    async function conferirSync() {
+      if (Date.now() >= config.limite) throw Error('Janela encerrada.');
+      const tentar = 'sync-completa-tentar';
+      if (await d.procurar(progresso ? 'sync-completa-etapa' : tentar, true)) return;
+      if (progresso && await d.procurar(tentar, true) && Date.now() < (config.limite ?? Infinity)) {
+        // Mesmas verificações da foto de falha normal, sem repetir o gesto.
+        await registrar('inicio-sync-completa-falha', tentar, 0, rota, caso);
+        relatorio.etapa = nome;
+      }
+      throw Error('Estado da sincronização ausente.');
+    }
+    if (sincronizacao) await conferirSync();
     const foco = nome === 'recuperacao-foco';
     const tecladoAntes = foco && await d.tecladoVisivel() === true;
-    const bytes = nome.endsWith('-teclado') ? await capturarTeclado(d) : await d.foto();
+    const bytes = nome.endsWith('-teclado') ? await capturarTeclado(d, nome) : await d.foto();
     if (foco) relatorio.tecladoRecuperacao = tecladoAntes && await d.tecladoVisivel() === true;
     if (await d.pacote() !== pacote || ((config.casos || foco) && alvo && !await d.procurar(alvo)))
       throw Error('A tela mudou durante a captura.');
+    if (sincronizacao) await conferirSync();
     guardar(nome, bytes, rota, caso);
   }
   try {
@@ -243,7 +275,7 @@ async function executarRoteiro(d, config, gravar, relatorio) {
     }
     inicio = Date.now();
     relatorio.etapa = 'iniciar-appium';
-    await d.abrir(app, udid, true);
+    await d.abrir(app, udid, true, pacote, config.casos);
     await registrar('login', 'login.entrar', 25000, '/login');
     const alerta = () => d.procurar('texto:Servidor indisponível — tente mais tarde');
     relatorio.alertaServidor = Boolean(await alerta());

@@ -1,18 +1,34 @@
 import { setTimeout as pausa } from 'node:timers/promises';
 
-export async function capturarTeclado(d) {
-  if (await d.tecladoVisivel() !== true) throw Error('Teclado ausente.');
+export async function capturarTeclado(d, nome) {
+  async function conferir() {
+    if (await d.tecladoVisivel() !== true) throw Error('Teclado ausente.');
+    if (nome === 'cliente-inclusao-teclado' &&
+        (!await d.procurar('novo-cliente-nome-focado', true) || !await d.procurar('novo-cliente-salvar', true)))
+      throw Error('Nome ou rodapé indisponível.');
+  }
+  await conferir();
   const foto = await d.foto();
-  if (await d.tecladoVisivel() !== true) throw Error('Teclado ausente.');
+  await conferir();
   return foto;
 }
 
-export async function recolherTeclado(d, pacote, limite = Infinity) {
-  await d.ocultarTeclado();
+export async function recolherTeclado(d, pacote, limite = Infinity, folha) {
+  const ativa = async () => Date.now() < limite && await d.pacote() === pacote;
+  // Em Modal, hideKeyboard pode acionar Voltar e descartar a folha. O ScrollView
+  // com keyboardShouldPersistTaps="handled" tira o foco com um toque no texto inerte.
+  if (folha) {
+    if (!await ativa() || !await d.procurar(folha.ancora, true) || !await d.procurar(folha.alvo, true) || !await ativa())
+      throw Error('Tela indisponível.');
+    await d.toques(folha.alvo, 1);
+  } else await d.ocultarTeclado();
   for (let tentativa = 0; tentativa < 5; tentativa++) {
     await pausa(300);
-    if (Date.now() >= limite || await d.pacote() !== pacote) throw Error('Tela indisponível.');
-    if (await d.tecladoVisivel() === false) return;
+    if (!await ativa()) throw Error('Tela indisponível.');
+    if (await d.tecladoVisivel() !== false) continue;
+    if (folha && (!await d.procurar(folha.ancora, true) || (folha.valor && !await d.procurar(folha.valor))
+        || !await ativa())) throw Error('Tela indisponível.');
+    return;
   }
   throw Error('Teclado aberto.');
 }
@@ -31,6 +47,18 @@ export function destino(pacote, caminho) {
 }
 
 export function seletor(id) {
+  if (id === 'rota-rotulo-cliente' || id === 'novo-cliente-rotulo-nome') {
+    const rota = id === 'rota-rotulo-cliente';
+    const area = (rota ? 'rota-folha' : 'folha-novo-cliente') + '-rolagem';
+    // O React Native também expõe o cabeçalho de grupo como android.view.View.
+    const rotulo = '(@class="android.widget.TextView" or @class="android.view.View") and @clickable="false"'
+      + (rota ? ' and @text="Cliente"' : ' and (@text="Nome" or @text="Nome*" or @text="Nome *" or @content-desc="Nome")')
+      + ' and ancestor::*[@resource-id="' + area + '"]';
+    return rotulo + ' and count(//*[' + rotulo + ']) = 1';
+  }
+  if (id === 'rota-busca-preenchida') return '@resource-id="rota-filtro-cliente" and @text="SemVisitaXYZ"';
+  if (id === 'novo-cliente-nome-preenchido') return '@resource-id="novo-cliente-razao_social" and @text="Loja Teste FDV"';
+  if (id === 'novo-cliente-nome-focado') return seletor('novo-cliente-nome-preenchido') + ' and @focused="true"';
   if (id === 'esqueci-email-focado') return '@resource-id="esqueci.email" and @focused="true"';
   // Uma consulta à árvore visível. Não ler o valor dos campos nem clicar no controle.
   if (id === 'servidor-exposto') return [
@@ -62,19 +90,34 @@ export function gestos(enviar, post, esperar) {
   const comando = (nome, args) => post('/execute/sync', { script: 'mobile: ' + nome, args: [args] });
   const elemento = async id => decodeURIComponent((await esperar(id)).slice('/element/'.length));
   const retangulo = async id => enviar('GET', (id ? await esperar(id) : '/window') + '/rect');
+  async function pressionar(id, n, duracao, intervalo = 0) {
+    const r = await retangulo(id);
+    if (!(r.width > 0 && r.height > 0)) throw Error('Controle sem área de toque.');
+    const actions = [{ type: 'pointerMove', duration: 0, x: Math.floor(r.x + r.width / 2), y: Math.floor(r.y + r.height / 2) }];
+    for (let i = 0; i < n; i++) {
+      actions.push({ type: 'pointerDown', button: 0 }, { type: 'pause', duration: duracao }, { type: 'pointerUp', button: 0 });
+      if (intervalo) actions.push({ type: 'pause', duration: intervalo });
+    }
+    await post('/actions', { actions: [{ type: 'pointer', id: 'dedo', parameters: { pointerType: 'touch' }, actions }] });
+  }
   return {
     rota: (pacote, caminho) => comando('deepLink', destino(pacote, caminho)),
     zoom: async id => comando('pinchOpenGesture', { elementId: await elemento(id), percent: 0.55 }),
-    segure: async (id, duration) => comando('longClickGesture', { elementId: await elemento(id), duration }),
-    async toques(id, n) {
-      const r = await retangulo(id);
-      const actions = [{ type: 'pointerMove', duration: 0, x: Math.floor(r.x + r.width / 2), y: Math.floor(r.y + r.height / 2) }];
-      for (let i = 0; i < n; i++) actions.push({ type: 'pointerDown', button: 0 }, { type: 'pause', duration: 50 },
-        { type: 'pointerUp', button: 0 }, { type: 'pause', duration: 95 });
-      await post('/actions', { actions: [{ type: 'pointer', id: 'dedo', parameters: { pointerType: 'touch' }, actions }] });
-    },
-    async rolar(sentido, ancora) {
+    // Um único ponteiro, com a duração do roteiro. Não repetir se a resposta se perder.
+    segure: (id, duracao) => pressionar(id, 1, duracao),
+    toques: (id, n) => pressionar(id, n, 50, 95),
+    async rolar(sentido, ancora, busca) {
       const r = await retangulo();
+      if (busca?.elementId) return comando('scrollGesture', {
+        elementId: busca.elementId, direction: 'down', percent: 0.65, speed: r.height,
+      });
+      // A busca parte acima do rodapé fixo e evita lançar a lista além da pergunta seguinte.
+      // scrollGesture recebe o sentido da lista, inverso ao do dedo em swipeGesture.
+      if (busca && !ancora) return comando('scrollGesture', {
+        left: Math.floor(r.width * 0.1), width: Math.floor(r.width * 0.8),
+        top: Math.floor(r.height * 0.22), height: Math.floor(r.height * 0.46),
+        direction: sentido === 'cima' ? 'up' : 'down', percent: 0.9, speed: r.height,
+      });
       const faixa = ancora ? await retangulo(ancora) : r;
       return comando('swipeGesture', {
         left: Math.floor(r.width * 0.1), width: Math.floor(r.width * 0.8),
@@ -86,9 +129,14 @@ export function gestos(enviar, post, esperar) {
 }
 
 export async function achar(d, id, sentido, ancora) {
+  const vertical = sentido?.vertical;
+  if (sentido && typeof sentido === 'object' && !['new-order', 'popup-item-rolagem'].includes(vertical))
+    throw Error('Área de rolagem inválida.');
   for (let i = 0; i < 6; i++) {
-    if (await d.procurar(id)) return;
-    if (i < 5) await d.rolar(sentido, ancora);
+    const area = vertical && { id: vertical, elementId: await d.procurar(vertical, true) };
+    if (area && !area.elementId) throw Error('Área de rolagem ausente.');
+    if (await d.procurar(id, true, area)) return;
+    if (i < 5) await d.rolar(sentido, ancora, area ?? {});
   }
   throw Error('Opção ausente.');
 }

@@ -20,7 +20,7 @@ on:
         options: ['1', '2']
         default: '1'
       lote:
-        description: Lote visual numerado do plano de Appium isolado (vazio para consultas básicas)
+        description: Lote isolado ou faixa N-22 com testar-ambos e dois aparelhos por app
         type: string
       destinatario:
         description: Chave pública age do destinatário do relatório (age1...)

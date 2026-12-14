@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import pacotes from '../../../apps/mobile/src/lib/pacotes-android.json' with { type: 'json' };
 
@@ -31,4 +31,16 @@ export function pacoteAppium(temporario, variante, isolado = false, plano = {}) 
     { tipoUpload: 'APPIUM_NODE_TEST_PACKAGE', nome: 'macuxi.zip', arquivo: join(cwd, 'macuxi.zip') },
     { tipoUpload: 'APPIUM_NODE_TEST_SPEC', nome: 'appium.yml', arquivo: join(cwd, 'appium.yml') },
   ];
+}
+
+// Uma especificação pequena por lote. O APK e o pacote com PostgreSQL são únicos por variante.
+export function especificacaoLote(temporario, lote) {
+  if (typeof lote !== 'string' || !/^(?:[1-9]|1[0-9]|2[0-2])$/.test(lote)) throw Error('Lote inválido.');
+  const modelo = readFileSync(new URL('appium.yml', import.meta.url), 'utf8');
+  const ponto = 'if test -f isolado.mjs; then node isolado.mjs; else node roteiro.mjs; fi';
+  if (modelo.split(ponto).length !== 2) throw Error('Modelo do Appium divergente.');
+  const nome = 'appium-lote-' + lote + '.yml';
+  const arquivo = join(mkdtempSync(join(temporario, 'spec-')), nome);
+  writeFileSync(arquivo, modelo.replace(ponto, 'node isolado.mjs --lote ' + lote), { flag: 'wx', mode: 0o600 });
+  return { tipoUpload: 'APPIUM_NODE_TEST_SPEC', nome, arquivo };
 }

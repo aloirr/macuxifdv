@@ -8,6 +8,7 @@ import { pipeline } from 'node:stream/promises';
 import { setTimeout as esperar } from 'node:timers/promises';
 import { nomeDoBuild } from '../../apps/mobile/src/lib/nome-build.ts';
 import { commitDaTag, erroDaOrigem, VERSAO_APP } from './apk-origem.mjs';
+import { conferirFaixa, executarFaixa, faixa, podeCompartilhar } from './device-farm/faixa.mjs';
 import { selecionar } from './device-farm/plano.mjs';
 import { pacoteAppium } from './device-farm/pacote.mjs';
 import { saude } from './device-farm/roteiro.mjs';
@@ -45,12 +46,13 @@ export function parametros(e) {
     if (build || run || !VERSAO_APP.test(versao ?? '') || !/^[a-f0-9]{40}$/.test(e.GITHUB_SHA ?? ''))
       throw new Error('Use somente versão e commit do main no ensaio isolado.');
     const nome = nomeDoBuild(variante, 'homologacao', versao);
-    if (lote) {
+    const grupo = lote.includes('-') ? faixa(e, parametros) : null;
+    if (lote && !grupo) {
       selecionar(variante, lote, Number(quantidade));
       if (e.AMBOS === 'true') selecionar(variante === 'campo' ? 'gestao' : 'campo', lote, Number(quantidade));
     }
     const teste = nome + '-isolado-' + e.GITHUB_SHA + (lote ? '-l' + lote : '') + (quantidade === '2' ? '-2x' : '');
-    return { nome, teste, variante, appium, isolado, lote, versao, sha: e.GITHUB_SHA, aparelhos: Number(quantidade), arquivo: join(e.RUNNER_TEMP, 'isolado.apk') };
+    return { ...grupo, nome, teste, variante, appium, isolado, lote, versao, sha: e.GITHUB_SHA, aparelhos: Number(quantidade), arquivo: join(e.RUNNER_TEMP, 'isolado.apk') };
   }
   if (['campo', 'gestao'].includes(variante) && !run && /^[1-9]\d{0,19}$/.test(build ?? '') && VERSAO_APP.test(versao ?? '')) {
     const nome = nomeDoBuild(variante, 'homologacao', versao);
@@ -123,23 +125,15 @@ async function transferir(url, destino, apk) {
   }
 }
 
-function validarFranquia(settings) {
+function validarFranquia(settings, minimo = 60) {
   franquia(settings);
-  if (settings.trialMinutes.remaining < 60) throw new Error('Margem de franquia insuficiente para testar.');
+  if (settings.trialMinutes.remaining < minimo) throw new Error('Margem de franquia insuficiente para testar.');
 }
 
 function arnExecucao(arn, id) {
   const inicio = prefixo + 'run:' + id + '/';
   if (!arn?.startsWith(inicio) || !uuid.test(arn.slice(inicio.length))) throw new Error('ARN da execução inválido.');
   return arn;
-}
-
-// Uma fila do GitHub por variante. Só uma rodada reconhecida do outro app pode coexistir.
-function podeCompartilhar(nome, ativo) {
-  const outra = nome.startsWith('Campo-') ? 'Gestao' : 'Campo';
-  const variante = /^(Campo|Gestao)-Homolog-v[0-9]+\.[0-9]+\.[0-9]+-(?:build-[1-9][0-9]*(?:-appium-v[0-9]+)?|isolado-[a-f0-9]{40}(?:-l[1-9][0-9]?)?)(?:-2x)?$/.exec(ativo.name ?? '')?.[1];
-  const limite = ativo.deviceSelectionResult?.maxDevices ?? ativo.totalJobs;
-  return variante === outra && [1, 2].includes(limite) && (ativo.totalJobs ?? 0) <= limite;
 }
 
 function resultado(run) {
@@ -162,8 +156,6 @@ function jaAgendado(farm, projeto, id, nome, resumo) {
 
 function agendar(farm, projeto, id, { teste: nome, aparelhos }, appArn, resumo, test) {
   if (![1, 2].includes(aparelhos)) throw new Error('Quantidade de aparelhos inválida.');
-  if (jaAgendado(farm, projeto, id, nome, resumo)) return;
-  validarFranquia(farm('get-account-settings').accountSettings);
   const pedido = {
     projectArn: projeto, appArn, name: nome,
     deviceSelectionConfiguration: { maxDevices: aparelhos, filters: [
@@ -174,7 +166,9 @@ function agendar(farm, projeto, id, { teste: nome, aparelhos }, appArn, resumo, 
     test: test ?? { type: 'BUILTIN_FUZZ', parameters: { event_count: '40', throttle: '800', seed: '86' } },
   };
   const { run } = farm('schedule-run', '--cli-input-json', JSON.stringify(pedido));
-  resumo(`Teste inicial agendado: ${arnExecucao(run?.arn, id)}. Consulte as evidências após a conclusão.`);
+  const arn = arnExecucao(run?.arn, id);
+  resumo(`Teste inicial agendado: ${arn}. Consulte as evidências após a conclusão.`);
+  return arn;
 }
 
 export async function executar(plano, resumo, api = aws, arquivoAws = transferir, pausa = esperar, temporario = process.env.RUNNER_TEMP, consultar = fetch) {
@@ -217,7 +211,14 @@ export async function executar(plano, resumo, api = aws, arquivoAws = transferir
     return;
   }
 
-  if (plano.teste && jaAgendado(farm, projeto, id, plano.teste, resumo)) return;
+  const conferirGrupo = proprios => conferirFaixa(plano, farm, projeto, arn => arnExecucao(arn, id), validarFranquia, proprios);
+  let pendentes;
+  if (plano.rodadas) {
+    const vistos = conferirGrupo();
+    for (const [nome, arn] of vistos) resumo(nome + ' — Já agendado: ' + arn);
+    pendentes = plano.rodadas.filter(p => !vistos.has(p.teste));
+    if (!pendentes.length) return;
+  } else if (plano.teste && jaAgendado(farm, projeto, id, plano.teste, resumo)) return;
   if (plano.appium && !plano.isolado) {
     const { falha } = await saude(consultar);
     if (falha) throw new Error('Appium sem agendamento. Homologação com ' + falha + '.');
@@ -237,14 +238,17 @@ export async function executar(plano, resumo, api = aws, arquivoAws = transferir
   const appArn = await enviar({ nome, arquivo: plano.arquivo, tipoUpload: 'ANDROID_APP' });
   resumo(`${nome} — SHA-256 ${digest} — ${appArn}`);
   if (!plano.teste) return;
+  if (plano.rodadas) return executarFaixa(plano, pendentes, temporario, appArn, enviar, conferirGrupo, pausa,
+    (p, test) => agendar(farm, projeto, id, p, appArn, resumo, test), resumo);
   let test;
   if (plano.appium) {
     const materiais = pacoteAppium(temporario, plano.variante, plano.isolado, plano);
     const [testPackageArn, testSpecArn] = await Promise.all(materiais.map(enviar));
-    if (new Set([testPackageArn, testSpecArn, appArn]).size !== 3)
-      throw new Error('Identificadores de envio repetidos.');
+    if (new Set([testPackageArn, testSpecArn, appArn]).size !== 3) throw new Error('Identificadores de envio repetidos.');
     test = { type: 'APPIUM_NODE', testPackageArn, testSpecArn };
   }
+  if (jaAgendado(farm, projeto, id, plano.teste, resumo)) return;
+  validarFranquia(farm('get-account-settings').accountSettings);
   agendar(farm, projeto, id, plano, appArn, resumo, test);
 }
 

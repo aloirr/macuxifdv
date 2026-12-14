@@ -9,6 +9,9 @@ import { destino, seletor } from './device-farm/gestos.mjs';
 import { parametros } from './device-farm.mjs';
 import { dirigir } from './device-farm/roteiro.mjs';
 import './device-farm/permissoes.test.mjs';
+import './device-farm/gestos-tempo.test.mjs';
+import './device-farm/vendas-roteiro.test.mjs';
+import './device-farm/visitas-roteiro.test.mjs';
 
 const raiz = new URL('../../', import.meta.url);
 const ler = nome => readFileSync(new URL(nome, raiz), 'utf8');

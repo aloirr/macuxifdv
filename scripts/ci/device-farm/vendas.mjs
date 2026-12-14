@@ -45,14 +45,21 @@ function editor(id, ...passos) {
 const itens = [aba('itens'), ['aguarde', 'product-search']];
 const buscar = [...itens, ...foco('product-search', 'Pastilha'), teclado, ['aguarde', 'adicionar-' + sku]];
 const abrirItem = [...buscar, toque('adicionar-' + sku), ['aguarde', 'popup-item']];
-const incluirItem = [...abrirItem, toque('popup-item-qtd-mais'), ache('popup-item-confirmar'),
+// O rodapé do Resumo é fixo. A observação do pedido fica na rolagem do
+// editor, diferente de observacao-entrega. A folha do item tem rolagem própria.
+const noPedido = id => ['ache', id, { vertical: 'new-order' }];
+const localizarConfirmacao = ['ache', 'popup-item-confirmar', { vertical: 'popup-item-rolagem' }];
+// Voltar pode fechar a folha. Tocar no saldo, que não tem ação, e exigir a folha aberta.
+const ajustarItem = valor => [...foco(ajuste + '-valor', valor),
+  ['teclado', { alvo: 'popup-item-estoque', ancora: 'popup-item' }],
+  localizarConfirmacao, toque('popup-item-confirmar')];
+const incluirItem = [...abrirItem, toque('popup-item-qtd-mais'), localizarConfirmacao,
   toque('popup-item-confirmar'), ['aguarde', 'product-search']];
 
 // RN-VEN-10. Somente nos dados descartáveis. Interromper a API local antes
 // da tentativa e voltar no diálogo. Nunca tocar em alcada-enviar.
 const salvo = [['menu', 'core-clientes'], toque('customer-Auto Peças Um'), toque('pedido-novo'),
-  ['aguarde', 'abas-pedido'], ...abrirItem, ...foco(ajuste + '-valor', '12'), teclado,
-  ache('popup-item-confirmar'), toque('popup-item-confirmar'), aba('resumo'), ache('salvar-pedido'),
+  ['aguarde', 'abas-pedido'], ...abrirItem, ...ajustarItem('12'), aba('resumo'), ache('salvar-pedido'),
   toque('salvar-pedido'), toque('salvar-como-pedido'), ['aguarde', 'orders'],
   ache('prefixo:order-acoes-'), toque('prefixo:order-acoes-')];
 const pergunta = [foto('alcada', 'pergunta-alcada'), toque('alcada-voltar')];
@@ -138,7 +145,7 @@ export const casos = [
     se('em-nome-de', ...selecionar('em-nome-de', 'vendedor')),
     ache('card-pagamento'), foto('pagamento', 'card-pagamento'),
     ...itens, foto('itens', 'product-search'), toque('avancar'), foto('entrega', 'aba-entrega-conteudo'),
-    toque('avancar'), foto('resumo', 'aba-resumo-conteudo'), ache('observacao'),
+    toque('avancar'), foto('resumo', 'aba-resumo-conteudo'), noPedido('observacao'),
     toque('observacao'), foto('teclado', 'observacao'), teclado, foto('rodape', 'botoes-resumo')),
   ...editor('endereco', aba('entrega'), toque('entrega-alterar'),
     se('folha-entrega', foto('enderecos', 'folha-entrega'), toque('endereco-editar-neste-pedido')),
@@ -157,13 +164,12 @@ export const casos = [
     toque('foto-' + sku), foto('foto', 'visor-foto')),
   ...editor('item', ...abrirItem, foto('quantidade', 'popup-item'), toque('popup-item-qtd-mais'),
     foto('alteracao', 'popup-item-qtd-valor'), ...selecionar(ajuste + '-tipo', 'ajustes'),
-    ache('popup-item-confirmar'), foto('totais', 'popup-item-confirmar'), toque('popup-item-fechar')),
+    localizarConfirmacao, foto('totais', 'popup-item-confirmar'), toque('popup-item-fechar')),
   ...editor('resumo', ...incluirItem, aba('resumo'), foto('resumo', 'resumo-pedido'),
-    ache('resumo-itens'), foto('itens', 'resumo-itens'), ache('resumo-entrega'), foto('entrega', 'resumo-entrega'),
+    noPedido('resumo-itens'), foto('itens', 'resumo-itens'), noPedido('resumo-entrega'), foto('entrega', 'resumo-entrega'),
     ache('salvar-pedido'), toque('salvar-pedido'), foto('opcoes', 'folha-salvar')),
   // O ajuste geral pergunta antes de substituir um ajuste individual existente.
-  ...editor('ajuste', ...abrirItem, ...foco(ajuste + '-valor', '1'), teclado,
-    ache('popup-item-confirmar'), toque('popup-item-confirmar'), ache('desconto-geral-mais'),
+  ...editor('ajuste', ...abrirItem, ...ajustarItem('1'), ache('desconto-geral-mais'),
     toque('desconto-geral-mais'), toque('desconto-geral-mais'), foto('geral', 'desconto-geral'),
     toque('desconto-geral-aplicar'), foto('troca', 'pergunta-geral'), toque('geral-voltar')),
   caso('produtos-vitrine', consulta, ...vitrine,

@@ -88,3 +88,18 @@ if (import.meta.main) {
     console.log(variante, i + 1, partes.length, ...partes.map(p => p.perfil + '=' + p.casos.map(c => c.id).join(',')));
   });
 }
+
+// O mesmo ZIP pode atender a vários lotes. A especificação só escolhe dentro da faixa autorizada.
+export function loteDoHost(lote, args) {
+  if (typeof lote === 'string' && lote.includes('-')) {
+    const faixa = /^([1-9]|1[0-9]|2[01])-22$/.exec(lote);
+    const valor = args[1];
+    if (!faixa || args.length !== 2 || args[0] !== '--lote' || typeof valor !== 'string' ||
+        !/^[1-9]\d?$/.test(valor) || Number(valor) < Number(faixa[1]) || Number(valor) > 22)
+      throw Error('Especificação incompatível com a faixa.');
+    return valor;
+  }
+  if (args.length && !(lote === undefined && args.length === 2 && args[0] === '--validar'))
+    throw Error('Especificação inesperada.');
+  return lote;
+}
