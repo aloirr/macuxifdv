@@ -1,11 +1,24 @@
 import { describe, expect, it } from 'vitest';
 
-import { mesesDoSeletor, pedidosDaLista, porTipo, rotuloDaAba, subtituloDaLista } from './lista-pedidos';
+import { mesesDoSeletor, pedidosDaLista, porTipo, razaoDaBusca, rotuloDaAba, subtituloDaLista } from './lista-pedidos';
 
 const base = { local: false, local_error: '' };
 const ped = (id: string, received_at: string, extra: object = {}) => ({ id, received_at, status: 'approved', total_cents: 100, ...base, ...extra }) as never;
 
 describe('lista de pedidos', () => {
+  it.each<[string, string, string, string | null]>([
+    ['Razão Social', 'Razão Social', 'razão', null],
+    ['  RAZAO  Social', 'Razão Social ', 'razao', null],
+    ['Loja', 'Razão Social', 'razão', 'Razão Social'],
+    ['Loja', 'Loja Ltda', 'loja', 'Loja Ltda'],
+    ['', 'Razão Social', 'razao', 'Razão Social'],
+    ['Loja', 'Razão Social', 'loja', null],
+    ['Loja', 'Razão Social', '  ', null],
+    ['Loja', '', 'loja', null],
+  ])('Campo e Gestão · razão de %s / %s sob busca "%s"', (nome, razao, busca, esperado) => {
+    expect(razaoDaBusca(nome, razao, busca)).toBe(esperado);
+  });
+
   it('Gestão não mostra Na fila nem Integrados', () => {
     expect(rotuloDaAba('queued', true)).toBe(false);
     expect(rotuloDaAba('queued', false)).toBe(true);

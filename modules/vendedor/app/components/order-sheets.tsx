@@ -1,10 +1,10 @@
 /**
  * Folhas das ações do pedido (detalhe do pedido):
- * - Excluir: confirmação com motivo opcional (excluir = cancelar; o pedido não é apagado);
+ * - Cancelar pedido ou orçamento com motivo opcional. Só o rascunho salvo localmente é excluído.
  * - Exportar PDF: para o cliente (sem desconto) ou para o escritório (tabela, desconto, alçada, histórico).
  */
 import { useEffect, useState, type ReactNode } from 'react';
-import { BotaoFolha, Folha, Icon, LinhaOpcaoFolha, colors, fonte, radius, type as t } from '@macuxi/ui/mobile';
+import { Botao, BotaoFolha, Folha, Icon, LinhaOpcaoFolha, colors, fonte, radius, type as t } from '@macuxi/ui/mobile';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { OrderPdfView } from '../lib/order-pdf';
@@ -48,6 +48,7 @@ export function DeleteOrderSheet({
   visible,
   title,
   queued,
+  rascunhoSalvo = false,
   ehOrcamento = false,
   solicitaAoErp = false,
   busy,
@@ -58,6 +59,7 @@ export function DeleteOrderSheet({
   visible: boolean;
   title: string;
   queued: boolean;
+  rascunhoSalvo?: boolean;
   ehOrcamento?: boolean;
   /** RN-VEN-31 (T-0114): pedido já enviado com o aceite do conector: o texto diz que o cancelamento é pedido ao ERP */
   solicitaAoErp?: boolean;
@@ -70,7 +72,7 @@ export function DeleteOrderSheet({
   useEffect(() => {
     if (visible) setReason('');
   }, [visible]);
-  const x = textoCancelarDocumento({ ehOrcamento, naFila: queued, titulo: title, solicitaAoErp });
+  const x = textoCancelarDocumento({ ehOrcamento, naFila: queued, titulo: title, solicitaAoErp, rascunhoSalvo });
   return (
     <BottomSheet
       visible={visible}
@@ -80,13 +82,13 @@ export function DeleteOrderSheet({
       evitarTeclado={!queued}
       rodapeFixo={
         <View style={styles.rodapeBotoes}>
-          <BotaoFolha tom="perigo" testID="delete-confirm" rotulo={busy ? x.ocupado : x.confirmar} desligado={busy} onPress={() => onConfirm(reason)} />
+          <Botao nivel="perigo" alto quebrarLinha testID="delete-confirm" rotulo={busy ? x.ocupado : x.confirmar} desligado={busy} onPress={() => onConfirm(reason)} />
           <BotaoFolha tom="contorno" testID="delete-cancel" rotulo="Voltar" onPress={onClose} />
         </View>
       }
     >
       <View style={[styles.tile, { backgroundColor: colors.dangerBg }]}>
-        <Icon name="trash" size={22} color={colors.danger} />
+        <Icon name={rascunhoSalvo ? 'trash' : 'close'} size={22} color={colors.danger} />
       </View>
       <Text style={styles.title}>{x.titulo}</Text>
       <Text style={styles.para}>{x.descricao}</Text>

@@ -13,7 +13,8 @@ describe('T-0141: correções da revisão de UX e do engenheiro', () => {
   it('D: o vazio da aba Itens é o EstadoVazio da spec ("Nenhum item ainda", ícone search)', () => {
     const s = fonte('new-order-screen.tsx');
     expect(s).toContain('icone="search" titulo="Nenhum item ainda"');
-    expect(s).toContain('Busque pelo código, descrição ou veículo.');
+    expect(s).not.toContain('Busque pelo código, descrição ou veículo.');
+    expect(s).toContain('Sincronize com sinal para baixar os preços.');
   });
   it('C e G: as folhas de endereço e de "Preços de hoje" usam o ✕ do kit (prop fechar), sem cabeçalho próprio', () => {
     const e = fonte('../components/endereco-pedido.tsx');

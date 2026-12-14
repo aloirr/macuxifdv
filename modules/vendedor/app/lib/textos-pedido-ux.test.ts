@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { abasDoPedido, avisoSalvoNoAparelho, confirmacaoDoEnvio, folhaDoTransformar, TEXTO_PEDIDO_FORA_DO_APARELHO, estadoDoDetalheAusente, textoDoAviso, textoBuscaSemResultado, textoCancelarDocumento, textoEquivalente } from './textos-pedido';
+import { abasDoPedido, avisoDeCancelamento, avisoSalvoNoAparelho, confirmacaoDoEnvio, folhaDoTransformar, TEXTO_PEDIDO_FORA_DO_APARELHO, estadoDoDetalheAusente, textoDoAviso, textoBuscaSemResultado, textoCancelarDocumento, textoEquivalente } from './textos-pedido';
 import { textoDaRecusa } from './salvar-na-fila';
 
 
@@ -49,6 +49,18 @@ describe('folhaDoTransformar (RN-VEN-18, desenho §1.5, revisão de UX 🔴 3)',
 });
 
 describe('Cancelar documento (revisão de UX 🟡 8)', () => {
+  it('RN-VEN-48: só o rascunho local é excluído, sem tratar o salvo como documento na fila', () => {
+    expect(textoCancelarDocumento({ ehOrcamento: false, naFila: true, titulo: 'Oficina', rascunhoSalvo: true })).toMatchObject({
+      titulo: 'Excluir este rascunho?', confirmar: 'Excluir', rotuloAcessivel: 'Excluir rascunho',
+    });
+    expect(avisoDeCancelamento({ resultado: 'rascunho_excluido' })).toBe('Rascunho excluído');
+  });
+  it('RN-VEN-31: diferencia remoção da fila, cancelamento e solicitação ao ERP', () => {
+    expect(avisoDeCancelamento({ resultado: 'removido_da_fila' })).toBe('Pedido removido da fila do aparelho');
+    expect(avisoDeCancelamento({ resultado: 'cancelado', ehOrcamento: true })).toBe('Orçamento cancelado');
+    expect(avisoDeCancelamento({ resultado: 'cancelado', numero: '000003' })).toBe('Pedido 000003 cancelado');
+    expect(avisoDeCancelamento({ resultado: 'solicitado_ao_erp', numero: '000003' })).toBe('Cancelamento do pedido 000003 solicitado ao ERP');
+  });
   it('RF-VEN-03: orçamento diz "Cancelar", nunca "Excluir pedido"', () => {
     const x = textoCancelarDocumento({ ehOrcamento: true, naFila: false, titulo: 'Orçamento 000012' });
     expect(x.titulo).toBe('Cancelar este orçamento?');

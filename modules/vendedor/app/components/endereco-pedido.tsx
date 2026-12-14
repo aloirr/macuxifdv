@@ -5,6 +5,7 @@
  */
 import { UFS_BRASIL } from '@macuxi/comum/endereco';
 import {
+  BARRA_DE_ACOES,
   Botao,
   colors,
   Dialogo,
@@ -12,15 +13,18 @@ import {
   Folha,
   fonte,
   Icon,
+  leituraDaFalta,
+  leituraDoCampoComFalta,
+  leituraDoRotulo,
   ListaSuspensa,
   Pressionavel,
   RotuloCampo,
   RotuloSecao,
   Selo,
-  type as t,
+  space,
 } from '@macuxi/ui/mobile';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Keyboard, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { LIMITES_ENDERECO, type CampoDoEndereco } from '../../domain/endereco-pedido';
 import {
@@ -120,7 +124,7 @@ const ORDEM: CampoDoEndereco[] = ['cep', 'logradouro', 'numero', 'complemento', 
 
 /**
  * C.3: formulário "Endereço deste pedido". Abre preenchido com a base (o endereço que vale hoje); "Usar neste pedido" valida (mesma
- * regra da API) e, com erro, marca o campo e leva o foco ao primeiro; Voltar com algo digitado pergunta "Descartar a edição?".
+ * regra da API) e leva o foco ao primeiro erro. Se só faltar a UF, avisa junto à ação. Voltar com edição pede confirmação.
  */
 export function FormularioEndereco({
   visivel,
@@ -136,12 +140,16 @@ export function FormularioEndereco({
 }) {
   const [v, setV] = useState<ValoresDoFormulario>(() => formularioDoEndereco(base));
   const [inicial, setInicial] = useState<ValoresDoFormulario>(() => formularioDoEndereco(base));
-  const [tentou, setTentou] = useState(false);
+  const [primeiraFalta, setPrimeiraFalta] = useState<CampoDoEndereco | null>(null);
   const [foco, setFoco] = useState<string | null>(null);
   const [descartando, setDescartando] = useState(false);
   const refs = useRef<Partial<Record<CampoDoEndereco, TextInput | null>>>({});
-  const { fontScale } = useWindowDimensions();
-  const empilhar = fontScale > 1.3;
+  const { fontScale, width } = useWindowDimensions();
+  const empilhar = fontScale > 1.3 || width < 320 * fontScale;
+  // A Folha já desconta os recuos laterais e a área segura do rodapé.
+  const larguraUtil = Math.max(0, Math.min(width, 560) - 2 * space.lg);
+  const larguraAcao = 2 * BARRA_DE_ACOES.alturaNoCelular * fontScale + 2 * space.lg;
+  const estiloAcao = [s.acao, { minWidth: Math.min(larguraAcao, larguraUtil) }];
 
   // cada abertura recomeça da base atual
   useEffect(() => {
@@ -149,50 +157,61 @@ export function FormularioEndereco({
     const f = formularioDoEndereco(base);
     setV(f);
     setInicial(f);
-    setTentou(false);
+    setPrimeiraFalta(null);
     setDescartando(false);
   }, [visivel]);
 
-  const erros = tentou ? errosDoFormulario(v) : {};
+  const erros = primeiraFalta ? errosDoFormulario(v) : {};
+  // A UF é o último campo. A folha só rola automaticamente até entradas de texto.
+  const avisarUf = primeiraFalta === 'uf' && ORDEM.find((c) => erros[c]) === 'uf';
   const set = (campo: keyof ValoresDoFormulario, valor: string) => setV((d) => ({ ...d, [campo]: valor }));
   const usar = () => {
     const e = errosDoFormulario(v);
     const primeiro = ORDEM.find((c) => e[c]);
     if (primeiro) {
-      setTentou(true);
-      if (primeiro !== 'uf') refs.current[primeiro]?.focus();
+      setPrimeiraFalta(primeiro);
+      if (primeiro === 'uf') Keyboard.dismiss();
+      else refs.current[primeiro]?.focus();
       return;
     }
     onUsar(v);
   };
   const voltar = () => (formularioAlterado(v, inicial) ? setDescartando(true) : onFechar());
 
-  const campo = (c: Exclude<CampoDoEndereco, 'uf'>, rotulo: string, extra?: { teclado?: 'number-pad'; capitaliza?: 'words' | 'characters' | 'none'; max: number; meia?: boolean; onChange?: (x: string) => void }) => (
-    <View style={extra?.meia && !empilhar ? { width: '50%', gap: 4 } : { flex: 1, gap: 4 }}>
-      <RotuloCampo>{rotulo}</RotuloCampo>
-      <TextInput
-        ref={(r) => {
-          refs.current[c] = r;
-        }}
-        testID={`endereco-${c}`}
-        value={v[c]}
-        onChangeText={(x) => (extra?.onChange ? extra.onChange(x) : set(c, x))}
-        keyboardType={extra?.teclado}
-        autoCapitalize={extra?.capitaliza ?? 'sentences'}
-        autoCorrect={false}
-        maxLength={extra?.max}
-        accessibilityLabel={rotulo}
-        onFocus={() => setFoco(c)}
-        onBlur={() => setFoco((f) => (f === c ? null : f))}
-        style={[ESTILO_CAMPO.entrada, foco === c ? s.campoFoco : null, erros[c] ? s.campoErro : null]}
-      />
-      {erros[c] ? (
-        <Text style={s.erro} accessibilityLiveRegion="polite" testID={`endereco-${c}-erro`}>
-          {erros[c]}
-        </Text>
-      ) : null}
-    </View>
-  );
+  const campo = (c: Exclude<CampoDoEndereco, 'uf'>, rotulo: string, extra?: { teclado?: 'number-pad'; capitaliza?: 'words' | 'characters' | 'none'; max: number; meia?: boolean; onChange?: (x: string) => void }) => {
+    const obrigatorio = c !== 'complemento';
+    const falta = leituraDaFalta(erros[c], obrigatorio);
+    const titulo = <RotuloCampo somenteVisual obrigatorio={obrigatorio}>{rotulo}</RotuloCampo>;
+    const detalhe = falta.startsWith(`${rotulo} `) ? falta.slice(rotulo.length + 1) : falta;
+    return (
+      <View style={extra?.meia && !empilhar ? { width: '50%', gap: space.xs } : ESTILO_CAMPO.caixa}>
+        {c === 'complemento' ? (
+          <View testID="endereco-complemento-rotulo" collapsable={false} accessible={false}>{titulo}</View>
+        ) : titulo}
+        <TextInput
+          ref={(r) => {
+            refs.current[c] = r;
+          }}
+          testID={`endereco-${c}`}
+          value={v[c]}
+          onChangeText={(x) => (extra?.onChange ? extra.onChange(x) : set(c, x))}
+          keyboardType={extra?.teclado}
+          autoCapitalize={extra?.capitaliza ?? 'sentences'}
+          autoCorrect={false}
+          maxLength={extra?.max}
+          accessibilityLabel={leituraDoCampoComFalta(leituraDoRotulo(rotulo, false, obrigatorio), null, detalhe)}
+          onFocus={() => setFoco(c)}
+          onBlur={() => setFoco((f) => (f === c ? null : f))}
+          style={[ESTILO_CAMPO.entrada, obrigatorio ? ESTILO_CAMPO.entradaObrigatoria : null, foco === c ? s.campoFoco : null, erros[c] ? s.campoErro : null]}
+        />
+        {erros[c] ? (
+          <Text style={s.erro} accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID={`endereco-${c}-erro`}>
+            {erros[c]}
+          </Text>
+        ) : null}
+      </View>
+    );
+  };
   const par = (a: ReactNode, b: ReactNode, pesoA: number, pesoB: number) =>
     empilhar ? (
       <>
@@ -208,33 +227,49 @@ export function FormularioEndereco({
 
   return (
     <>
-      <Folha visivel={visivel} onFechar={voltar} rotuloFechar="Fechar" titulo={TEXTOS_ENDERECO.tituloFormulario} fechar={{ rotulo: 'Fechar', testID: 'endereco-fechar' }} evitarTeclado testID="folha-endereco-pedido">
-        <View style={{ gap: 12 }}>
+      <Folha
+        visivel={visivel}
+        onFechar={voltar}
+        rotuloFechar="Fechar"
+        titulo={TEXTOS_ENDERECO.tituloFormulario}
+        fechar={{ rotulo: 'Fechar', testID: 'endereco-fechar' }}
+        evitarTeclado
+        testID="folha-endereco-pedido"
+        rodapeFixo={
+          <>
+            {avisarUf ? (
+              <Text style={[s.erro, { marginBottom: space.sm }]} accessibilityLiveRegion="polite" testID="endereco-uf-aviso">
+                Escolha a UF.
+              </Text>
+            ) : null}
+            <View style={s.acoes}>
+              <Botao nivel="principal" quebrarLinha rotulo={TEXTOS_ENDERECO.usar} onPress={usar} style={estiloAcao} testID="endereco-usar" />
+              <Botao nivel="neutro" alto quebrarLinha rotulo={TEXTOS_ENDERECO.voltar} onPress={voltar} style={estiloAcao} testID="endereco-voltar" />
+            </View>
+          </>
+        }>
+        <View style={{ gap: space.md }}>
           {campo('cep', 'CEP', { teclado: 'number-pad', max: 9, meia: true, onChange: (x) => set('cep', mascaraDoCep(x)) })}
           {campo('logradouro', 'Rua', { max: LIMITES_ENDERECO.logradouro })}
           {par(campo('numero', 'Número', { max: LIMITES_ENDERECO.numero, capitaliza: 'characters' }), campo('complemento', 'Complemento', { max: LIMITES_ENDERECO.complemento }), 1, 2)}
           {campo('bairro', 'Bairro', { max: LIMITES_ENDERECO.bairro })}
           {par(
             campo('cidade', 'Cidade', { max: LIMITES_ENDERECO.cidade }),
-            <View style={{ gap: 4 }}>
-              <ListaSuspensa
-                testID="endereco-uf"
-                rotulo="UF"
-                opcoes={UFS_BRASIL.map((u) => ({ id: u, rotulo: u }))}
-                valor={(UFS_BRASIL as readonly string[]).includes(v.uf.toUpperCase()) ? (v.uf.toUpperCase() as (typeof UFS_BRASIL)[number]) : null}
-                placeholder="UF"
-                rotuloFechar="Fechar a lista"
-                falta={erros.uf ?? null}
-                onChange={(u) => set('uf', u)}
-              />
-            </View>,
+            <ListaSuspensa
+              testID="endereco-uf"
+              rotulo="UF"
+              obrigatorio
+              preferirAcima
+              opcoes={UFS_BRASIL.map((u) => ({ id: u, rotulo: u }))}
+              valor={(UFS_BRASIL as readonly string[]).includes(v.uf.toUpperCase()) ? (v.uf.toUpperCase() as (typeof UFS_BRASIL)[number]) : null}
+              placeholder=""
+              rotuloFechar="Fechar a lista"
+              falta={avisarUf ? null : erros.uf ?? null}
+              onChange={(u) => set('uf', u)}
+            />,
             2,
             1,
           )}
-          <Botao rotulo={TEXTOS_ENDERECO.usar} nivel="principal" onPress={usar} testID="endereco-usar" />
-          <Pressionavel testID="endereco-voltar" accessibilityRole="button" accessibilityLabel={TEXTOS_ENDERECO.voltar} onPress={voltar} style={s.voltar}>
-            <Text style={[t.bodyStrong, { color: colors.ink2 }]}>{TEXTOS_ENDERECO.voltar}</Text>
-          </Pressionavel>
         </View>
       </Folha>
       <Dialogo
@@ -265,6 +300,7 @@ const s = StyleSheet.create({
   campoFoco: { borderColor: colors.accent, borderWidth: 2 },
   campoErro: { borderColor: colors.danger, borderWidth: 2 },
   erro: { ...fonte.body, fontSize: 12, color: colors.danger },
-  par: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
-  voltar: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  par: { flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' },
+  acoes: { flexDirection: 'row', flexWrap: 'wrap', gap: BARRA_DE_ACOES.respiro.entre },
+  acao: { flexBasis: '40%', flexGrow: 1 },
 });

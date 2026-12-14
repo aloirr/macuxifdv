@@ -1,20 +1,19 @@
 /**
- * Pedidos (Pedidos.dc.html; T-0077; sem "Novo": o novo pedido nasce só na ficha do cliente, R-20261114-150000; V9 da T-0071: lista virtualizada): o botão de filtro, com a
- * busca (fantasia, razão social ou nº) dentro da folha (R-20261120-062210) (T-0090, modelo A: selo com o número de filtros, etiqueta removível e folha Período; Gestão: vendedor na mesma folha),
- * depois uma linha de situações, incluindo os pedidos na fila do aparelho. A busca ignora o período e procura em toda a janela
+ * Pedidos: filtro e criação junto à lista, fora do cabeçalho azul. A folha de filtro contém a busca
+ * por cliente ou número e, no Gestão, a seleção de vendedor. Abaixo ficam os totais e as situações,
+ * incluindo pedidos na fila do aparelho. A busca ignora o período e procura em toda a janela
  * de 90 dias do aparelho. O período fora dessa janela (inteiro ou em parte) consulta o servidor, com sinal.
  * RN-CORE-23 (T-0054): sem consulta periódica própria. Ao abrir a tela só relê o aparelho; o pull vem do motor de sync da
  * plataforma (a cada `sync_auto_min`, ao abrir o app e ao voltar ao primeiro plano depois de 30 min); puxar = Sincronizar.
  */
 import { formatBRL } from '@macuxi/comum';
 import { SePode, useAmbiente, usePode, useVisaoShell } from '@macuxi/platform-sdk/react';
-import { Badge, Botao, BotaoFiltro, CABECALHO, CabecalhoTela, CampoBusca, Card, Chip, colors, Dialogo, Empty, EtiquetaFiltro, FolhaPeriodo, LinhaAtalho, ListaSuspensa, radius, relativeWhen, rotuloComContador, Selo, SeloAtualizacao, type as t, useAtualizacaoAutomatica } from '@macuxi/ui/mobile';
+import { ALVO_TOQUE, Badge, Botao, BotaoFiltro, CABECALHO, CabecalhoTela, CampoBusca, Card, Chip, colors, Dialogo, Empty, EtiquetaFiltro, FolhaPeriodo, Icon, LinhaAtalho, ListaSuspensa, Pressionavel, radius, relativeWhen, rotuloComContador, Selo, SeloAtualizacao, type as t, useAtualizacaoAutomatica } from '@macuxi/ui/mobile';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import {
-  casaComBusca,
   chipsComAtivo,
   contarPorSituacao,
   destacarTrecho,
@@ -43,6 +42,7 @@ import { CardsDePedidos, type CardDePedidos } from '../components/cards-pedidos'
 import { relogioReal } from '@macuxi/comum/relogio';
 import { caminhoDaConsultaPorPeriodo, estadoDaConsulta, juntarServidorComAparelho, pedidosDaConsulta, resumoDaBusca, rotuloRemoverVendedor, situacaoAoEscolherPeriodo, textoDoVazio, PAGINAS_MAXIMAS_DA_CONSULTA } from '../lib/consulta-periodo';
 import { periodoSemPedidos } from '../lib/cards-pedidos';
+import { razaoDaBusca } from '../lib/lista-pedidos';
 import { trechosDoNumero } from '../lib/destaque-numero';
 import { seloDaLinha } from '../lib/selo-lista';
 import { pegarAvisoPendente } from '../lib/aviso-pendente';
@@ -55,8 +55,9 @@ import { irParaPedido, irParaRascunhos } from '../rotas';
 import { AvisoRapido, useAviso } from '../components/aviso';
 import { DeleteOrderSheet } from '../components/order-sheets';
 import { FolhaDeOpcoes } from '../components/folha-de-opcoes';
-import { acoesDaLinha, opcoesDaFolhaDeAcoes, ROTULO_DO_BOTAO_ACOES, rotuloAcessivelDoBotaoAcoes, tituloDaFolhaDeAcoes } from '../lib/acoes-da-lista';
+import { acoesDaLinha, apresentacaoDaIa, opcoesDaFolhaDeAcoes, rotuloAcessivelDoBotaoAcoes, tituloDaFolhaDeAcoes } from '../lib/acoes-da-lista';
 import { AVISO_NA_FILA_SEM_SINAL, AVISO_PEDIDO_ENVIADO } from '../lib/salvar-na-fila';
+import { avisoDeCancelamento } from '../lib/textos-pedido';
 import { PERGUNTA_DA_ALCADA } from '../../domain/botoes-resumo';
 import { errorMessage } from '../lib/erros';
 import type { AcaoDaLista } from '../../domain/acoes-da-lista';
@@ -65,6 +66,7 @@ import { podeExibirBotaoOrcamentoIa, podeExibirNovoPedido } from '../../domain/a
 import { FolhaNovoPedidoInicial } from '../components/folha-novo-pedido-inicial';
 import { BotaoIaEstrelas } from '../components/icone-ia-estrelas';
 import { ModalOrcamentoIaMobile } from '../components/modal-orcamento-ia';
+import type { ResultadoCancelamento } from '../lib/acoes-pedido';
 import { useVendedor } from '../state/use-vendedor';
 import { FolhaEditorPedido, type ParamsEditorPedido } from './new-order-screen';
 
@@ -72,6 +74,7 @@ type Situacao = SituacaoDaLista | 'decide' | 'a_faturar' | 'card_orc' | 'card_en
 
 export default function OrdersScreen() {
   const app = useVendedor();
+  const { width, fontScale } = useWindowDimensions();
   const { dados, rascunhosDaLista, pedidos: pedidosDoApp, vendedor, preVendaLigada, tz, offline, atualizarPedidos: refreshOrders, aguardandoMinhaDecisao } = app;
   // Gestão (supervisor/gerente): lista da equipe com a aba "Para aprovar" primeiro (T-0029 §8); o Campo é do vendedor
   const gestao = useVisaoShell().app === 'gestao';
@@ -157,7 +160,7 @@ export default function OrdersScreen() {
         else if (r.kind !== 'em_envio') avisos.mostrar(r.kind === 'sent' ? AVISO_PEDIDO_ENVIADO : AVISO_NA_FILA_SEM_SINAL);
       }
     } catch (e) {
-      avisos.mostrar(errorMessage(e));
+      avisos.mostrar(errorMessage(e), 'erro');
     } finally {
       if (trava) emAcao.current = false;
     }
@@ -167,10 +170,15 @@ export default function OrdersScreen() {
     setExcluindo(true);
     setErroExcluir(null);
     try {
-      if (excluirDe.status === 'draft') await app.descartarRascunho(excluirDe.id);
-      else await app.excluirPedido(excluirDe.id, motivo);
+      let resultado: ResultadoCancelamento | 'rascunho_excluido';
+      if (excluirDe.status === 'draft') {
+        await app.descartarRascunho(excluirDe.id);
+        resultado = 'rascunho_excluido';
+      } else {
+        resultado = await app.excluirPedido(excluirDe.id, motivo);
+      }
       setExcluirDe(null);
-      avisos.mostrar(excluirDe.tipo === 'orcamento' ? 'Orçamento excluído' : 'Pedido excluído');
+      avisos.mostrar(avisoDeCancelamento({ resultado, ehOrcamento: excluirDe.tipo === 'orcamento' }));
     } catch (e) {
       setErroExcluir(errorMessage(e));
     } finally {
@@ -208,7 +216,7 @@ export default function OrdersScreen() {
 
   const agora = new Date();
   // T-0141 (RN-VEN-39, spec F.1): a linha "Rascunhos (n)" só aparece com 1 ou mais; Gestão e Campo (pedido em nome) iguais
-  // RN-VEN-48: o pedido salvo (rascunho com "salvo_em") entra na lista como "draft" para o botão Ações (Enviar, Editar, Duplicar, Excluir); sem duplicar por id
+  // RN-VEN-48: o pedido salvo (rascunho com "salvo_em") entra na lista como "draft" para o menu da linha (Enviar, Editar, Duplicar, Excluir); sem duplicar por id
   const linhasDosRascunhos = useMemo(() => rascunhosDaLista(new Date()), [rascunhosDaLista, dados.rascunhos]);
   const orders = useMemo(() => {
     if (!gestao && !vendedor) return pedidosDoApp;
@@ -352,25 +360,62 @@ export default function OrdersScreen() {
   // Y12: fora dos 90 dias sem resposta do servidor, "0 pedidos" seria falso; o cartão mostra o estado
   const vazio = textoDoVazio({ fora, modoConsulta, estadoDoServidor: doServidor?.estado, buscando, situacao: atual, gestao });
 
+  const ia = apresentacaoDaIa(width, fontScale);
+  const iaNaLinha = mostrarBotaoIa && ia.naLinha;
+  const botaoIa = mostrarBotaoIa ? (
+    <BotaoIaEstrelas
+      testID="orders-gerar-ia"
+      nivel="secundario"
+      alto
+      quebrarLinha
+      rotulo={ia.rotulo}
+      rotuloAcessivel="Gerar orçamento com IA"
+      style={iaNaLinha ? styles.gerarIa : undefined}
+      onPress={() => setIaAberta(true)}
+    />
+  ) : null;
+  // No Campo a lista só puxa para atualizar. O Gestão preserva o selo ao lado das situações, inclusive durante a busca.
+  const selo = gestao ? (
+    <SeloAtualizacao
+      testID="orders-selo-sync"
+      semRede={!ambiente.online()}
+      onSincronizar={() => {
+        setTentativa((n) => n + 1);
+        auto.puxar();
+      }}
+      onAbrirPerfil={() => router.push('/profile' as never)}
+    />
+  ) : null;
+
   return (
     <View style={styles.root}>
       <CabecalhoTela
         titulo={gestao ? 'Pedidos da equipe' : 'Pedidos'}
         direita={
-          // R-20261120-055304 item 6: a hora da sincronização só no Início; no Campo a lista só puxa para atualizar
-          gestao ? (
-          // RD-0076 (pedido-v4 §4.1): um selo só; sem "Atualizando…" nem "Sem resposta" (R-20261120-062537)
-          <SeloAtualizacao
-            testID="orders-selo-sync"
-            sobreFaixa
-            semRede={!ambiente.online()}
-            onSincronizar={() => {
-              setTentativa((n) => n + 1);
-              auto.puxar();
-            }}
-            onAbrirPerfil={() => router.push('/profile' as never)}
-          />
-          ) : undefined
+          <View style={styles.linhaFiltro}>
+            <BotaoFiltro
+              testID="orders-filtro"
+              contagem={filtro.contagem + (buscando ? 1 : 0)}
+              rotulo="Buscar e filtrar pedidos"
+              onPress={() => setFolhaAberta(true)}
+            />
+            {mostrarNovoPedido || iaNaLinha ? (
+              <View style={styles.criacao} testID="orders-rodape">
+                {mostrarNovoPedido ? (
+                  <Botao
+                    testID="orders-novo-pedido"
+                    nivel="principal"
+                    icone="plus"
+                    rotulo={iaNaLinha || fontScale > 1.2 ? 'Novo' : 'Novo pedido'}
+                    rotuloAcessivel="Novo pedido"
+                    style={[styles.novo, !iaNaLinha && styles.novoUnico]}
+                    onPress={() => setNovoPedidoAberto(true)}
+                  />
+                ) : null}
+                {iaNaLinha ? botaoIa : null}
+              </View>
+            ) : null}
+          </View>
         }
       />
       <FlatList
@@ -419,6 +464,7 @@ export default function OrdersScreen() {
         }
         ListHeaderComponent={
           <View style={styles.cabecalho}>
+            {iaNaLinha ? null : botaoIa}
             {periodoVazio ? null : <CardsDePedidos resumo={cards} onAbrir={abrirCard} />}
 
             {totalRascunhos > 0 ? (
@@ -432,62 +478,14 @@ export default function OrdersScreen() {
               </SePode>
             ) : null}
 
-            <View style={styles.linhaFiltro}>
-              <BotaoFiltro
-                testID="orders-filtro"
-                contagem={filtro.contagem + (buscando ? 1 : 0)}
-                rotulo="Filtrar"
-                onPress={() => setFolhaAberta(true)}
-              />
-            </View>
-            <FolhaPeriodo
-              testID="periodo"
-              visivel={folhaAberta}
-              onFechar={() => setFolhaAberta(false)}
-              textos={TEXTOS_DA_FOLHA}
-              atalhos={ATALHOS_DE_PERIODO}
-              atalhoAtivo={semPeriodo ? null : filtro.atalho}
-              onAtalho={aplicarAtalho}
-              escolha={semPeriodo ? null : filtro.escolha}
-              onEscolher={(e) => escolherPeriodo(periodoDaEscolha(e))}
-              onLimpar={limparFiltros}
-              limparDesligado={filtro.contagem === 0 && !semPeriodo && !buscando}
-              hoje={filtro.hoje}
-              diasMarcados={diasMarcados}
-              ajuda={filtro.ajuda}
-              extra={
-                <View style={{ gap: 12 }}>
-                  <CampoBusca
-                    testID="orders-busca"
-                    valor={busca}
-                    onChange={setBusca}
-                    placeholder="Cliente ou nº"
-                    rotuloAcessivel="Buscar pedido por nome fantasia, razão social ou número"
-                    onLimpar={() => setBusca('')}
-                    rotuloLimpar="Limpar a busca"
-                  />
-                  {gestao ? (
-                    <ListaSuspensa
-                      testID="orders-vendedor"
-                      rotulo="Vendedor"
-                      rotuloAcessivel="Filtrar por vendedor"
-                      opcoes={opcoes.map((o) => ({ id: o.id, rotulo: o.nome }))}
-                      valor={vendedorAtivo}
-                      onChange={setVendedorId}
-                      placeholder="Todos os vendedores"
-                      ordem="recebida"
-                      rotuloFechar="Fechar a lista"
-                    />
-                  ) : null}
-                </View>
-              }
-            />
-
             {buscando ? (
               <>
-                <Text style={t.small} testID="orders-busca-resumo">
-                  {resumoDaBusca(visiveis.length)}
-                </Text>
+                <View style={styles.situacoes}>
+                  <Text style={[t.small, { flex: 1 }]} testID="orders-busca-resumo">
+                    {resumoDaBusca(visiveis.length)}
+                  </Text>
+                  {selo}
+                </View>
                 <View style={styles.etiquetas} testID="orders-etiquetas">
                   <EtiquetaFiltro testID="orders-etiqueta-busca" texto={busca.trim()} rotuloRemover="Limpar a busca" onRemover={() => setBusca('')} />
                   {nomeDoVendedor ? (
@@ -508,24 +506,69 @@ export default function OrdersScreen() {
                   </View>
                 ) : null}
 
-                {semResposta || periodoVazio ? null : (
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    style={{ marginHorizontal: -20, flexGrow: 0 }}
-                    contentContainerStyle={{ gap: 6, paddingHorizontal: 20 }}
-                  >
-                    {gestao ? <Chip testID="chip-decide" label="Para aprovar" active={atual === 'decide'} onPress={() => setSituacao('decide')} /> : null}
-                    {atual === 'a_faturar' ? <Chip testID="chip-a-faturar" label={ROTULO_A_FATURAR} active onPress={() => setSituacao('a_faturar')} /> : null}
-                    {atual === 'card_orc' ? <Chip testID="chip-card-orc" label="Orçamentos em aberto" active onPress={() => setSituacao('card_orc')} /> : null}
-                    {atual === 'card_env' ? <Chip testID="chip-card-env" label="Pedidos" active onPress={() => setSituacao('card_env')} /> : null}
-                    {chips.map((c) => (
-                      <Chip key={c.id} testID={`chip-${c.id}`} label={c.rotulo} active={atual === c.id} onPress={() => setSituacao(c.id)} />
-                    ))}
-                  </ScrollView>
-                )}
+                <View style={styles.situacoes}>
+                  {semResposta || periodoVazio ? null : (
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      style={{ flex: 1 }}
+                      contentContainerStyle={{ gap: 6 }}
+                    >
+                      {gestao ? <Chip testID="chip-decide" label="Para aprovar" active={atual === 'decide'} onPress={() => setSituacao('decide')} /> : null}
+                      {atual === 'a_faturar' ? <Chip testID="chip-a-faturar" label={ROTULO_A_FATURAR} active onPress={() => setSituacao('a_faturar')} /> : null}
+                      {atual === 'card_orc' ? <Chip testID="chip-card-orc" label="Orçamentos em aberto" active onPress={() => setSituacao('card_orc')} /> : null}
+                      {atual === 'card_env' ? <Chip testID="chip-card-env" label="Pedidos" active onPress={() => setSituacao('card_env')} /> : null}
+                      {chips.map((c) => (
+                        <Chip key={c.id} testID={`chip-${c.id}`} label={c.rotulo} active={atual === c.id} onPress={() => setSituacao(c.id)} />
+                      ))}
+                    </ScrollView>
+                  )}
+                  {selo}
+                </View>
               </>
             )}
+          </View>
+        }
+      />
+      <FolhaPeriodo
+        testID="periodo"
+        visivel={folhaAberta}
+        onFechar={() => setFolhaAberta(false)}
+        textos={TEXTOS_DA_FOLHA}
+        atalhos={ATALHOS_DE_PERIODO}
+        atalhoAtivo={semPeriodo ? null : filtro.atalho}
+        onAtalho={aplicarAtalho}
+        escolha={semPeriodo ? null : filtro.escolha}
+        onEscolher={(e) => escolherPeriodo(periodoDaEscolha(e))}
+        onLimpar={limparFiltros}
+        limparDesligado={filtro.contagem === 0 && !semPeriodo && !buscando}
+        hoje={filtro.hoje}
+        diasMarcados={diasMarcados}
+        ajuda={filtro.ajuda}
+        extra={
+          <View style={{ gap: 12 }}>
+            <CampoBusca
+              testID="orders-busca"
+              valor={busca}
+              onChange={setBusca}
+              placeholder="Cliente ou nº"
+              rotuloAcessivel="Buscar pedido por nome fantasia, razão social ou número"
+              onLimpar={() => setBusca('')}
+              rotuloLimpar="Limpar a busca"
+            />
+            {gestao ? (
+              <ListaSuspensa
+                testID="orders-vendedor"
+                rotulo="Vendedor"
+                rotuloAcessivel="Filtrar por vendedor"
+                opcoes={opcoes.map((o) => ({ id: o.id, rotulo: o.nome }))}
+                valor={vendedorAtivo}
+                onChange={setVendedorId}
+                placeholder="Todos os vendedores"
+                ordem="recebida"
+                rotuloFechar="Fechar a lista"
+              />
+            ) : null}
           </View>
         }
       />
@@ -548,33 +591,12 @@ export default function OrdersScreen() {
         visivel={acoesDe !== null}
         titulo={daFolha ? tituloDaFolhaDeAcoes(daFolha) : ''}
         testID="orders-acoes-folha"
-        opcoes={daFolha ? opcoesDaFolhaDeAcoes(acoesDaLinha(daFolha, { agora: relogioReal().agora(), pode, comAcoes: ehDoAparelho(daFolha) })) : []}
+        opcoes={daFolha ? opcoesDaFolhaDeAcoes(acoesDaLinha(daFolha, { agora: relogioReal().agora(), pode, comAcoes: ehDoAparelho(daFolha) }), daFolha) : []}
         onFechar={() => setAcoesDe(null)}
         onEscolher={(id) => acoesDe && void executarAcao(id as AcaoDaLista, acoesDe)}
       />
       {excluirDe ? (
-        <DeleteOrderSheet visible title={tituloDaFolhaDeAcoes(excluirDe)} queued={excluirDe.local || excluirDe.status === 'draft'} ehOrcamento={excluirDe.tipo === 'orcamento'} busy={excluindo} error={erroExcluir} onClose={() => setExcluirDe(null)} onConfirm={(r) => void confirmarExclusao(r)} />
-      ) : null}
-      {mostrarNovoPedido || mostrarBotaoIa ? (
-        <View style={styles.barraRodape} testID="orders-rodape">
-          {mostrarNovoPedido ? (
-            <Botao
-              testID="orders-novo-pedido"
-              nivel="principal"
-              rotulo="Novo pedido"
-              onPress={() => setNovoPedidoAberto(true)}
-            />
-          ) : null}
-          {mostrarBotaoIa ? (
-            <BotaoIaEstrelas
-              testID="orders-gerar-ia"
-              nivel="secundario"
-              alto
-              rotulo="Gerar orçamento com IA"
-              onPress={() => setIaAberta(true)}
-            />
-          ) : null}
-        </View>
+        <DeleteOrderSheet visible title={tituloDaFolhaDeAcoes(excluirDe)} queued={excluirDe.local || excluirDe.status === 'draft'} rascunhoSalvo={excluirDe.status === 'draft'} ehOrcamento={excluirDe.tipo === 'orcamento'} busy={excluindo} error={erroExcluir} onClose={() => setExcluirDe(null)} onConfirm={(r) => void confirmarExclusao(r)} />
       ) : null}
       {mostrarNovoPedido ? (
         <FolhaNovoPedidoInicial
@@ -691,6 +713,8 @@ const TEXTOS_DA_FOLHA = {
 
 const OrderRow = memo(function OrderRow({ o, razao, busca, primeiro, last, tz, mostrarVendedor, diasValidade, numeroDoPedido, temAcoes, onAcoes }: { o: PedidoDaLista; razao: string; busca: string; primeiro: boolean; last: boolean; tz: string; mostrarVendedor: boolean; diasValidade: number; numeroDoPedido: (id: string) => string | null; temAcoes: boolean; onAcoes: (o: PedidoDaLista) => void }) {
   const b = statusBadgeDaLinha(o);
+  const titulo = o.customer_name || 'Pedido no aparelho';
+  const razaoEncontrada = razaoDaBusca(titulo, razao, busca);
   const buscando = normalizarTexto(busca) !== '';
   // RD-0206: a linha 2 tem um fato só (o número que a busca achou; senão o vendedor, no Gestão; senão quando) e o selo
   const trechosDoNumeroAchado = o.number && buscando ? trechosDoNumero(o.number, busca) : null;
@@ -698,40 +722,45 @@ const OrderRow = memo(function OrderRow({ o, razao, busca, primeiro, last, tz, m
   // T-0053: orçamento mostra a situação (offline, pela validade; RN-VEN-32); V7: o mesmo selo do detalhe
   const seloOrc = o.tipo === 'orcamento' ? seloDaLinha(o, { agora: relogioReal().agora(), fuso: tz, dias: diasValidade, numeroDoPedido }) : null;
   return (
-    <View style={[styles.linhaCartao, primeiro && styles.linhaPrimeira, last && styles.linhaUltima]}>
-    <Pressable
-      testID={`order-${o.number || o.id}`}
-      accessibilityRole="button"
-      onPress={() => {
-        irParaPedido(o.id);
-      }}
-      style={({ pressed }) => [styles.row, !last && styles.divider, pressed && { backgroundColor: colors.ground }]}>
-      <View style={styles.line}>
-        <Destacado texto={o.customer_name || 'Pedido no aparelho'} busca={busca} style={[t.bodyStrong, { flex: 1 }]} />
-        <Text style={[t.bodyStrong, { fontVariant: ['tabular-nums'] }, o.status === 'cancelled' && styles.cancelledTotal]}>{formatBRL(o.total_cents)}</Text>
-      </View>
-      {buscando && razao && casaComBusca({ numero: '', nome_fantasia: '', razao_social: razao }, busca) ? <Destacado texto={razao} busca={busca} style={t.small} /> : null}
-      <View style={styles.line}>
-        <Text style={[t.small, { flex: 1 }]} numberOfLines={1}>
-          {trechosNumero ? (
-            <>
-              {'Nº '}
-              <Destacado texto={o.number} busca={busca} trechos={trechosNumero} tabular linhaUnica={false} testID={`order-numero-${o.number}`} testIDDestaque="order-numero-destaque" />
-            </>
-          ) : mostrarVendedor && o.seller_name ? (
-            o.seller_name
-          ) : (
-            relativeWhen(o.received_at, new Date(), tz)
-          )}
-        </Text>
-        {seloOrc ? <Selo texto={seloOrc.texto} tom={seloOrc.tom} tamanho="p" pilula /> : <Badge label={b.label} fg={b.fg} bg={b.bg} />}
-      </View>
-    </Pressable>
-    {temAcoes ? (
-      <View style={styles.acoes}>
-        <Botao testID={`order-acoes-${o.number || o.id}`} rotulo={ROTULO_DO_BOTAO_ACOES} rotuloAcessivel={rotuloAcessivelDoBotaoAcoes(o)} onPress={() => onAcoes(o)} />
-      </View>
-    ) : null}
+    <View style={[styles.linhaCartao, primeiro && styles.linhaPrimeira, last ? styles.linhaUltima : styles.divider]}>
+      <Pressable
+        testID={`order-${o.number || o.id}`}
+        accessibilityRole="button"
+        onPress={() => {
+          irParaPedido(o.id);
+        }}
+        style={({ pressed }) => [styles.row, temAcoes && styles.comMenu, pressed && { backgroundColor: colors.ground }]}>
+        <View style={styles.line}>
+          <Destacado texto={titulo} busca={busca} style={[t.bodyStrong, styles.identificacao]} linhaUnica={false} />
+          <Text style={[t.bodyStrong, { fontVariant: ['tabular-nums'] }, o.status === 'cancelled' && styles.cancelledTotal]}>{formatBRL(o.total_cents)}</Text>
+        </View>
+        {razaoEncontrada ? <Destacado texto={razaoEncontrada} busca={busca} style={t.small} /> : null}
+        <View style={styles.line}>
+          <Text style={[t.small, styles.identificacao]}>
+            {trechosNumero ? (
+              <>
+                {'Nº '}
+                <Destacado texto={o.number} busca={busca} trechos={trechosNumero} tabular linhaUnica={false} testID={`order-numero-${o.number}`} testIDDestaque="order-numero-destaque" />
+              </>
+            ) : mostrarVendedor && o.seller_name ? (
+              o.seller_name
+            ) : (
+              relativeWhen(o.received_at, new Date(), tz)
+            )}
+          </Text>
+          {seloOrc ? <Selo texto={seloOrc.texto} tom={seloOrc.tom} tamanho="p" pilula /> : <Badge label={b.label} fg={b.fg} bg={b.bg} />}
+        </View>
+      </Pressable>
+      {temAcoes ? (
+        <Pressionavel
+          testID={`order-acoes-${o.number || o.id}`}
+          accessibilityRole="button"
+          accessibilityLabel={rotuloAcessivelDoBotaoAcoes(o)}
+          onPress={() => onAcoes(o)}
+          style={styles.menuLinha}>
+          <Icon name="mais" size={20} color={colors.ink} />
+        </Pressionavel>
+      ) : null}
     </View>
   );
 });
@@ -739,9 +768,9 @@ const OrderRow = memo(function OrderRow({ o, razao, busca, primeiro, last, tz, m
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ground },
   cabecalho: { gap: 10, marginBottom: 12 },
-  rodape: { gap: 14, marginTop: 14 },
   // a lista virtualizada desenha o Card linha a linha: borda dos lados em todas, em cima na primeira e embaixo na última
   linhaCartao: {
+    flexDirection: 'row',
     backgroundColor: colors.surface,
     borderLeftWidth: 1,
     borderRightWidth: 1,
@@ -759,20 +788,19 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: radius.cartao,
     overflow: 'hidden',
   },
-  linhaFiltro: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  linhaFiltro: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
+  situacoes: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   etiquetas: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: -6 },
   destaque: { backgroundColor: colors.accentSoft, color: colors.accentInk },
-  row: { gap: 3, paddingVertical: 11, paddingHorizontal: 14 },
+  row: { flex: 1, minWidth: 0, minHeight: ALVO_TOQUE, gap: 3, paddingVertical: 11, paddingHorizontal: 14 },
   divider: { borderBottomWidth: 1, borderBottomColor: colors.lineSoft },
-  acoes: { alignItems: 'flex-end', paddingHorizontal: 14, paddingBottom: 10 },
-  line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  comMenu: { paddingRight: 0 },
+  menuLinha: { width: ALVO_TOQUE, minHeight: ALVO_TOQUE, alignItems: 'center', justifyContent: 'center' },
+  line: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 8, rowGap: 3 },
+  identificacao: { flexBasis: 94, flexGrow: 1 },
   cancelledTotal: { color: colors.ink3, textDecorationLine: 'line-through' },
-  barraRodape: {
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-    backgroundColor: colors.surface,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    gap: 8,
-  },
+  criacao: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
+  novo: { paddingHorizontal: 8 },
+  novoUnico: { flex: 1 },
+  gerarIa: { flex: 1, paddingHorizontal: 8 },
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { descricaoPrazo, prazoMedioDias, validarPagamento, type FormaDePagamento, type PrazoDePagamento } from '../../domain/pagamento';
-import { comForma, comValoresMantendoPercentual, comPrazo, opcoesDeForma, opcoesDePrazo, rascunhoComPagamentoPadrao, situacaoDoPagamento, textoDasParcelas } from './pagamento-pedido';
+import { comForma, comValoresMantendoPercentual, comPrazo, opcoesDeForma, opcoesDePrazo, parcelasComplementares, rascunhoComPagamentoPadrao, situacaoDoPagamento, textoDasParcelas } from './pagamento-pedido';
 import { rascunhoVazio } from './pedidos';
 
 const f = (id: string, codigo: string, ordem: number): FormaDePagamento => ({ id, codigo, nome: codigo === 'PIX' ? 'Pix' : 'Boleto', ativo: true, ordem });
@@ -20,6 +20,14 @@ const cliente = { formas_pagamento: null };
 const r0 = rascunhoVazio('c1');
 
 describe('RN-VEN-24/25: listas de forma e prazo no Novo pedido', () => {
+  it('só acrescenta parcelas quando explicam o prazo selecionado e permitido', () => {
+    const pix = opcoesDePrazo(prazos, 'fpix');
+    expect(parcelasComplementares(prazos, pix, 'avista')).toBe('');
+    expect(parcelasComplementares(prazos, [{ id: 'avista', rotulo: ' A VISTA ' }], 'avista')).toBe('');
+    expect(parcelasComplementares(prazos, pix, 'b2856')).toBe('');
+    expect(parcelasComplementares(prazos, pix, null)).toBe('');
+    expect(parcelasComplementares(prazos, [{ id: 'b2856', rotulo: 'Mensal' }], 'b2856')).toBe('28/56 dias');
+  });
   it('RN-VEN-24: o Prazo mostra só os prazos da forma, sem "médio"', () => {
     const o = opcoesDePrazo(prazos, 'fbol');
     expect(o.map((x) => x.rotulo)).toEqual(['28 dias', '28/56 dias', '30/60/90 dias']);

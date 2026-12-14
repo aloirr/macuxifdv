@@ -5,7 +5,7 @@
  * Prova:
  * - `ModalOrcamentoIaMobile` usa `Folha` de `@macuxi/ui/mobile` com `evitarTeclado` e `rodapeFixo` (nunca `BottomSheet` cru);
  * - Zero `maxHeight: 340` fixo e zero botão `✕` duplicado no topo;
- * - Compacta os chips de atalho em `ScrollView horizontal` quando o teclado está aberto;
+ * - Os atalhos respeitam a largura da folha mesmo com o teclado aberto;
  * - `BottomSheet` em `order-sheets.tsx` (`DeleteOrderSheet`, `DecisionSheet`, `PdfSheet`) migrado para `Folha`;
  * - `orders-screen.tsx` usa `timeoutMs: 35_000` na chamada `POST /vendedor/orcamentos/gerar-ia`.
  */
@@ -18,6 +18,55 @@ const dir = dirname(fileURLToPath(import.meta.url));
 const ler = (rel: string) => readFileSync(resolve(dir, rel), 'utf8');
 
 describe('ModalOrcamentoIaMobile + order-sheets sobre Folha (@macuxi/ui/mobile)', () => {
+  it('RN-IA-06: as cinco ações aceitam texto ampliado e as duplas quebram pela largura dos rótulos', () => {
+    const src = ler('./modal-orcamento-ia.tsx');
+    const botoes = [...src.matchAll(/<Botao(?:IaEstrelas)?\s+testID="ia-orcamento-mobile-([\w-]+)"([\s\S]*?)\/>/g)];
+    expect(botoes.map(([, id]) => id)).toEqual(['abrir-revisao', 'refazer', 'fechar', 'gerar', 'cancelar']);
+    for (const [, id, props] of botoes) expect(props, id).toMatch(/\bquebrarLinha\b/);
+    expect(src).toMatch(/linhaSecundarios: \{ flexDirection: 'row', flexWrap: 'wrap'/);
+    expect(src.slice(src.indexOf('const rodapeBotoes'), src.indexOf('const renderAtalhos'))).not.toContain('flex: 1');
+  });
+
+  it('a descrição informa que é obrigatória uma vez e o comando de voz conserva o alvo de toque', () => {
+    const src = ler('./modal-orcamento-ia.tsx');
+    expect(src).toContain('<RotuloCampo somenteVisual obrigatorio>{rotuloDescricao}</RotuloCampo>');
+    expect(src).toContain('accessibilityLabel={leituraDoRotulo(rotuloDescricao, false, true)}');
+    expect(src).toContain('ESTILO_CAMPO.entrada, ESTILO_CAMPO.entradaObrigatoria');
+    expect(src).toMatch(/linhaLabel: \{ flexDirection: 'row', flexWrap: 'wrap'/);
+    expect(src).toContain('style={styles.voz}');
+    expect(src).toMatch(/voz: \{ minHeight: ALVO_TOQUE, minWidth: ALVO_TOQUE/);
+    expect(src).toContain('const texto = solicitacao.trim()');
+    expect(src).toContain('texto.length < 3 || pendencia !== null');
+  });
+
+  it('a prévia preserva o nome do produto e acomoda os valores na linha seguinte quando necessário', () => {
+    const src = ler('./modal-orcamento-ia.tsx');
+    const previa = src.slice(src.indexOf('<View style={styles.listaItens}>'), src.indexOf('</Folha>'));
+    expect(previa).not.toContain('numberOfLines');
+    expect(previa).toContain('style={styles.dadosItem}');
+    expect(previa.match(/styles\.valor/g)).toHaveLength(2);
+    expect(src).toMatch(/dadosItem: \{ minWidth: '50%', flexBasis: 0, flexGrow: 1/);
+    expect(src).toMatch(/valor: \{ maxWidth: '100%', marginLeft: 'auto'/);
+    for (const linha of ['linhaItem', 'linhaTotal']) {
+      const estilo = src.slice(src.indexOf(`${linha}: {`)).split('}')[0];
+      expect(estilo).toContain("flexWrap: 'wrap'");
+    }
+  });
+
+  it('RN-IA-12: os atalhos quebram dentro da folha e mantêm alvos de 48 dp com e sem teclado', () => {
+    const src = ler('./modal-orcamento-ia.tsx');
+    const atalhos = src.slice(src.indexOf('const renderAtalhos'), src.indexOf('<Folha'));
+    expect(atalhos).toContain('styles.atalho,');
+    expect(atalhos).toContain('<View style={styles.atalhos} testID="ia-orcamento-mobile-atalhos">');
+    expect(atalhos).not.toMatch(/ScrollView|tecladoAberto|numberOfLines|ellipsizeMode/);
+    expect(src).toMatch(/atalhos: \{ flexDirection: 'row', flexWrap: 'wrap'/);
+    expect(src).toMatch(/atalho: \{\s*minHeight: ALVO_TOQUE,\s*minWidth: ALVO_TOQUE/);
+    const estilo = src.slice(src.indexOf('atalho: {')).split('}')[0];
+    expect(estilo).toContain("maxWidth: '100%'");
+    expect(estilo).toContain('flexGrow: 1');
+    expect(src).toMatch(/atalhoTexto: \{ \.\.\.t\.sub/);
+  });
+
   it('ModalOrcamentoIaMobile usa Folha com evitarTeclado + rodapeFixo, sem maxHeight fixo e sem ✕ no topo', () => {
     const src = ler('./modal-orcamento-ia.tsx');
     expect(src).toContain("from '@macuxi/ui/mobile'");
@@ -27,7 +76,6 @@ describe('ModalOrcamentoIaMobile + order-sheets sobre Folha (@macuxi/ui/mobile)'
     expect(src).not.toContain('maxHeight: 340');
     expect(src).not.toContain('<BottomSheet');
     expect(src).not.toMatch(/\bfechar=\{\{/);
-    expect(src).toContain('horizontal');
     expect(src).toContain('tecladoAberto');
   });
 
@@ -50,6 +98,9 @@ describe('ModalOrcamentoIaMobile + order-sheets sobre Folha (@macuxi/ui/mobile)'
     expect(icone).toContain("from 'react-native-svg'");
     expect(icone).toContain('export function IconeIaEstrelas');
     expect(icone).toContain('export function BotaoIaEstrelas');
+    expect(icone).toContain('<Botao {...props} desenharIcone=');
+    expect(icone).not.toMatch(/<Pressionavel|estiloDoNivel\(|fonte\.semibold/);
+    expect(icone).toContain('<IconeIaEstrelas size={tamanho + 1} color={cor} />');
     expect(icone).not.toMatch(/[✨⭐🌟🤖]/u);
 
     const modal = ler('./modal-orcamento-ia.tsx');
@@ -65,17 +116,37 @@ describe('ModalOrcamentoIaMobile + order-sheets sobre Folha (@macuxi/ui/mobile)'
     expect(newOrder).toContain('testID="itens-gerar-sugestao-ia"');
   });
 
-  it('orders-screen.tsx exibe barra inferior única orders-rodape com Novo pedido ACIMA de Gerar orçamento com IA e bloqueia promotor', () => {
+  it('mantém Novo e IA na linha clara em um toque, sem rodapé fixo, com espaço próprio para IA em tela estreita', () => {
     const orders = ler('../screens/orders-screen.tsx');
     expect(orders).toContain('podeExibirNovoPedido');
     expect(orders).toContain('podeExibirBotaoOrcamentoIa');
-    expect(orders).toContain('testID="orders-rodape"');
+    expect(orders.match(/testID="orders-rodape"/g)).toHaveLength(1);
+    expect(orders).not.toContain('barraRodape');
+    const inicio = orders.indexOf('direita={', orders.indexOf('<CabecalhoTela'));
     const idxNovo = orders.indexOf('testID="orders-novo-pedido"');
-    const idxIa = orders.indexOf('testID="orders-gerar-ia"');
-    expect(idxNovo).toBeGreaterThan(-1);
+    const idxIa = orders.indexOf('{iaNaLinha ? botaoIa : null}');
+    expect(inicio).toBeGreaterThan(orders.indexOf('<CabecalhoTela'));
+    expect(idxNovo).toBeGreaterThan(inicio);
     expect(idxIa).toBeGreaterThan(idxNovo);
+    expect(orders).toContain('rotuloAcessivel="Gerar orçamento com IA"');
+    expect(orders).toContain('rotuloAcessivel="Novo pedido"');
+    expect(idxIa).toBeLessThan(orders.indexOf('<FlatList'));
+    expect(orders).toContain('{iaNaLinha ? null : botaoIa}');
+    expect(orders).toContain('apresentacaoDaIa(width, fontScale)');
+    expect(orders).toContain('const iaNaLinha = mostrarBotaoIa && ia.naLinha');
+    expect(orders.match(/testID="orders-selo-sync"/g)).toHaveLength(1);
+    expect(orders.indexOf('<FolhaPeriodo')).toBeGreaterThan(orders.indexOf('ListHeaderComponent='));
+    expect(orders).toMatch(/\{mostrarNovoPedido \? \(\s*<Botao\s+testID="orders-novo-pedido"[\s\S]*?setNovoPedidoAberto\(true\)/);
+    expect(orders).toMatch(/const botaoIa = mostrarBotaoIa \? \(\s*<BotaoIaEstrelas\s+testID="orders-gerar-ia"[\s\S]*?setIaAberta\(true\)/);
     expect(orders).toContain('<FolhaNovoPedidoInicial');
     expect(orders).toContain('app.prepararNovoPedidoInicial');
+  });
+
+  it('RN-VEN-48: opções acessíveis junto à linha, sem botão Ações embaixo do pedido', () => {
+    const orders = ler('../screens/orders-screen.tsx');
+    expect(orders).not.toContain('ROTULO_DO_BOTAO_ACOES');
+    expect(orders).toMatch(/linhaCartao: \{\s*flexDirection: 'row'/);
+    expect(orders).toMatch(/\{temAcoes \? \(\s*<Pressionavel\s+testID=\{`order-acoes-\$\{o.number \|\| o.id\}`\}[\s\S]*?accessibilityLabel=\{rotuloAcessivelDoBotaoAcoes\(o\)\}[\s\S]*?onAcoes\(o\)[\s\S]*?<Icon name="mais"/);
   });
 
   it('ModalOrcamentoIaMobile exibe Cliente + Forma + Prazo ANTES do campo de linguagem natural e envia cliente_id/forma/prazo', () => {

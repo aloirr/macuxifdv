@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { AVISO_ITEM_REMOVIDO, alertasDoItemNoPopup, aplicarItemNoRascunho, estadoInicialDoItem, estoqueNaEmbalagem, linhaDoProdutoNaLista, numeroDoEstoque, riscoDeRuptura, ROTULOS_DO_POPUP } from './item-popup';
+import { AVISO_ITEM_REMOVIDO, alertasDoItemNoPopup, aplicarItemNoRascunho, deslocamentoDaEmbalagem, estadoInicialDoItem, estoqueNaEmbalagem, larguraDasEmbalagens, linhaDoProdutoNaLista, numeroDoEstoque, riscoDeRuptura, ROTULOS_DO_POPUP } from './item-popup';
 import type { UnidadeDaTela } from './novo-pedido';
 
 const medidas: UnidadeDaTela[] = [
@@ -9,6 +9,23 @@ const medidas: UnidadeDaTela[] = [
 ];
 
 describe('RN-VEN-42 / T-0148: popup do item na aba Itens', () => {
+  it('RN-VEN-19: reserva a largura pelo fator mais longo e acompanha a fonte do aparelho', () => {
+    const dupla = ['UN', 'CX c/ 12'];
+    expect(larguraDasEmbalagens(['UN'], 1)).toBeGreaterThanOrEqual(48);
+    expect(larguraDasEmbalagens(dupla, 1)).toBeGreaterThanOrEqual(168);
+    expect(larguraDasEmbalagens(dupla, 1.5)).toBeGreaterThan(larguraDasEmbalagens(dupla, 1));
+    expect(larguraDasEmbalagens([...dupla, 'FD c/ 120'], 1)).toBeGreaterThan(larguraDasEmbalagens(dupla, 1));
+  });
+  it('mostra a embalagem padrão e a gravada mesmo se estiverem fora da primeira área visível', () => {
+    const lista = ['UN', 'CX', 'KT', 'CJ', 'FD'].map((unidade, i) => ({ produto_id: 'p', unidade, fator: i + 1, padrao: unidade === 'KT' }));
+    const largura = larguraDasEmbalagens(['UN', 'CX c/ 2', 'KT c/ 3', 'CJ c/ 4', 'FD c/ 5'], 2);
+    const inicio = (indice: number) => deslocamentoDaEmbalagem(indice, lista.length, largura, 288);
+    expect(inicio(estadoInicialDoItem('p', lista, {}, {}).idx)).toBe((largura - 288) / 2);
+    expect(inicio(estadoInicialDoItem('p', lista, { 'p@FD': 2 }, {}).idx)).toBe(largura - 288);
+    expect(inicio(estadoInicialDoItem('p', lista, { p: 2 }, {}).idx)).toBe(0);
+    expect(deslocamentoDaEmbalagem(1, 2, 186, 288)).toBe(0);
+  });
+
   it('RN-VEN-19: item novo abre na embalagem padrão do cadastro, quantidade 1 e botão Adicionar ao pedido', () => {
     const e = estadoInicialDoItem('p', medidas, {}, {});
     expect(e).toMatchObject({ idx: 1, qtd: 1, reabrindo: false });

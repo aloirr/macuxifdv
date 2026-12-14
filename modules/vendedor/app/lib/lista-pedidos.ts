@@ -1,9 +1,17 @@
 /** Quais abas e quais pedidos a lista mostra em cada app (T-0029 §8). Puro, sem React. */
 import { localIsoDate } from '@macuxi/comum/fuso';
 
+import { casaComBusca, normalizarTexto } from '../../domain/busca-periodo';
 import type { OrderFilter } from './order-status';
 import type { PedidoDaLista } from './pedidos';
 import { situacaoNaTela } from './pre-venda';
+
+/** A busca continua encontrando os dois nomes. A linha extra só explica um resultado diferente do título. */
+export function razaoDaBusca(titulo: string, razao: string, busca: string): string | null {
+  if (!razao || !normalizarTexto(busca)) return null;
+  if (normalizarTexto(titulo).replace(/\s+/g, ' ') === normalizarTexto(razao).replace(/\s+/g, ' ')) return null;
+  return casaComBusca({ numero: '', nome_fantasia: '', razao_social: razao }, busca) ? razao : null;
+}
 
 /** Gestão (equipe) não tem "Na fila" nem "Integrados"; o Campo mostra todas. */
 export function rotuloDaAba(filtro: OrderFilter, gestao: boolean): boolean {

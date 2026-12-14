@@ -19,10 +19,11 @@ import { useAmbiente, useMotorSync } from '@macuxi/platform-sdk/react';
 import { DEFAULT_TZ, monthStart } from '@macuxi/ui/mobile/puro';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MixSuggestion } from '@macuxi/catalogo/contracts';
+import type { ResultadoCancelamento } from '../lib/acoes-pedido';
 import { aplicarDecisaoNoDetalhe } from '../lib/decisao-pedido';
 import { corpoDaDecisao, ROTA_DA_DECISAO } from '../../contracts';
 import type { CustomerDetail, DecisaoAprovacaoResposta, DecisaoAprovador, EditarOrcamentoRequest, Order, OrderDetail, PedidoPush, UpdateOrderRequest } from '../../contracts';
-import { orderActions, type OrderStatus } from '../../domain/order';
+import { enviadoAoErp, orderActions, type OrderStatus } from '../../domain/order';
 import { percentualAjusteParaBp, type NivelDePreco } from '../../domain/preco-pedido';
 import { prefillLines, prefillNotice } from '../lib/order-prefill';
 import { copiaDoDetalhe, copiaDoPayload, percentualDoDetalhe, precosCongeladosDoOrcamento, rascunhoDaCopia, reconferirDocumento, textoDaDiferencaTotal, textoDaMudanca } from '../lib/documento';
@@ -45,6 +46,7 @@ import { aplicacaoMaxOrcamento, aplicacaoNoOrcamentoPadrao } from '../../domain/
 import { idsSemTexto } from '../../domain/busca-seletor';
 import { buscarNoCatalogoComReserva, type ResultadoBuscaCatalogo } from '../lib/busca-catalogo';
 import { situacaoDoClienteSync } from '../lib/textos-pedido';
+import { identificarItensDaTela, type ReferenciaDoItem } from '../lib/tabela-itens';
 import { efeitosDosParametrosDoPedido, nivelComAprovacoes } from '../../domain/aprovacao';
 import { estoqueSoOrcamento, pedidoMinimoCents } from '../../domain/parametros-pedidos';
 import { motivoDeNaoEnviarOSalvo, precisaPerguntarAlcadaNoEnvioSalvo } from '../../domain/botoes-resumo';
@@ -864,36 +866,45 @@ export function useVendedor() {
 
   /** Excluir = cancelar (nunca apaga no servidor). Pedido ainda na fila: sai da fila do aparelho. */
   const excluirPedido = useCallback(
-    async (orderId: string, motivo: string): Promise<ResultadoAlteracao> => {
+    async (orderId: string, motivo: string): Promise<ResultadoCancelamento> => {
       if (!motor || !repo) throw new Error(MSG_APP_CARREGANDO);
       const naFila = filaRef.current.find((o) => o.payload.id === orderId);
       if (naFila) {
         await motor.descartar(orderId);
         await repo.removerExibicao(orderId);
         await recarregar();
-        return { kind: 'local' };
+        return 'removido_da_fila';
       }
       if (!ambiente.online()) throw new Error('Sem sinal para cancelar');
       try {
         if (v1) {
           const ehOrc = linhasRef.current.pedidos.find((p) => p.id === orderId)?.tipo === 'orcamento';
-          await ambiente.http.requisitar('POST', `/vendedor/${ehOrc ? 'orcamentos' : 'pedidos'}/${encodeURIComponent(orderId)}/cancelar`, { body: motivo.trim() ? { motivo: motivo.trim() } : {} });
+          // RN-VEN-31: o ERP pode receber o pedido enquanto a confirmação está aberta.
+          const resposta = await ambiente.http.requisitar<{ status: string; cancelamento_solicitado?: boolean }>(
+            'POST', `/vendedor/${ehOrc ? 'orcamentos' : 'pedidos'}/${encodeURIComponent(orderId)}/cancelar`,
+            { body: motivo.trim() ? { motivo: motivo.trim() } : {} },
+          );
           await motor.sincronizar().catch(() => false);
-          await recarregar();
-          const det = detalheDoPedido(linhasRef.current, orderId, perfil, parametrosRef.current);
-          if (!det) throw new Error('Pedido cancelado. A lista é atualizada na próxima sincronização.');
-          return { kind: 'server', order: det };
+          // Uma falha de leitura local após o aceite não deve pedir um segundo envio.
+          // Só o retorno definitivo do ERP pode superar a solicitação aceita pelo servidor.
+          const statusAtualizado = await recarregar().then(
+            () => linhasRef.current.pedidos.find((p) => p.id === orderId)?.status,
+            () => undefined,
+          );
+          return resposta.cancelamento_solicitado && resposta.status !== 'cancelled' && statusAtualizado !== 'cancelled'
+            ? 'solicitado_ao_erp'
+            : 'cancelado';
         }
         const order = await ambiente.http.requisitar<OrderDetail>('POST', `/orders/${encodeURIComponent(orderId)}/cancel`, { body: motivo.trim() ? { reason: motivo.trim() } : {} });
         await repo.guardarPedido(order);
         await recarregar();
-        return { kind: 'server', order };
+        return enviadoAoErp(order.status) ? 'solicitado_ao_erp' : 'cancelado';
       } catch (e) {
         if (ehSemConexao(e)) throw new Error('Sem sinal para cancelar');
         throw e;
       }
     },
-    [motor, repo, recarregar, ambiente, v1, perfil],
+    [motor, repo, recarregar, ambiente, v1],
   );
 
   /**
@@ -1192,6 +1203,7 @@ export function useVendedor() {
     atualizarPedidos,
     sincronizarAgora,
     detalhe,
+    identificarItens: <T extends ReferenciaDoItem>(itens: readonly T[]) => identificarItensDaTela(itens, linhas.produtos),
     carregarPedido,
     carregarFicha,
     garantirProdutos,

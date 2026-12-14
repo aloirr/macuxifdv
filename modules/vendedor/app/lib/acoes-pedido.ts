@@ -5,6 +5,8 @@
  */
 import { acoesDoPedidoNaLista, motivoDaAcaoNegada, type EntradaAcoesDaLista } from '../../domain/acoes-da-lista';
 
+export type ResultadoCancelamento = 'removido_da_fila' | 'solicitado_ao_erp' | 'cancelado';
+
 export interface EntradaAcoes {
   status: string;
   naFila: boolean;
@@ -47,7 +49,7 @@ export function estadoDasAcoes(e: EntradaAcoes): EstadoAcoes {
   let motivoBloqueio = '';
   if (e.acoes.locked_reason) motivoBloqueio = e.acoes.locked_reason;
   else if (e.v1 && !e.naFila && e.ehVendedor && !editavel && !e.orcamentoAberto) motivoBloqueio = motivoDaAcaoNegada('editar', daLista);
-  else if (precisaSinal) motivoBloqueio = 'Sem sinal: editar ou excluir pedido já enviado precisa de conexão.';
+  else if (precisaSinal) motivoBloqueio = 'Sem sinal. Conecte-se para editar ou cancelar.';
   else if (!e.temItens) motivoBloqueio = TEXTO_SEM_ITENS;
   return { podeEditar, podeExcluir, motivoBloqueio };
 }

@@ -29,10 +29,10 @@ describe('ações do detalhe do pedido', () => {
   it('Gestão (não é o vendedor): não edita', () => {
     expect(estadoDasAcoes({ ...base, recusado: true, ehVendedor: false }).podeEditar).toBe(false);
   });
-  it('sem sinal, pedido já enviado não exclui e diz por quê', () => {
+  it('sem sinal, pedido já enviado não cancela e diz por quê', () => {
     const r = estadoDasAcoes({ ...base, naFila: false, offline: true, ehVendedor: false });
     expect(r.podeExcluir).toBe(false);
-    expect(r.motivoBloqueio).toMatch(/Sem sinal/);
+    expect(r.motivoBloqueio).toMatch(/Sem sinal.*cancelar/);
   });
   it('sem itens no aparelho: texto de sincronização, não "com sinal"', () => {
     expect(estadoDasAcoes({ ...base, temItens: false }).motivoBloqueio).toBe(TEXTO_SEM_ITENS);
