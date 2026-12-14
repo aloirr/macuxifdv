@@ -7,9 +7,8 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 
-import { TEXTO_FOTO_INDISPONIVEL } from '@/lib/foto-pdv';
 import type { EstadoVisor, VisorCarregado } from '@/lib/visor-foto';
-import { bytesDoPdfAceitos, nomePdfTemporario, PASTA_PDF_TEMPORARIO } from '@/lib/visor-pdf';
+import { bytesDoPdfAceitos, nomePdfTemporario, PASTA_PDF_TEMPORARIO, TEXTO_PDF_INDISPONIVEL } from '@/lib/visor-pdf';
 import { baixarArquivoDoVisor } from '@/services/foto-pdv';
 
 function pasta(): Directory {
@@ -30,7 +29,7 @@ export function limparPdfsTemporarios(): void {
 /** Aberturas deste processo: com a hora, dão a cada visor um temporário só dele. */
 let aberturas = 0;
 
-/** Apaga só o temporário da tela que fechou (outro visor da pilha fica com o dele). Nunca lança. */
+/** Remove só o temporário desta abertura, inclusive se a gravação falhou. */
 function apagarPdfTemporario(uri: string): void {
   try {
     const f = new File(uri);
@@ -42,18 +41,22 @@ function apagarPdfTemporario(uri: string): void {
 
 /** Baixa o PDF e grava o temporário; devolve o `file://` ou a mensagem. Nunca lança. */
 export async function carregarPdf(arquivoId: string): Promise<VisorCarregado> {
-  const r = await baixarArquivoDoVisor(arquivoId);
+  const r = await baixarArquivoDoVisor(arquivoId, TEXTO_PDF_INDISPONIVEL);
   if (r.tipo === 'erro') return r;
-  if (!bytesDoPdfAceitos(r.bytes)) return { tipo: 'erro', mensagem: TEXTO_FOTO_INDISPONIVEL };
+  if (!bytesDoPdfAceitos(r.bytes)) return { tipo: 'erro', mensagem: TEXTO_PDF_INDISPONIVEL };
+  let criado: string | null = null;
   try {
     const p = pasta();
     p.create({ intermediates: true, idempotent: true });
     const arq = new File(p, nomePdfTemporario(arquivoId, `${Date.now().toString(36)}${(++aberturas).toString(36)}`));
-    arq.create({ overwrite: true });
+    const uri = arq.uri;
+    arq.create({ overwrite: false });
+    criado = uri;
     arq.write(r.bytes);
-    return { tipo: 'ok', uri: arq.uri };
+    return { tipo: 'ok', uri };
   } catch {
-    return { tipo: 'erro', mensagem: TEXTO_FOTO_INDISPONIVEL };
+    if (criado) apagarPdfTemporario(criado);
+    return { tipo: 'erro', mensagem: TEXTO_PDF_INDISPONIVEL };
   }
 }
 

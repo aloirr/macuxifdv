@@ -10,6 +10,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sim = vi.hoisted(() => ({
   arquivos: new Map<string, Uint8Array>(),
+  criarPasta: vi.fn(),
+  antesDeCriar: vi.fn<(uri: string) => void>(),
+  gravar: vi.fn<(uri: string, bytes: Uint8Array) => void>(),
   baixar: vi.fn(),
 }));
 
@@ -26,7 +29,9 @@ vi.mock('expo-file-system', () => {
     get exists() {
       return [...sim.arquivos.keys()].some((k) => k.startsWith(`${this.uri}/`));
     }
-    create() {}
+    create() {
+      sim.criarPasta();
+    }
     delete() {
       for (const k of [...sim.arquivos.keys()]) if (k.startsWith(`${this.uri}/`)) sim.arquivos.delete(k);
     }
@@ -39,10 +44,13 @@ vi.mock('expo-file-system', () => {
     get exists() {
       return sim.arquivos.has(this.uri);
     }
-    create() {
+    create({ overwrite = false } = {}) {
+      sim.antesDeCriar(this.uri);
+      if (this.exists && !overwrite) throw new Error('Arquivo existente');
       sim.arquivos.set(this.uri, new Uint8Array());
     }
     write(b: Uint8Array) {
+      sim.gravar(this.uri, b);
       sim.arquivos.set(this.uri, b);
     }
     delete() {
@@ -58,10 +66,13 @@ import { abrirPdfNaTela, carregarPdf, limparPdfsTemporarios } from './visor-pdf'
 
 const ID = '0b9f6c3e-6a7d-4c1e-9f0a-2b3c4d5e6f70';
 const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31]);
+const FALHA_PDF = 'Não foi possível abrir o PDF. Volte e tente de novo.';
 const esperar = () => new Promise((r) => setTimeout(r, 0));
 
 beforeEach(() => {
   sim.arquivos.clear();
+  sim.antesDeCriar.mockReset();
+  sim.gravar.mockReset();
   sim.baixar.mockReset();
   sim.baixar.mockResolvedValue({ tipo: 'ok', bytes: PDF });
 });
@@ -69,7 +80,7 @@ beforeEach(() => {
 describe('carregarPdf', () => {
   it('baixa pelo download do visor e grava um temporário na pasta visor-pdf do cache', async () => {
     const r = await carregarPdf(ID);
-    expect(sim.baixar).toHaveBeenCalledWith(ID);
+    expect(sim.baixar).toHaveBeenCalledWith(ID, FALHA_PDF);
     expect(r.tipo).toBe('ok');
     const uri = r.tipo === 'ok' ? r.uri : '';
     expect(uri.startsWith(`file:///cache/visor-pdf/${ID}-`)).toBe(true);
@@ -82,10 +93,31 @@ describe('carregarPdf', () => {
     expect(sim.arquivos.size).toBe(0);
   });
 
-  it('bytes que não são PDF: "Não foi possível abrir." e nada gravado', async () => {
+  it('orienta a reabrir o PDF se a assinatura é inválida e não grava o arquivo', async () => {
     sim.baixar.mockResolvedValue({ tipo: 'ok', bytes: new Uint8Array([0xff, 0xd8, 0xff]) });
-    expect(await carregarPdf(ID)).toEqual({ tipo: 'erro', mensagem: 'Não foi possível abrir.' });
+    expect(await carregarPdf(ID)).toEqual({ tipo: 'erro', mensagem: FALHA_PDF });
     expect(sim.arquivos.size).toBe(0);
+  });
+
+  it('identifica o PDF sem expor o erro de armazenamento', async () => {
+    sim.criarPasta.mockImplementationOnce(() => { throw new Error('ESPAÇO_INSUFICIENTE'); });
+    expect(await carregarPdf(ID)).toEqual({ tipo: 'erro', mensagem: FALHA_PDF });
+    expect(sim.arquivos.size).toBe(0);
+  });
+
+  it('não grava se falhar a criação do temporário', async () => {
+    sim.antesDeCriar.mockImplementationOnce(() => { throw new Error('Falha na criação'); });
+    expect(await carregarPdf(ID)).toEqual({ tipo: 'erro', mensagem: FALHA_PDF });
+    expect(sim.gravar).not.toHaveBeenCalled();
+    expect(sim.arquivos.size).toBe(0);
+  });
+
+  it('preserva o arquivo preexistente se o nome já estiver em uso', async () => {
+    const anterior = new Uint8Array([1, 2, 3]);
+    sim.antesDeCriar.mockImplementationOnce((uri) => { sim.arquivos.set(uri, anterior); });
+    expect(await carregarPdf(ID)).toEqual({ tipo: 'erro', mensagem: FALHA_PDF });
+    expect(sim.gravar).not.toHaveBeenCalled();
+    expect([...sim.arquivos.values()]).toEqual([anterior]);
   });
 
   it('cada abertura tem o próprio temporário e não apaga o de outra', async () => {
@@ -125,6 +157,28 @@ describe('limparPdfsTemporarios', () => {
 });
 
 describe('abrirPdfNaTela', () => {
+  it.each([false, true])('remove o PDF parcial e preserva o de outro visor, com retorno antecipado %s', async (antecipado) => {
+    const fecharOutro = abrirPdfNaTela(ID, () => undefined);
+    await esperar();
+    const outro = new Map(sim.arquivos);
+    expect(outro.size).toBe(1);
+    sim.gravar.mockImplementationOnce((uri, bytes) => {
+      sim.arquivos.set(uri, bytes.slice(0, 4));
+      throw new Error('Gravação interrompida');
+    });
+    const estados: EstadoVisor[] = [];
+    const fechar = abrirPdfNaTela(ID, (e) => estados.push(e));
+    if (antecipado) fechar();
+    await esperar();
+    expect(sim.gravar).toHaveBeenCalledTimes(2);
+    expect(estados).toEqual(antecipado ? [{ tipo: 'carregando' }] : [{ tipo: 'carregando' }, { tipo: 'erro', mensagem: FALHA_PDF }]);
+    expect(sim.arquivos).toEqual(outro);
+    if (!antecipado) fechar();
+    expect(sim.arquivos).toEqual(outro);
+    fecharOutro();
+    expect(sim.arquivos.size).toBe(0);
+  });
+
   it('carregando, depois o temporário; fechar apaga o arquivo', async () => {
     const estados: EstadoVisor[] = [];
     const fechar = abrirPdfNaTela(ID, (e) => estados.push(e));

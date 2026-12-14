@@ -7,7 +7,7 @@
  */
 import { ROTA_TELA_ATUALIZAR_APP, tituloAvisoVersaoApp } from '@macuxi/core/contracts';
 import { useHttp } from '@macuxi/platform-sdk/react';
-import { Button, type as t } from '@macuxi/ui/mobile';
+import { ALVO_TOQUE, Button, type as t } from '@macuxi/ui/mobile';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -42,12 +42,16 @@ export function BotaoVerificarAtualizacao({ testID = 'verificar-atualizacao' }: 
     <View testID={testID} style={{ gap: 8 }}>
       {resultado?.tipo === 'nova' ? (
         <Button
+          height={ALVO_TOQUE}
+          quebrarLinha
           testID={`${testID}-nova`}
           label={tituloAvisoVersaoApp(resultado.versao)}
           onPress={() => router.push(ROTA_TELA_ATUALIZAR_APP as never)}
         />
       ) : (
         <Button
+          height={ALVO_TOQUE}
+          quebrarLinha
           testID={`${testID}-botao`}
           label={verificando ? TEXTOS_ATUALIZACAO.verificando : TEXTOS_ATUALIZACAO.verificar}
           disabled={verificando}

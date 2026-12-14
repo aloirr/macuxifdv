@@ -9,6 +9,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 
 import { CHAVE_LOGO_EMPRESA, dataUriDaLogo, PASTA_EMPRESA, type LogoGuardada, type PortaLogoEmpresa } from '@/lib/logo-empresa';
+import { semPrefixoV1 } from '@/lib/modo-api';
 import type { ApiClient } from '@/services/api';
 import { readJson, writeJson } from '@/services/storage';
 
@@ -33,7 +34,7 @@ export function portaLogoEmpresa(api: () => ApiClient): PortaLogoEmpresa {
   return {
     lerRegistro: () => readJson<LogoGuardada>(CHAVE_LOGO_EMPRESA),
     gravarRegistro: (l) => writeJson(CHAVE_LOGO_EMPRESA, l),
-    baixar: (rota) => api().bytes(rota, { maxBytes: LIMITES_LOGO.bytes, timeoutMs: 20_000 }),
+    baixar: (rota) => api().bytes(semPrefixoV1(rota), { maxBytes: LIMITES_LOGO.bytes, timeoutMs: 20_000 }),
     async gravarArquivo(caminho, bytes) {
       const f = arquivo(caminho);
       f.create({ intermediates: true, overwrite: true });

@@ -1,7 +1,7 @@
 /**
  * RD-0088: visor de foto comum do shell, renderizado com `react-dom/server` e `react-native`/kit simulados:
  * - estados: carregando, foto (com o rótulo acessível) e sem sinal ("Sem internet");
- * - fechar (X) com o rótulo "Fechar" chama `aoFechar`;
+ * - uma saída pelo X ou pelo rodapé em caso de erro;
  * - zoom pelos gestos reais do `PanResponder`: pinça (2 dedos), arraste limitado à área e toque duplo (aproxima / volta);
  * - T-0200 (simulação 03): uma foto só, sem contador nem setas; o ⋮ "Mais opções" só com `aoTrocar`; "Trocar foto" fecha o
  *   menu e chama `aoTrocar` (o `trocarFotoPdv` do Core, testado no Core);
@@ -17,17 +17,21 @@ type Props = {
   testID?: string;
   accessibilityLabel?: string;
   onPress?: () => void;
+  hitSlop?: number;
   onLayout?: (e: unknown) => void;
   accessibilityRole?: string;
+  accessibilityLiveRegion?: string;
   style?: unknown;
   onAccessibilityAction?: (e: unknown) => void;
 };
-type Config = Record<string, (e: unknown) => unknown>;
+type Config = Record<string, (e: unknown, gesto?: { dx: number; dy: number }) => unknown>;
 
 const sim = vi.hoisted(() => ({
   config: null as Config | null,
   valores: [] as { atual: number }[],
   fechar: null as (() => void) | null,
+  folgaFechar: 0,
+  espacoTopo: null as { paddingHorizontal: number; paddingVertical: number; gap: number } | null,
   layout: null as ((e: unknown) => void) | null,
   toques: {} as Record<string, () => void>,
   layouts: {} as Record<string, (e: unknown) => void>,
@@ -40,8 +44,12 @@ const sim = vi.hoisted(() => ({
 vi.mock('react-native', async () => {
   const { createElement } = await import('react');
   const host = (tag: string) =>
-    function Host({ children, testID, accessibilityLabel, onPress, onLayout, accessibilityRole, style, onAccessibilityAction }: Props) {
-      if (testID === 'visor-foto-fechar' && onPress) sim.fechar = onPress;
+    function Host({ children, testID, accessibilityLabel, onPress, hitSlop, onLayout, accessibilityRole, accessibilityLiveRegion, style, onAccessibilityAction }: Props) {
+      if (testID === 'visor-foto-fechar' && onPress) {
+        sim.fechar = onPress;
+        sim.folgaFechar = hitSlop ?? 0;
+      }
+      if (testID === 'visor-foto-topo') sim.espacoTopo = style as typeof sim.espacoTopo;
       if (testID && onAccessibilityAction) sim.acoes[testID] = onAccessibilityAction;
       if (testID === 'visor-foto-area' && onLayout) sim.layout = onLayout;
       if (testID && onPress) sim.toques[testID] = onPress;
@@ -52,6 +60,7 @@ vi.mock('react-native', async () => {
         {
           ...(testID ? { 'data-testid': testID } : {}),
           ...(accessibilityLabel ? { 'aria-label': accessibilityLabel } : {}),
+          ...(accessibilityLiveRegion ? { 'aria-live': accessibilityLiveRegion } : {}),
           ...(accessibilityRole ? { role: accessibilityRole } : {}),
           ...(typeof top === 'number' ? { 'data-top': top } : {}),
         },
@@ -70,6 +79,7 @@ vi.mock('react-native', async () => {
   }
   return {
     View: host('div'),
+    ScrollView: host('section'),
     Text: host('span'),
     Pressable: host('button'),
     Image: ({
@@ -111,12 +121,18 @@ vi.mock('@macuxi/ui/mobile', async () => {
     radius: new Proxy({}, { get: () => 0 }),
     shadow: new Proxy({}, { get: () => ({}) }),
     TOUCH: 48,
-    Icon: ({ name }: { name: string }) => createElement('i', { 'data-icone': name }),
+    BarraDeAcoes: ({ acoes }: { acoes: { testID: string; rotulo: string; aoAcionar: () => void }[] }) =>
+      createElement('footer', null, acoes.map(({ testID, rotulo, aoAcionar }) => {
+        sim.toques[testID] = aoAcionar;
+        return createElement('button', { key: testID, 'data-testid': testID }, rotulo);
+      })),
+    Icon: ({ name, size }: { name: string; size: number }) => createElement('i', { 'data-icone': name, 'data-tamanho': size }),
   };
 });
 
-import { TEXTO_SEM_SINAL_FOTO } from '@/lib/foto-pdv';
+import { TEXTO_FOTO_INDISPONIVEL, TEXTO_SEM_SINAL_FOTO } from '@/lib/foto-pdv';
 import type { EstadoVisor } from '@/lib/visor-foto';
+import { TEXTO_PDF_INDISPONIVEL } from '@/lib/visor-pdf';
 import { escutarVoltarDoMenu, MenuDoVisor, topoDoMenu, VisorDeFoto } from './visor-foto';
 
 function render(estado: EstadoVisor, aoFechar = () => undefined): string {
@@ -151,6 +167,8 @@ beforeEach(() => {
   sim.config = null;
   sim.valores.length = 0;
   sim.fechar = null;
+  sim.folgaFechar = 0;
+  sim.espacoTopo = null;
   sim.layout = null;
   sim.toques = {};
   sim.layouts = {};
@@ -161,6 +179,22 @@ beforeEach(() => {
 });
 
 describe('VisorDeFoto — estados', () => {
+  it.each(['foto', 'PDF'])('Fechar no visor de %s alcança 48 dp dentro do topo sem invadir o título', (tipo) => {
+    const aoFechar = vi.fn();
+    const html = renderToStaticMarkup(createElement(VisorDeFoto, {
+      estado: { tipo: 'ok', uri: 'file:///exemplo' },
+      aoFechar,
+      ...(tipo === 'PDF' ? { conteudo: () => createElement('section') } : {}),
+    }));
+    expect(html).toContain('aria-label="Fechar" role="button"');
+    expect(html).toContain('data-icone="close" data-tamanho="22"');
+    expect(22 + 2 * sim.folgaFechar).toBe(48);
+    const { paddingHorizontal, paddingVertical, gap } = sim.espacoTopo!;
+    expect(Math.min(paddingHorizontal, paddingVertical, gap)).toBeGreaterThanOrEqual(sim.folgaFechar);
+    sim.fechar?.();
+    expect(aoFechar).toHaveBeenCalledOnce();
+  });
+
   it('topo com fechar, título e subtítulo; carregando', () => {
     const html = render({ tipo: 'carregando' });
     expect(html).toContain('aria-label="Fechar"');
@@ -183,7 +217,22 @@ describe('VisorDeFoto — estados', () => {
   it('sem sinal: a mensagem aprovada, sem imagem', () => {
     const html = render({ tipo: 'erro', mensagem: TEXTO_SEM_SINAL_FOTO });
     expect(html).toContain('Sem internet');
+    expect(html).not.toContain('Volte e tente');
     expect(html).not.toContain('<img');
+  });
+
+  it.each([
+    ['o PDF', TEXTO_PDF_INDISPONIVEL],
+    ['a foto', TEXTO_FOTO_INDISPONIVEL],
+  ])('identifica %s sem título e oferece um único retorno no rodapé', (alvo, mensagem) => {
+    const aoFechar = vi.fn();
+    const html = renderToStaticMarkup(createElement(VisorDeFoto, { estado: { tipo: 'erro', mensagem }, aoFechar }));
+    expect(html).toContain(`aria-live="polite">Não foi possível abrir ${alvo}. Volte e tente de novo.</span>`);
+    expect(html).toContain('<footer><button data-testid="visor-foto-fechar">Voltar</button></footer>');
+    expect(html.match(/visor-foto-fechar/g)).toHaveLength(1);
+    expect(html).not.toContain('data-icone="close"');
+    sim.toques['visor-foto-fechar']!();
+    expect(aoFechar).toHaveBeenCalledTimes(1);
   });
 
   it('T-0186: com `conteudo` (visor de PDF), as páginas no lugar da foto, com o mesmo topo', () => {
@@ -350,7 +399,7 @@ describe('VisorDeFoto — galeria (T-0205)', () => {
   it('topo só com ✕ e "n de N" (sem título, subtítulo nem setas)', () => {
     const { html } = comGaleria({ tipo: 'ok', uri: 'file:///cache/b.foto' });
     expect(html).toContain('aria-label="Fechar"');
-    expect(html).toMatch(/data-testid="visor-foto-contador" role="adjustable">2 de 5</);
+    expect(html).toMatch(/data-testid="visor-foto-contador" aria-live="polite" role="adjustable">2 de 5</);
     expect(html).not.toContain('Travex');
     expect(html).not.toContain('PAF.1434');
     expect(html).not.toContain('Foto anterior');
@@ -398,13 +447,15 @@ describe('VisorDeFoto — galeria (T-0205)', () => {
     expect(aoMudar).not.toHaveBeenCalled();
   });
 
-  it('"Sem internet" na foto de rede: a mensagem, e deslizar ainda passa a foto', () => {
+  it('permite rolar a mensagem na vertical e trocar de foto na horizontal', () => {
     const { html, aoMudar } = comGaleria({ tipo: 'erro', mensagem: TEXTO_SEM_SINAL_FOTO }, 0, 3);
     expect(html).toContain('Sem internet');
     expect(html).toContain('1 de 3');
     sim.layouts['visor-foto-deslizavel']!({ nativeEvent: { layout: { width: 400, height: 600 } } });
     const c = sim.config!;
-    c.onPanResponderGrant!(ev([], [300, 300]));
+    expect(c.onStartShouldSetPanResponderCapture!(ev([], [300, 300]))).toBe(false);
+    expect(c.onMoveShouldSetPanResponderCapture!({}, { dx: 10, dy: -50 })).toBe(false);
+    expect(c.onMoveShouldSetPanResponderCapture!({}, { dx: -50, dy: 10 })).toBe(true);
     c.onPanResponderRelease!(ev([], [100, 300]));
     expect(aoMudar).toHaveBeenCalledWith(1);
   });

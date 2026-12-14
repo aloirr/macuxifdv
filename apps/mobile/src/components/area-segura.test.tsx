@@ -116,9 +116,11 @@ describe('useCorDaFaixaNoFoco (T-0172, Início do Campo)', () => {
     expect(cores).toEqual([FAIXA, null]);
   });
 
-  it('o Início do Campo usa a faixa no foco com o token da faixa (a barra de status acompanha a cor no shell)', () => {
+  it('os dois Inícios mantêm a barra de status azul e as abas fornecem o sino fora da faixa', () => {
     const src = readFileSync(new URL('../app/(tabs)/index.tsx', import.meta.url), 'utf8');
-    expect(src).toContain('useCorDaFaixaNoFoco(colors.faixa)');
+    expect(src.match(/useCorDaFaixaNoFoco\(colors\.faixa\)/g)).toHaveLength(2);
+    const abas = readFileSync(new URL('../app/(tabs)/_layout.tsx', import.meta.url), 'utf8');
+    expect(abas).toContain('resolvendo ? null : <Sino sobreFaixa={false} />');
   });
 });
 

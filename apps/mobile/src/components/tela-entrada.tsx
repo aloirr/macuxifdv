@@ -12,11 +12,11 @@
  * MC-0088 (manual da marca §4): a linha "Etapa n de N · nome" e o percentual ficam sempre à vista sobre a barra.
  */
 import type { EtapaEntrada } from '@macuxi/core/contracts';
-import { BarraProgresso, Botao, fonte, Icon, PlacaLogoCliente, temaDaEntrada, useReduzirMovimento, type TemaEntrada } from '@macuxi/ui/mobile';
+import { BarraProgresso, fonte, Icon, PlacaLogoCliente, temaDaEntrada, useReduzirMovimento, type TemaEntrada } from '@macuxi/ui/mobile';
 import { MEDIDAS_FRASE_CARGA } from '@macuxi/ui/mobile/puro';
 import { StatusBar } from 'expo-status-bar';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -140,16 +140,14 @@ export function TelaEntrada({
   );
   const vazia = !barra && !mostrarEtapas && !children;
   const opacidade = useEsmaecer(!vazia, reduzir);
-  return (
-    <View
-      testID={testID}
-      style={[styles.raiz, { backgroundColor: tema.fundo }, sobreposta ? StyleSheet.absoluteFill : null]}
-      onLayout={(e) => setAltura(e.nativeEvent.layout.height)}
-      accessibilityViewIsModal={sobreposta}
-    >
-      <StatusBar style={tema.barraDeStatus} />
+  // A falha pode ocupar várias linhas. A marca cede o espaço acima dela
+  // antes de rolar junto com a mensagem e as ações, sem sobreposição.
+  const falha = Boolean(children);
+  const conteudo = (
+    <>
       {/* invisível até medir a tela: o logo só aparece no lugar da splash */}
-      <View style={[styles.logo, { top: logo.topo - faixa, opacity: desenhou ? 1 : 0 }]}>
+      {falha ? <View style={{ height: Math.max(0, logo.topo - faixa), minHeight: 16, flexShrink: 1 }} /> : null}
+      <View style={[falha ? styles.logoNaFalha : [styles.logo, { top: logo.topo - faixa }], { opacity: desenhou ? 1 : 0 }]}>
         <LogosDaEntrada tema={tema} alturaSplash={logo.altura} cliente={logoCliente ?? null} reduzir={reduzir} />
         {saudacao ? (
           <Text testID="entrada-saudacao" style={[styles.saudacao, { color: tema.textoClaro }]}>
@@ -158,7 +156,7 @@ export function TelaEntrada({
         ) : null}
         {frase && linhasFrase !== 0 ? <Fragment key={linhasFrase}>{frase.desenhar(linhasFrase)}</Fragment> : null}
       </View>
-      <View style={[styles.baixo, { paddingBottom: MARGEM_ENTRADA + insets.bottom }]}>
+      <View style={[falha ? styles.acoesNaFalha : styles.baixo, { paddingBottom: MARGEM_ENTRADA + insets.bottom }]}>
         {vazia ? (
           nomeDoApp ? (
             <Text testID="entrada-nome-do-app" style={[styles.nomeDoApp, { color: tema.textoClaro }]}>
@@ -183,6 +181,21 @@ export function TelaEntrada({
           </Animated.View>
         )}
       </View>
+    </>
+  );
+  return (
+    <View
+      testID={testID}
+      style={[styles.raiz, { backgroundColor: tema.fundo }, sobreposta ? StyleSheet.absoluteFill : null]}
+      onLayout={(e) => setAltura(e.nativeEvent.layout.height)}
+      accessibilityViewIsModal={sobreposta}
+    >
+      <StatusBar style={tema.barraDeStatus} />
+      {falha ? (
+        <ScrollView testID="entrada-erro-rolagem" contentContainerStyle={{ flexGrow: 1 }}>
+          {conteudo}
+        </ScrollView>
+      ) : conteudo}
     </View>
   );
 }
@@ -358,46 +371,10 @@ export function ErroEntrada({ variante, tema: temaFixo, texto }: { variante: Var
   );
 }
 
-/** Ações da entrada: principal e secundário pelo `Botao` do kit (sobre o escuro nos dois apps) e o link "Trocar usuário". */
-export function AcaoEntrada({
-  variante,
-  rotulo,
-  onPress,
-  tipo,
-  testID,
-}: {
-  variante: Variante;
-  rotulo: string;
-  onPress: () => void;
-  tipo: 'principal' | 'secundario' | 'link';
-  testID: string;
-}) {
-  const tema = temaDaEntrada(variante);
-  if (tipo !== 'link')
-    return (
-      <Botao
-        testID={testID}
-        rotulo={rotulo}
-        nivel={tipo}
-        alto
-        sobreEscuro={tema.logo === 'negativo'}
-        onPress={onPress}
-      />
-    );
-  return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [styles.link, pressed ? { opacity: 0.7 } : null]}
-    >
-      <Text style={[styles.textoLink, { color: tema.textoClaro }]}>{rotulo}</Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   raiz: { flex: 1 },
+  logoNaFalha: { alignItems: 'center', paddingBottom: 18 },
+  acoesNaFalha: { marginTop: 'auto', paddingHorizontal: MARGEM_ENTRADA },
   logo: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   saudacao: { ...fonte.body, fontSize: 16, marginTop: 28, textAlign: 'center' },
   avisoEBarra: { gap: MEDIDAS_FRASE_CARGA.aviso.acimaDaBarra },
@@ -418,7 +395,5 @@ const styles = StyleSheet.create({
   exclamacao: { ...fonte.bold, fontSize: 14, lineHeight: 16 },
   nomeEtapa: { fontSize: 14 },
   erro: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  textoErro: { ...fonte.semibold, fontSize: 14 },
-  link: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  textoLink: { ...fonte.semibold, fontSize: 14 },
+  textoErro: { ...fonte.semibold, fontSize: 14, flexShrink: 1 },
 });

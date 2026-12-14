@@ -1,16 +1,16 @@
 /**
  * Início do shell, nas duas variantes.
- * - Campo (T-0170, v1.0.6): a `TelaInicioCampo` do Core (painel, Metas do mês com o sino na linha, Produtividade e
+ * - Campo (T-0170, v1.0.6): a `TelaInicioCampo` do Core (painel claro com o sino, Metas do mês, Produtividade e
  *   Sincronizar). O shell passa o sino (`Sino`), as rotas (Performance e Perfil) e o aviso de módulo desativado. Saíram daqui
  *   Orçamentos, A faturar e o cartão de Recados: o recado fica só no sino (D2, R-20261113-054158; RD-0249).
  * - Gestão (T-0076/T-0124): boas-vindas com o sino → Meta do mês da equipe → cards do slot `inicio.cards` (Pedidos para
- *   aprovar do Gestor) → Equipe agora → Sincronizar com "Última sincronização hh:mm · N na fila" (RN-CORE-23) e o aviso único
+ *   aprovar do Gestor) → Equipe agora → Sincronizar com "Última às hh:mm · N na fila" (RN-CORE-23) e o aviso único
  *   de dado antigo (RD-0008). Sem o cartão de Recados (RD-0249): o sino é o único acesso.
  * Tudo sai do aparelho (offline-first). Puxar para baixo = Sincronizar (RN-CORE-23 item 5). Nenhum timer.
  */
-import { MolduraInicio, TelaInicioCampo, useInicio } from '@macuxi/core/app';
+import { MolduraInicio, saudacaoComNome, TelaInicioCampo, useInicio } from '@macuxi/core/app';
 import { useMotorSync, useVisaoShell } from '@macuxi/platform-sdk/react';
-import { Banner, colors, firstName, Loading } from '@macuxi/ui/mobile';
+import { Banner, colors, Loading } from '@macuxi/ui/mobile';
 import { router } from 'expo-router';
 import { View } from 'react-native';
 
@@ -53,7 +53,7 @@ function InicioCampo() {
   return (
     <TelaInicioCampo
       // o `novos` que a tela passa é o mesmo `sino.total` do Core; o sino lê a contagem única do layout (`ProvedorContagemSino`)
-      sino={() => <Sino testID="inicio-sino" sobreFaixa />}
+      sino={() => <Sino testID="inicio-sino" sobreFaixa={false} />}
       onAbrirPerformance={() => navegar('/m/performance')}
       onPerfil={abrirPerfil}
       avisos={<AvisoModuloDesativado />}
@@ -79,10 +79,10 @@ function InicioGestao() {
   return (
     <MolduraInicio
       nome={nome}
-      saudacao={nomeado(inicio.saudacao, firstName(nome))}
+      saudacao={saudacaoComNome(inicio.saudacao, nome)}
       data={dataDoCabecalho(new Date(), tz, equipe ? nomeEquipe : null)}
       detalhe={textoVisitasHoje(equipe ? visitasDaEquipe(inicio.equipe_agora) : inicio.rota, inicio.dia_util)}
-      sino={<Sino testID="inicio-sino" sobreFaixa />}
+      sino={<Sino testID="inicio-sino" sobreFaixa={false} />}
       onPerfil={abrirPerfil}
       avisoDados={avisoDosDados(inicio, tz)}
     >
@@ -103,9 +103,4 @@ function InicioGestao() {
       )}
     </MolduraInicio>
   );
-}
-
-/** "Boa tarde" + "Lucas" → "Boa tarde, Lucas"; sem o nome, só a saudação do Core. */
-function nomeado(parte: string, primeiroNome: string): string {
-  return parte && primeiroNome ? `${parte}, ${primeiroNome}` : parte || primeiroNome;
 }

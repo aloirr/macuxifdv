@@ -4,21 +4,42 @@
  * o carregando da biblioteca troca o "0.00%" pelo mesmo indicador (MC-0159).
  */
 import { colors } from '@macuxi/ui/mobile';
-import { ActivityIndicator, StyleSheet } from 'react-native';
+import { useMemo, useState } from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import Pdf from 'react-native-pdf';
 
 import { fonteDoPdf } from '@/lib/visor-pdf';
 
-export function PaginasDoPdf({ uri, aoFalhar }: { uri: string; aoFalhar: () => void }) {
-  return (
+type Props = { uri: string; aoFalhar: () => void };
+
+export function PaginasDoPdf(props: Props) {
+  return <Documento key={props.uri} {...props} />;
+}
+
+function Documento({ uri, aoFalhar }: Props) {
+  const [total, setTotal] = useState(0);
+  const [pagina, setPagina] = useState({ atual: 0, total: 0 });
+  // Os dois eventos podem chegar em qualquer ordem. O arquivo local por si só não confirma a página.
+  const confirmada = Number.isSafeInteger(total) && pagina.total === total && pagina.atual <= total;
+  const marcador = confirmada && (pagina.atual === 1 || pagina.atual === 2) ? `visor-pdf-pagina-${pagina.atual}` : undefined;
+
+  // Alterar as props do leitor a cada página pode redesenhar o PDF no Android e perder o zoom.
+  const leitor = useMemo(() => (
     <Pdf
       source={fonteDoPdf(uri)}
       trustAllCerts={false}
       renderActivityIndicator={() => <ActivityIndicator color={colors.surface} />}
       style={s.pdf}
-      onError={aoFalhar}
+      onLoadComplete={(paginas) => setTotal(paginas)}
+      onPageChanged={(atual, paginas) => setPagina({ atual, total: paginas })}
+      onError={() => {
+        setTotal(0);
+        setPagina({ atual: 0, total: 0 });
+        aoFalhar();
+      }}
     />
-  );
+  ), [uri, aoFalhar]);
+  return <View collapsable={false} style={s.pdf} testID={marcador}>{leitor}</View>;
 }
 
 const s = StyleSheet.create({

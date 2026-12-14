@@ -1,7 +1,7 @@
 /**
  * Visor de foto comum do shell (RD-0088; imagem aprovada da foto do PDV, docs/design/telas/T-0147-fotos-pdv.png, quadro 3):
  * fundo escuro, fechar (X) com título e subtítulo no topo, a foto inteira no meio, zoom por pinça (até 4x), arraste com a
- * foto aproximada e toque duplo (aproxima / volta). Sem biblioteca de gestos: `PanResponder` + `Animated` do React Native.
+ * foto aproximada e toque duplo (aproxima / volta). Em caso de erro, o retorno fica no rodapé.
  * Só desenha: a fonte e o estado vêm da rota (`app/foto.tsx`); regras puras em `@/lib/visor-foto`. O visor de PDF
  * (`app/pdf.tsx`) usa o mesmo topo e os mesmos estados, trocando a foto pelas páginas (`conteudo`).
  * T-0200 (simulação 03, docs/design/fotos-cliente-v1039/03-app-so-a-ultima.png): uma foto só, sem contador nem setas. Com
@@ -10,9 +10,10 @@
  * (sem título nem subtítulo) e deslizar um dedo na foto inteira troca a foto; sem setas. O leitor de tela passa a foto pelo
  * contador ("ajustável": Foto anterior / Próxima foto).
  */
-import { colors, fonte, Icon, radius, shadow, TOUCH } from '@macuxi/ui/mobile';
+import { BarraDeAcoes, colors, fonte, Icon, radius, shadow, TOUCH } from '@macuxi/ui/mobile';
+import { folgaDeToque } from '@macuxi/ui/mobile/puro';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Animated, BackHandler, Image, PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { ActivityIndicator, Animated, BackHandler, Image, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ROTULO_FECHAR_FOTO } from '@/lib/foto-pdv';
@@ -37,6 +38,8 @@ import {
   type Ponto,
   type Toque,
 } from '@/lib/visor-foto';
+
+const TAMANHO_FECHAR = 22;
 
 export interface PropsVisorDeFoto {
   titulo?: string;
@@ -65,19 +68,24 @@ export function VisorDeFoto({ titulo, subtitulo, estado, aoFechar, aoFalharImage
     : undefined;
   const [menuAberto, setMenuAberto] = useState(false);
   const [alturaTopo, setAlturaTopo] = useState(0);
+  const comErro = estado.tipo === 'erro';
   return (
-    <View style={[s.tela, { paddingBottom: insets.bottom }]} testID="visor-foto">
-      <View style={s.topo} onLayout={(e: LayoutChangeEvent) => setAlturaTopo(e.nativeEvent.layout.height)} testID="visor-foto-topo">
-        <Pressable onPress={aoFechar} hitSlop={12} style={({ pressed }) => (pressed ? s.fecharPressionado : null)} accessibilityRole="button" accessibilityLabel={ROTULO_FECHAR_FOTO} testID="visor-foto-fechar">
-          <Icon name="close" size={22} color={colors.surface} />
-        </Pressable>
-        <View style={s.titulos}>
-          {titulo && !galeria ? <Text style={s.titulo} numberOfLines={1}>{titulo}</Text> : null}
-          {subtitulo && !galeria ? <Text style={s.subtitulo} numberOfLines={1}>{subtitulo}</Text> : null}
+    <View style={[s.tela, !comErro && { paddingBottom: insets.bottom }]} testID="visor-foto">
+      {!comErro || titulo || subtitulo || galeria || aoTrocar ? (
+        <View style={s.topo} onLayout={(e: LayoutChangeEvent) => setAlturaTopo(e.nativeEvent.layout.height)} testID="visor-foto-topo">
+          {!comErro ? (
+            <Pressable onPress={aoFechar} hitSlop={folgaDeToque(TAMANHO_FECHAR)} style={({ pressed }) => (pressed ? s.fecharPressionado : null)} accessibilityRole="button" accessibilityLabel={ROTULO_FECHAR_FOTO} testID="visor-foto-fechar">
+              <Icon name="close" size={TAMANHO_FECHAR} color={colors.surface} />
+            </Pressable>
+          ) : null}
+          <View style={s.titulos}>
+            {titulo && !galeria ? <Text style={s.titulo} numberOfLines={1}>{titulo}</Text> : null}
+            {subtitulo && !galeria ? <Text style={s.subtitulo} numberOfLines={1}>{subtitulo}</Text> : null}
+          </View>
+          {galeria ? <Contador {...galeria} /> : null}
+          {aoTrocar ? <BotaoMaisOpcoes aberto={menuAberto} aoAlternar={() => setMenuAberto((a) => !a)} /> : null}
         </View>
-        {galeria ? <Contador {...galeria} /> : null}
-        {aoTrocar ? <BotaoMaisOpcoes aberto={menuAberto} aoAlternar={() => setMenuAberto((a) => !a)} /> : null}
-      </View>
+      ) : null}
       {aviso ? <Text style={s.aviso} testID="visor-foto-aviso" accessibilityLiveRegion="polite">{aviso}</Text> : null}
       <View style={s.corpo}>
         {estado.tipo === 'carregando' ? (
@@ -90,10 +98,15 @@ export function VisorDeFoto({ titulo, subtitulo, estado, aoFechar, aoFalharImage
           <FotoComZoom key={estado.uri} uri={estado.uri} rotulo={ROTULO_IMAGEM_FOTO} aoFalhar={aoFalharImagem} aoDeslizar={aoDeslizar} />
         ) : (
           <AreaDeslizavel aoDeslizar={aoDeslizar}>
-            <Text style={s.erro} testID="visor-foto-erro" accessibilityLiveRegion="polite">{estado.mensagem}</Text>
+            <ScrollView style={s.rolagemErro} contentContainerStyle={s.mensagem}>
+              <Text style={s.erro} testID="visor-foto-erro" accessibilityLiveRegion="polite">{estado.mensagem}</Text>
+            </ScrollView>
           </AreaDeslizavel>
         )}
       </View>
+      {comErro ? (
+        <BarraDeAcoes acoes={[{ id: 'voltar', rotulo: 'Voltar', papel: 'secundaria', aoAcionar: aoFechar, testID: 'visor-foto-fechar' }]} />
+      ) : null}
       {aoTrocar && menuAberto ? <MenuDoVisor topo={topoDoMenu(alturaTopo)} aoFechar={() => setMenuAberto(false)} aoTrocar={aoTrocar} /> : null}
     </View>
   );
@@ -127,10 +140,11 @@ function AreaDeslizavel({ aoDeslizar, children }: { aoDeslizar?: ((d: Ponto, lar
   const respondedor = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onPanResponderGrant: (e) => {
+        onStartShouldSetPanResponderCapture: (e) => {
           z.inicio = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+          return false;
         },
+        onMoveShouldSetPanResponderCapture: (_, { dx, dy }) => Math.abs(dx) > Math.max(ARRASTE_MIN_PX, Math.abs(dy)),
         onPanResponderRelease: (e) => aoDeslizar?.({ x: e.nativeEvent.pageX - z.inicio.x, y: e.nativeEvent.pageY - z.inicio.y }, z.largura),
       }),
     [aoDeslizar, z],
@@ -198,6 +212,7 @@ function pontos(e: GestureResponderEvent): Ponto[] {
  * (galeria), um dedo na foto inteira arrasta a foto na horizontal e, ao soltar, passa o deslize para a troca de foto.
  */
 function FotoComZoom({ uri, rotulo, aoFalhar, aoDeslizar }: { uri: string; rotulo: string; aoFalhar?: (() => void) | undefined; aoDeslizar?: ((d: Ponto, largura: number) => void) | undefined }) {
+  const [carregada, setCarregada] = useState(false);
   const escala = useRef(new Animated.Value(1)).current;
   const tx = useRef(new Animated.Value(0)).current;
   const ty = useRef(new Animated.Value(0)).current;
@@ -282,8 +297,20 @@ function FotoComZoom({ uri, rotulo, aoFalhar, aoDeslizar }: { uri: string; rotul
 
   return (
     <View style={s.area} onLayout={medir} {...respondedor.panHandlers} testID="visor-foto-area">
-      <Animated.View style={[s.area, { transform: [{ translateX: tx }, { translateY: ty }, { scale: escala }] }]}>
-        <Image source={{ uri }} style={s.imagem} resizeMode="contain" accessibilityLabel={rotulo} onError={aoFalhar} testID="visor-foto-imagem" />
+      <Animated.View
+        collapsable={false}
+        testID={carregada ? 'visor-foto-carregada' : undefined}
+        style={[s.area, { transform: [{ translateX: tx }, { translateY: ty }, { scale: escala }] }]}>
+        <Image
+          source={{ uri }}
+          style={s.imagem}
+          resizeMode="contain"
+          accessibilityLabel={rotulo}
+          onLoadStart={() => setCarregada(false)}
+          onLoad={() => setCarregada(true)}
+          onError={() => { setCarregada(false); aoFalhar?.(); }}
+          testID="visor-foto-imagem"
+        />
       </Animated.View>
     </View>
   );
@@ -311,5 +338,7 @@ const s = StyleSheet.create({
   corpo: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, overflow: 'hidden' },
   area: { width: '100%', height: '100%' },
   imagem: { width: '100%', height: '100%' },
-  erro: { ...fonte.body, fontSize: 14, color: colors.darkMuted, textAlign: 'center', paddingHorizontal: 20 },
+  rolagemErro: { width: '100%' },
+  mensagem: { flexGrow: 1, justifyContent: 'center', padding: 20 },
+  erro: { ...fonte.semibold, fontSize: 16, color: colors.surface, textAlign: 'center' },
 });

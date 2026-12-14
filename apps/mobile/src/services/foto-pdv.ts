@@ -33,21 +33,21 @@ const TEMPO_LIMITE_VISOR_MS = 30_000;
 export type ArquivoBaixado = { tipo: 'ok'; bytes: Uint8Array } | { tipo: 'erro'; mensagem: string };
 
 /** `GET /v1/arquivos/<id>` em memória: sem sinal, "Sem internet"; sem sessão, vazio ou erro, indisponível. Nunca lança. */
-export async function baixarArquivoDoVisor(arquivoId: string): Promise<ArquivoBaixado> {
+export async function baixarArquivoDoVisor(arquivoId: string, indisponivel = TEXTO_FOTO_INDISPONIVEL): Promise<ArquivoBaixado> {
   const f = fonte;
-  const decisao = fonteDaFoto(null, f?.online() ?? false, f !== null && Platform.OS !== 'web');
-  if (decisao.tipo === 'erro' || !f)
-    return { tipo: 'erro', mensagem: decisao.tipo === 'erro' ? decisao.mensagem : TEXTO_FOTO_INDISPONIVEL };
+  if (!f) return { tipo: 'erro', mensagem: indisponivel };
+  const decisao = fonteDaFoto(null, f.online(), Platform.OS !== 'web', indisponivel);
+  if (decisao.tipo === 'erro') return decisao;
   try {
-    const bytes = await f.api().bytes(`/v1/arquivos/${encodeURIComponent(arquivoId)}`, {
+    const bytes = await f.api().bytes(`/arquivos/${encodeURIComponent(arquivoId)}`, {
       maxBytes: MAX_BYTES_VISOR,
       timeoutMs: TEMPO_LIMITE_VISOR_MS,
     });
-    return bytes ? { tipo: 'ok', bytes } : { tipo: 'erro', mensagem: TEXTO_FOTO_INDISPONIVEL };
+    return bytes ? { tipo: 'ok', bytes } : { tipo: 'erro', mensagem: indisponivel };
   } catch (e) {
     return {
       tipo: 'erro',
-      mensagem: e instanceof NetworkError ? TEXTO_SEM_SINAL_FOTO : TEXTO_FOTO_INDISPONIVEL,
+      mensagem: e instanceof NetworkError ? TEXTO_SEM_SINAL_FOTO : indisponivel,
     };
   }
 }

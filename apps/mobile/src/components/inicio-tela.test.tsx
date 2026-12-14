@@ -40,7 +40,6 @@ vi.mock('@macuxi/ui/mobile', () => ({
   colors: new Proxy({}, { get: () => '#000' }),
   fonte: new Proxy({}, { get: () => ({}) }),
   type: new Proxy({}, { get: () => ({}) }),
-  firstName: (n: string) => n.split(' ')[0],
   initials: (n: string) => n.slice(0, 2),
   Banner: host('p'),
   Card: host('section'),
@@ -58,7 +57,7 @@ vi.mock('@macuxi/ui/mobile', () => ({
       'Sincronizar',
       avisoDados?.trim()
         ? createElement('span', { 'data-testid': `${testID}-situacao` }, createElement('span', { 'data-testid': `${testID}-aviso-dados` }, avisoDados), ' · 0 na fila')
-        : createElement('span', { 'data-testid': `${testID}-situacao` }, 'Última sincronização 16:25 · 0 na fila'),
+        : createElement('span', { 'data-testid': `${testID}-situacao` }, 'Última às\u00a016:25 · 0 na fila'),
     ),
   useAtualizacaoAutomatica: () => ({ puxando: false, puxar: () => undefined }),
 }));
@@ -72,6 +71,7 @@ const sim = vi.hoisted(() => ({
 }));
 vi.mock('@macuxi/core/app', () => ({
   useInicio: () => sim.inicio,
+  saudacaoComNome: vi.fn((parte: string, nome: string) => `${parte}, ${nome.split(' ')[0]}.`),
   MolduraInicio: ({ nome, saudacao, data, detalhe, onPerfil, avisoDados, sino, children }: {
     nome: string; saudacao: string; data: string; detalhe?: string | null; onPerfil: () => void;
     avisoDados?: string | null; sino: ReactNode; children: (esc: { fonte: Record<string, number> }) => ReactNode;
@@ -83,7 +83,7 @@ vi.mock('@macuxi/core/app', () => ({
   useInicioCampo: () => ({ sino: { recados: 0, tarefas: sim.novos, total: sim.novos } }),
   // a tela do Core simulada: só o que o shell passa (o sino, os avisos e as rotas)
   TelaInicioCampo: ({ sino, avisos }: { sino: (n: number) => ReactNode; avisos?: ReactNode }) =>
-    createElement('main', { 'data-testid': 'inicio' }, createElement('section', { 'data-testid': 'inicio-campo.metas' }, sino(sim.novos)), avisos),
+    createElement('main', { 'data-testid': 'inicio' }, createElement('header', null, sino(sim.novos)), avisos, createElement('section', { 'data-testid': 'inicio-campo.metas' })),
 }));
 vi.mock('@/lib/variante', () => ({ varianteAtual: () => sim.variante }));
 vi.mock('@/components/sino', () => ({ Sino: ({ testID = 'sino', sobreFaixa }: { testID?: string; sobreFaixa?: boolean }) => createElement('button', { 'data-testid': testID, 'data-faixa': sobreFaixa }) }));
@@ -98,6 +98,7 @@ vi.mock('@/state/plataforma', () => ({
 }));
 
 const { BotaoSincronizar } = await import('@macuxi/ui/mobile');
+const { saudacaoComNome } = await import('@macuxi/core/app');
 const { default: Inicio } = await import('../app/(tabs)/index');
 
 // ---------- módulos e cards ----------
@@ -174,6 +175,16 @@ beforeEach(() => {
   sim.inicio = visaoInicio('proprio');
 });
 
+it.each([
+  ['campo', 'vendedor'], ['campo', 'promotor'], ['gestao', 'supervisor'], ['gestao', 'gerente'],
+] as const)('Início de %s — %s tem um único sino sobre a área clara', (app, perfil) => {
+  sim.variante = app;
+  montar(app, perfil, ['core']);
+  const html = render();
+  expect(conta(html, /data-testid="inicio-sino"/g)).toBe(1);
+  expect(html).toContain('data-testid="inicio-sino" data-faixa="false"');
+});
+
 /** v1.0.6 (T-0170): o Campo usa a tela do Core; o shell só passa o sino, os avisos e as rotas. */
 describe('Início do Campo (T-0170)', () => {
   beforeEach(() => {
@@ -185,8 +196,7 @@ describe('Início do Campo (T-0170)', () => {
     sim.novos = 3;
     const html = render();
     expect(conta(html, /data-testid="inicio-sino"/g)).toBe(1);
-    expect(html).toContain('data-testid="inicio-sino" data-faixa="true"');
-    expect(pos(html, 'inicio-sino')).toBeGreaterThan(pos(html, 'inicio-campo.metas'));
+    expect(pos(html, 'inicio-sino')).toBeLessThan(pos(html, 'inicio-campo.metas'));
     expect(html).not.toContain('inicio.recados');
     expect(html).not.toContain('inicio.card-orcamentos');
     expect(html).not.toContain('inicio.card-a-faturar');
@@ -253,12 +263,11 @@ describe('Início da Gestão (supervisor)', () => {
     expect(html).not.toContain('inicio.card-orcamentos'); // Orçamentos e A faturar são do Campo
   });
 
-  it('usa a moldura do Campo, sino sobre a faixa, Perfil, aviso de desativação e um único sincronizar', () => {
+  it('usa a moldura do Campo, sino fora da faixa, Perfil, aviso de desativação e um único sincronizar', () => {
     montar('gestao', 'gerente', ['core', 'gestor']);
     sim.limpeza = [{ modulo: 'vendedor' }];
     const html = render();
     expect(html).toContain('data-testid="moldura-inicio"');
-    expect(html).toContain('data-testid="inicio-sino" data-faixa="true"');
     expect(html).toContain('data-testid="abrir-perfil" aria-label="Lucas Prado"');
     expect(html).toContain('aviso-modulo-desativado');
     expect(conta(html, /data-testid="inicio-sincronizar"/g)).toBe(1);
@@ -341,7 +350,7 @@ describe('domingo 08/11 do teste de campo (RD-0001 a RD-0010)', () => {
     expect(pos(html, 'inicio-sincronizar-aviso-dados')).toBeGreaterThan(pos(html, 'inicio-sincronizar'));
     expect(html).not.toContain('inicio.aviso-dados'); // a linha provisória saiu
     expect(html).not.toContain('inicio.meta.aviso');
-    expect(html).not.toContain('Última sincronização');
+    expect(html).not.toMatch(/Última sincronização|Última às/);
     expect(conta(html, /Dados de/g)).toBe(1);
     expect(conta(html, /Sincronize/g)).toBe(0);
   });
@@ -351,7 +360,8 @@ describe('domingo 08/11 do teste de campo (RD-0001 a RD-0010)', () => {
     sim.inicio = { ...domingo('proprio'), metas: [{ ...POSITIVACAO, indicador: 'visitas', meta_mes: 90, realizado_ate_ontem: 0 }] } satisfies VisaoInicio;
     const html = render();
     expect(html).not.toContain('inicio-sincronizar-aviso-dados');
-    expect(html).toContain('Última sincronização');
+    expect(html).toContain('Última às\u00a016:25 · 0 na fila');
+    expect(html).not.toContain('Última sincronização');
   });
 
   it('Gestão: "Meta do mês da equipe", sem "Meta de hoje da equipe"', () => {
@@ -388,7 +398,8 @@ describe('estado zero e campos prontos do Core (RD-0010, RD-0012)', () => {
     montar('campo', 'vendedor', ['core', 'vendedor']);
     sim.inicio = { ...visaoInicio('proprio'), saudacao: 'Bom dia', recados_hoje: { novos: 0, total: 0, itens: [] }, base: { dia: null, calculado_em: null, defasado: false } } satisfies VisaoInicio;
     const html = render();
-    expect(html).toContain('data-testid="inicio.saudacao">Bom dia, Lucas<');
+    expect(saudacaoComNome).toHaveBeenCalledWith('Bom dia', 'Lucas Prado');
+    expect(html).toContain('data-testid="inicio.saudacao">Bom dia, Lucas.<');
     expect(html).not.toContain('Sincronize para ver as vendas'); // sem `base.dia === null` local
   });
 });

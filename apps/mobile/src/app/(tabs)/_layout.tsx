@@ -59,7 +59,7 @@ export default function TabsLayout() {
   );
   return (
     <ProvedorContagemSino>
-      {ProvedorSinoCabecalho ? <ProvedorSinoCabecalho value={resolvendo ? null : <Sino sobreFaixa />}>{abas}</ProvedorSinoCabecalho> : abas}
+      {ProvedorSinoCabecalho ? <ProvedorSinoCabecalho value={resolvendo ? null : <Sino sobreFaixa={false} />}>{abas}</ProvedorSinoCabecalho> : abas}
     </ProvedorContagemSino>
   );
 }

@@ -56,6 +56,7 @@ function TextoHost({
 
 vi.mock('react-native', () => ({
   View: host('div'),
+  ScrollView: host('article'),
   Text: TextoHost,
   Animated: {
     View: host('div'),
@@ -92,7 +93,12 @@ vi.mock('@macuxi/ui/mobile', async () => {
       firstName: (n: string) => n.split(' ')[0],
       Icon: () => createElement('i'),
       useReduzirMovimento: () => true,
-      Botao: ({ rotulo, testID }: { rotulo: string; testID?: string }) => createElement('button', { 'data-testid': testID }, rotulo),
+      Card: host('section'),
+      space: { sm: 8 },
+      Botao: ({ rotulo, testID, sobreEscuro }: { rotulo: string; testID?: string; sobreEscuro?: boolean }) =>
+        createElement('button', { 'data-testid': testID, 'data-escuro': Boolean(sobreEscuro) }, rotulo),
+      LinkTexto: ({ rotulo, testID, sobreEscuro }: { rotulo: string; testID?: string; sobreEscuro?: boolean }) =>
+        createElement('a', { 'data-testid': testID, 'data-escuro': Boolean(sobreEscuro) }, rotulo),
       // RD-0635: a barra do kit (mesmo contrato: `${testID}-etapa` com o rótulo ao leitor e `${testID}-pct`)
       BarraProgresso: ({ rotulo, pct, testID = 'entrada' }: { rotulo: string; pct: number | null; testID?: string }) =>
         createElement(
@@ -441,7 +447,11 @@ describe('Antes do login, aviso e "Você sabia?" não aparecem (T-0181, estados 
     expect(carga).toContain('entrada-pct');
     sim.estado = { ...ESTADO_INICIAL, erro: 'Sem sinal' };
     const erro = montar();
-    expect(erro).toContain('tentar-de-novo');
+    expect(carga).not.toContain('carga-acoes');
+    expect(carga).not.toContain('entrada-erro-rolagem');
+    expect(erro).toMatch(/<article data-testid="entrada-erro-rolagem">.*entrada-saudacao.*entrada-erro.*carga-acoes.*<\/article>/);
+    expect(erro).toMatch(/<section data-testid="carga-acoes">.*tentar-de-novo.*trocar-usuario.*<\/section>/);
+    expect(erro.match(/data-escuro="false"/g)).toHaveLength(2);
     for (const html of [abertura, carga, erro]) {
       expect(html).toContain('data-negativo="true"');
       expect(html).toContain('data-status="light"');
