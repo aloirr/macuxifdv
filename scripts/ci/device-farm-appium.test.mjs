@@ -36,13 +36,14 @@ function simular(variante, { alerta = false, autenticar = false, falha = '', pac
     abrir: async (_, __, auto) => sessoes.push(auto), fechar: async () => sessoes.push('fim'),
     procurar: async id => {
       if (id === 'servidor-exposto') return false;
+      if (id === 'esqueci-email-focado') return cliques.includes('esqueci.email');
       if (id.startsWith('texto:')) return alerta;
       if (id === 'aviso-localizacao-agora-nao') return variante === 'campo';
       return id !== 'tab-catalogo-catalogo';
     },
     pacote: async () => pacote ?? config.pacote, foto: async () => Buffer.from('png'),
     esperar: async id => { if (id === falha) throw new Error('detalhe sensível'); },
-    tocar: async id => cliques.push(id), ocultarTeclado: async () => {}, voltar: async () => {},
+    tocar: async id => cliques.push(id), ocultarTeclado: async () => {}, tecladoVisivel: async () => false, voltar: async () => {},
     preencher: async id => cliques.push(id),
   };
   const executar = () => dirigir(d, config, nome => capturas.push(nome), relatorio);
@@ -114,7 +115,10 @@ for (const variante of ['campo', 'gestao']) {
     const s = simular(variante, { autenticar: true });
     await s.executar();
     assert.equal(s.relatorio.resultado, 'consultas-verificadas');
-    assert.ok(s.cliques.includes((variante === 'campo' ? 'mais-' : 'perfil-') + 'catalogo-catalogo'));
+    assert.ok(s.cliques.includes('tab-mais'));
+    assert.ok(s.cliques.includes('mais-catalogo-catalogo'));
+    assert.ok(!s.cliques.some(id => id === 'abrir-perfil' || id.startsWith('perfil-')));
+    assert.ok(s.relatorio.etapas.some(e => e.nome === 'retorno-mais-catalogo-catalogo' && e.rota === '/mais'));
     for (const id of ['core-clientes', 'vendedor-pedidos', 'catalogo-catalogo', 'clientes-filtros'])
       assert.ok(s.relatorio.etapas.some(e => e.nome === id));
     assert.doesNotMatch(JSON.stringify(s.relatorio), /example.invalid|somente-ficticia/);
@@ -244,4 +248,118 @@ test('build isolado fixa e confere o loopback no bundle e dispensa a flag de edi
   assert.ok(preparo.includes('export EXPO_PUBLIC_API_URL=https://127.0.0.1:18443/v1'));
   assert.ok(preparo.includes('unset EXPO_PUBLIC_PERMITIR_ALTERAR_SERVIDOR'));
   assert.ok(preparo.includes('unzip -p "$apk" assets/index.android.bundle | grep -aF "$EXPO_PUBLIC_API_URL"'));
+});
+
+test('o encerramento falho invalida até a saída antecipada sem autenticação', async () => {
+  const s = simular('campo');
+  s.config.observarPermissoes = false;
+  s.d.fechar = async () => { throw Error('detalhe sensível'); };
+  await assert.rejects(s.executar(), /^Error: Appium não encerrou a sessão\.$/);
+  assert.equal(s.relatorio.resultado, 'falhou');
+  assert.equal(s.relatorio.falhaEncerramento, true);
+  assert.doesNotMatch(JSON.stringify(s.relatorio), /detalhe sensível/);
+});
+
+test('falhas simultâneas preservam etapa e encerramento sem expor detalhes', async () => {
+  const s = simular('gestao', { autenticar: true, falha: 'tab-inicio' });
+  s.config.observarPermissoes = false;
+  s.d.fechar = async () => { throw Error('detalhe sensível'); };
+  await assert.rejects(s.executar(), erro => {
+    assert.ok(erro instanceof AggregateError);
+    assert.deepEqual(erro.errors.map(e => e.message),
+      ['Roteiro interrompido em autenticacao', 'Appium não encerrou a sessão.']);
+    return true;
+  });
+  assert.equal(s.relatorio.resultado, 'falhou');
+  assert.equal(s.relatorio.etapa, 'autenticacao');
+  assert.equal(s.relatorio.falhaEncerramento, true);
+  assert.doesNotMatch(JSON.stringify(s.relatorio), /detalhe sensível/);
+});
+
+for (const variante of ['campo', 'gestao']) {
+  test('recuperação com foco automático evita menu nativo em ' + variante, async () => {
+    const s = simular(variante);
+    let teclado = true;
+    let estabilizando = true;
+    const procurar = s.d.procurar;
+    s.d.procurar = async id => id === 'esqueci-email-focado' || procurar(id);
+    s.d.ocultarTeclado = async () => { teclado = false; };
+    const tocar = s.d.tocar;
+    s.d.tocar = async id => {
+      if (id === 'esqueci.email') throw Error('Menu nativo sobre o e-mail.');
+      if (id === 'esqueci.voltar-login') assert.equal(estabilizando, false);
+      await tocar(id);
+    };
+    s.d.tecladoVisivel = async () => {
+      if (teclado) return true;
+      if (estabilizando) { estabilizando = false; return true; }
+      return false;
+    };
+    await s.executar();
+    assert.ok(s.cliques.includes('esqueci.voltar-login'));
+    assert.ok(s.relatorio.etapas.some(e => e.nome === 'recuperacao-foco'));
+    assert.ok(s.relatorio.etapas.some(e => e.nome === 'retorno-login'));
+  });
+}
+
+test('falha de teclado em recuperação interrompe antes do login e registra só a etapa', async () => {
+  const s = simular('gestao');
+  s.d.tecladoVisivel = async () => true;
+  s.d.ocultarTeclado = async () => { throw Error('detalhe privado'); };
+  await assert.rejects(s.executar(), /interrompido em recuperacao-recolher-teclado/);
+  assert.equal(s.relatorio.resultado, 'falhou');
+  assert.equal(s.cliques.includes('esqueci.voltar-login'), false);
+  assert.equal(JSON.stringify(s.relatorio).includes('detalhe privado'), false);
+});
+
+test('cliente Appium usa a consulta de teclado real antes e depois de recolher', async () => {
+  const pedidos = [];
+  let aberto = true;
+  const d = appium(async (url, o) => {
+    assert.equal(url, 'http://127.0.0.1:4723/session/execute/sync');
+    const { script, args } = JSON.parse(o.body);
+    assert.deepEqual(args, []);
+    pedidos.push(script);
+    if (script === 'mobile: hideKeyboard') aberto = false;
+    return { ok: true, json: async () => ({ value: aberto }) };
+  });
+  assert.equal(await d.tecladoVisivel(), true);
+  await d.ocultarTeclado();
+  assert.equal(await d.tecladoVisivel(), false);
+  assert.deepEqual(pedidos, ['mobile: isKeyboardShown', 'mobile: isKeyboardShown', 'mobile: hideKeyboard', 'mobile: isKeyboardShown']);
+});
+
+test('o seletor de foco só consulta identificador e foco do e-mail de recuperação', async () => {
+  const d = appium(async (url, o) => {
+    assert.ok(url.endsWith('/elements'));
+    const body = JSON.parse(o.body);
+    assert.deepEqual(body, { using: 'xpath', value: '//*[@resource-id="esqueci.email" and @focused="true"]' });
+    return { ok: true, json: async () => ({ value: [{ 'element-6066-11e4-a52e-4f735466cecf': 'entrada' }] }) };
+  });
+  assert.equal(await d.procurar('esqueci-email-focado'), 'entrada');
+});
+
+test('não registra teclado de nenhum módulo se ele faltar ou sumir durante a captura', async () => {
+  const { capturarTeclado } = await import('./device-farm/gestos.mjs');
+  for (const estados of [[false], [true, false], [true, true]]) {
+    const sequencia = estados.slice();
+    let fotos = 0;
+    const d = { tecladoVisivel: async () => sequencia.shift(), foto: async () => ++fotos };
+    if (estados.at(-1)) assert.equal(await capturarTeclado(d), 1);
+    else await assert.rejects(capturarTeclado(d), /Teclado ausente/);
+    assert.equal(fotos, estados[0] ? 1 : 0);
+  }
+});
+
+test('na recuperação, foco não comprova teclado e perder o foco invalida a foto', async () => {
+  const s = simular('campo');
+  const leituras = [true, false];
+  s.d.tecladoVisivel = async () => leituras.shift() ?? false;
+  await s.executar();
+  assert.equal(s.relatorio.tecladoRecuperacao, false);
+  const g = simular('gestao');
+  const procurar = g.d.procurar;
+  g.d.procurar = id => id === 'esqueci-email-focado' ? false : procurar(id);
+  await assert.rejects(g.executar(), /interrompido em recuperacao-foco/);
+  assert.ok(!g.relatorio.etapas.some(e => e.nome === 'recuperacao-foco'));
 });

@@ -65,7 +65,7 @@ O roteiro reprova o login ou o Perfil se encontrar o controle de servidor ou o e
 
 A execução padrão na AWS termina na entrada. O relatório distingue essa cobertura de consultas autenticadas. Para ensaiar a parte autenticada em um host de testes isolado, use apenas APK Homolog, aparelho descartável e conta fictícia pré-provisionada com domínio `@example.invalid`. O processo Node aceita `FDV_E2E_EMAIL` e `FDV_E2E_SENHA` juntos no ambiente do host de teste. O workflow não transporta essas variáveis. Nunca as coloque em parâmetros do GitHub, ZIP ou YAML. Não use dados de clientes, pois o serviço grava a tela. O perfil precisa ter acesso às rotas, clientes, pedidos e catálogo. No Gestão, também a equipe, aprovações e alertas. A navegação é de consulta e não grava pedidos ou aprovações.
 
-Solicite `evidencias` com o roteiro padrão, inclusive se o teste Appium falhar. Além das mídias disponíveis, cada ZIP de artefatos personalizados fica fechado no pacote cifrado. O diretório `fdv` contém as telas e `etapas.json` com os tempos entre etapas, a situação da API vista pelo host e a última etapa tentada. Os tempos incluem automação e não representam a latência da API. A revisão `-appium-v4` distingue este roteiro da rodada anterior. Atualize a revisão quando mudar o roteiro.
+Solicite `evidencias` com o roteiro padrão, inclusive se o teste Appium falhar. Além das mídias disponíveis, cada ZIP de artefatos personalizados fica fechado no pacote cifrado. O diretório `fdv` contém as telas e `etapas.json` com os tempos entre etapas, a situação da API vista pelo host e a última etapa tentada. Os tempos incluem automação e não representam a latência da API. A revisão `-appium-v5` distingue este roteiro da rodada anterior. Atualize a revisão quando mudar o roteiro.
 
 ### Appium com API e PostgreSQL descartáveis
 
@@ -78,6 +78,8 @@ gh workflow run device-farm.yml --ref main -f operacao=testar-ambos -f aparelhos
 
 O runner gera um certificado TLS válido por um dia para `127.0.0.1` e uma chave de assinatura descartável. Antes de pedir a sessão AWS, valida a API real, o PostgreSQL 16, o login e a sincronização de clientes fictícios. Compila em modo release com o perfil de homologação, sem configuração de push ou chaves oficiais. Somente o certificado público entra no APK. O fluxo confere o endereço no bundle e vincula a validação ao SHA-256 do APK. O identificador da rodada inclui o commit, a variante, a versão e a quantidade de aparelhos. Repetir o comando pode recompilar o APK, mas reutiliza o agendamento da mesma rodada.
 
+Durante a compilação isolada, se faltar o plugin Foojay 1.0.0 ou a biblioteca Kotlin 2.2.21, o runner tenta atualizar as dependências uma única vez, após dez segundos. Falhas de compilação e interrupções encerram o preparo. Essa tentativa ocorre antes da sessão AWS e jamais repete o agendamento.
+
 Cada host do Device Farm recebe no pacote privado de teste a API, o binário portátil, as migrações, o certificado e sua chave TLS temporária. O host inicia um banco exclusivo e serve a API somente em loopback. O PostgreSQL portátil usa PGLZ no lugar de LZ4 na cópia de teste de `integracao.lote_staging`. As migrações originais permanecem intactas. A ponte `adb reverse` liga a porta 18443 do aparelho à API desse host. O Appium entra como vendedor no Campo e gerente no Gestão com senha aleatória gerada no host. A sessão, a ponte e o banco são encerrados ao final. Sem publicação de APK, conexão com o banco oficial ou validação de notificações push.
 
 ### Auditoria visual por lotes
@@ -86,7 +88,15 @@ O campo opcional `lote` só funciona com `appium-isolado`. Sem lote continua val
 
 O número do lote faz parte do identificador da rodada. A execução continua manual, limitada a cinco minutos por aparelho e condicionada à franquia. A conta pode ter outros consumidores. Interrompa se houver incerteza sobre o saldo, a origem ou um disparo anterior. Não repita agendamentos para recuperar evidências.
 
+O inventário inclui 36 rotas no Campo e 35 no Gestão. Os dois aplicativos abrem módulos pela barra ou pela lista de **Mais**. O piloto do Gestão verifica a ida ao Perfil e o retorno ao menu. Para conferir o histórico de navegação, o roteiro abre uma trilha de teste, troca para Início, volta à trilha por Mais e usa o botão Voltar do Android até passar por Treinar, Mais e Início. O suporte exige sete toques na versão para abrir e mais sete para fechar nas duas variantes.
+
+A redistribuição dos casos por duração mantém 21 lotes de Campo e 22 de Gestão. Gere a lista do plano no commit em teste antes de escolher um lote. Os números podem mudar entre revisões.
+
 Antes da AWS, o runner testa as duas contas da variante, licenças e sincronização com PostgreSQL e TLS locais. Cada aparelho recebe um banco fictício próprio. A versão 2.0.0 é um aviso simulado, sem APK para baixar. O visor de PDF recebe um documento sintético de duas páginas pela rota direta autenticada. A ficha de NF não fornece o documento nesta revisão. Registre a limitação separadamente. As interações podem gravar visitas, respostas, tentativas e pedidos somente na base descartável. Não confirme decisões comerciais. Interromper o HTTPS local simula uma falha de conexão, não o modo avião do Android.
+
+O caso `venda-assistente` registra o botão **Gerar orçamento com IA**, o assistente, o teclado e o retorno a Pedidos. A disponibilidade do provedor é fictícia e fica marcada como `iaSimulada` em `etapas.json`. A licença e a permissão `pedido.criar` continuam obrigatórias. Os adaptadores recusam chamadas externas. A captura demonstra a interface e não valida geração, voz ou uso de cota.
+
+O ensaio local valida as aplicações de três produtos para o filtro de veículo, a ausência de saldo de ALFA-002 e as filiais da conta em ALFA-001. Vendedor e supervisor devem ver duas linhas em Estoque por filial. Promotor e gerente devem ver o saldo de uma filial sem o botão de detalhamento. Em Aprovações, a projeção do pedido de teste deixa uma pendência para o gerente e a fila do supervisor vazia. O Appium documenta os controles e a validação do motivo vazio, sem enviar uma decisão.
 
 Nos casos `inicio-sem-sinal-campo` e `inicio-sem-sinal-gestao`, o Appium toca em **Verificar atualização** no Perfil com o HTTPS local interrompido e depois restaurado. Confira as três capturas (antes, aviso de falta de rede e versão disponível) e os contadores `consultasVersao` em `etapas.json`. Cada toque exige uma nova consulta interrompida ou respondida com HTTP 200, conforme a etapa. O teste não altera a conectividade do aparelho nem inicia instalação. Ao fim de cada caso, inclusive em caso de falha, o executor restaura o serviço local.
 

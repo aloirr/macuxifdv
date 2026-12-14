@@ -8,9 +8,9 @@ const todos = [...campo, ...gestao];
 const perfil = [['toque', 'abrir-perfil'], ['aguarde', 'perfil-rotulo']];
 const troca = [...perfil, ['toque', 'perfil.trocar-senha'], ['aguarde', 'trocar-senha.folha']];
 
-// O ProvedorSinoCabecalho fornece o sino no Campo. A Gestão tem seu próprio sino.
 // O filtro por tipo evita confundir um recado com a caixa que marca a tarefa feita.
-function central(variante, perfis, sino) {
+function central(variante, perfis) {
+  const sino = 'sino-inicio';
   const lista = [
     ['toque', sino],
     ['aguarde', 'balao-recados'],
@@ -75,7 +75,7 @@ export const casos = [
     ],
   },
   {
-    id: 'inicio-mais', perfis: campo,
+    id: 'inicio-mais', perfis: todos,
     passos: [
       ['toque', 'tab-mais'],
       ['foto', 'lista', 'tela-mais', '/mais'],
@@ -83,9 +83,26 @@ export const casos = [
       ['foto', 'conta', 'mais-perfil'],
       ['se', 'mais-licenciado', [['foto', 'licenca', 'mais-licenciado']]],
       ['toque', 'mais-perfil'],
-      ['aguarde', 'perfil-rotulo'],
+      ['foto', 'perfil', 'perfil-rotulo'],
       ['voltar'],
-      ['aguarde', 'tela-mais'],
+      ['foto', 'retorno-perfil', 'tela-mais'],
+      // Treinar vem por último na carga de teste. Sair pela barra e reabrir
+      // pelo Mais deve preservar a trilha. Voltar desempilha antes de sair da aba.
+      ['ache', 'mais-treinamento-treinar', 'cima'],
+      ['toque', 'mais-treinamento-treinar'],
+      ['ache', 'descricao:Abrir a trilha Visita ao cliente'],
+      ['toque', 'descricao:Abrir a trilha Visita ao cliente'],
+      ['foto', 'trilha', 'texto:1. Atendimento'],
+      ['toque', 'tab-inicio'],
+      ['aguarde', 'inicio'],
+      ['menu', 'treinamento-treinar'],
+      ['foto', 'retomada', 'texto:1. Atendimento'],
+      ['voltar'],
+      ['foto', 'raiz', 'treinar'],
+      ['voltar'],
+      ['foto', 'retorno-modulo', 'tela-mais'],
+      ['voltar'],
+      ['foto', 'inicio', 'inicio'],
     ],
   },
   {
@@ -93,10 +110,12 @@ export const casos = [
     passos: [
       ...perfil,
       ['foto', 'conta', 'profile', '/profile'],
+      ['ausente', 'menu-itens'],
       ['ache', 'sync-now'],
       ['foto', 'sincronizacao', 'sync-now'],
       ['role'],
       ['foto', 'opcoes', 'profile'],
+      ['ausente', 'menu-itens'],
       ['se', 'outbox-card', [['foto', 'fila', 'outbox-card']]],
       ['ache', 'versao-app'],
       ['foto', 'versao', 'versao-app'],
@@ -168,8 +187,8 @@ export const casos = [
       ['foto', 'rodape', 'trocar-senha.salvar'],
     ],
   },
-  ...central('campo', campo, 'sino'),
-  ...central('gestao', gestao, 'inicio-sino'),
+  ...central('campo', campo),
+  ...central('gestao', gestao),
   {
     // O sino atual abre Recados e tarefas. A central anterior continua registrada.
     id: 'inicio-notificacoes', perfis: todos,
@@ -233,8 +252,9 @@ export const casos = [
     id: 'inicio-diagnostico-' + (perfis === campo ? 'campo' : 'gestao'), perfis,
     passos: [
       ...perfil,
-      // Só o Campo exige sete toques com até três segundos entre eles para mostrar o suporte.
-      ...(perfis === campo ? [['ache', 'versao-app'], ['toques', 'versao-app', 7]] : []),
+      ['ache', 'versao-app'],
+      ['ausente', 'diagnostico-alternar'],
+      ['toques', 'versao-app', 7],
       ['ache', 'diagnostico-alternar'],
       ['foto', 'suporte', 'diagnostico-alternar'],
       ['ache', 'diagnostico-enviar'],
@@ -245,6 +265,10 @@ export const casos = [
       ['teclado'],
       ['toque', 'diagnostico-fechar'],
       ['aguarde', 'profile'],
+      ['ache', 'versao-app', 'cima'],
+      ['toques', 'versao-app', 7],
+      ['sumiu', 'diagnostico-alternar'],
+      ['foto', 'fechado', 'versao-app'],
     ],
   })),
   {
@@ -267,8 +291,9 @@ export const casos = [
     id: 'inicio-sem-sinal-' + (perfis === campo ? 'campo' : 'gestao'), perfis,
     passos: [
       ...perfil,
-      // No Campo a ação fica fixa mesmo rolando até a versão, com o suporte fechado.
-      ...(perfis === campo ? [['ache', 'versao-app'], ['ausente', 'diagnostico-enviar']] : []),
+      // A ação permanece no rodapé mesmo ao rolar até a versão.
+      ['ache', 'versao-app'],
+      ['ausente', 'diagnostico-enviar'],
       ['ache', 'verificar-atualizacao-botao'],
       ['foto', 'antes', 'verificar-atualizacao-botao'],
       // A consulta é pública, sem cache nem intervalo mínimo. Não abrir o download.

@@ -190,10 +190,10 @@ test('repositório público recebe só o pacote age e nenhum resumo da conta em 
 
 test('o preparo do Node para o Device Farm não precisa do pnpm do monorepo', () => {
   const workflow = readFileSync(new URL('../../.github/workflows/device-farm-aws.yml', import.meta.url), 'utf8');
-  const etapa = workflow.split(/^      - /m).find(passo => passo.startsWith('uses: actions/setup-node@'));
+  const etapa = workflow.split(/^ {6}- /m).find(passo => passo.startsWith('uses: actions/setup-node@'));
   assert.ok(etapa, 'etapa de configuração do Node ausente');
-  assert.match(etapa, /^          package-manager-cache: false$/m);
-  assert.doesNotMatch(etapa, /^          cache:/m);
+  assert.match(etapa, /^ {10}package-manager-cache: false$/m);
+  assert.doesNotMatch(etapa, /^ {10}cache:/m);
 });
 
 const autorizado = { ...env, OPERACAO: 'testar-campo', RUN_ID: '49042156792', VERSAO: '1.0.86',
@@ -355,8 +355,8 @@ test('reconfere a outra variante depois do upload para evitar exceder a capacida
 
 test('Appium mantém o controle do titular e separa reenvio, variante e quantidade do teste aleatório', () => {
   const e = { ...autorizado, ROTEIRO: 'appium' };
-  assert.match(parametros(e).teste, /-appium-v4$/);
-  assert.match(parametros({ ...e, APARELHOS: '2' }).teste, /-appium-v4-2x$/);
+  assert.match(parametros(e).teste, /-appium-v5$/);
+  assert.match(parametros({ ...e, APARELHOS: '2' }).teste, /-appium-v5-2x$/);
   for (const dif of [{ OPERACAO: 'campo' }, { OPERACAO: 'saldo' }, { GITHUB_RUN_ATTEMPT: '2' },
     { GITHUB_ACTOR_ID: '42' }, { ROTEIRO: '../outro' }, { APARELHOS: '3' }])
     assert.throws(() => parametros({ ...e, ...dif }));

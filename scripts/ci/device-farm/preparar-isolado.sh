@@ -68,7 +68,7 @@ grep -q 'android:networkSecurityConfig="@xml/fdv_local_tls"' app/src/main/Androi
 # Só aparelhos físicos ARM. A chave de assinatura também é descartável.
 senha=$(openssl rand -hex 24)
 keytool -genkeypair -alias ensaio -keyalg RSA -validity 2 -dname CN=Ensaio -storepass "$senha" -keypass "$senha" -keystore "$RUNNER_TEMP/ensaio.p12"
-./gradlew assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a,armeabi-v7a \
+bash ../../../scripts/ci/device-farm/compilar-android.sh assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a,armeabi-v7a \
   '-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8' \
   -Pandroid.injected.signing.store.file="$RUNNER_TEMP/ensaio.p12" \
   -Pandroid.injected.signing.store.password="$senha" -Pandroid.injected.signing.key.alias=ensaio \

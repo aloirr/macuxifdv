@@ -5,10 +5,14 @@ import { join } from 'node:path';
 import { setTimeout as pausa } from 'node:timers/promises';
 
 import { createHash } from 'node:crypto';
-import { gestos, seletor } from './gestos.mjs';
+import { abrirMenu, capturarTeclado, gestos, recolherTeclado, seletor } from './gestos.mjs';
 import { permissoes } from './permissoes.mjs';
 
 const elemento = 'element-6066-11e4-a52e-4f735466cecf';
+
+export function simularDisponibilidade(casos) {
+  return Boolean(casos?.some(c => c.id === 'venda-assistente'));
+}
 
 export function appium(requisitar = fetch) {
   let sessao = '';
@@ -64,6 +68,7 @@ export function appium(requisitar = fetch) {
     procurar, esperar,
     tocar: async id => post(await esperar(id) + '/click'),
     preencher: async (id, text) => post(await esperar(id) + '/value', { text }),
+    tecladoVisivel: () => mobile('isKeyboardShown'),
     async ocultarTeclado() {
       if (await mobile('isKeyboardShown')) await mobile('hideKeyboard');
     },
@@ -90,13 +95,7 @@ async function navegar(d, variante, registrar, relatorio) {
     relatorio.etapa = id;
     await d.tocar('tab-inicio');
     await d.esperar('abrir-perfil');
-    let item = 'tab-' + id;
-    if (!(await d.procurar(item))) {
-      await d.tocar(gestao ? 'abrir-perfil' : 'tab-mais');
-      await registrar(gestao ? 'perfil' : 'mais', gestao ? 'profile' : 'tela-mais');
-      item = (gestao ? 'perfil-' : 'mais-') + id;
-    }
-    await d.tocar(item);
+    const peloMais = await abrirMenu(d, id, registrar);
     await registrar(id, tela);
     if (id === 'core-clientes' || tela === 'rota-filtro') {
       const prefixo = id === 'core-clientes' ? 'clientes' : 'rota';
@@ -105,7 +104,10 @@ async function navegar(d, variante, registrar, relatorio) {
       await d.voltar();
       await d.esperar(tela);
     }
-    if (!(await d.procurar('tab-inicio'))) await d.voltar();
+    if (peloMais) {
+      await d.voltar();
+      await registrar('retorno-mais-' + id, 'tela-mais', 6500, '/mais');
+    } else if (!(await d.procurar('tab-inicio'))) await d.voltar();
   }
 }
 
@@ -140,7 +142,28 @@ export function observarLoginLocal(servidor, estado) {
   });
 }
 
+// Encerrar também nos retornos antecipados. Se ambos falharem, conservar os
+// dois motivos sanitizados, sem propagar respostas do Appium ou credenciais.
 export async function dirigir(d, config, gravar, relatorio) {
+  let falha;
+  try {
+    await executarRoteiro(d, config, gravar, relatorio);
+  } catch (erro) {
+    falha = erro;
+  }
+  try {
+    await d.fechar();
+  } catch {
+    relatorio.resultado = 'falhou';
+    relatorio.falhaEncerramento = true;
+    const encerramento = new Error('Appium não encerrou a sessão.');
+    if (falha) throw new AggregateError([falha, encerramento], 'Falha no roteiro e no encerramento.');
+    throw encerramento;
+  }
+  if (falha) throw falha;
+}
+
+async function executarRoteiro(d, config, gravar, relatorio) {
   const { variante, pacote, app, udid, observarPermissoes, conta } = config;
   const etapas = relatorio.etapas;
   let inicio = Date.now();
@@ -159,16 +182,23 @@ export async function dirigir(d, config, gravar, relatorio) {
     if (alvo) await d.esperar(alvo, limite);
     if (await d.pacote() !== pacote) throw new Error('Aplicativo inesperado.');
     if (config.casos) await pausa(220);
+    if (caso === 'venda-assistente') {
+      if (nome.endsWith('-retorno') && await d.procurar('ia-orcamento-mobile-sheet')) throw Error('Assistente aberto.');
+    }
     const conferirServidor = ['login', 'login-vazio', 'retorno-login', 'perfil'].includes(nome)
-      || caso === 'inicio-perfil' || (caso?.startsWith('inicio-diagnostico-') && nome.endsWith('-suporte'));
+      || caso === 'inicio-perfil' || (caso === 'inicio-mais' && alvo === 'perfil-rotulo')
+      || (caso?.startsWith('inicio-diagnostico-') && nome.endsWith('-suporte'));
     if (conferirServidor && await d.procurar('servidor-exposto')) {
       sensivel = true;
       relatorio.servidorExposto = nome;
       relatorio.etapa = 'servidor-exposto';
       throw Error('Controle de servidor visível.');
     }
-    const bytes = await d.foto();
-    if (await d.pacote() !== pacote || (config.casos && alvo && !await d.procurar(alvo)))
+    const foco = nome === 'recuperacao-foco';
+    const tecladoAntes = foco && await d.tecladoVisivel() === true;
+    const bytes = nome.endsWith('-teclado') ? await capturarTeclado(d) : await d.foto();
+    if (foco) relatorio.tecladoRecuperacao = tecladoAntes && await d.tecladoVisivel() === true;
+    if (await d.pacote() !== pacote || ((config.casos || foco) && alvo && !await d.procurar(alvo)))
       throw Error('A tela mudou durante a captura.');
     guardar(nome, bytes, rota, caso);
   }
@@ -224,9 +254,15 @@ export async function dirigir(d, config, gravar, relatorio) {
     relatorio.etapa = 'abrir-recuperacao';
     await d.tocar('login.esqueci');
     await registrar('recuperacao', 'esqueci.email');
-    await d.tocar('esqueci.email');
-    await registrar('recuperacao-foco', 'esqueci.voltar-login');
-    await d.ocultarTeclado();
+    // O Android pode já ter focado o campo. Outro toque abre o menu de edição.
+    relatorio.etapa = 'recuperacao-verificar-foco';
+    if (!await d.procurar('esqueci-email-focado')) await d.tocar('esqueci.email');
+    await d.esperar('esqueci.voltar-login');
+    await registrar('recuperacao-foco', 'esqueci-email-focado');
+    relatorio.etapa = 'recuperacao-recolher-teclado';
+    await recolherTeclado(d, pacote);
+    relatorio.etapa = 'recuperacao-voltar-login';
+    if (await d.pacote() !== pacote) throw Error('Aplicativo inesperado.');
     await d.tocar('esqueci.voltar-login');
     await registrar('retorno-login', 'login.email');
     relatorio.alertaServidor ||= Boolean(await alerta());
@@ -278,13 +314,6 @@ export async function dirigir(d, config, gravar, relatorio) {
       } catch { /* A sessão pode não ter iniciado. */ }
     }
     throw new Error('Roteiro interrompido em ' + relatorio.etapa);
-  } finally {
-    try {
-      await d.fechar();
-    } catch {
-      relatorio.resultado = 'falhou';
-      throw new Error('Appium não encerrou a sessão.');
-    }
   }
 }
 
@@ -293,6 +322,7 @@ export async function iniciar(e, consulta = saude(), plano = {}) {
   const dir = join(e.DEVICEFARM_LOG_DIR, 'fdv');
   mkdirSync(dir, { recursive: true });
   const relatorio = { variante, etapas: [], resultado: 'falhou', ...plano.identificacao };
+  if (simularDisponibilidade(plano.casos)) relatorio.iaSimulada = true;
   const salvar = () => writeFileSync(join(dir, 'etapas.json'), JSON.stringify(relatorio, null, 2), { mode: 0o600 });
   const gravar = (nome, dados) => {
     writeFileSync(join(dir, nome), dados, { mode: 0o600 });

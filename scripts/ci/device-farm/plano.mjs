@@ -16,9 +16,27 @@ export function* passos(lista) {
 
 // Reserva espaço para API, instalação, abertura, login, carga e coleta no teto de 5 min.
 // A estimativa distribui trabalho. O relógio do executor interrompe os casos excedentes.
-function peso(caso) {
-  return [...passos(caso.passos)].reduce((n, [acao, a, b]) => n +
+function peso(caso, completo = false) {
+  return [...passos(completo ? caso.passos : caso.passosBase ?? caso.passos)].reduce((n, [acao,, b]) => n +
     (acao === 'aguarde' && b ? b / 1000 : acao === 'segure' ? b / 1000 : acao === 'foto' ? 3 : 1.7), 5);
+}
+
+// Preserve lote e perfil. Redistribua apenas dentro do par se necessário.
+// Nunca aceitar uma extensão que exceda a reserva do executor.
+function incluirComplementos(par) {
+  const itens = par.flatMap(p => p.casos);
+  if (!itens.some(c => c.passosBase)) return par;
+  for (const p of par) p.peso = p.casos.reduce((s,c) => s + peso(c,true), 0);
+  if (par.every(p => p.peso <= 132)) return par;
+  if (par.length !== 2 || par[0].perfil !== par[1].perfil) throw Error('Complemento excede o lote.');
+  const grupos = par.map(p => ({ perfil:p.perfil, casos:[], peso:0 }));
+  for (const item of itens.sort((a,b) => peso(b,true) - peso(a,true))) {
+    const grupo = grupos[0].peso <= grupos[1].peso ? grupos[0] : grupos[1];
+    grupo.casos.push(item);
+    grupo.peso += peso(item,true);
+    if (grupo.peso > 132) throw Error('Complemento excede o lote.');
+  }
+  return grupos;
 }
 
 export function lotes(variante) {
@@ -28,8 +46,8 @@ export function lotes(variante) {
     const piloto = {
       vendedor: ['clientes-busca', 'produtos-vitrine', 'venda-pedidos'],
       promotor: ['inicio-mais', 'loja-promotor'],
-      gerente: ['gestao-equipe', 'gestao-aprovacoes'],
-      supervisor: ['gestao-alertas', 'inicio-perfil'],
+      gerente: ['gestao-equipe', 'gestao-aprovacoes', 'inicio-mais'],
+      supervisor: ['gestao-alertas', 'inicio-perfil', 'inicio-mais'],
     }[perfil];
     const iniciais = piloto.map(id => casos.find(c => c.id === id && c.perfis.includes(perfil)));
     partes.splice(perfis[variante].indexOf(perfil), 0, { perfil, casos: iniciais, peso: iniciais.reduce((s,c) => s + peso(c), 0) });
@@ -47,7 +65,7 @@ export function lotes(variante) {
     partes.push(...grupos);
   }
   const lista = [];
-  for (let i = 0; i < partes.length; i += 2) lista.push(partes.slice(i, i + 2));
+  for (let i = 0; i < partes.length; i += 2) lista.push(incluirComplementos(partes.slice(i, i + 2)));
   return lista;
 }
 
