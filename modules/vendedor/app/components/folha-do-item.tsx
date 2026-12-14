@@ -8,9 +8,9 @@
 import { formatBRL } from '@macuxi/comum';
 import type { Product } from '@macuxi/catalogo/contracts';
 import { quantidadeBase, totalDaLinhaCents } from '@macuxi/comum/quantidade';
-import { Botao, colors, fonte, Folha, Icon, Passo, Segmentado, type as t } from '@macuxi/ui/mobile';
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ALVO_TOQUE, Botao, colors, fonte, Folha, Icon, Passo, Segmentado, type as t } from '@macuxi/ui/mobile';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { textoDoAlertaNoItem, textoDoMaximo } from '../../domain/alertas-pedido';
 import { linhasDosTotais, ROTULO_VALOR_FINAL } from '../../domain/apresentacao-totais';
@@ -19,7 +19,7 @@ import { descontoMaximoDoItemPct, rotuloMedida } from '../../domain/preco-pedido
 import { formatarPrevisaoChegada, ordenarSimilaresEmEstoque, type DadosPrevisaoChegada, type SimilarCandidato } from '../../domain/similares-previsao';
 import { nomeComMarca } from '../lib/detalhe-pedido';
 import { propsDoPassoDaQuantidade, quantidadeAoTrocarMedida, quantidadeConfirmavel } from '../lib/quantidade-digitada';
-import { alertasDoItem, chavesDoProduto, estadoInicialDoItem, estoqueNaEmbalagem, numeroDoEstoque, riscoDeRuptura, ROTULOS_DO_POPUP, TEXTO_RISCO_DE_RUPTURA, type EstadoDoItem } from '../lib/item-popup';
+import { alertasDoItem, chavesDoProduto, deslocamentoDaEmbalagem, estadoInicialDoItem, estoqueNaEmbalagem, larguraDasEmbalagens, numeroDoEstoque, riscoDeRuptura, ROTULOS_DO_POPUP, TEXTO_RISCO_DE_RUPTURA, type EstadoDoItem } from '../lib/item-popup';
 import { alternarAplicacao, minimoDoProdutoNoPrazo, type Ajuste, type CalculoPedido, type ProdutoComMinimo, type UnidadeDaTela } from '../lib/novo-pedido';
 import { AreaAlertas } from './area-alertas';
 import { useAmbiente } from '@macuxi/platform-sdk/react';
@@ -62,7 +62,21 @@ export function FolhaDoItem({ produto: p, medidas, lines, ajustes, previa, geral
   const [idx, setIdx] = useState(inicial.idx);
   const [qtd, setQtd] = useState(inicial.qtd);
   const [ajuste, setAjuste] = useState<Ajuste>(inicial.ajuste);
-  const [larguraQtd, setLarguraQtd] = useState<number | undefined>(undefined);
+  const { fontScale } = useWindowDimensions();
+  const embalagens = medidas.map((x, i) => ({
+    id: String(i),
+    rotulo: i === 0 ? x.unidade : rotuloMedida(x.unidade, x.fator),
+    rotuloAcessivel: `Embalagem ${rotuloMedida(x.unidade, x.fator)}`,
+    testID: `popup-item-embalagem-${x.unidade}`,
+  }));
+  const largura = larguraDasEmbalagens(embalagens.map((e) => e.rotulo), fontScale);
+  const faixa = useRef<ScrollView>(null);
+  const [janela, setJanela] = useState(0);
+  useEffect(() => {
+    if (!janela) return;
+    const x = deslocamentoDaEmbalagem(idx, medidas.length, largura, janela);
+    faixa.current?.scrollTo({ x, animated: false });
+  }, [idx, medidas.length, largura, janela]);
   const medida = medidas[idx] ?? medidas[0]!;
   const chave = chavesDoProduto(p.id, medidas)[idx] ?? p.id;
   const calc = qtd > 0 ? previa({ [chave]: qtd }, { [chave]: ajuste }) : null;
@@ -126,19 +140,21 @@ export function FolhaDoItem({ produto: p, medidas, lines, ajustes, previa, geral
           </View>
         ) : null}
         <View style={s.linhaDupla}>
-          <View style={{ gap: 6 }}>
+          <View style={{ gap: 6, maxWidth: '100%' }}>
             <Text style={s.rotulo}>EMBALAGEM</Text>
-            <Segmentado
-              testID="popup-item-embalagem"
-              rotuloAcessivel={`Embalagem de ${p.description}`}
-              style={larguraQtd !== undefined && medidas.length > 1 ? { width: larguraQtd } : { alignSelf: 'flex-start' }}
-              valor={String(idx)}
-              opcoes={medidas.map((x, i) => ({ id: String(i), rotulo: i === 0 ? x.unidade : rotuloMedida(x.unidade, x.fator), rotuloAcessivel: `Embalagem ${rotuloMedida(x.unidade, x.fator)}`, testID: `popup-item-embalagem-${x.unidade}` }))}
-              onChange={(novo) => {
-                setIdx(Number(novo));
-                setQtd(quantidadeAoTrocarMedida(qtd, medidas[Number(novo)]?.unidade, ambiente.fracaoLiberada()));
-              }}
-            />
+            <ScrollView ref={faixa} onLayout={(e) => setJanela(e.nativeEvent.layout.width)} horizontal keyboardShouldPersistTaps="handled">
+              <Segmentado
+                testID="popup-item-embalagem"
+                rotuloAcessivel={`Embalagem de ${p.description}`}
+                style={{ width: largura }}
+                valor={String(idx)}
+                opcoes={embalagens}
+                onChange={(novo) => {
+                  setIdx(Number(novo));
+                  setQtd(quantidadeAoTrocarMedida(qtd, medidas[Number(novo)]?.unidade, ambiente.fracaoLiberada()));
+                }}
+              />
+            </ScrollView>
           </View>
           <View style={s.colunaEstoque}>
             <Text style={[s.rotulo, { textAlign: 'right' }]}>ESTOQUE</Text>
@@ -154,11 +170,11 @@ export function FolhaDoItem({ produto: p, medidas, lines, ajustes, previa, geral
           </View>
         </View>
         <View style={s.linhaDupla}>
-          <View style={{ gap: 6 }} onLayout={(e) => setLarguraQtd(e.nativeEvent.layout.width)}>
+          <View style={{ gap: 6 }}>
             <Text style={s.rotulo}>QUANTIDADE</Text>
             <Passo editavel valor={qtd} {...propsDoPassoDaQuantidade(medida.unidade, ambiente.fracaoLiberada())} onChange={setQtd} rotulo={`Quantidade de ${nome}`} rotuloDiminuir={`Diminuir ${nome}`} rotuloAumentar={`Aumentar ${nome}`} desligadoAumentar={p.price_cents === null} testID="popup-item-qtd" />
           </View>
-          <View style={{ gap: 6, flex: 1 }}>
+          <View style={{ gap: 6, flexGrow: 1, flexBasis: 132 }}>
             <Text style={s.rotulo}>DESC./ACRÉSC.</Text>
             <View style={acima ? s.bordaDeAlerta : undefined}>
               <AjusteDoItem
@@ -194,7 +210,7 @@ export function FolhaDoItem({ produto: p, medidas, lines, ajustes, previa, geral
             </View>
           </View>
         ) : null}
-        <Botao testID="popup-item-confirmar" nivel="principal" rotulo={inicial.reabrindo ? ROTULOS_DO_POPUP.salvar : ROTULOS_DO_POPUP.adicionar} desligado={!quantidadeConfirmavel(qtd, medida.unidade, ambiente.fracaoLiberada()) || p.price_cents === null} onPress={() => onConfirmar({ idx, qtd, ajuste })} />
+        <Botao testID="popup-item-confirmar" nivel="principal" quebrarLinha rotulo={inicial.reabrindo ? ROTULOS_DO_POPUP.salvar : ROTULOS_DO_POPUP.adicionar} desligado={!quantidadeConfirmavel(qtd, medida.unidade, ambiente.fracaoLiberada()) || p.price_cents === null} onPress={() => onConfirmar({ idx, qtd, ajuste })} />
         {inicial.reabrindo ? (
           <Pressable testID="popup-item-remover" accessibilityRole="button" accessibilityLabel={ROTULOS_DO_POPUP.remover} onPress={onRemover} style={s.remover}>
             <Text style={s.removerTexto}>{ROTULOS_DO_POPUP.remover}</Text>
@@ -216,25 +232,25 @@ const s = StyleSheet.create({
   previsaoSub: { ...fonte.body, fontSize: 12, color: colors.warningInk },
   caixaSimilares: { backgroundColor: colors.surface, borderColor: colors.line, borderWidth: 1, borderRadius: 12, padding: 10, gap: 8 },
   linhaSimilar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderTopWidth: 1, borderTopColor: colors.lineSoft, paddingTop: 6 },
-  similarTitulo: { ...fonte.semibold, fontSize: 13, color: colors.ink },
+  similarTitulo: { ...t.sub, ...fonte.semibold, color: colors.ink },
   similarSub: { ...fonte.body, fontSize: 12, color: colors.ink2 },
-  linkTrocar: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 6 },
-  linkTrocarTexto: { ...fonte.semibold, fontSize: 12, color: colors.accentInk },
-  colunaEstoque: { alignItems: 'flex-end', gap: 6 },
+  linkTrocar: { minHeight: ALVO_TOQUE, minWidth: ALVO_TOQUE, maxWidth: '50%', justifyContent: 'center', paddingHorizontal: 6 },
+  linkTrocarTexto: { ...fonte.semibold, fontSize: 12, color: colors.accentInk, textAlign: 'center' },
+  colunaEstoque: { alignItems: 'flex-end', marginLeft: 'auto', gap: 6 },
   caixaEstoque: { width: 84, height: 48, borderRadius: 12, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   caixaEstoqueRisco: { backgroundColor: colors.accentSoft, borderColor: colors.accentInk },
   numeroEstoque: { ...fonte.semibold, fontSize: 16, color: colors.ink, fontVariant: ['tabular-nums'] },
   risco: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   riscoTexto: { ...fonte.semibold, fontSize: 12, color: colors.accentInk },
   rotulo: t.rotulo,
-  linhaDupla: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', justifyContent: 'space-between' },
+  linhaDupla: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, alignItems: 'flex-start', justifyContent: 'space-between' },
   maximo: { ...fonte.semibold, fontSize: 12, color: colors.danger },
   bordaDeAlerta: { borderWidth: 2, borderColor: colors.danger, borderRadius: 14 },
   totais: { backgroundColor: colors.surface, borderColor: colors.line, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 4 },
-  linhaTot: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 36 },
+  linhaTot: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, justifyContent: 'space-between', alignItems: 'center', minHeight: 36 },
   totalDoItem: { borderTopWidth: 1, borderTopColor: colors.line },
   totRotulo: { ...fonte.body, fontSize: 14, color: colors.ink2 },
   totRotuloForte: { ...fonte.semibold, fontSize: 14, color: colors.ink },
-  totValor: { ...fonte.semibold, fontSize: 14, color: colors.ink, fontVariant: ['tabular-nums'] },
-  totTotal: t.number,
+  totValor: { ...fonte.semibold, fontSize: 14, color: colors.ink, fontVariant: ['tabular-nums'], marginLeft: 'auto', textAlign: 'right', maxWidth: '100%' },
+  totTotal: { ...t.number, marginLeft: 'auto', textAlign: 'right', maxWidth: '100%' },
 });

@@ -5,7 +5,8 @@ import { ORDER_STATUSES } from '../../domain/order';
 import {
   acoesDoDetalhe,
   autorEhOVendedor,
-  clienteComCodigo,
+  documentoDoCliente,
+  subtituloDoPedido,
   eventosDoOrcamento,
   eventosDoPedido,
   fonteDasLinhasDoDetalhe,
@@ -15,6 +16,19 @@ import {
   siglaDaMedida,
   type EntradaAcoesDoDetalhe,
 } from './detalhe-pedido';
+
+describe('RF-VEN-11: identificação do cliente e de quem recebe a venda', () => {
+  it('omite código vazio e reserva uma linha ao vendedor no pedido em nome', () => {
+    expect(subtituloDoPedido('Auto Peças Um', ' ', 'Vendedor Um')).toEqual({ subtitulo: 'Auto Peças Um\nEm nome de Vendedor Um', codigos: { erp: null } });
+    expect(subtituloDoPedido('Auto Peças Um', ' C1 ', null)).toEqual({ subtitulo: 'Auto Peças Um', codigos: { erp: 'C1' } });
+    expect(subtituloDoPedido('Auto Peças Um', null, ' ')).toEqual({ subtitulo: 'Auto Peças Um', codigos: { erp: null } });
+  });
+  it('aplica a mesma máscara na venda e no resumo e omite documentos ausentes', () => {
+    expect(documentoDoCliente('33333333000191')).toEqual({ rotulo: 'CNPJ', valor: '33.333.333/0001-91' });
+    expect(documentoDoCliente('123.456.789-09')).toEqual({ rotulo: 'CPF', valor: '123.456.789-09' });
+    expect(documentoDoCliente('   ')).toBeNull();
+  });
+});
 
 const TZ = 'America/Manaus';
 const AGORA = '2026-11-08T20:00:00.000Z';
@@ -90,8 +104,8 @@ describe('RN-VEN-30/18 (T-0138): histórico do orçamento', () => {
 
 describe('RF-VEN-05 (T-0138): cabeçalho, itens e total', () => {
   it('cliente com código', () => {
-    expect(clienteComCodigo('Mercadinho São Jorge', 'C5002')).toBe('Mercadinho São Jorge · cód. C5002');
-    expect(clienteComCodigo('Mercadinho São Jorge', ' ')).toBe('Mercadinho São Jorge');
+    expect(subtituloDoPedido('Mercadinho São Jorge', 'C5002')).toEqual({ subtitulo: 'Mercadinho São Jorge', codigos: { erp: 'C5002' } });
+    expect(subtituloDoPedido('Mercadinho São Jorge', ' ')).toEqual({ subtitulo: 'Mercadinho São Jorge', codigos: { erp: null } });
   });
   it('mais de 8 itens: os 8 primeiros e "Ver os 23 itens"', () => {
     const itens = Array.from({ length: 23 }, (_, i) => i);
@@ -128,7 +142,11 @@ describe('RF-VEN-05 / RN-VEN-31 (T-0138): onde fica cada ação (pedido-v2 §4.3
   it('RF-VEN-05: rascunho (Salvo): Continuar pedido grande e Descartar pedido no ⋮', () => {
     const a = acoesDoDetalhe({ ...base, status: 'draft', podeEditar: true, podeCancelar: true });
     expect(ids(a)).toEqual({ principal: 'continuar', icones: [], menu: ['cancelar'] });
-    expect(a.menu[0]!.rotulo).toBe('Descartar pedido');
+    expect(a.menu[0]).toMatchObject({ rotulo: 'Descartar pedido', icone: 'trash' });
+  });
+  it.each(['pedido', 'orcamento'] as const)('RN-VEN-31: cancelamento de %s usa o ícone de cancelar', (tipo) => {
+    const a = acoesDoDetalhe({ ...base, tipo, podeCancelar: true });
+    expect(a.menu[0]).toMatchObject({ id: 'cancelar', icone: 'close' });
   });
   it('RN-VEN-31: pedido enviado: Cancelar pedido só aparece no ⋮ quando o domain libera (aceite do conector)', () => {
     expect(ids(acoesDoDetalhe({ ...base, status: 'integrated', podeCancelar: false }))).toEqual({ principal: null, icones: ['pdf', 'duplicar'], menu: [] });

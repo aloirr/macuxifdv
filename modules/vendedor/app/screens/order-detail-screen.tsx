@@ -44,7 +44,7 @@ import type { NivelDePreco } from '../../domain/preco-pedido';
 import { referenciaNoOrcamento } from '../../domain/aplicacao';
 import { soOrcamentoPorAlertas } from '../../domain/alertas-pedido';
 import { enviadoAoErp } from '../../domain/order';
-import { chaveAcessoAgrupada, ROTULO_COPIAR_CHAVE, rotuloAcessivelCopiarChave, textoItemFaturado } from '../../domain/retorno-erp';
+import { chaveAcessoAgrupada, ROTULO_COPIAR_CHAVE, rotuloAcessivelCopiarChave } from '../../domain/retorno-erp';
 import { avaliarGatilhoCifFilial } from '../../domain/cif-filial';
 import { corteDoItemNoPedido, etapasOperacionaisDoPedido } from '../../domain/operacional-ui';
 import { vendedorDoPdf } from '../../domain/pedido-em-nome';
@@ -56,8 +56,9 @@ import { pegarAvisoPendente } from '../lib/aviso-pendente';
 import { DecisionSheet, DeleteOrderSheet, PdfSheet } from '../components/order-sheets';
 import { estadoDasAcoes, TEXTO_SEM_ITENS } from '../lib/acoes-pedido';
 import { PERGUNTA_DA_ALCADA, perguntaDaAlcada } from '../../domain/botoes-resumo';
-import { acoesDoDetalhe, alertasDoDetalhe, clienteComCodigo, eventosDoOrcamento, eventosDoPedido, fonteDasLinhasDoDetalhe, tagsPorMotivoPendente, itensVisiveis, linhaDeItemEmTabela, linhasDosTotais } from '../lib/detalhe-pedido';
+import { acoesDoDetalhe, alertasDoDetalhe, subtituloDoPedido, eventosDoOrcamento, eventosDoPedido, fonteDasLinhasDoDetalhe, tagsPorMotivoPendente, itensVisiveis, linhaDeItemEmTabela, linhasDosTotais } from '../lib/detalhe-pedido';
 import { textoDoFrete } from '../lib/resumo-tabela';
+import { faturamentoDosItens, identificacaoDaLinha } from '../lib/tabela-itens';
 import { logoSrcDoPdf, nomeDaEmpresaParaPdf } from '../../domain/empresa-pdf';
 import { buildOrderPdfHtml, orderPdfFileName, pdfDoPedido, type OrderPdfOrder, type OrderPdfView } from '../lib/order-pdf';
 import { errorMessage } from '../lib/erros';
@@ -68,7 +69,7 @@ import { estadoNaFila, notaDaEtapaNaFila } from '../lib/salvar-na-fila';
 import { exportPdf } from '../lib/pdf-export';
 import { relogioReal } from '@macuxi/comum/relogio';
 import { acoesNaTela, situacaoNaTela, validadeCivilDoDocumento } from '../lib/pre-venda';
-import { estadoDoDetalheAusente, folhaDoTransformar, ROTULO_TENTAR_DE_NOVO } from '../lib/textos-pedido';
+import { avisoDeCancelamento, estadoDoDetalheAusente, folhaDoTransformar, ROTULO_TENTAR_DE_NOVO } from '../lib/textos-pedido';
 import { dataDaValidade, dataDoPrecoDoOrcamento, precoDoOrcamentoVale, validadeOrcamentoDias } from '../../domain/orcamento';
 import { folhaPrecosDeHoje, TEXTOS_PRECOS_DE_HOJE, type DadosDosPrecosDeHoje } from '../lib/precos-de-hoje';
 import { hrefPedidos, irParaPedido, irParaPedidos } from '../rotas';
@@ -117,7 +118,7 @@ export default function OrderDetailScreen() {
   const [perguntaAlcada, setPerguntaAlcada] = useState(false);
   // T-0150 🟡 7: o erro de uma ação vira aviso no rodapé, não texto vermelho solto
   const setActionError = (m: string | null) => {
-    if (m) sheets.mostrar(m);
+    if (m) sheets.mostrar(m, 'erro');
   };
   const [sheet, setSheet] = useState<'delete' | 'pdf' | 'approve' | 'reject' | null>(null);
   const [deciding, setDeciding] = useState(false);
@@ -256,6 +257,7 @@ export default function OrderDetailScreen() {
   // ---------- ações ----------
   // RN-VEN-31 (T-0114/T-0138): com o aceite do conector (marca do pull), o enviado/integrado cancela no Macuxi e o texto do bloqueio não manda cancelar no ERP
   const erpAceitaCancelamento = !queued && base?.erp_aceita_cancelamento === true;
+  const solicitaAoErp = enviadoAoErp(status) && erpAceitaCancelamento;
   const acts = app.acoesDe(status, erpAceitaCancelamento);
   // T-0053 (RF-VEN-03, RN-VEN-32): orçamento mostra a situação (offline, pela validade) e a ação de converter
   const agoraTela = relogioReal().agora();
@@ -364,14 +366,10 @@ export default function OrderDetailScreen() {
     setDeleting(true);
     setSheetError(null);
     try {
-      const r = await app.excluirPedido(id ?? '', reason);
+      const resultado = await app.excluirPedido(id ?? '', reason);
       setSheet(null);
-      if (r.kind === 'local') {
-        sheets.mostrar('Pedido removido da fila do aparelho');
-        irParaPedidos();
-      } else {
-        sheets.mostrar(`Pedido ${r.order.number} excluído`);
-      }
+      sheets.mostrar(avisoDeCancelamento({ resultado, ehOrcamento: ehOrc, numero: number }));
+      if (resultado === 'removido_da_fila') irParaPedidos();
     } catch (e) {
       setSheetError(errorMessage(e));
     } finally {
@@ -487,12 +485,16 @@ export default function OrderDetailScreen() {
     }
     return base?.freight?.carrier_name ?? null;
   })();
+  const itensIdentificados = app.identificarItens(lines);
   // RN-VEN-42: a área Alertas (recusa do servidor do pedido na fila; no orçamento, o que impede o pedido). A situação fica só no Histórico.
   const alertasDaTela = alertasDoDetalhe({
     recusaDoServidor: queued?.failed && naFila ? naFila.faixa.texto : null,
     recusaDoSupervisor: ehOrc || queued ? null : motivoDoFechamento,
     mudancas: ehOrc ? mudancasDoOrcamento : [],
-    codigoDoProduto: (pid) => lines.find((l) => l.product_id === pid)?.erp_code ?? 'Item',
+    codigoDoProduto: (pid) => {
+      const item = itensIdentificados.find((l) => l.product_id === pid);
+      return item?.erp_code.trim() || item?.description.trim() || 'Item';
+    },
   });
   const acoesDaTela = acoesDoDetalhe({
     alertaImpedeTransformar: ehOrc && soOrcamentoPorAlertas(alertasDaTela),
@@ -557,10 +559,13 @@ export default function OrderDetailScreen() {
   ].filter((l) => l.valor);
   const tabelaBase = [...tabelaPagamento.map((l) => (l.rotulo === 'Entrega' && enderecoEditado ? { ...l, complemento: TEXTOS_ENDERECO.editadoNestePedido, testIDComplemento: 'order-delivery-editado' } : l)), ...linhasExtras];
   const tabelaGestao = !ehVendedor && vendedorNome ? [{ rotulo: 'Vendedor', valor: vendedorNome }, ...tabelaBase] : tabelaBase;
-  const { visiveis, rotuloVerTodos } = itensVisiveis(lines, mostrarTodosItens);
+  const { visiveis, rotuloVerTodos } = itensVisiveis(itensIdentificados, mostrarTodosItens);
+  const linhasDaTabela = visiveis.map((l) => ({ key: l.key, ...linhaDeItemEmTabela(l) }));
   // T-0242: estágio operacional, críticas estruturadas e cortes por item (sempre 100% aditivo; zero badge verde)
   const criticasErp = !queued ? (base?.criticas_erp ?? []) : [];
   const itensCortadosErp = !queued ? (base?.itens_cortados_erp ?? []) : [];
+  const temCorteOuNota = itensCortadosErp.length > 0 || notasFaturamento.length > 0 || (base?.faturado_cents ?? 0) > 0 || status === 'invoiced' || status === 'invoiced_partial';
+  const faturamento = faturamentoDosItens(lines, temCorteOuNota);
   const mostrarStepperOperacional =
     !queued &&
     !ehOrc &&
@@ -606,7 +611,7 @@ export default function OrderDetailScreen() {
       <CabecalhoTela
         testID="detalhe-cabecalho"
         titulo={title}
-        subtitulo={clienteComCodigo(customerName, codigoDoCliente)}
+        {...subtituloDoPedido(customerName, codigoDoCliente)}
         voltar={{ label: 'Pedidos', fallback: hrefPedidos() }}
       />
       <ScrollView
@@ -697,23 +702,25 @@ export default function OrderDetailScreen() {
         {/* 2. itens em tabela (RN-VEN-42: "ITENS (n)" com a contagem, não há aba) */}
         <View style={{ gap: 8 }} testID={ehOrc ? 'orcamento-resumo' : 'order-items'}>
           <RotuloSecao texto={`Itens (${lines.length})`} />
-          {lines.length === 0 ? <Text style={t.sub}>{TEXTO_SEM_ITENS}</Text> : <TabelaDeItens itens={visiveis.map((l) => ({ key: l.key, ...linhaDeItemEmTabela(l) }))} />}
+          {lines.length === 0 ? <Text style={t.sub}>{TEXTO_SEM_ITENS}</Text> : <TabelaDeItens itens={linhasDaTabela} />}
+          {faturamento.comum ? <Text style={[t.small, { color: colors.accentInk }]} testID="itens-faturamento">{faturamento.comum}</Text> : null}
           {visiveis.map((l, idx) => {
-            const faturado = textoItemFaturado(l.quantity_base ?? l.quantity, l.quantity_invoiced);
-            const corte = corteDoItemNoPedido(l, idx + 1, itensCortadosErp);
+            const { valor, id } = identificacaoDaLinha(linhasDaTabela[idx]!, idx);
+            const faturado = faturamento.porItem[idx];
+            const corte = corteDoItemNoPedido(lines[idx]!, idx + 1, itensCortadosErp);
             return l.application || faturado || corte.cortado ? (
               <View key={`${l.key}-extra`} style={{ gap: 1 }}>
                 {l.application ? (
-                  <Text style={t.small} testID={`aplicacao-${l.erp_code}`}>
-                    {`${l.erp_code} · Aplicação: ${l.application}`}
+                  <Text style={t.small} testID={`aplicacao-${id}`}>
+                    {`${valor} · Aplicação: ${l.application}`}
                   </Text>
                 ) : null}
                 {corte.cortado ? (
-                  <Text style={[t.small, { ...fonte.semibold, color: colors.warning }]} testID={`corte-${l.erp_code}`}>
-                    {`${l.erp_code} · Corte parcial · Pedida ${corte.qtdPedida} · Atendida ${corte.qtdAtendida} · Corte ${corte.qtdCortada}${corte.motivo ? ` (${corte.motivo})` : ''}`}
+                  <Text style={[t.small, { ...fonte.semibold, color: colors.warning }]} testID={`corte-${id}`}>
+                    {`${valor} · Corte parcial · Pedida ${corte.qtdPedida} · Atendida ${corte.qtdAtendida} · Corte ${corte.qtdCortada}${corte.motivo ? ` (${corte.motivo})` : ''}`}
                   </Text>
                 ) : null}
-                {faturado && !corte.cortado ? <Text style={[t.small, { color: colors.accentInk }]}>{`${l.erp_code} · ${faturado}`}</Text> : null}
+                {faturado && !corte.cortado ? <Text style={[t.small, { color: colors.accentInk }]}>{`${valor} · ${faturado}`}</Text> : null}
               </View>
             ) : null;
           })}
@@ -775,7 +782,7 @@ export default function OrderDetailScreen() {
           </View>
         ) : null}
 
-        <DeleteOrderSheet visible={sheet === 'delete'} title={title} queued={isQueued} ehOrcamento={ehOrc} solicitaAoErp={enviadoAoErp(status) && erpAceitaCancelamento} busy={deleting} error={sheetError} onClose={() => setSheet(null)} onConfirm={(r) => void confirmDelete(r)} />
+        <DeleteOrderSheet visible={sheet === 'delete'} title={title} queued={isQueued} ehOrcamento={ehOrc} solicitaAoErp={solicitaAoErp} busy={deleting} error={sheetError} onClose={() => setSheet(null)} onConfirm={(r) => void confirmDelete(r)} />
         <DecisionSheet visible={sheet === 'reject'} title={title} busy={deciding} error={sheetError} onClose={() => setSheet(null)} onConfirm={(motivo) => void decidir('devolver', motivo)} />
         {precosDeHoje ? (
           <Folha visivel={transformarAberto} onFechar={() => setTransformarAberto(false)} rotuloFechar="Fechar" titulo={precosDeHoje.titulo} fechar={{ rotulo: 'Fechar', testID: 'precos-fechar' }} rolavel testID="folha-precos-de-hoje" rodape={{ rotulo: TEXTOS_PRECOS_DE_HOJE.voltar, onPress: () => setTransformarAberto(false), testID: 'precos-voltar' }}>
@@ -903,7 +910,7 @@ export default function OrderDetailScreen() {
 }
 
 /** Chave de acesso da NF (44 dígitos em grupos de 4) e o botão que copia os dígitos sem espaços; sem chave válida não aparece. */
-function ChaveDaNota({ numero, chave, indice, onCopiada }: { numero: string | null | undefined; chave: string | null | undefined; indice: number; onCopiada: (aviso: string) => void }) {
+function ChaveDaNota({ numero, chave, indice, onCopiada }: { numero: string | null | undefined; chave: string | null | undefined; indice: number; onCopiada: (aviso: string, tom: 'sucesso' | 'erro') => void }) {
   const agrupada = chaveAcessoAgrupada(chave);
   if (!agrupada) return null;
   return (
@@ -912,7 +919,7 @@ function ChaveDaNota({ numero, chave, indice, onCopiada }: { numero: string | nu
       <LinkTexto
         rotulo={ROTULO_COPIAR_CHAVE}
         rotuloAcessivel={rotuloAcessivelCopiarChave(numero)}
-        onPress={() => void copiarChaveNf(chave, (texto) => Clipboard.setString(texto)).then((r) => onCopiada(r.aviso))}
+        onPress={() => void copiarChaveNf(chave, (texto) => Clipboard.setString(texto)).then((r) => onCopiada(r.aviso, r.ok ? 'sucesso' : 'erro'))}
         testID={`nf-chave-copiar-${indice}`}
       />
     </View>

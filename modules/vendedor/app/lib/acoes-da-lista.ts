@@ -5,8 +5,16 @@
 import { acoesDoPedidoNaLista, ROTULOS_DAS_ACOES_DA_LISTA, type AcaoDaLista, type AcoesDaLista, type EntradaAcoesDaLista } from '../../domain/acoes-da-lista';
 import { situacaoNaTela } from './pre-venda';
 import type { PedidoDaLista } from './pedidos';
+import { rotuloCancelarDocumento } from './textos-pedido';
 
 const SEM_PERMISSAO: EntradaAcoesDaLista['pode'] = { criar: false, editar: false, cancelar: false };
+
+/** A linha reserva 40 dp de margens, 96 para filtro e sino, 24 de intervalos, 82 para Novo e 132 para IA. */
+export function apresentacaoDaIa(largura: number, escala: number) {
+  const disponivel = largura / Math.max(1, escala);
+  const naLinha = disponivel >= 374;
+  return { naLinha, rotulo: naLinha && disponivel < 416 ? 'Orçamento com IA' : 'Gerar orçamento com IA' };
+}
 
 export function acoesDaLinha(o: PedidoDaLista, e: { agora: Date; pode: EntradaAcoesDaLista['pode']; comAcoes: boolean }): AcoesDaLista {
   // documento da equipe que não está no aparelho: nenhuma ação (o domain devolve lista vazia)
@@ -33,8 +41,10 @@ export function rotuloAcessivelDoBotaoAcoes(o: Pick<PedidoDaLista, 'tipo' | 'num
   return o.number ? `Ações do ${o.tipo === 'orcamento' ? 'orçamento' : 'pedido'} ${o.number}` : `Ações de ${tituloDaFolhaDeAcoes(o)}`;
 }
 
-export const ROTULO_DO_BOTAO_ACOES = 'Ações';
-
-export function opcoesDaFolhaDeAcoes(a: AcoesDaLista): Array<{ id: AcaoDaLista; rotulo: string; perigo?: boolean }> {
-  return a.lista.map((id) => ({ id, rotulo: ROTULOS_DAS_ACOES_DA_LISTA[id], ...(id === 'excluir' ? { perigo: true } : {}) }));
+export function opcoesDaFolhaDeAcoes(a: AcoesDaLista, documento: Pick<PedidoDaLista, 'status' | 'tipo'>): Array<{ id: AcaoDaLista; rotulo: string; perigo?: boolean }> {
+  return a.lista.map((id) => ({
+    id,
+    rotulo: id === 'excluir' && documento.status !== 'draft' ? rotuloCancelarDocumento(documento.tipo === 'orcamento') : ROTULOS_DAS_ACOES_DA_LISTA[id],
+    ...(id === 'excluir' ? { perigo: true } : {}),
+  }));
 }

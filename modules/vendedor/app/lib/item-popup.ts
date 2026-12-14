@@ -3,11 +3,27 @@
  * O popup trabalha num estado local (embalagem, quantidade, ajuste) e só ao confirmar grava no rascunho: o total do pedido
  * não recalcula a cada toque (30 itens sem engasgo).
  */
+import { ALVO_TOQUE, SEGMENTADO_COMPACTO } from '@macuxi/ui/mobile/puro';
 import { alertasDoPedido, textoDoAlertaNoItem, type AlertaDoPedido } from '../../domain/alertas-pedido';
 import { ajusteDoGeral, type AjusteGeral } from '../../domain/desconto-geral';
 import { rotuloMedida } from '../../domain/preco-pedido';
 import { chaveDaLinha, type Ajuste, type UnidadeDaTela } from './novo-pedido';
 import { quantidadeDoItem } from './quantidade-digitada';
+
+/** O Segmentado divide igualmente as opções. Incluir a borda e o respiro de cada lado do texto. */
+export function larguraDasEmbalagens(rotulos: readonly string[], escala: number): number {
+  const maior = Math.max(0, ...rotulos.map((rotulo) => rotulo.length));
+  const largura = Math.max(ALVO_TOQUE, Math.ceil(maior * 9 * Math.max(1, escala)) + 2 * (8 + 1));
+  return largura * rotulos.length + Math.max(0, rotulos.length - 1) * SEGMENTADO_COMPACTO.vao;
+}
+
+/** O Segmentado divide igualmente a largura restante depois de descontar os intervalos. */
+export function deslocamentoDaEmbalagem(indice: number, quantidade: number, largura: number, janela: number): number {
+  if (quantidade < 2 || janela <= 0 || largura <= janela) return 0;
+  const passo = (largura + SEGMENTADO_COMPACTO.vao) / quantidade;
+  const centro = indice * passo + (passo - SEGMENTADO_COMPACTO.vao) / 2;
+  return Math.max(0, Math.min(largura - janela, centro - janela / 2));
+}
 
 export interface EstadoDoItem {
   /** índice da embalagem em `medidas` */

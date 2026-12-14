@@ -5,7 +5,8 @@
  */
 import type { CustomerSummary } from '@macuxi/core/contracts';
 import { ROTULO_BUSCA_CLIENTE } from '@macuxi/core/contracts';
-import { CampoBusca, colors, fonte, ListaSuspensa, radius, type as t, VALOR_SEM_DADO } from '@macuxi/ui/mobile';
+import { CampoBusca, colors, ESTILO_CAMPO, fonte, ListaSuspensa, radius, RotuloCampo, TrechosDosCodigos, type as t, VALOR_SEM_DADO } from '@macuxi/ui/mobile';
+import { leituraDosCodigos, SEPARADOR_CODIGOS } from '@macuxi/ui/mobile/puro';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -40,6 +41,8 @@ export interface PropsSeletorClientePagamento {
   onMudarPrazo: (prazoId: string) => void;
   prefixoTestID: string;
   compacto?: boolean;
+  /** Na abertura do pedido os campos encostam no rodapé fixo da folha. */
+  preferirAcima?: boolean;
 }
 
 /** Calcula o rótulo e o percentual de ajuste da combinação forma + prazo escolhida. */
@@ -55,6 +58,20 @@ export function resolverResumoPagamento(
   return { paymentTerms, prazoPercentualAjuste: prazo?.percentual_ajuste ?? 0 };
 }
 
+/** O cliente deste seletor traz só o código ERP. A cidade continua visível mesmo quando o código está vazio. */
+function CodigoELocal({ cliente, comBairro }: { cliente: CustomerSummary; comBairro?: boolean }) {
+  const codigos = { erp: cliente.erp_code?.trim() };
+  const local = [cliente.city, comBairro && cliente.district].filter(Boolean).join(SEPARADOR_CODIGOS);
+  if (!codigos.erp && !local) return null;
+  return (
+    <Text style={t.small} accessibilityLabel={leituraDosCodigos(codigos, local)}>
+      <TrechosDosCodigos codigos={codigos} />
+      {codigos.erp && local ? SEPARADOR_CODIGOS : null}
+      {local}
+    </Text>
+  );
+}
+
 export function SeletorClientePagamento({
   clientes,
   formas,
@@ -68,6 +85,7 @@ export function SeletorClientePagamento({
   onMudarPrazo,
   prefixoTestID,
   compacto = false,
+  preferirAcima,
 }: PropsSeletorClientePagamento) {
   const [buscaCliente, setBuscaCliente] = useState('');
   const clienteSelecionado = useMemo(
@@ -108,18 +126,15 @@ export function SeletorClientePagamento({
   return (
     <View style={s.bloco} testID={`${prefixoTestID}-cliente-pagamento`}>
       <View style={s.secao}>
-        <Text style={t.label}>Cliente</Text>
+        {/* A escolha é obrigatória. A busca apenas filtra a carteira. */}
+        <RotuloCampo obrigatorio={clientes.length > 0}>Cliente</RotuloCampo>
         {clienteSelecionado ? (
-          <View style={s.clienteSelecionado} testID={`${prefixoTestID}-cliente-selecionado`}>
+          <View style={[s.clienteSelecionado, ESTILO_CAMPO.entradaObrigatoria]} testID={`${prefixoTestID}-cliente-selecionado`}>
             <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
               <Text style={t.bodyStrong} numberOfLines={1}>
                 {clienteSelecionado.trade_name}
               </Text>
-              <Text style={t.small} numberOfLines={1}>
-                {[clienteSelecionado.erp_code ? `Cód. ${clienteSelecionado.erp_code}` : null, clienteSelecionado.city]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </Text>
+              <CodigoELocal cliente={clienteSelecionado} />
             </View>
             <Pressable
               testID={`${prefixoTestID}-trocar-cliente`}
@@ -146,7 +161,7 @@ export function SeletorClientePagamento({
                 Nenhum cliente encontrado na carteira.
               </Text>
             ) : (
-              <View style={s.listaClientes} testID={`${prefixoTestID}-lista-clientes`}>
+              <View style={[s.listaClientes, ESTILO_CAMPO.entradaObrigatoria]} testID={`${prefixoTestID}-lista-clientes`}>
                 {resultados.map((c, idx) => (
                   <Pressable
                     key={c.id}
@@ -162,9 +177,7 @@ export function SeletorClientePagamento({
                     <Text style={t.bodyStrong} numberOfLines={1}>
                       {c.trade_name}
                     </Text>
-                    <Text style={t.small} numberOfLines={1}>
-                      {[c.erp_code ? `Cód. ${c.erp_code}` : null, c.city, c.district].filter(Boolean).join(' · ')}
-                    </Text>
+                    <CodigoELocal cliente={c} comBairro />
                   </Pressable>
                 ))}
               </View>
@@ -189,6 +202,8 @@ export function SeletorClientePagamento({
           <View style={s.linhaPagamento}>
             <ListaSuspensa
               testID={`${prefixoTestID}-forma`}
+              obrigatorio
+              preferirAcima={preferirAcima}
               style={{ flex: 1 }}
               rotulo="Forma de pagamento"
               opcoes={opcoesForma}
@@ -200,6 +215,8 @@ export function SeletorClientePagamento({
             />
             <ListaSuspensa
               testID={`${prefixoTestID}-prazo`}
+              obrigatorio
+              preferirAcima={preferirAcima}
               ordem="recebida"
               style={{ flex: 1 }}
               rotulo="Prazo"
@@ -230,19 +247,13 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    borderWidth: 1,
-    borderColor: colors.accent,
-    backgroundColor: colors.accentSoft,
     borderRadius: radius.md,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
-  linkTrocar: { ...fonte.semibold, fontSize: 13, color: colors.accentInk },
+  linkTrocar: { ...t.sub, ...fonte.semibold, color: colors.accentInk },
   listaClientes: {
-    borderWidth: 1,
-    borderColor: colors.line,
     borderRadius: radius.md,
-    backgroundColor: colors.surface,
     overflow: 'hidden',
   },
   linhaCliente: {

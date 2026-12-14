@@ -2,8 +2,9 @@
  * Ícone vetorial oficial de IA (estrelas brilhando / Sparkles) e botão padrão do kit mobile
  * para todas as ações de IA do módulo Vendedor (sem emoji; pedido literal do Alexandre).
  */
-import { ALTURA, colors, estiloDoNivel, folgaDeToque, fonte, Pressionavel, type NivelBotao } from '@macuxi/ui/mobile';
-import { ActivityIndicator, Platform, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
+import { Botao, colors } from '@macuxi/ui/mobile';
+import type { ComponentProps } from 'react';
+import { Platform } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 const ocultoLeitorDeTela =
@@ -17,7 +18,7 @@ const ocultoLeitorDeTela =
  */
 export function IconeIaEstrelas({ size = 18, color = colors.accentInk }: { size?: number; color?: string }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...ocultoLeitorDeTela}>
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" style={{ flexShrink: 0 }} {...ocultoLeitorDeTela}>
       {/* Estrela principal brilhando (4 pontas) */}
       <Path
         d="M9.75 2.5L11.45 7.55L16.5 9.25L11.45 10.95L9.75 16L8.05 10.95L3 9.25L8.05 7.55L9.75 2.5Z"
@@ -37,76 +38,9 @@ export function IconeIaEstrelas({ size = 18, color = colors.accentInk }: { size?
   );
 }
 
-/**
- * Botão no visual exato do `Botao` de `@macuxi/ui/mobile`, exibindo sempre o ícone vetorial
- * de estrelas brilhando (`IconeIaEstrelas`) antes do rótulo.
- */
-export function BotaoIaEstrelas({
-  rotulo,
-  onPress,
-  nivel = 'secundario',
-  alto,
-  desligado,
-  ocupado,
-  rotuloAcessivel,
-  style,
-  testID,
-}: {
-  rotulo: string;
-  onPress?: () => void;
-  nivel?: NivelBotao;
-  alto?: boolean;
-  desligado?: boolean;
-  ocupado?: boolean;
-  rotuloAcessivel?: string;
-  style?: StyleProp<ViewStyle>;
-  testID?: string;
-}) {
-  const off = Boolean(desligado || ocupado);
-  const v = estiloDoNivel(nivel, { alto, desabilitado: Boolean(desligado) });
-  return (
-    <Pressionavel
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={rotuloAcessivel ?? rotulo}
-      accessibilityState={{ disabled: off, busy: Boolean(ocupado) }}
-      disabled={off}
-      onPress={onPress}
-      vibrar={nivel === 'principal'}
-      hitSlop={v.altura < ALTURA.toque ? { top: folgaDeToque(v.altura), bottom: folgaDeToque(v.altura) } : undefined}
-      style={[
-        s.botao,
-        {
-          height: v.altura,
-          borderRadius: v.raio,
-          backgroundColor: v.fundo,
-          borderWidth: v.larguraBorda,
-          borderColor: v.borda ?? 'transparent',
-        },
-        style,
-      ]}
-    >
-      {ocupado ? (
-        <ActivityIndicator color={v.texto} size="small" />
-      ) : (
-        <IconeIaEstrelas size={v.tamanhoFonte + 3} color={v.texto} />
-      )}
-      <Text style={[s.texto, { color: v.texto, fontSize: v.tamanhoFonte }]} numberOfLines={1}>
-        {rotulo}
-      </Text>
-    </Pressionavel>
-  );
-}
+/** Orçamento com IA usa o botão compartilhado, inclusive para a quebra de linha e o indicador de espera. */
+type PropsBotaoIa = Pick<ComponentProps<typeof Botao>, 'rotulo' | 'onPress' | 'nivel' | 'alto' | 'quebrarLinha' | 'desligado' | 'ocupado' | 'rotuloAcessivel' | 'style' | 'testID'>;
 
-const s = StyleSheet.create({
-  botao: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
-  },
-  texto: {
-    ...fonte.semibold,
-  },
-});
+export function BotaoIaEstrelas(props: PropsBotaoIa) {
+  return <Botao {...props} desenharIcone={(cor, tamanho) => <IconeIaEstrelas size={tamanho + 1} color={cor} />} />;
+}

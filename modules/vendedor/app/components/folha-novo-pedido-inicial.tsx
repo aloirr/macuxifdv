@@ -104,21 +104,23 @@ export function FolhaNovoPedidoInicial({
 
   const rodapeBotoes = (
     <View style={s.rodape} testID="novo-pedido-inicial-rodape">
-      <View style={{ flex: 1 }}>
-        <Botao
-          testID="novo-pedido-inicial-continuar"
-          nivel="principal"
-          alto
-          rotulo={salvando ? 'Abrindo…' : 'Continuar para itens'}
-          ocupado={salvando}
-          desligado={!pronto || salvando}
-          onPress={() => void confirmar()}
-        />
-      </View>
+      <Botao
+        testID="novo-pedido-inicial-continuar"
+        nivel="principal"
+        alto
+        quebrarLinha
+        style={s.principal}
+        rotulo={salvando ? 'Abrindo…' : 'Continuar para itens'}
+        ocupado={salvando}
+        desligado={!pronto || salvando}
+        onPress={() => void confirmar()}
+      />
       <Botao
         testID="novo-pedido-inicial-cancelar"
         rotulo="Fechar"
         alto
+        quebrarLinha
+        style={s.secundario}
         desligado={salvando}
         onPress={limparEFechar}
       />
@@ -142,6 +144,7 @@ export function FolhaNovoPedidoInicial({
       ) : null}
 
       <SeletorClientePagamento
+        preferirAcima
         clientes={clientes}
         formas={formas}
         prazos={prazos}
@@ -171,7 +174,10 @@ export function FolhaNovoPedidoInicial({
 }
 
 const s = StyleSheet.create({
-  rodape: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  // O tamanho natural de cada rótulo define quando a dupla deixa de caber na mesma linha.
+  rodape: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  principal: { flexGrow: 2, flexShrink: 1 },
+  secundario: { flexGrow: 1, flexShrink: 1 },
   caixaErro: {
     backgroundColor: colors.dangerBg,
     borderRadius: radius.md,

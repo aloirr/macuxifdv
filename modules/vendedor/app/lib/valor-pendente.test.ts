@@ -50,11 +50,15 @@ describe('teclado no Android edge-to-edge (T-0071 V1)', () => {
 
   it('o campo com foco fica inteiro acima do teclado, com 8 dp de folga', () => {
     // campo termina em 700 e o teclado começa em 640: rola 68 (60 + 8 de folga)
-    expect(rolagemParaCampo({ campoBaixo: 700, tecladoTopo: 640 })).toBe(68);
+    const area = { topoLista: 120, alturaLista: 600, tecladoTopo: 640 };
+    expect(rolagemParaCampo({ ...area, campoTopo: 652, campoBaixo: 700 })).toBe(68);
     // já está acima com folga: não rola
-    expect(rolagemParaCampo({ campoBaixo: 600, tecladoTopo: 640 })).toBe(0);
+    expect(rolagemParaCampo({ ...area, campoTopo: 552, campoBaixo: 600 })).toBe(0);
     // dentro da folga de 8 dp: rola o que falta
-    expect(rolagemParaCampo({ campoBaixo: 635, tecladoTopo: 640 })).toBe(3);
+    expect(rolagemParaCampo({ ...area, campoTopo: 587, campoBaixo: 635 })).toBe(3);
+    expect(rolagemParaCampo({ ...area, alturaLista: 480, campoTopo: 587, campoBaixo: 635 })).toBe(43);
+    expect(rolagemParaCampo({ ...area, campoTopo: 115, campoBaixo: 163 })).toBe(-13);
+    expect(rolagemParaCampo({ ...area, alturaLista: 0, campoTopo: 115, campoBaixo: 163 })).toBe(0);
   });
 });
 

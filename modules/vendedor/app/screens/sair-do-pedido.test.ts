@@ -14,11 +14,17 @@ describe('RN-VEN-38 (T-0128): as saídas do Novo pedido passam pela folha "Sair 
     expect(tela).toMatch(/if \(anterior === null\) \{[\s\S]*?if \(!alterado\) return false;[\s\S]*?pedirSaidaRef\.current\([\s\S]*?return true;/);
   });
   it('RN-VEN-38: barra inferior e gesto do Android: a tela se registra no ponto de extensão do shell', () => {
-    expect(tela).toContain('useBloquearSaida(alterado, (prosseguir) => pedirSaidaRef.current(prosseguir))');
+    expect(tela).toContain('useBloquearSaida(alterado || aguardandoEdicao, (prosseguir) => {');
+    expect(tela).toContain('if (!gravandoEdicao.current) pedirSaidaRef.current(prosseguir);');
   });
   it('RN-VEN-38: Cancelar do Resumo abre a folha quando alterado; na edição de pedido salvo abre a mesma folha com as opções da edição', () => {
-    expect(tela).toContain('onCancelar={() => (editId ? pedirSaidaDaEdicao() : alterado ? pedirSaida(');
-    expect(tela).toContain('edicao={editId ? opcoesDaSaidaEdicao(');
+    expect(tela).toContain('const acaoCancelarResumo = () => (editId ? pedirSaidaDaEdicao() : alterado ? pedirSaida(sairDoPedido) : void descartar())');
+    expect(tela.match(/onCancelar=\{acaoCancelarResumo\}/g)).toHaveLength(2);
+    expect(tela).toContain('tipoEdicao={editandoTipo}');
+    expect(tela).not.toContain('opcoesDaSaidaEdicao');
+    const folha = fonte('../components/saida-do-pedido.tsx');
+    expect(folha).toMatch(/if \(tipoEdicao\) \{\s*const edicao = opcoesDaSaidaEdicao\(\{ tipo: tipoEdicao \}\)/);
+    expect(folha).toContain('confirmacao: edicao.confirmacao');
     expect(tela).not.toContain('Descartar este pedido?');
   });
   it('RN-VEN-38: sem alteração a saída é direta (sem pergunta)', () => {

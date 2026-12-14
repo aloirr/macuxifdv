@@ -38,11 +38,19 @@ describe('T-0130 (RN-VEN-30, RF-VEN-04, RN-CORE-23 item 2, RN-VEN-33): salvar pe
     expect(hook).toContain("motor.enviar({ incluirFalhos: true })");
   });
 
-  it('RN-VEN-30: a tela fecha na hora e vai para Pedidos (com ou sem check-in), não para o detalhe do pedido', () => {
-    const envio = tela.slice(tela.indexOf('const irParaPedidosAposSalvar'), tela.indexOf('const docEdicao'));
-    expect(envio).not.toContain('hrefPedido(destino)');
+  it('RN-VEN-30: orçamento com ID fecha antes de setSent e tem Pedidos como destino padrão, com ou sem check-in', () => {
+    const inicio = tela.indexOf('const irParaPedidosAposSalvar =');
+    const salvar = tela.indexOf('const send = async', inicio);
+    const fim = tela.indexOf('\n  };', salvar);
+    expect(inicio).toBeGreaterThanOrEqual(0);
+    expect(salvar).toBeGreaterThan(inicio);
+    expect(fim).toBeGreaterThan(salvar);
+    const envio = tela.slice(inicio, fim);
+    expect(envio).not.toContain('hrefPedido(');
     expect(envio).not.toContain('hrefFichaDoCliente');
-    expect(envio).toContain('hrefPedidos()');
+    expect(envio).toContain('router.replace(hrefPedidos()');
+    expect(envio).toContain("const destino = res.kind === 'sent' ? res.order.id : (res.id ?? null)");
+    expect(envio).toMatch(/if \(destino\) \{[^{}]*irParaPedidosAposSalvar\(\);\s*return true;\s*\}/);
     expect(envio.indexOf('irParaPedidosAposSalvar()')).toBeLessThan(envio.indexOf('setSent('));
   });
 

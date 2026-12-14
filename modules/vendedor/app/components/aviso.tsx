@@ -1,5 +1,5 @@
 /** Aviso curto no rodapé (kit `AvisoRodape`, T-0072): substitui o toast do alto da tela. Some sozinho; leitor de tela fica mais tempo. */
-import { AvisoRodape, useAvisoRodape } from '@macuxi/ui/mobile';
+import { AvisoRodape, type TomAviso, useAvisoRodape } from '@macuxi/ui/mobile';
 import { useCallback } from 'react';
 
 import { textoDoAviso } from '../lib/textos-pedido';
@@ -8,7 +8,7 @@ type PropsDoAviso = ReturnType<typeof useAvisoRodape>['props'];
 
 export function useAviso() {
   const { mostrar: mostrarRodape, props } = useAvisoRodape();
-  const mostrar = useCallback((mensagem: string) => mostrarRodape({ texto: textoDoAviso(mensagem), tom: 'sucesso' }), [mostrarRodape]);
+  const mostrar = useCallback((mensagem: string, tom: TomAviso = 'sucesso') => mostrarRodape({ texto: textoDoAviso(mensagem), tom }), [mostrarRodape]);
   return { aviso: props, mostrar };
 }
 

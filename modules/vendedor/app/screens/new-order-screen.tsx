@@ -8,12 +8,13 @@
  * Modo edição (`editId`): "Editar pedido 10xxx", mesmo cliente; rascunho em `edit:<id>` (preenchido pelo detalhe).
  * Duplicar chega aqui como novo pedido com o rascunho do cliente já preenchido; o pedido salvo e a cópia dele abrem pela chave própria (`rascunhoId`, RN-VEN-48).
  */
+import { leituraDosCodigos, SEPARADOR_CODIGOS } from '@macuxi/ui/mobile/puro';
 import { ROTULO_BUSCA_CLIENTE } from '@macuxi/core/contracts';
-import { formatarDocumento } from '@macuxi/comum';
+import { documentoDoCliente, subtituloDoPedido } from '../lib/detalhe-pedido';
 import { localIsoDate } from '@macuxi/comum/fuso';
 import { useAmbiente, useExtensoes, useMotorSync, usePode, useVisaoShell } from '@macuxi/platform-sdk/react';
 import type { EquipeEmNome, MembroEquipeEmNome } from '../../contracts/extensoes';
-import { Abas, ALVO_TOQUE, AvisoRodape, CABECALHO, CabecalhoTela, Dialogo, Badge, Banner, Botao, BotaoFiltro, Card, CampoBusca, colors, EstadoVazio, EtiquetaFiltro, fonte, FolhaVeiculo, Icon, LinhaEtiquetas, Loading, Pressionavel, radius, Screen, shadow, Strong, type as t, useAvisoRodape } from '@macuxi/ui/mobile';
+import { Abas, ALVO_TOQUE, AvisoRodape, CABECALHO, CabecalhoTela, Dialogo, Badge, Banner, BARRA_DE_ACOES, Botao, BotaoFiltro, Card, CampoBusca, colors, EstadoVazio, EtiquetaFiltro, fonte, FolhaVeiculo, Icon, LinhaEtiquetas, Loading, Pressionavel, radius, Screen, shadow, Strong, TrechosDosCodigos, type as t, useAvisoRodape } from '@macuxi/ui/mobile';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, BackHandler, Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -28,7 +29,7 @@ import { codigoExatoPrimeiro, paginaDaBusca, resolverBusca } from '../../domain/
 import { equipeEmNomeDosMembros, opcoesEmNome, rotuloVoltarNovoPedido, vendedorPadraoEmNome } from '../../domain/pedido-em-nome';
 import { modalidadePadraoDosParametros, percentualAjusteParaBp } from '../../domain/preco-pedido';
 import { AcimaDoTeclado, useCampoAcimaDoTeclado } from '../components/acima-do-teclado';
-import { AbaEntrega, AbaResumo, AbaVenda, BotoesDoResumoView, CampoEmNomeDe, CardPagamento, FimDaAbaItens, linhasDoLeveMais } from '../components/novo-pedido-abas';
+import { AbaEntrega, AbaResumo, AbaVenda, BotoesDoResumoView, CampoEmNomeDe, CardPagamento, FimDaAbaItens, linhasDoLeveMais, useEstilosDasAcoesDoPedido } from '../components/novo-pedido-abas';
 import { financeiroParaAprovacao, type ModeloDoCredito } from '../lib/credito-cliente';
 import { disponivelParaAlerta } from '../../domain/credito-pedido';
 import { efeitosDosParametrosDoPedido, nivelComAprovacoes } from '../../domain/aprovacao';
@@ -58,7 +59,7 @@ import { congeladosDoRascunho, draftKeyFor, ligarRascunho, rascunhoVazio, type R
 import { hrefFichaDoCliente, hrefPedido, hrefPedidos, irParaPedidos, type OrigemNovoPedido } from '../rotas';
 import { adicionarSugestao, aplicarTrocaDeEmbalagem, SUGESTOES_VAZIAS, type SugestoesDaTela } from '../lib/sugestoes-pedido';
 import { pendenciasDePreenchimento, type AbaDoPedido } from '../../domain/pendencias-preenchimento';
-import { destinoDoSalvarDaSaida, opcoesDaSaida, opcoesDaSaidaEdicao, pedidoAlterado } from '../../domain/sair-do-pedido';
+import { destinoDoSalvarDaSaida, opcoesDaSaida, pedidoAlterado } from '../../domain/sair-do-pedido';
 import { avaliarGatilhoCifFilial } from '../../domain/cif-filial';
 import { simularImpostosPedidoLocal } from '../../domain/impostos';
 import { aplicarItensRepetidosNoRascunho, trocarProdutoPorSimilarNoRascunho, type DadosPrevisaoChegada, type ItemRepeticaoEntrada, type SimilarCandidato } from '../../domain/similares-previsao';
@@ -313,6 +314,7 @@ function OrderEditor({
   onConcluir?: (resultado: ResultadoConclusaoEditor) => void;
 }) {
   const modoModal = modo === 'modal';
+  const barra = useEstilosDasAcoesDoPedido();
   const insets = useSafeAreaInsets();
   const app = useVendedor();
   const avisoRodape = useAvisoRodape();
@@ -363,9 +365,12 @@ function OrderEditor({
   /** T-0167: páginas de 20 já à vista; volta a 1 a cada nova busca */
   const [paginasBusca, setPaginasBusca] = useState(1);
   const [sent, setSent] = useState<Sent | null>(null);
-  const [sending, setSending] = useState(false);
+  const [acaoEmCurso, setAcaoEmCurso] = useState<'salvar' | 'converter' | null>(null);
+  const aguardandoEdicao = Boolean(editId && acaoEmCurso);
   const [error, setError] = useState<string | null>(null);
   const draft: Draft = dados.rascunhos[draftKey] ?? rascunhoVazio(customerId);
+  const editandoTipo = editId ? (editTarget?.tipo === 'orcamento' || draft.tipo === 'orcamento' ? 'orcamento' : 'pedido') : null;
+  const docEdicao = editandoTipo === 'orcamento' ? 'orçamento' : 'pedido';
 
   // pedido aberto pela ficha do cliente: liga o rascunho à visita e à parada da rota
   useEffect(() => {
@@ -448,6 +453,9 @@ function OrderEditor({
     setAba(abaInicialDoRascunho(draft));
   }, [app.carregado, draft]);
   const saveEditRef = useRef<(opcoes?: { transformar?: boolean }) => Promise<void>>(async () => undefined);
+  const gravandoEdicao = useRef(false);
+  // Se a tela for desmontada de fora, uma resposta pendente não pode concluir na próxima tela.
+  useEffect(() => () => { gravandoEdicao.current = false; }, []);
   const sendRef = useRef<() => Promise<boolean>>(async () => false);
   // RN-VEN-38: a folha do Salvar do Novo pedido (Orçamento ou Pedido)
   const [escolhaDoSalvar, setEscolhaDoSalvar] = useState(false);
@@ -484,6 +492,7 @@ function OrderEditor({
   };
   /** v1.0.1: Cancelar na edição abre a mesma folha "Sair do pedido?", com as opções da edição; a saída é sempre perguntada. */
   const pedirSaidaDaEdicao = () => {
+    if (gravandoEdicao.current) return;
     saidaPedida.current = () => sairDoPedidoAtual();
     setSaidaAberta(true);
   };
@@ -493,14 +502,20 @@ function OrderEditor({
   pedirSaidaDaEdicaoRef.current = pedirSaidaDaEdicao;
   const sairDoPedidoRef = useRef(sairDoPedidoAtual);
   sairDoPedidoRef.current = sairDoPedidoAtual;
-  useBloquearSaida(alterado, (prosseguir) => pedirSaidaRef.current(prosseguir));
+  useBloquearSaida(alterado || aguardandoEdicao, (prosseguir) => {
+    if (!gravandoEdicao.current) pedirSaidaRef.current(prosseguir);
+  });
   // V1: o campo com foco fica acima do teclado (Android edge-to-edge); V13: o voltar do Android volta uma aba
-  const rolagem = useCampoAcimaDoTeclado();
+  const [alturaUtil, setAlturaUtil] = useState(0);
+  const [alturaTopo, setAlturaTopo] = useState(0);
+  const [alturaAcoes, setAlturaAcoes] = useState(0);
   const temSubFolhaAberta = popupId !== null || folhaVeiculoAberta || fotoAberta !== null || escolhaDoSalvar || perguntaAlcada !== null || saidaAberta;
+  const rolagem = useCampoAcimaDoTeclado(!temSubFolhaAberta);
   // W2: o voltar do Android só vale com a tela em foco; no modo modal nunca desmonta a tela de origem
   useFocusEffect(
     useCallback(() => {
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (gravandoEdicao.current) return true;
         if (sent || temSubFolhaAberta) return false;
         const anterior = abaAnteriorDoPedido(aba);
         if (anterior === null) {
@@ -608,10 +623,11 @@ function OrderEditor({
   const semFormaParaOCliente = !sent && situacaoDoPagamento(draft, formas, prazos, limites).tipo === 'sem_forma_permitida';
   const faltaDoVendedor = tentou.has('venda') && emNomeLivre && !draft.vendedor_em_nome_id ? 'Obrigatório' : null;
   const faltaDoCampo = (id: string) => (tentou.has('venda') && pendencias.some((p) => p.id === id) ? 'Obrigatório' : null);
+  // RD-0173: a falta de forma permitida já tem alerta próprio de cadastro.
+  const pendenciasEmAlertas = pendenciasDasAbasTentadas(pendencias.filter((p) => !(p.id === 'forma' && semFormaParaOCliente)), tentou);
   const alertasDoTopo = alertasDoNovoPedido({
     cliente: app.situacaoDoCliente(customerId),
-    // RD-0173: "sem forma para o cliente" é cadastro e já está sempre em Alertas; a pendência de preenchimento não repete
-    pendencias: pendenciasDasAbasTentadas(pendencias.filter((p) => !(p.id === 'forma' && semFormaParaOCliente)), tentou),
+    pendencias: pendenciasEmAlertas,
     sem_forma_para_o_cliente: semFormaParaOCliente,
     acima_do_maximo: calculoBase?.acima_do_maximo ?? [],
     acima_do_limite: calculoBase?.acima_do_limite ?? null,
@@ -791,10 +807,14 @@ function OrderEditor({
     };
   }, [v1, podeCriarPedido, app.perfil, offline, ambiente]);
 
-  // o `useVendedor` daqui é outra instância (começa vazia): até ler o aparelho, carregando — não "Cliente não encontrado"
   if (!app.carregado) return <Loading />;
 
-  if (editId && (!dados.rascunhos[draftKey] || !editTarget)) {
+  // A remoção local de dados durante a gravação pode deixar o editor temporariamente incompleto.
+  const edicaoIncompleta = editId && (!dados.rascunhos[draftKey] || !editTarget);
+  const vendaIncompleta = !customer || !calculo || !politica;
+  if (aguardandoEdicao && (edicaoIncompleta || vendaIncompleta)) return <Loading />;
+
+  if (edicaoIncompleta) {
     return (
       <View style={styles.root}>
         {modoModal ? (
@@ -823,7 +843,7 @@ function OrderEditor({
     );
   }
 
-  if (!customer || !calculo || !politica) {
+  if (vendaIncompleta) {
     return (
       <View style={styles.root}>
         {modoModal ? (
@@ -831,7 +851,7 @@ function OrderEditor({
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.tituloModal} numberOfLines={1}>{editId ? 'Editar' : 'Novo pedido'}</Text>
             </View>
-            <Pressionavel testID="order-editor-fechar" accessibilityRole="button" accessibilityLabel="Fechar pedido" onPress={() => onFechar?.()} style={styles.botaoFecharModal}>
+            <Pressionavel testID="order-editor-fechar" accessibilityRole="button" accessibilityLabel={`Fechar ${docEdicao}`} onPress={() => onFechar?.()} style={styles.botaoFecharModal}>
               <Icon name="close" size={20} color={colors.ink} strokeWidth={2.2} />
             </Pressionavel>
           </View>
@@ -879,11 +899,14 @@ function OrderEditor({
   const medidasDe = (id: string) => unidadesDoProduto(id, app.unidades, byId.get(id)?.unit ?? 'UN');
 
   const saveEdit = async (opcoes: { transformar?: boolean } = {}) => {
-    if (!editId || !podeEditar) return;
-    setSending(true);
+    // Salvar e Converter compartilham a gravação, inclusive antes de os botões refletirem a espera.
+    if (!editId || !podeEditar || gravandoEdicao.current) return;
+    gravandoEdicao.current = true;
+    setAcaoEmCurso(opcoes.transformar ? 'converter' : 'salvar');
     setError(null);
     try {
       const res = await saveOrderEdit(editId, draft, customer, catalog);
+      if (!gravandoEdicao.current) return;
       if (res.kind === 'server') {
         const b = statusBadge(res.order.status);
         deixarAvisoPendente(res.order.tipo === 'orcamento' ? `Orçamento ${res.order.number} atualizado` : `Pedido ${res.order.number} atualizado · ${b.label}`);
@@ -903,9 +926,12 @@ function OrderEditor({
       else if (router.canGoBack()) router.back();
       else router.replace(hrefPedido(editId) as never);
     } catch (e) {
-      setError(errorMessage(e));
+      if (gravandoEdicao.current) setError(errorMessage(e));
     } finally {
-      setSending(false);
+      if (gravandoEdicao.current) {
+        gravandoEdicao.current = false;
+        setAcaoEmCurso(null);
+      }
     }
   };
 
@@ -929,7 +955,7 @@ function OrderEditor({
    * Devolve `true` quando foi aceito (enviado ou na fila); `false` quando deu erro e a pessoa segue no formulário.
    */
   const send = async (): Promise<boolean> => {
-    setSending(true);
+    setAcaoEmCurso('salvar');
     setError(null);
     const rascunhoEnviado: Draft = { ...draft, tipo: 'orcamento' };
     const snapshot: Snapshot = { calculo, nomes: [...nomes.entries()], payment_terms: draft.payment_terms, rascunho: rascunhoEnviado };
@@ -950,13 +976,11 @@ function OrderEditor({
       setError(errorMessage(e));
       return false;
     } finally {
-      setSending(false);
+      setAcaoEmCurso(null);
     }
   };
 
-  const docEdicao = editTarget?.tipo === 'orcamento' || draft.tipo === 'orcamento' ? 'orçamento' : 'pedido';
   const editTitle = editTarget?.number ? `Editar ${docEdicao} ${editTarget.number}` : `Editar ${docEdicao} no aparelho`;
-  const editandoTipo = editId ? (editTarget?.tipo === 'orcamento' || draft.tipo === 'orcamento' ? 'orcamento' : 'pedido') : null;
   const botoesNovo = editId ? null : botoesDoSalvarNovo({ cliente: situacaoCliente, pre_venda_ligada: app.preVendaLigada, itens: calculo.linhas.length });
   const botoesEdicaoBase = editandoTipo ? botoesDaEdicao({ cliente: situacaoCliente, editando: editandoTipo, itens_acima_do_maximo: calculo.acima_do_maximo, acima_do_limite: calculo.acima_do_limite !== null, itens_sem_estoque: efeitos.itens_sem_estoque_bloqueiam ? semEstoque.map((x) => x.codigo) : [], abaixo_do_minimo_cents: abaixoDoMinimo, credito_so_orcamento: creditoSoOrcamento, editando_no_servidor: editingServer }) : null;
   // permissão e sinal (edição de pedido já no servidor) valem além das pendências
@@ -995,6 +1019,7 @@ function OrderEditor({
     setRodadaDeConfirmar((n) => n + 1);
   };
   const irParaAba = (destino: AbaNovoPedido) => {
+    if (gravandoEdicao.current) return;
     aplicarValorPendente();
     depoisDeConfirmar(() => setAba(destino));
   };
@@ -1089,6 +1114,7 @@ function OrderEditor({
     depoisDeConfirmar(() => void sendRef.current());
   };
   const aoEscolherNaSaida = (acao: 'salvar' | 'salvar_alternativo' | 'descartar' | 'continuar') => {
+    if (gravandoEdicao.current) return;
     if (acao === 'continuar') {
       setSaidaAberta(false);
       saidaPedida.current = null;
@@ -1170,11 +1196,11 @@ function OrderEditor({
   const gerarSugestaoIa = async () => {
     if (sugerindoIa) return;
     if (offline || !ambiente.online()) {
-      avisoRodape.mostrar({ texto: avisoOfflineAssistenteIa(true) ?? '' });
+      avisoRodape.mostrar({ tom: 'info', texto: 'Sem sinal. Adicione itens à mão.' });
       return;
     }
     if (!draft.forma_pagamento_id) {
-      avisoRodape.mostrar({ texto: 'Escolha a forma de pagamento na aba Venda antes de gerar a sugestão.' });
+      avisoRodape.mostrar({ tom: 'info', texto: 'Em Venda, defina o pagamento.' });
       return;
     }
     setSugerindoIa(true);
@@ -1217,7 +1243,9 @@ function OrderEditor({
             }
           : atual,
       );
-      avisoRodape.mostrar({ texto: textoAvisoSugestaoIa(mescla.adicionados) });
+      avisoRodape.mostrar(mescla.adicionados > 0
+        ? { tom: 'sucesso', texto: textoAvisoSugestaoIa(mescla.adicionados) }
+        : { tom: 'info', texto: 'Sugestão sem itens novos.' });
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -1228,35 +1256,49 @@ function OrderEditor({
   const solicitarFechamento = () => (editId ? pedirSaidaDaEdicao() : pedirSaida(sairDoPedido));
   const acaoCancelarResumo = () => (editId ? pedirSaidaDaEdicao() : alterado ? pedirSaida(sairDoPedido) : void descartar());
   const tituloEditor = editId ? editTitle : 'Novo pedido';
-  const subtituloEditor = `${customer.trade_name} · cód. ${customer.erp_code}${vendedorEmNomeId ? ` · em nome de ${vendedorEmNomeNome ?? 'vendedor'}` : ''}`;
+  const emNomeDe = vendedorEmNomeId ? (vendedorEmNomeNome?.trim() || 'Vendedor') : null;
+  const vendedorNoCorpo = noResumo || (aba === 'venda' && emNomeLivre);
+  const subtituloEditor = subtituloDoPedido(customer.trade_name, customer.erp_code, vendedorNoCorpo ? null : emNomeDe);
+  const documento = documentoDoCliente(customer.cnpj);
 
-  return (
-    <View style={styles.root}>
+  // Com o teclado ou texto ampliado, reserve ao menos dois alvos de toque para o corpo.
+  // Quando não couberem, o topo e as ações acompanham a mesma rolagem, sem remontar o campo.
+  const rolarTudo = alturaUtil > 0 && alturaUtil < alturaTopo + alturaAcoes + 2 * ALVO_TOQUE;
+  const topo = (
+    <View testID="order-editor-topo" onLayout={(e) => setAlturaTopo(e.nativeEvent.layout.height)}>
       {modoModal ? (
         <View style={styles.cabecalhoModal} testID="order-editor-cabecalho-modal">
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <Text style={styles.tituloModal} numberOfLines={1} accessibilityRole="header">
               {tituloEditor}
             </Text>
-            <Text style={styles.subtituloModal} numberOfLines={1}>
-              {subtituloEditor}
+            <Text
+              testID="order-editor-identificacao"
+              style={styles.subtituloModal}
+              accessibilityLabel={leituraDosCodigos(subtituloEditor.codigos, subtituloEditor.subtitulo)}>
+              {subtituloEditor.codigos.erp ? <TrechosDosCodigos codigos={subtituloEditor.codigos} testID="order-editor-codigo" /> : null}
+              {subtituloEditor.codigos.erp && subtituloEditor.subtitulo ? SEPARADOR_CODIGOS : null}
+              {subtituloEditor.subtitulo}
             </Text>
           </View>
           <Pressionavel
             testID="order-editor-fechar"
             accessibilityRole="button"
-            accessibilityLabel="Fechar pedido"
+            accessibilityLabel={`Fechar ${docEdicao}`}
+            disabled={aguardandoEdicao}
+            accessibilityState={{ disabled: aguardandoEdicao }}
             onPress={solicitarFechamento}
             style={styles.botaoFecharModal}
           >
-            <Icon name="close" size={20} color={colors.ink} strokeWidth={2.2} />
+            <Icon name="close" size={20} color={aguardandoEdicao ? colors.ink3 : colors.ink} strokeWidth={2.2} />
           </Pressionavel>
         </View>
       ) : (
         <CabecalhoTela
           testID="order-editor-cabecalho"
           titulo={tituloEditor}
-          subtitulo={subtituloEditor}
+          {...subtituloEditor}
+          subtituloCompleto
           voltar={
             editId
               ? { label: 'Pedido', fallback: hrefPedido(editId), aoVoltar: pedirSaidaDaEdicao }
@@ -1269,9 +1311,11 @@ function OrderEditor({
         />
       )}
       {!sent ? <Abas abas={abas} valor={aba} onChange={irParaAba} testID="abas-pedido" /> : null}
+    </View>
+  );
 
-      <AcimaDoTeclado>
-      <ScrollView ref={rolagem.ref} onScroll={rolagem.onScroll} onLayout={rolagem.onLayout} scrollEventThrottle={32} contentContainerStyle={{ paddingTop: 12, paddingHorizontal: 12, paddingBottom: 16, gap: 12 }} keyboardShouldPersistTaps="handled" testID="new-order">
+  const corpo = (
+    <View key="corpo" style={styles.corpo}>
         {!sent ? <AreaAlertas alertas={alertasNaAba(aba, alertasDoTopo)} aoTocar={(a) => {
           const v = a.vai_para;
           irParaAba(v && 'aba' in v ? idDaAba(v.aba) : 'itens');
@@ -1292,7 +1336,7 @@ function OrderEditor({
             emNome={emNomeLivre ? <CampoEmNomeDe opcoes={opcoesDoEmNome} valor={draft.vendedor_em_nome_id ?? null} falta={faltaDoVendedor} onChange={(id) => updateDraft(customerId, (d) => ({ ...d, vendedor_em_nome_id: id, vendedor_em_nome_nome: opcoesDoEmNome.find((o) => o.id === id)?.nome ?? null }))} /> : null}
             clienteLinhas={[
               ...(enderecoPrincipal ? [{ rotulo: 'Endereço', valor: textoDoEndereco(enderecoPrincipal) }] : []),
-              ...(customer.cnpj ? [{ rotulo: customer.cnpj.replace(/\D/g, '').length === 11 ? 'CPF' : 'CNPJ', valor: formatarDocumento(customer.cnpj) }] : []),
+              ...(documento ? [documento] : []),
             ]}
             pagamento={<CardPagamento rascunho={draft} formas={formas} prazos={prazos} cliente={limites} legado={opcoesLegado} onRascunho={emTrocaDePagamento} faltaForma={faltaDoCampo('forma')} faltaPrazo={faltaDoCampo('prazo')} />}
             credito={credito}
@@ -1312,7 +1356,7 @@ function OrderEditor({
                 <CampoBusca valor={query} onChange={setQuery} onLimpar={() => setQuery('')} rotuloLimpar="Limpar busca" placeholder={veiculoDisponivel ? TEXTOS_VEICULO.placeholderBusca : 'Código, descrição ou veículo'} dica={veiculoDisponivel ? TEXTOS_VEICULO.dicaBusca : undefined} rotuloAcessivel="Buscar produto" testID="product-search" />
               </View>
               {veiculoDisponivel ? <BotaoFiltro icone="carro" rotulo={leituraDoBotaoVeiculo(veiculo?.rotulos ?? null)} ativo={veiculoAtivo} onPress={() => setFolhaVeiculoAberta(true)} testID="botao-veiculo" /> : null}
-              {catalogoNoPedido ? <BotaoFiltro icone="pacote" rotulo="Catálogo" onPress={() => void abrirCatalogo().catch(() => avisoRodape.mostrar({ texto: errorMessage(null) }))} testID="itens-catalogo" /> : null}
+              {catalogoNoPedido ? <BotaoFiltro icone="pacote" rotulo="Catálogo" onPress={() => void abrirCatalogo().catch(() => avisoRodape.mostrar({ tom: 'erro', texto: 'Falha ao abrir o catálogo.' }))} testID="itens-catalogo" /> : null}
             </View>
             {veiculoAtivo && veiculo ? (
               <LinhaEtiquetas>
@@ -1335,7 +1379,7 @@ function OrderEditor({
                 </>
               )
             ) : produtosDoRascunho.length === 0 ? (
-              <EstadoVazio icone="search" titulo="Nenhum item ainda" texto={catalog.length > 0 ? 'Busque pelo código, descrição ou veículo.' : 'Sincronize com sinal para baixar os preços.'} testID="itens-vazio" />
+              <EstadoVazio icone="search" titulo="Nenhum item ainda" texto={catalog.length === 0 ? 'Sincronize com sinal para baixar os preços.' : undefined} testID="itens-vazio" />
             ) : (
               <ResultadosDaBusca produtos={produtosDoRascunho} medidasDe={medidasDe} noPedido={idsNoPedido} aoAdicionar={setPopupId} comFoto={comFoto} aoAbrirFoto={(id) => void abrirFoto(id)} />
             )}
@@ -1379,7 +1423,7 @@ function OrderEditor({
 
         {noResumo ? (
           <AbaResumo
-            emNomeDe={vendedorEmNomeId ? (vendedorEmNomeNome ?? 'Vendedor') : null}
+            emNomeDe={emNomeDe}
             rascunho={rascunhoVisivel}
             clienteRazao={customer.legal_name}
             clienteCnpj={customer.cnpj}
@@ -1399,8 +1443,9 @@ function OrderEditor({
             onSalvarAlteracoes={comTentativa(aoSalvarAlteracoes)}
             onSalvarOrcamento={comTentativa(aoSalvarOrcamentoEditado)}
             onTransformar={comTentativa(aoTransformarEmPedido)}
-            onCancelar={() => (editId ? pedirSaidaDaEdicao() : alterado ? pedirSaida(sairDoPedido) : void descartar())}
-            salvando={sending}
+            onCancelar={acaoCancelarResumo}
+            salvando={acaoEmCurso === 'salvar'}
+            convertendo={acaoEmCurso === 'converter'}
             somenteLeitura={Boolean(sent)}
             ocultarBotoes
             cifFilial={cifFilial}
@@ -1413,25 +1458,39 @@ function OrderEditor({
             {error}
           </Banner>
         ) : null}
-      </ScrollView>
-      </AcimaDoTeclado>
+    </View>
+  );
 
-      {/* Regra F12 (APP-UI-02): rodapé fixo fora da rolagem com todos os botões da aba sempre embaixo e juntos */}
+  const acoes = (
+    <View testID="order-editor-acoes" onLayout={(e) => setAlturaAcoes(e.nativeEvent.layout.height)}>
       {sent ? (
         <View style={[styles.footer, { paddingBottom: Math.max(16, insets.bottom) }]} testID="order-editor-rodape-fixo">
           <Botao
             testID="send-order-done"
             nivel="principal"
+            quebrarLinha
             rotulo={modoModal ? 'Fechar' : 'Ir para Pedidos'}
             onPress={() => (modoModal ? (onConcluir ? onConcluir({}) : sairDoPedido()) : irParaPedidos())}
           />
         </View>
       ) : noResumo ? (
-        <View style={[styles.footer, { paddingBottom: Math.max(12, insets.bottom) }]} testID="order-editor-rodape-fixo">
+        <View style={[styles.footer, { paddingBottom: Math.max(BARRA_DE_ACOES.respiro.baixoMinimo, insets.bottom) }]} testID="order-editor-rodape-fixo">
+          {/* No acesso direto ao Resumo, o bloqueio ainda não tem a linha clicável de Alertas. */}
+          {botoesNovo?.salvar.motivo && !pendenciasEmAlertas.some((p) => p.id === 'sem-item') ? (
+            <Pressionavel
+              testID="salvar-pedido-motivo"
+              accessibilityRole="link"
+              accessibilityHint="Abre a aba Itens"
+              style={styles.motivoSalvar}
+              onPress={() => irParaAba('itens')}>
+              <Text style={styles.textoMotivoSalvar}>{botoesNovo.salvar.motivo}</Text>
+            </Pressionavel>
+          ) : null}
           <BotoesDoResumoView
             botoesNovo={botoesNovo}
             botoesEdicao={botoesEdicao}
-            salvando={sending}
+            salvando={acaoEmCurso === 'salvar'}
+            convertendo={acaoEmCurso === 'converter'}
             onSalvar={aoSalvarNovo}
             onSalvarAlteracoes={comTentativa(aoSalvarAlteracoes)}
             onSalvarOrcamento={comTentativa(aoSalvarOrcamentoEditado)}
@@ -1440,7 +1499,7 @@ function OrderEditor({
           />
         </View>
       ) : (
-        <View style={[styles.footer, { paddingBottom: Math.max(12, insets.bottom) }]} testID="order-editor-rodape-fixo">
+        <View style={[styles.footer, { paddingBottom: Math.max(BARRA_DE_ACOES.respiro.baixoMinimo, insets.bottom) }]} testID="order-editor-rodape-fixo">
           {aba === 'itens' && mostrarSugestaoIa ? (
             <View style={{ gap: 8 }} testID="itens-acoes-rodape">
               {avisoOfflineIa ? (
@@ -1452,38 +1511,54 @@ function OrderEditor({
                 testID="itens-gerar-sugestao-ia"
                 nivel="secundario"
                 alto
+                quebrarLinha
                 rotulo={sugerindoIa ? 'Gerando sugestão…' : 'Gerar sugestão com IA'}
                 ocupado={sugerindoIa}
                 desligado={offline || sugerindoIa}
                 onPress={() => void gerarSugestaoIa()}
               />
-              <View style={styles.rodapeLinha}>
-                <View style={{ flex: 1 }}>
-                  <Botao testID="avancar" nivel="principal" rotulo="Avançar" onPress={() => {
-                    setTentou((t) => new Set([...t, aba as AbaDoPedido]));
-                    irParaAba(proximaAbaDoPedido(aba));
-                  }} />
-                </View>
-                {modoModal ? (
-                  <Botao testID="order-editor-rodape-cancelar" rotulo="Cancelar" alto onPress={solicitarFechamento} />
-                ) : null}
-              </View>
             </View>
-          ) : (
-            <View style={styles.rodapeLinha}>
-              <View style={{ flex: 1 }}>
-                <Botao testID="avancar" nivel="principal" rotulo="Avançar" onPress={() => {
-                  setTentou((t) => new Set([...t, aba as AbaDoPedido]));
-                  irParaAba(proximaAbaDoPedido(aba));
-                }} />
-              </View>
-              {modoModal ? (
-                <Botao testID="order-editor-rodape-cancelar" rotulo="Cancelar" alto onPress={solicitarFechamento} />
-              ) : null}
-            </View>
-          )}
+          ) : null}
+          <View style={barra.linha}>
+            <Botao testID="avancar" nivel="principal" rotulo="Avançar" quebrarLinha style={barra.botao} onPress={() => {
+              setTentou((t) => new Set([...t, aba as AbaDoPedido]));
+              irParaAba(proximaAbaDoPedido(aba));
+            }} />
+            {modoModal ? (
+              <Botao testID="order-editor-rodape-cancelar" rotulo="Cancelar" alto quebrarLinha style={barra.botao} desligado={aguardandoEdicao} onPress={solicitarFechamento} />
+            ) : null}
+          </View>
         </View>
       )}
+
+    </View>
+  );
+
+  return (
+    <View style={styles.root}>
+      <AcimaDoTeclado>
+        <View style={styles.root} testID="order-editor-area" onLayout={(e) => setAlturaUtil(e.nativeEvent.layout.height)}>
+          {rolarTudo ? null : topo}
+          <ScrollView
+            ref={rolagem.ref}
+            onScroll={rolagem.onScroll}
+            onFocus={rolagem.onFocus}
+            onLayout={(e) => {
+              if (rolarTudo || e.nativeEvent.layout.height >= 2 * ALVO_TOQUE) rolagem.onLayout();
+            }}
+            scrollEventThrottle={32}
+            style={!sent && (aba === 'itens' || aba === 'entrega') ? styles.rolagemAjustada : undefined}
+            keyboardShouldPersistTaps="handled"
+            testID="new-order"
+          >
+            {rolarTudo ? topo : null}
+            {corpo}
+            {rolarTudo ? acoes : null}
+          </ScrollView>
+          {rolarTudo ? null : acoes}
+          <AvisoRodape {...avisoRodape.props} respiroInferior={rolarTudo ? 0 : Math.max(84, alturaAcoes)} {...(avisoRodape.props.chave === chaveDaRemocao ? { duracaoMs: AVISO_ITEM_REMOVIDO.duracao_ms } : {})} />
+        </View>
+      </AcimaDoTeclado>
 
       {popupId && popupProduto && !sent ? (
         <FolhaDoItem
@@ -1539,8 +1614,12 @@ function OrderEditor({
         }}
         testID="pergunta-alcada"
       />
-      <AvisoRodape {...avisoRodape.props} respiroInferior={84} {...(avisoRodape.props.chave === chaveDaRemocao ? { duracaoMs: AVISO_ITEM_REMOVIDO.duracao_ms } : {})} />
-      <FolhaSaidaDoPedido visivel={saidaAberta} edicao={editId ? opcoesDaSaidaEdicao({ tipo: editandoTipo ?? 'pedido' }) : null} opcoes={opcoesDaSaida({ cliente: situacaoCliente, pre_venda_ligada: app.preVendaLigada })} onAcao={aoEscolherNaSaida} />
+      <FolhaSaidaDoPedido
+        visivel={saidaAberta}
+        tipoEdicao={editandoTipo}
+        opcoes={opcoesDaSaida({ cliente: situacaoCliente, pre_venda_ligada: app.preVendaLigada })}
+        onAcao={aoEscolherNaSaida}
+      />
       {botoesNovo ? (
         <FolhaDeOpcoes
           visivel={escolhaDoSalvar}
@@ -1566,13 +1645,14 @@ function SentCard({ order, tipo, precoData }: { order: OrderDetail; tipo: 'pedid
         {c.mostrarStatus ? <Badge label={b.label} fg={b.fg} bg={b.bg} /> : null}
       </View>
       {c.nota ? <Text style={[t.small, { color: colors.ink }]}>{c.nota}</Text> : null}
-      <Botao testID="ver-pedido-enviado" rotulo={tipo === 'orcamento' ? 'Ver orçamento' : 'Ver pedido'} onPress={() => router.navigate(hrefPedido(order.id) as never)} />
+      <Botao testID="ver-pedido-enviado" quebrarLinha rotulo={tipo === 'orcamento' ? 'Ver orçamento' : 'Ver pedido'} onPress={() => router.navigate(hrefPedido(order.id) as never)} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ground },
+  corpo: { paddingTop: 12, paddingHorizontal: 12, paddingBottom: 16, gap: 12 },
   camadaModal: {
     position: 'absolute',
     top: 0,
@@ -1616,14 +1696,15 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.lineSoft,
   },
   tituloModal: { ...fonte.bold, fontSize: 18, color: colors.ink },
-  subtituloModal: { ...fonte.body, fontSize: 13, color: colors.ink2 },
+  subtituloModal: t.sub,
   botaoFecharModal: {
     width: ALVO_TOQUE,
     height: ALVO_TOQUE,
     alignItems: 'flex-end',
     justifyContent: 'center',
   },
-  rodapeLinha: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  motivoSalvar: { minHeight: ALVO_TOQUE, justifyContent: 'center' },
+  textoMotivoSalvar: { ...t.sub, color: colors.accentInk, textAlign: 'center', textDecorationLine: 'underline' },
   divider: { borderBottomWidth: 1, borderBottomColor: colors.lineSoft },
   pickRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, paddingHorizontal: 14, minHeight: 56 },
   prod: { gap: 6, paddingVertical: 12, paddingHorizontal: 14 },
@@ -1638,7 +1719,9 @@ const styles = StyleSheet.create({
   segOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   segText: { ...fonte.semibold, fontSize: 14, color: colors.ink },
   sent: { backgroundColor: colors.successBg, borderRadius: radius.lg, padding: 12, gap: 8 },
-  footer: { backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 10, paddingHorizontal: 16, gap: 8 },
+  // O corpo ocupa só o conteúdo até o limite da janela. Depois disso, apenas a lista rola.
+  rolagemAjustada: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
+  footer: { flexShrink: 0, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: BARRA_DE_ACOES.respiro.topo, paddingHorizontal: 16, gap: BARRA_DE_ACOES.respiro.entre },
   sumRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
   sumLabel: { ...fonte.body, fontSize: 14, color: colors.ink2 },
   sumValue: { ...fonte.body, fontSize: 14, color: colors.ink, fontVariant: ['tabular-nums'] },

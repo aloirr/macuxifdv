@@ -1,5 +1,5 @@
 /**
- * Folha "Gerar orçamento com IA" no App Android Macuxi Campo › Pedidos
+ * Folha "Gerar orçamento com IA" nos apps Android Macuxi Campo e Gestão › Pedidos
  * (ADR 0090, RF-IA-06..08, RN-IA-06..12, RN-VEN-15, RN-VEN-38/39, RN-VEN-42).
  *
  * Enxugamento obrigatório aplicado (Parecer 05/12/2026, item 4):
@@ -10,12 +10,12 @@
  * - Alertas exclusivamente na barra `Alertas:` no topo da prévia (`RN-VEN-42`), nunca duplicados na linha;
  * - Botões sempre embaixo e juntos em barra única no rodapé da folha.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { formatBRL } from '@macuxi/comum';
 import type { CustomerSummary } from '@macuxi/core/contracts';
 import type { AtalhoRapidoIa, RascunhoOrcamentoIaResposta } from '@macuxi/platform-sdk';
-import { Botao, Folha, colors, radius, type as t } from '@macuxi/ui/mobile';
-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ALVO_TOQUE, Botao, ESTILO_CAMPO, Folha, RotuloCampo, colors, fonte, leituraDoRotulo, radius, type as t } from '@macuxi/ui/mobile';
+import { Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import {
   ATALHOS_RAPIDOS_ORCAMENTO_IA,
@@ -27,6 +27,42 @@ import { errorMessage } from '../lib/erros';
 import type { LimitesDoCliente } from '../lib/pagamento-pedido';
 import { BotaoIaEstrelas } from './icone-ia-estrelas';
 import { SeletorClientePagamento } from './seletor-cliente-pagamento';
+
+const ROTULO_DESCRICAO = 'Descreva o orçamento';
+
+// RN-IA-12: o domínio define os códigos e a ordem. A folha usa textos curtos também no campo editável.
+const ATALHOS_MOBILE = ATALHOS_RAPIDOS_ORCAMENTO_IA.map(({ codigo }) => {
+  switch (codigo) {
+    case 'cross_sell_ultima_compra':
+      return {
+        codigo,
+        rotulo: 'Complementar última compra',
+        modeloPrompt: 'Sugira itens compatíveis em estoque para complementar a última compra do cliente.',
+      };
+    case 'mix_valor_alvo':
+      return { codigo, rotulo: 'Por valor', modeloPrompt: 'Sugira produtos para atingir o total de R$ ' };
+    case 'veiculo_peca':
+      return { codigo, rotulo: 'Por veículo ou peça', modeloPrompt: 'Monte um orçamento para ' };
+  }
+});
+
+type AtalhoMobile = (typeof ATALHOS_MOBILE)[number];
+
+/** A intenção do atalho só vale enquanto o seu texto estiver em uso. Ao apagar o complemento, aguarde outro. */
+function complementoDoModelo(modelo: AtalhoMobile, texto: string): string | null {
+  const prefixo = modelo.modeloPrompt.trim().toLowerCase();
+  const entrada = texto.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (entrada.startsWith(prefixo)) return entrada.slice(prefixo.length);
+  return entrada && prefixo.startsWith(entrada) ? '' : null;
+}
+
+function complementoPendente(modelo: AtalhoMobile | undefined, texto: string): string | null {
+  if (!modelo || modelo.codigo === 'cross_sell_ultima_compra') return null;
+  const complemento = complementoDoModelo(modelo, texto);
+  if (complemento === null) return null;
+  if (modelo.codigo === 'mix_valor_alvo') return /\d/.test(complemento) ? null : 'Informe o valor em reais';
+  return /[0-9a-zà-öø-ÿ]/.test(complemento) ? null : 'Informe o veículo ou a peça';
+}
 
 export interface PropsModalOrcamentoIaMobile {
   visivel: boolean;
@@ -66,7 +102,7 @@ export function ModalOrcamentoIaMobile({
   const [formaPagamentoId, setFormaPagamentoId] = useState<string | null>(null);
   const [prazoPagamentoId, setPrazoPagamentoId] = useState<string | null>(null);
   const [solicitacao, setSolicitacao] = useState('');
-  const [atalho, setAtalho] = useState<AtalhoRapidoIa | undefined>(undefined);
+  const [atalho, setAtalho] = useState<AtalhoMobile | undefined>(undefined);
   const [canal, setCanal] = useState<'texto' | 'voz'>('texto');
   const [gerando, setGerando] = useState(false);
   const [salvando, setSalvando] = useState(false);
@@ -74,6 +110,7 @@ export function ModalOrcamentoIaMobile({
   const [rascunho, setRascunho] = useState<RascunhoOrcamentoIaResposta | null>(null);
   const [cotaAtual, setCotaAtual] = useState({ usado: usadoMes, limite: limiteMes });
   const [tecladoAberto, setTecladoAberto] = useState(false);
+  const campoDescricao = useRef<TextInput>(null);
 
   const exigePagamento = formas.length > 0;
   const selecaoInicialCompleta = Boolean(
@@ -100,6 +137,10 @@ export function ModalOrcamentoIaMobile({
   }, [visivel]);
 
   const avisoOffline = avisoOfflineAssistenteIa(offline);
+  const texto = solicitacao.trim();
+  const pendencia = complementoPendente(atalho, texto);
+  const rotuloDescricao = pendencia ?? ROTULO_DESCRICAO;
+  const descricaoIncompleta = texto.length < 3 || pendencia !== null;
 
   const limparEFechar = () => {
     Keyboard.dismiss();
@@ -127,9 +168,9 @@ export function ModalOrcamentoIaMobile({
       setErro('Escolha a forma de pagamento e o prazo permitidos para este cliente.');
       return;
     }
-    const texto = solicitacao.trim();
-    if (texto.length < 3) {
-      setErro('Descreva os itens, o veículo ou o valor alvo para montar o orçamento.');
+    if (descricaoIncompleta) {
+      if (pendencia) campoDescricao.current?.focus();
+      else setErro('Descreva os itens, o veículo ou o valor do orçamento.');
       return;
     }
     Keyboard.dismiss();
@@ -142,7 +183,7 @@ export function ModalOrcamentoIaMobile({
         ...(prazoPagamentoId ? { prazo_pagamento_id: prazoPagamentoId } : {}),
         solicitacao: texto,
         canal,
-        ...(atalho ? { atalho_rapido: atalho } : {}),
+        ...(atalho ? { atalho_rapido: atalho.codigo } : {}),
       });
       setRascunho(res);
       setCotaAtual({ usado: res.cota_usuario.usado_mes, limite: res.cota_usuario.limite_mes });
@@ -175,50 +216,53 @@ export function ModalOrcamentoIaMobile({
             testID="ia-orcamento-mobile-abrir-revisao"
             nivel="principal"
             alto
+            quebrarLinha
             rotulo={salvando ? 'Abrindo…' : 'Abrir para revisão'}
             ocupado={salvando}
             desligado={salvando}
             onPress={() => void abrirRevisao()}
           />
           <View style={styles.linhaSecundarios}>
-            <View style={{ flex: 1 }}>
-              <Botao
-                testID="ia-orcamento-mobile-refazer"
-                alto
-                rotulo="Ajustar"
-                desligado={salvando}
-                onPress={() => setRascunho(null)}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Botao
-                testID="ia-orcamento-mobile-fechar"
-                nivel="perigo"
-                alto
-                rotulo="Descartar"
-                desligado={salvando}
-                onPress={limparEFechar}
-              />
-            </View>
+            <Botao
+              testID="ia-orcamento-mobile-refazer"
+              alto
+              quebrarLinha
+              style={styles.secundario}
+              rotulo="Ajustar"
+              desligado={salvando}
+              onPress={() => setRascunho(null)}
+            />
+            <Botao
+              testID="ia-orcamento-mobile-fechar"
+              nivel="perigo"
+              alto
+              quebrarLinha
+              style={styles.secundario}
+              rotulo="Descartar"
+              desligado={salvando}
+              onPress={limparEFechar}
+            />
           </View>
         </>
       ) : (
         <View style={styles.linhaSecundarios}>
-          <View style={{ flex: 1 }}>
-            <BotaoIaEstrelas
-              testID="ia-orcamento-mobile-gerar"
-              nivel="principal"
-              alto
-              rotulo={gerando ? 'Montando…' : 'Gerar orçamento'}
-              ocupado={gerando}
-              desligado={offline || gerando || !selecaoInicialCompleta || solicitacao.trim().length < 3}
-              onPress={() => void gerar()}
-            />
-          </View>
+          <BotaoIaEstrelas
+            testID="ia-orcamento-mobile-gerar"
+            nivel="principal"
+            alto
+            quebrarLinha
+            style={styles.principal}
+            rotulo={gerando ? 'Montando…' : 'Gerar orçamento'}
+            ocupado={gerando}
+            desligado={offline || gerando || !selecaoInicialCompleta || descricaoIncompleta}
+            onPress={() => void gerar()}
+          />
           <Botao
             testID="ia-orcamento-mobile-cancelar"
             rotulo="Fechar"
             alto
+            quebrarLinha
+            style={styles.secundario}
             desligado={gerando}
             onPress={limparEFechar}
           />
@@ -228,40 +272,29 @@ export function ModalOrcamentoIaMobile({
   );
 
   const renderAtalhos = () => {
-    const botoes = ATALHOS_RAPIDOS_ORCAMENTO_IA.map((a) => {
-      const ativo = atalho === a.codigo;
+    const botoes = ATALHOS_MOBILE.map((a) => {
+      const ativo = atalho?.codigo === a.codigo;
       return (
         <Pressable
           key={a.codigo}
           testID={`ia-orcamento-mobile-atalho-${a.codigo}`}
           accessibilityRole="button"
+          accessibilityState={{ selected: ativo }}
           onPress={() => {
-            setAtalho(a.codigo);
+            setErro(null);
+            setAtalho(a);
             setSolicitacao(a.modeloPrompt);
             setCanal('texto');
+            campoDescricao.current?.focus();
           }}
-          style={[styles.atalho, tecladoAberto && styles.atalhoCompacto, ativo && styles.atalhoAtivo]}
+          style={[styles.atalho, ativo && styles.atalhoAtivo]}
         >
-          <Text style={[styles.atalhoTexto, ativo && styles.atalhoTextoAtivo]} numberOfLines={tecladoAberto ? 1 : 2}>
+          <Text style={[styles.atalhoTexto, ativo && styles.atalhoTextoAtivo]}>
             {a.rotulo}
           </Text>
         </Pressable>
       );
     });
-
-    if (tecladoAberto) {
-      return (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.atalhosHorizontal}
-          testID="ia-orcamento-mobile-atalhos"
-        >
-          {botoes}
-        </ScrollView>
-      );
-    }
 
     return (
       <View style={styles.atalhos} testID="ia-orcamento-mobile-atalhos">
@@ -332,11 +365,11 @@ export function ModalOrcamentoIaMobile({
 
           <View style={styles.blocoCampo}>
             <View style={styles.linhaLabel}>
-              <Text style={t.label}>Descreva o orçamento</Text>
+              <RotuloCampo somenteVisual obrigatorio>{rotuloDescricao}</RotuloCampo>
               <Pressable
                 testID="ia-orcamento-mobile-voz"
                 accessibilityRole="button"
-                hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+                style={styles.voz}
                 onPress={() => {
                   setCanal('voz');
                   setErro('Use o microfone do teclado do aparelho para ditar o pedido no campo abaixo.');
@@ -346,17 +379,22 @@ export function ModalOrcamentoIaMobile({
               </Pressable>
             </View>
             <TextInput
+              ref={campoDescricao}
               testID="ia-orcamento-mobile-campo"
               multiline
               numberOfLines={tecladoAberto ? 3 : 4}
               maxLength={1500}
               value={solicitacao}
-              onChangeText={(txt) => setSolicitacao(txt)}
+              onChangeText={(txt) => {
+                setErro(null);
+                if (atalho && complementoDoModelo(atalho, txt) === null) setAtalho(undefined);
+                setSolicitacao(txt);
+              }}
               placeholder="Ex.: 2 caixas de filtro de óleo Hilux e 4 jogos de pastilha Corolla"
               placeholderTextColor={colors.ink3}
-              style={[styles.input, tecladoAberto && styles.inputCompacto]}
+              style={[ESTILO_CAMPO.entrada, ESTILO_CAMPO.entradaObrigatoria, styles.input, tecladoAberto && styles.inputCompacto]}
               textAlignVertical="top"
-              accessibilityLabel="Descrição do orçamento para a IA"
+              accessibilityLabel={leituraDoRotulo(rotuloDescricao, false, true)}
             />
           </View>
         </View>
@@ -383,22 +421,20 @@ export function ModalOrcamentoIaMobile({
           <View style={styles.listaItens}>
             {rascunho.itens.map((it) => (
               <View key={`${it.product_id}-${it.unidade}`} style={styles.linhaItem} testID={`ia-orcamento-mobile-item-${it.sku}`}>
-                <View style={{ flex: 1 }}>
-                  <Text style={t.bodyStrong} numberOfLines={1}>
-                    {it.nome}
-                  </Text>
+                <View style={styles.dadosItem}>
+                  <Text style={t.bodyStrong}>{it.nome}</Text>
                   <Text style={t.small}>
                     {it.sku} · {it.quantidade} × {it.embalagem_rotulo} · {formatBRL(it.preco_embalagem_cents)}
                   </Text>
                 </View>
-                <Text style={[t.bodyStrong, { fontVariant: ['tabular-nums'] }]}>
+                <Text style={[t.bodyStrong, styles.valor]}>
                   {formatBRL(it.subtotal_cents)}
                 </Text>
               </View>
             ))}
             <View style={styles.linhaTotal}>
               <Text style={t.bodyStrong}>Total</Text>
-              <Text style={[t.bodyStrong, { fontVariant: ['tabular-nums'] }]} testID="ia-orcamento-mobile-total">
+              <Text style={[t.bodyStrong, styles.valor]} testID="ia-orcamento-mobile-total">
                 {formatBRL(rascunho.total_cents)}
               </Text>
             </View>
@@ -413,38 +449,30 @@ const styles = StyleSheet.create({
   linhaCota: { flexDirection: 'row', justifyContent: 'flex-end' },
   corpoConteudo: { gap: 10 },
   atalhos: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  atalhosHorizontal: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
   atalho: {
+    minHeight: ALVO_TOQUE,
+    minWidth: ALVO_TOQUE,
+    maxWidth: '100%',
+    flexGrow: 1,
+    justifyContent: 'center',
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.lineStrong,
     backgroundColor: colors.surface,
     borderRadius: radius.sm,
     paddingHorizontal: 10,
     paddingVertical: 7,
   },
-  atalhoCompacto: {
-    paddingVertical: 5,
-    paddingHorizontal: 9,
-  },
   atalhoAtivo: {
     borderColor: colors.accent,
     backgroundColor: colors.accent,
   },
-  atalhoTexto: { fontSize: 12, color: colors.ink, fontWeight: '500' },
-  atalhoTextoAtivo: { color: '#FFFFFF' },
+  atalhoTexto: { ...t.sub, ...fonte.medium, color: colors.ink, textAlign: 'center' },
+  atalhoTextoAtivo: { color: colors.onAccent },
   blocoCampo: { gap: 6 },
-  linhaLabel: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  linkVoz: { fontSize: 12, fontWeight: '600', color: colors.accentInk },
-  input: {
-    minHeight: 88,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    padding: 10,
-    fontSize: 14,
-    color: colors.ink,
-  },
+  linhaLabel: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, alignItems: 'center' },
+  voz: { minHeight: ALVO_TOQUE, minWidth: ALVO_TOQUE, maxWidth: '100%', marginLeft: 'auto', justifyContent: 'center' },
+  linkVoz: { ...t.sub, ...fonte.semibold, color: colors.accentInk },
+  input: { minHeight: 88, paddingVertical: 10 },
   inputCompacto: {
     minHeight: 68,
   },
@@ -478,22 +506,27 @@ const styles = StyleSheet.create({
   },
   linhaItem: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    justifyContent: 'space-between',
     gap: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: colors.lineSoft,
   },
+  dadosItem: { minWidth: '50%', flexBasis: 0, flexGrow: 1, flexShrink: 1 },
+  valor: { maxWidth: '100%', marginLeft: 'auto', textAlign: 'right', fontVariant: ['tabular-nums'] },
   linhaTotal: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
     alignItems: 'center',
     paddingHorizontal: 12,
     paddingVertical: 10,
     backgroundColor: colors.ground,
   },
   rodapeBotoes: { gap: 8 },
-  linhaSecundarios: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  linhaSecundarios: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  principal: { flexGrow: 2, flexShrink: 1 },
+  secundario: { flexGrow: 1, flexShrink: 1 },
 });

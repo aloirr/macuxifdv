@@ -3,6 +3,7 @@
  * frase própria. Rótulo curto, número em destaque, nada de explicação na tela.
  */
 import { formatBRL, formatPct } from '@macuxi/comum';
+import type { ResultadoCancelamento } from './acoes-pedido';
 
 import { textoPrecoDe, type SituacaoCliente, type SituacaoOrcamento } from '../../domain/orcamento';
 import { ROTULOS_DA_EDICAO } from '../../domain/botoes-resumo';
@@ -151,19 +152,37 @@ export function folhaDoTransformar(c: { mudancas: readonly string[]; bloqueio: s
   return { titulo: mudou ? 'Mudou desde o orçamento' : ROTULOS_DA_EDICAO.transformar, podeEnviar: c.bloqueio === null, mostrarTotal: mudou && c.total_cents !== null };
 }
 
+/** RN-VEN-31/48: a lista, o detalhe e a confirmação nomeiam a mesma ação. */
+export function rotuloCancelarDocumento(ehOrcamento: boolean) {
+  return ehOrcamento ? 'Cancelar orçamento' : 'Cancelar pedido';
+}
+
+export function avisoDeCancelamento(e: { resultado: ResultadoCancelamento | 'rascunho_excluido'; ehOrcamento?: boolean; numero?: string | null }): string {
+  if (e.resultado === 'rascunho_excluido') return 'Rascunho excluído';
+  const documento = e.ehOrcamento ? 'Orçamento' : 'Pedido';
+  const numero = e.numero?.trim() ? ` ${e.numero.trim()}` : '';
+  if (e.resultado === 'removido_da_fila') return `${documento} removido da fila do aparelho`;
+  if (e.resultado === 'solicitado_ao_erp') return `Cancelamento do pedido${numero} solicitado ao ERP`;
+  return `${documento}${numero} cancelado`;
+}
+
 /**
  * Confirmação de cancelar (spec pedido-v2.md §4.4, T-0138): "Cancelar este orçamento?" / "Cancelar este pedido?". Com o aceite do
  * conector (RN-VEN-31, T-0114) e o pedido já enviado, o texto diz que o cancelamento é pedido ao ERP (`solicitaAoErp`).
  */
-export function textoCancelarDocumento(e: { ehOrcamento: boolean; naFila: boolean; titulo: string; solicitaAoErp?: boolean }): { rotuloAcessivel: string; titulo: string; descricao: string; confirmar: string; ocupado: string } {
+export function textoCancelarDocumento(e: { ehOrcamento: boolean; naFila: boolean; titulo: string; solicitaAoErp?: boolean; rascunhoSalvo?: boolean }): { rotuloAcessivel: string; titulo: string; descricao: string; confirmar: string; ocupado: string } {
+  if (e.rascunhoSalvo) {
+    return { rotuloAcessivel: 'Excluir rascunho', titulo: 'Excluir este rascunho?', descricao: 'O rascunho será removido do aparelho.', confirmar: 'Excluir', ocupado: 'Excluindo…' };
+  }
+  const confirmar = rotuloCancelarDocumento(e.ehOrcamento);
   if (e.ehOrcamento) {
-    return { rotuloAcessivel: 'Cancelar orçamento', titulo: 'Cancelar este orçamento?', descricao: e.naFila ? 'O orçamento sai da fila do aparelho e não será enviado.' : 'Não pode mais virar pedido.', confirmar: 'Cancelar orçamento', ocupado: 'Cancelando…' };
+    return { rotuloAcessivel: confirmar, titulo: 'Cancelar este orçamento?', descricao: e.naFila ? 'O orçamento sai da fila do aparelho e não será enviado.' : 'Não pode mais virar pedido.', confirmar, ocupado: 'Cancelando…' };
   }
   return {
-    rotuloAcessivel: 'Cancelar pedido',
+    rotuloAcessivel: confirmar,
     titulo: 'Cancelar este pedido?',
     descricao: e.naFila ? 'O pedido sai da fila do aparelho e não será enviado.' : e.solicitaAoErp ? 'O cancelamento será pedido ao ERP.' : 'O pedido não será enviado ao ERP.',
-    confirmar: 'Cancelar pedido',
+    confirmar,
     ocupado: 'Cancelando…',
   };
 }

@@ -6,6 +6,7 @@
  */
 import { formatBRL } from '@macuxi/comum';
 import {
+  BARRA_DE_ACOES,
   Botao,
   Cartao,
   CartaoLeveMais,
@@ -26,7 +27,7 @@ import {
   type ItemLeveMais,
 } from '@macuxi/ui/mobile';
 import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { MSG_SEM_VENDEDORES_EM_NOME, type OpcaoEmNome } from '../../domain/pedido-em-nome';
 import { ROTULOS_DO_SALVAR_NOVO, type BotoesDaEdicao, type BotoesDoSalvarNovo } from '../../domain/botoes-resumo';
@@ -34,14 +35,14 @@ import type { ResultadoGatilhoCifFilial } from '../../domain/cif-filial';
 import type { ResultadoSimulacaoImpostos } from '../../domain/impostos';
 import type { FormaDePagamento, PrazoDePagamento } from '../../domain/pagamento';
 import type { ModeloDoCredito } from '../lib/credito-cliente';
-import { comForma, comPrazo, opcoesDeForma, opcoesDePrazo, TEXTO_ESCOLHA_A_FORMA, textoDasParcelas, type LimitesDoCliente } from '../lib/pagamento-pedido';
+import { comForma, comPrazo, opcoesDeForma, opcoesDePrazo, parcelasComplementares, TEXTO_ESCOLHA_A_FORMA, type LimitesDoCliente } from '../lib/pagamento-pedido';
 import { enderecosDoCliente, lerChaveDaLinha, type CalculoPedido, type EnderecoDaTela, type FreteDoRascunho, type TransportadoraDaTela } from '../lib/novo-pedido';
 import type { Rascunho } from '../lib/pedidos';
 import type { SugestaoDaTela, SugestoesDaTela } from '../lib/sugestoes-pedido';
 import { nomeDaSugestao, seloDaSugestao, TITULO_COMBINA } from '../lib/textos-pedido';
 import { ROTULO_CREDITO, tabelaDoCredito, TEXTO_ENDERECO_DO_CADASTRO } from '../lib/textos-venda';
 import { dividirPagamentoPrazo, itensDoResumoEmTabela, textoDoFrete } from '../lib/resumo-tabela';
-import { linhasDosTotais } from '../lib/detalhe-pedido';
+import { documentoDoCliente, linhasDosTotais } from '../lib/detalhe-pedido';
 import { CampoTransportadora } from './campo-transportadora';
 import { CartaoDeTotais, TABELA_DO_PEDIDO, TabelaDeItens } from './tabelas-pedido';
 import { rascunhoComEnderecoEditado, rascunhoComEnderecoEscolhido, enderecoDoRascunho, TEXTOS_ENDERECO } from '../lib/endereco-pedido';
@@ -80,6 +81,7 @@ export function CardPagamento({
   const semFormas = formas.length === 0;
   const opcoesForma = opcoesDeForma(formas, cliente);
   const opcoesPrazo = opcoesDePrazo(prazos, r.forma_pagamento_id ?? null, cliente);
+  const parcelas = parcelasComplementares(prazos, opcoesPrazo, r.prazo_pagamento_id);
   return (
     <View style={{ gap: 10 }} testID="card-pagamento">
       {semFormas ? (
@@ -101,6 +103,7 @@ export function CardPagamento({
         <View style={s.linhaPagamento}>
           <ListaSuspensa
             testID="forma"
+            obrigatorio
             style={{ flex: 1 }}
             rotulo="Forma de pagamento"
             opcoes={opcoesForma}
@@ -115,6 +118,7 @@ export function CardPagamento({
           />
           <ListaSuspensa
             testID="prazo"
+            obrigatorio
             ordem="recebida"
             style={{ flex: 1 }}
             rotulo="Prazo"
@@ -128,8 +132,8 @@ export function CardPagamento({
           />
         </View>
       )}
-      {!semFormas && r.prazo_pagamento_id && opcoesPrazo.some((o) => o.id === r.prazo_pagamento_id) ? (
-        <CampoLeitura testID="parcelas" rotulo="Parcelas" valor={textoDasParcelas(prazos, r.prazo_pagamento_id)} />
+      {!semFormas && parcelas ? (
+        <CampoLeitura testID="parcelas" rotulo="Parcelas" valor={parcelas} />
       ) : null}
     </View>
   );
@@ -412,6 +416,7 @@ export function AbaResumo({
   onTransformar,
   onCancelar,
   salvando,
+  convertendo = false,
   somenteLeitura,
   ocultarBotoes = false,
   cifFilial,
@@ -447,6 +452,7 @@ export function AbaResumo({
   onTransformar: () => void;
   onCancelar: () => void;
   salvando: boolean;
+  convertendo?: boolean;
   somenteLeitura: boolean;
   /** APP-UI-02: quando true, os botões ficam no rodapé fixo F12 do editor fora da rolagem. */
   ocultarBotoes?: boolean;
@@ -457,6 +463,7 @@ export function AbaResumo({
 }) {
   const frete = r.frete ?? { modalidade: fretePadrao };
   const pagamentoEPrazo = dividirPagamentoPrazo(prazo);
+  const documento = documentoDoCliente(clienteCnpj);
   const obsEntrega = (r.observacao_entrega ?? '').trim();
   const linhasEntrega = [
     { rotulo: 'Frete', valor: textoDoFrete(frete.modalidade, transportadora) },
@@ -468,7 +475,7 @@ export function AbaResumo({
     <View style={{ gap: 12 }} testID="aba-resumo-conteudo">
       <View style={{ gap: 6 }} testID="resumo-pedido">
         <RotuloSecao texto="Cliente" />
-        <TabelaRotuloValor {...TABELA_DO_PEDIDO} testID="resumo-cliente" linhas={[{ rotulo: 'Razão social', valor: clienteRazao }, { rotulo: 'CNPJ', valor: clienteCnpj || VALOR_SEM_DADO }]} />
+        <TabelaRotuloValor {...TABELA_DO_PEDIDO} testID="resumo-cliente" linhas={[{ rotulo: 'Razão social', valor: clienteRazao }, ...(documento ? [documento] : [])]} />
       </View>
       <View style={{ gap: 6 }}>
         <RotuloSecao texto={emNomeDe ? 'Venda' : 'Condição de pagamento'} />
@@ -538,17 +545,26 @@ export function AbaResumo({
         </View>
       ) : null}
       {somenteLeitura || ocultarBotoes ? null : (
-        <BotoesDoResumoView botoesNovo={botoesNovo} botoesEdicao={botoesEdicao} salvando={salvando} onSalvar={onSalvar} onSalvarAlteracoes={onSalvarAlteracoes} onSalvarOrcamento={onSalvarOrcamento} onTransformar={onTransformar} onCancelar={onCancelar} />
+        <BotoesDoResumoView botoesNovo={botoesNovo} botoesEdicao={botoesEdicao} salvando={salvando} convertendo={convertendo} onSalvar={onSalvar} onSalvarAlteracoes={onSalvarAlteracoes} onSalvarOrcamento={onSalvarOrcamento} onTransformar={onTransformar} onCancelar={onCancelar} />
       )}
     </View>
   );
 }
 
-/** Os botões do Resumo (spec §2.2): um principal de largura total (Salvar; na edição, o salvar da edição), o Transformar só na edição de orçamento e o Cancelar em texto. */
+/** A mesma distribuição da BarraDeAcoes do kit, dentro do rodapé que o editor já mede com o teclado. */
+export function useEstilosDasAcoesDoPedido() {
+  const { width, fontScale } = useWindowDimensions();
+  const largura = 2 * BARRA_DE_ACOES.alturaNoCelular * fontScale + 32;
+  const minWidth = Math.min(largura, Math.max(0, width - 2 * BARRA_DE_ACOES.respiro.lados));
+  return { linha: s.linhaAcoes, botao: { ...s.botaoAcao, minWidth } };
+}
+
+/** Ações do Resumo juntas, na ordem de leitura. Converter só aparece na edição de orçamento. */
 export function BotoesDoResumoView({
   botoesNovo,
   botoesEdicao,
   salvando,
+  convertendo = false,
   onSalvar,
   onSalvarAlteracoes,
   onSalvarOrcamento,
@@ -558,12 +574,14 @@ export function BotoesDoResumoView({
   botoesNovo: BotoesDoSalvarNovo | null;
   botoesEdicao: BotoesDaEdicao | null;
   salvando: boolean;
+  convertendo?: boolean;
   onSalvar: () => void;
   onSalvarAlteracoes: () => void;
   onSalvarOrcamento: () => void;
   onTransformar: () => void;
   onCancelar: () => void;
 }) {
+  const barra = useEstilosDasAcoesDoPedido();
   const principal = botoesNovo
     ? { rotulo: botoesNovo.salvar.rotulo, desligado: !botoesNovo.salvar.habilitado, onPress: onSalvar, testID: 'salvar-pedido' }
     : botoesEdicao?.principal === 'salvar_orcamento'
@@ -573,31 +591,22 @@ export function BotoesDoResumoView({
         : null;
   const transformar = botoesEdicao?.transformar.visivel ? botoesEdicao.transformar : null;
   return (
-    <View style={s.botoesResumo} testID="botoes-resumo">
+    <View style={barra.linha} testID="botoes-resumo">
       {principal ? (
-        <Botao testID={principal.testID} nivel="principal" rotulo={principal.rotulo} rotuloAcessivel={principal.rotulo} desligado={principal.desligado} ocupado={salvando} onPress={principal.onPress} />
-      ) : null}
-      {botoesNovo?.salvar.motivo ? (
-        <Text testID="salvar-pedido-motivo" style={s.motivoSalvar}>
-          {botoesNovo.salvar.motivo}
-        </Text>
+        <Botao testID={principal.testID} nivel="principal" quebrarLinha style={barra.botao} rotulo={principal.rotulo} rotuloAcessivel={principal.rotulo} desligado={principal.desligado || convertendo} ocupado={salvando} onPress={principal.onPress} />
       ) : null}
       {transformar ? (
-        <Botao testID="transformar-em-pedido" nivel="secundario" alto quebrarLinha rotulo={transformar.rotulo} rotuloAcessivel={transformar.rotulo} desligado={!transformar.habilitado} onPress={onTransformar} />
+        <Botao testID="transformar-em-pedido" nivel="secundario" alto quebrarLinha style={barra.botao} rotulo={transformar.rotulo} rotuloAcessivel={transformar.rotulo} desligado={salvando || !transformar.habilitado} ocupado={convertendo} onPress={onTransformar} />
       ) : null}
-      <Pressable testID="cancelar-pedido" accessibilityRole="button" accessibilityLabel={ROTULOS_DO_SALVAR_NOVO.cancelar} onPress={onCancelar} style={({ pressed }) => [s.cancelar, pressed && { opacity: 0.6 }]}>
-        <Text style={s.cancelarTexto}>{ROTULOS_DO_SALVAR_NOVO.cancelar}</Text>
-      </Pressable>
+      <Botao testID="cancelar-pedido" nivel="secundario" alto quebrarLinha style={barra.botao} rotulo={ROTULOS_DO_SALVAR_NOVO.cancelar} desligado={botoesEdicao !== null && (salvando || convertendo)} onPress={onCancelar} />
     </View>
   );
 }
 
 const s = StyleSheet.create({
   linhaPagamento: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
-  botoesResumo: { gap: 10 },
-  cancelar: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  cancelarTexto: { ...fonte.semibold, fontSize: 14, color: colors.ink2 },
-  motivoSalvar: { ...fonte.body, fontSize: 13, color: colors.ink2, textAlign: 'center' },
+  linhaAcoes: { flexDirection: 'row', flexWrap: 'wrap', gap: BARRA_DE_ACOES.respiro.entre },
+  botaoAcao: { flexBasis: '40%', flexGrow: 1 },
   sugestao: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, paddingVertical: 6 },
   sugestaoPressionada: { backgroundColor: colors.ground },
   sugestaoBotao: { width: 48, height: 48, borderRadius: 12, borderWidth: 1, borderColor: colors.lineStrong, alignItems: 'center', justifyContent: 'center' },
@@ -606,15 +615,17 @@ const s = StyleSheet.create({
 
 /** T-0187 (RN-VEN-35, P3 A): "Em nome de" da aba Venda; só os vendedores da equipe, o da carteira do cliente marcado. Vazio: "Escolher". */
 export function CampoEmNomeDe({ opcoes, valor, falta, onChange }: { opcoes: ReadonlyArray<OpcaoEmNome>; valor: string | null; falta?: string | null; onChange: (id: string) => void }) {
+  const podeEscolher = opcoes.some((o) => !o.desligado);
   return (
     <View style={{ gap: 4 }}>
       <ListaSuspensa
         testID="em-nome-de"
+        obrigatorio={podeEscolher}
         ordem="recebida"
         rotulo="Em nome de"
         placeholder="Escolher"
         rotuloFechar="Fechar a lista"
-        falta={falta}
+        falta={podeEscolher ? falta : null}
         valor={valor}
         onChange={onChange}
         opcoes={opcoes.map((o) => ({ id: o.id, rotulo: o.nome, desabilitada: o.desligado, motivo: o.motivo ?? ([o.da_carteira ? 'Carteira deste cliente' : null, o.grupo].filter(Boolean).join(' · ') || null) }))}

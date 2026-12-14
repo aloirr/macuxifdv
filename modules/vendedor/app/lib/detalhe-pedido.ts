@@ -7,9 +7,11 @@
  */
 import { TEXTOS_PRECOS_DE_HOJE } from './precos-de-hoje';
 import { ROTULO_CORRIGIR_PEDIDO } from './salvar-na-fila';
+import { rotuloCancelarDocumento } from './textos-pedido';
 import { ROTULOS_DA_EDICAO } from '../../domain/botoes-resumo';
 import { alertasDoPedido, type AlertaDoPedido } from '../../domain/alertas-pedido';
 import { totalDaLinhaCents } from '@macuxi/comum/quantidade';
+import { formatarDocumento } from '@macuxi/comum';
 import { quantidadeDoPdf } from '../../domain/pdf-pedido';
 import { ajusteDoItemEmPct, linhasDosTotais, semRs, siglaDaMedida } from '../../domain/apresentacao-totais';
 
@@ -22,10 +24,15 @@ import type { MudancaNaConversao, SituacaoCliente, SituacaoOrcamento } from '../
 export { autorEhOVendedor, eventosDoOrcamento, eventosDoPedido, motivoDoEvento, tagsPorMotivoPendente } from '../../domain/historico-pedido';
 
 // ---------- cabeçalho, itens e total ----------
-/** "Mercadinho São Jorge · cód. C5002" (sem código, só o nome). */
-export function clienteComCodigo(nome: string, codigo: string | null | undefined): string {
-  const c = (codigo ?? '').trim();
-  return c ? `${nome} · cód. ${c}` : nome;
+/** Mantenha o código do ERP separado para o kit formatar e anunciar apenas o valor presente. */
+export function subtituloDoPedido(nome: string, codigo: string | null | undefined, vendedor?: string | null) {
+  const subtitulo = vendedor?.trim() ? `${nome}\nEm nome de ${vendedor.trim()}` : nome;
+  return { subtitulo, codigos: { erp: codigo?.trim() || null } };
+}
+
+export function documentoDoCliente(valor: string | null | undefined): { rotulo: string; valor: string } | null {
+  if (!valor?.trim()) return null;
+  return { rotulo: valor.replace(/\D/g, '').length === 11 ? 'CPF' : 'CNPJ', valor: formatarDocumento(valor) };
 }
 
 /** Itens visíveis no detalhe: os 8 primeiros e "Ver os 23 itens" (spec §4.1). */
@@ -37,7 +44,7 @@ export function itensVisiveis<T>(itens: ReadonlyArray<T>, mostrarTodos: boolean)
 
 // ---------- ações ----------
 export type IdAcaoDetalhe = 'transformar' | 'continuar' | 'corrigir' | 'editar' | 'pdf' | 'duplicar' | 'pedido' | 'cancelar';
-export type IconeAcao = 'send' | 'edit' | 'file' | 'copy' | 'chevron' | 'trash';
+export type IconeAcao = 'send' | 'edit' | 'file' | 'copy' | 'chevron' | 'trash' | 'close';
 
 export interface AcaoDoDetalhe {
   id: IdAcaoDetalhe;
@@ -90,8 +97,8 @@ const editar = (orc: boolean): AcaoDoDetalhe => ({ id: 'editar', rotulo: 'Editar
 const pdf = (orc: boolean): AcaoDoDetalhe => ({ id: 'pdf', rotulo: 'PDF', rotuloAcessivel: `Baixar o PDF do ${sufixo(orc)}`, icone: 'file' });
 const duplicar = (orc: boolean): AcaoDoDetalhe => ({ id: 'duplicar', rotulo: 'Duplicar', rotuloAcessivel: `Duplicar ${sufixo(orc)}`, icone: 'copy' });
 const cancelar = (orc: boolean, rascunho = false): AcaoDoDetalhe => {
-  const rotulo = orc ? 'Cancelar orçamento' : rascunho ? 'Descartar pedido' : 'Cancelar pedido';
-  return { id: 'cancelar', rotulo, rotuloAcessivel: rotulo, icone: 'trash' };
+  const rotulo = rascunho ? 'Descartar pedido' : rotuloCancelarDocumento(orc);
+  return { id: 'cancelar', rotulo, rotuloAcessivel: rotulo, icone: rascunho ? 'trash' : 'close' };
 };
 
 const SEM_ACOES: AcoesDoDetalhe = { principal: null, icones: [], menu: [] };
@@ -147,8 +154,8 @@ export function nomeComMarca(descricao: string, marca: string | null | undefined
 export function linhaDeItemEmTabela(l: { description: string; brand?: string | null; erp_code: string; quantity: number; unit_label?: string; unit_price_cents: number; total_cents: number; discount_pct?: number; surcharge_pct?: number }): LinhaDeItemEmTabela {
   const rotulo = (l.unit_label ?? '').trim();
   return {
-    nomeComMarca: nomeComMarca(l.description, l.brand),
-    codigo: l.erp_code,
+    nomeComMarca: l.description.trim() ? nomeComMarca(l.description.trim(), l.brand) : '',
+    codigo: l.erp_code.trim(),
     emb: siglaDaMedida(rotulo),
     fator: rotulo.split(/\s+/).slice(1).join(' '),
     qtd: quantidadeDoPdf({ quantity: l.quantity, unit_label: rotulo }),

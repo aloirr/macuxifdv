@@ -5,6 +5,7 @@
  */
 import { descricaoDoPrazo, descricaoPrazo, formasDaLista, formasDoCliente, pagamentoPadrao, prazosDaForma, validarPagamento, type FormaDePagamento, type PrazoDePagamento } from '../../domain/pagamento';
 import type { EntradaPendencias } from '../../domain/pendencias-preenchimento';
+import { normalizarTexto } from '../../domain/busca-periodo';
 import { percentualAjusteParaBp, valorMantendoPercentualCents } from '../../domain/preco-pedido';
 import { ajustesNaTrocaDePrazo, percentualDoPrazoNoDocumento } from '../../domain/troca-prazo';
 import type { Ajuste, LinhaDoPedido } from './novo-pedido';
@@ -43,6 +44,14 @@ export function opcoesDePrazo(prazos: readonly PrazoDePagamento[], formaId: stri
 export function textoDasParcelas(prazos: readonly PrazoDePagamento[], prazoId: string | null | undefined): string {
   const prazo = prazoId ? prazos.find((p) => p.id === prazoId) : undefined;
   return prazo ? descricaoPrazo(prazo.parcelas_dias) : '';
+}
+
+/** Um prazo com nome comercial precisa dos dias. Se já os informa, não repetir a mesma linha. */
+export function parcelasComplementares(prazos: readonly PrazoDePagamento[], opcoes: readonly OpcaoDaLista[], prazoId: string | null | undefined): string {
+  const selecionado = opcoes.find((opcao) => opcao.id === prazoId);
+  if (!selecionado) return '';
+  const parcelas = textoDasParcelas(prazos, prazoId);
+  return normalizarTexto(selecionado.rotulo) === normalizarTexto(parcelas) ? '' : parcelas;
 }
 
 /**
