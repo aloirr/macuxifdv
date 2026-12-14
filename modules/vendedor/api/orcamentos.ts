@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { CONSULTA_CADASTRO_RESUMO } from '@macuxi/core/contracts';
 import { ErroHttpModulo, ErroNaoEncontrado, type ClienteBanco, type RotaModulo } from '@macuxi/platform-sdk';
 import { CancelarOrcamentoRequest, EditarOrcamentoRequest, PedidoPush } from '../contracts';
-import { MENSAGEM_CLIENTE_FORA_DA_CARTEIRA, acoesDoOrcamento, conteudoDoEnvio, precoDoOrcamentoVale, situacaoDoOrcamento, validadeDoPreco, validadeOrcamentoDias } from '../domain';
+import { MENSAGEM_CLIENTE_FORA_DA_CARTEIRA, acoesDoOrcamento, combinarObservacoesParaPersistencia, conteudoDoEnvio, precoDoOrcamentoVale, situacaoDoOrcamento, validadeDoPreco, validadeOrcamentoDias } from '../domain';
 import { calcularDocumento } from './receber';
 import { valoresPagamento, valorPercentualPrazo } from './pagamento';
 import { preVenda } from './pre-venda';
@@ -122,7 +122,7 @@ export const rotaEditarOrcamento: RotaModulo = {
             prazo_descricao = $32, prazo_parcelas_dias = $33::int[], prazo_medio_dias = $34, prazo_percentual_ajuste = $35
           where id = $1`,
         [
-          id, pagamento?.texto ?? condicao?.descricao ?? null, v.desconto_pct, v.total_tabela_cents, v.total_cents, p.observacao ?? null, p.visita_id ?? null,
+          id, pagamento?.texto ?? condicao?.descricao ?? null, v.desconto_pct, v.total_tabela_cents, v.total_cents, combinarObservacoesParaPersistencia(p.observacao, p.observacao_entrega), p.visita_id ?? null,
           JSON.stringify(resumo), cliente.nome_fantasia || cliente.razao_social, precos.tabela_preco_id, condicao?.id ?? null, pagamento?.texto ?? condicao?.descricao ?? null,
           v.acrescimo_pct, v.desconto_efetivo_pct, frete.modalidade, transportadora.id, transportadora.digitada,
           transportadora.nome, transportadora.documento, transportadora.telefone, alvo.endereco_id,

@@ -417,7 +417,7 @@ export default function OrderDetailScreen() {
       total_cents: total,
       price_table: (queued ? cu?.price_table_id : (base!.price_table_id ?? cu?.price_table_id)) ?? '',
       history,
-      ...(queued ? { observacao: queued.payload.observacao?.trim() ?? '' } : {}),
+      ...(queued ? { observacao: queued.payload.observacao?.trim() ?? '', observacao_entrega: queued.payload.observacao_entrega?.trim() ?? '' } : {}),
       price_table_name: queued ? null : (base!.price_table_name ?? null),
       ...(!queued && base!.freight ? { freight: base!.freight } : {}),
       ...(enderecoTexto ? { delivery_address: enderecoTexto } : {}),

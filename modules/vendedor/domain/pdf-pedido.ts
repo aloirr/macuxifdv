@@ -15,6 +15,7 @@ import { PILHA_MONO, PILHA_SISTEMA } from '@macuxi/comum/fonte';
 import type { FilialDadosFiscais } from '@macuxi/core/contracts';
 
 import { ajusteDoItemEmPct, linhasDosTotais, ROTULO_VALOR_FINAL, semRs, siglaDaMedida } from './apresentacao-totais';
+import { separarObservacoesCombinadas } from './aprovacao';
 import { LOGO_PADRAO_DATA_URI } from './logo-padrao';
 import { dataDaValidade } from './orcamento';
 import { ORDER_STATUS_LABEL, normalizarStatus, type OrderStatus } from './order';
@@ -508,6 +509,7 @@ export interface DetalheParaPdf {
   /** T-0159: retrato da filial do pedido (dados fiscais incluídos); ausente = pedido anterior à filial */
   filial?: OrderPdfFilial | null;
   observacao?: string | null;
+  order_note?: string | null;
   observacao_entrega?: string | null;
 }
 
@@ -517,6 +519,11 @@ export interface DetalheParaPdf {
  */
 export function pdfDoPedido(d: DetalheParaPdf): OrderPdfOrder {
   const c = d.cliente;
+  const obsTexto = d.observacao ?? d.order_note ?? null;
+  const obsPdf =
+    d.observacao_entrega !== undefined && d.observacao_entrega !== null
+      ? { observacao: obsTexto?.trim() ?? '', observacao_entrega: d.observacao_entrega.trim() }
+      : separarObservacoesCombinadas(obsTexto);
   return {
     number: d.status === 'queued' || d.status === 'draft' || !d.number ? null : d.number,
     created_at: d.created_offline_at || d.received_at,
@@ -553,7 +560,7 @@ export function pdfDoPedido(d: DetalheParaPdf): OrderPdfOrder {
     ...(d.tipo === 'orcamento' ? { tipo: 'orcamento' as const } : {}),
     ...(d.preco_data ? { preco_data: d.preco_data } : {}),
     ...(d.filial ? { filial: d.filial } : {}),
-    observacao: d.observacao?.trim() ?? '',
-    observacao_entrega: d.observacao_entrega?.trim() ?? '',
+    observacao: obsPdf.observacao ?? '',
+    observacao_entrega: obsPdf.observacao_entrega ?? '',
   };
 }

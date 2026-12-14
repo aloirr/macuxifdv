@@ -184,10 +184,16 @@ export type ValidacaoDoPedido = OrderValidation & { calculo: CalculoPedido };
  * T-0061: o cálculo é o do domain de preço (UN/CX, desconto e acréscimo por item e por pedido); a alçada olha só o
  * desconto efetivo (RN-VEN-03/10). Frete FOB sem transportadora bloqueia (RN-VEN-16).
  */
-/**
- * T-0165: o pedido tem uma observação só no contrato (`observacao`, até 500): a do pedido e, em seguida, "Entrega: …" com a da entrega.
- * Quando o contrato ganhar `observacao_entrega` (pedido ao banco-dados), cada uma vai no seu campo.
- */
+/** T-0165 (O1): cada observação vai no seu próprio campo do push (até 500 caracteres cada). */
+export function observacaoPedidoDoPush(r: Pick<Rascunho, 'observacao'>): string | null {
+  return (r.observacao?.trim() ?? '').slice(0, 500) || null;
+}
+
+export function observacaoEntregaDoPush(r: Pick<Rascunho, 'observacao_entrega'>): string | null {
+  return (r.observacao_entrega?.trim() ?? '').slice(0, 500) || null;
+}
+
+/** @deprecated Mantida para compatibilidade de leitores legados; `montarPedido` envia os dois campos separados. */
 export function observacaoDoPush(r: Pick<Rascunho, 'observacao' | 'observacao_entrega'>): string | null {
   const pedido = r.observacao?.trim() ?? '';
   const entrega = r.observacao_entrega?.trim() ?? '';
@@ -306,7 +312,8 @@ export function montarPedido(args: { id: string; cliente: CustomerSummary; rascu
     // T-0089: com forma e prazo, a condição legada fica nula; sem eles (APK anterior, tenant sem formas) vale a condição
     condicao_pagamento_id: args.rascunho.forma_pagamento_id && args.rascunho.prazo_pagamento_id ? null : (args.rascunho.condicao_pagamento_id ?? null),
     ...(args.rascunho.forma_pagamento_id && args.rascunho.prazo_pagamento_id ? { forma_pagamento_id: args.rascunho.forma_pagamento_id, prazo_pagamento_id: args.rascunho.prazo_pagamento_id, ...(args.rascunho.prazo_percentual_ajuste ? { prazo_percentual_ajuste: args.rascunho.prazo_percentual_ajuste } : {}) } : {}),
-    observacao: observacaoDoPush(args.rascunho),
+    observacao: observacaoPedidoDoPush(args.rascunho),
+    ...(observacaoEntregaDoPush(args.rascunho) ? { observacao_entrega: observacaoEntregaDoPush(args.rascunho) } : {}),
     visita_id: args.rascunho.visit_id ?? null,
     // T-0053: só o orçamento leva `tipo` (o payload do pedido fica igual ao dos APKs anteriores)
     ...(args.rascunho.tipo === 'orcamento' ? { tipo: 'orcamento' as const } : {}),

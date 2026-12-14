@@ -19,6 +19,8 @@ import {
   quemDecide,
   resultadoDoRecebimento,
   revalidarPedido,
+  separarObservacoesCombinadas,
+  combinarObservacoesParaPersistencia,
   statusDoContrato,
   textoPendencia,
   type RevalidarEntrada,
@@ -653,5 +655,29 @@ describe('RN-VEN-12: ação do crédito dentro do revalidarPedido', () => {
     expect(padrao.ok && padrao.motivos).toEqual(['credito']);
     const avisar = revalidarPedido(entrada({ ...base, parametros: { credito_excedido_acao: 'avisar' } }));
     expect(avisar.ok && avisar.status).toBe('approved');
+  });
+});
+
+describe('T-0165 (O1): combinarObservacoesParaPersistencia e separarObservacoesCombinadas (ida e volta)', () => {
+  it('reconstitui observacao e observacao_entrega de 500+500 chars sem perda nem truncamento', () => {
+    const p = 'A'.repeat(500);
+    const e = 'B'.repeat(500);
+    const combinada = combinarObservacoesParaPersistencia(p, e);
+    expect(separarObservacoesCombinadas(combinada)).toEqual({ observacao: p, observacao_entrega: e });
+  });
+  it('trata somente entrega, somente pedido, multiline e vazios', () => {
+    expect(separarObservacoesCombinadas(combinarObservacoesParaPersistencia(null, 'Portão lateral'))).toEqual({
+      observacao: null,
+      observacao_entrega: 'Portão lateral',
+    });
+    expect(separarObservacoesCombinadas('Linha 1\nLinha 2\nEntrega: Docas')).toEqual({
+      observacao: 'Linha 1\nLinha 2',
+      observacao_entrega: 'Docas',
+    });
+    expect(separarObservacoesCombinadas('Somente pedido')).toEqual({
+      observacao: 'Somente pedido',
+      observacao_entrega: null,
+    });
+    expect(separarObservacoesCombinadas('   ')).toEqual({ observacao: null, observacao_entrega: null });
   });
 });

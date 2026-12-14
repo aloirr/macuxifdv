@@ -393,6 +393,8 @@ export const PedidoPush = CreateOrderRequest.extend({
    */
   prazo_percentual_ajuste: PercentualAjuste.optional(),
   observacao: z.string().max(500).nullable().optional(),
+  /** T-0165 (O1): observação da entrega, separada da observação do pedido (até 500 caracteres). */
+  observacao_entrega: z.string().max(500).nullable().optional(),
   visita_id: z.string().uuid().nullable().optional(),
   /**
    * T-0053 (RF-VEN-03): `orcamento` = pré-venda (não vai para aprovação nem para o ERP, RN-VEN-32). Ausente = `pedido`

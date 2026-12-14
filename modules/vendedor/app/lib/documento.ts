@@ -22,6 +22,7 @@ import {
   motivoSoOrcamento,
 } from '../../domain/orcamento';
 import { ehUf } from '@macuxi/comum/endereco';
+import { separarObservacoesCombinadas } from '../../domain/aprovacao';
 import type { EnderecoEditadoValido } from '../../domain/endereco-pedido';
 import { precoTabelaDaUnidade, type AjusteItem } from '../../domain/preco-pedido';
 import { chaveDaLinha, minimoDoProdutoNoPrazo, unidadesDoProduto, type Ajuste, type ProdutoComMinimo, type FreteDoRascunho, type TransportadoraDaTela, type UnidadeDaTela } from './novo-pedido';
@@ -31,6 +32,7 @@ import type { Rascunho } from './pedidos';
 type ExtraCopia = {
   condicaoId: string | null;
   observacao: string | null;
+  observacao_entrega?: string | null;
   visitaId?: string | null;
   transportadoras?: readonly TransportadoraDaTela[];
 };
@@ -65,10 +67,16 @@ export function percentualDoDetalhe(d: Pick<OrderDetail, 'prazo_pagamento_id' | 
 }
 
 /** Detalhe do pedido/orçamento (servidor ou pull) → cópia completa. */
-export type DetalheParaCopia = Pick<OrderDetail, 'id' | 'customer_id' | 'discount_pct' | 'items'> & Partial<OrderDetail>;
+export type DetalheParaCopia = Pick<OrderDetail, 'id' | 'customer_id' | 'discount_pct' | 'items'> & Partial<OrderDetail> & { observacao?: string | null; observacao_entrega?: string | null };
 
 export function copiaDoDetalhe(d: DetalheParaCopia, extra: ExtraCopia): OrcamentoParaPedido {
   const frete = freteDaCopia(d.freight, extra.transportadoras);
+  const obs =
+    extra.observacao_entrega !== undefined
+      ? { observacao: extra.observacao, observacao_entrega: extra.observacao_entrega }
+      : d.observacao_entrega !== undefined
+        ? { observacao: extra.observacao ?? d.observacao ?? d.order_note ?? null, observacao_entrega: d.observacao_entrega }
+        : separarObservacoesCombinadas(extra.observacao ?? d.observacao ?? d.order_note ?? null);
   return {
     id: d.id,
     cliente_id: d.customer_id,
@@ -79,7 +87,8 @@ export function copiaDoDetalhe(d: DetalheParaCopia, extra: ExtraCopia): Orcament
     ...(d.order_adjust_mode ? { ajuste_em: d.order_adjust_mode } : {}),
     condicao_pagamento_id: extra.condicaoId,
     ...(d.forma_pagamento_id && d.prazo_pagamento_id ? { forma_pagamento_id: d.forma_pagamento_id, prazo_pagamento_id: d.prazo_pagamento_id, prazo_percentual_ajuste: d.prazo_percentual_ajuste ?? undefined } : {}),
-    observacao: extra.observacao,
+    observacao: obs.observacao,
+    ...(obs.observacao_entrega ? { observacao_entrega: obs.observacao_entrega } : {}),
     visita_id: extra.visitaId ?? null,
     ...(frete ? { frete } : {}),
     ...(enderecoEditadoDoRetrato(d.delivery_address) ? { endereco_entrega_editado: enderecoEditadoDoRetrato(d.delivery_address) } : d.delivery_address?.id ? { endereco_entrega_id: d.delivery_address.id } : {}),
@@ -106,6 +115,10 @@ export function copiaDoPayload(p: PedidoPush, extra: Pick<ExtraCopia, 'observaca
       ? { modalidade: 'CIF' }
       : { modalidade: 'FOB', transportadora_id: p.frete.transportadora_id ?? null, transportadora_digitada: p.frete.transportadora_digitada ?? null }
     : undefined;
+  const obs =
+    p.observacao_entrega !== undefined
+      ? { observacao: p.observacao ?? extra.observacao, observacao_entrega: p.observacao_entrega }
+      : separarObservacoesCombinadas(p.observacao ?? extra.observacao);
   return {
     id: extra.id ?? p.id,
     cliente_id: p.customer_id,
@@ -116,7 +129,8 @@ export function copiaDoPayload(p: PedidoPush, extra: Pick<ExtraCopia, 'observaca
     ...(p.ajuste_em ? { ajuste_em: p.ajuste_em } : {}),
     condicao_pagamento_id: p.condicao_pagamento_id ?? null,
     ...(p.forma_pagamento_id && p.prazo_pagamento_id ? { forma_pagamento_id: p.forma_pagamento_id, prazo_pagamento_id: p.prazo_pagamento_id, prazo_percentual_ajuste: p.prazo_percentual_ajuste } : {}),
-    observacao: p.observacao ?? extra.observacao,
+    observacao: obs.observacao,
+    ...(obs.observacao_entrega ? { observacao_entrega: obs.observacao_entrega } : {}),
     visita_id: p.visita_id ?? null,
     ...(frete ? { frete } : {}),
     ...(p.endereco_entrega_editado ? { endereco_entrega_editado: p.endereco_entrega_editado } : p.endereco_entrega_id ? { endereco_entrega_id: p.endereco_entrega_id } : {}),
@@ -160,7 +174,7 @@ export function precosCongeladosDoOrcamento(
 export interface RascunhoDaCopia {
   rascunho: Pick<
     Rascunho,
-    'lines' | 'ajustes' | 'discount_pct' | 'acrescimo_pct' | 'desconto_valor_cents' | 'acrescimo_valor_cents' | 'ajuste_em' | 'frete' | 'endereco_entrega_id' | 'endereco_entrega_editado' | 'observacao' | 'condicao_pagamento_id' | 'forma_pagamento_id' | 'prazo_pagamento_id'
+    'lines' | 'ajustes' | 'discount_pct' | 'acrescimo_pct' | 'desconto_valor_cents' | 'acrescimo_valor_cents' | 'ajuste_em' | 'frete' | 'endereco_entrega_id' | 'endereco_entrega_editado' | 'observacao' | 'observacao_entrega' | 'condicao_pagamento_id' | 'forma_pagamento_id' | 'prazo_pagamento_id'
   >;
   /** itens que saíram (sem preço/inativos) e quantidade acima do estoque, em português */
   aviso: string;
@@ -222,6 +236,7 @@ export function rascunhoDaCopia(c: OrcamentoParaPedido, catalogo: Product[], opc
       ...(frete ? { frete } : {}),
       ...(c.endereco_entrega_editado ? { endereco_entrega_editado: c.endereco_entrega_editado } : c.endereco_entrega_id ? { endereco_entrega_id: c.endereco_entrega_id } : {}),
       ...(c.observacao ? { observacao: c.observacao } : {}),
+      ...(c.observacao_entrega ? { observacao_entrega: c.observacao_entrega } : {}),
       condicao_pagamento_id: c.condicao_pagamento_id,
       ...(c.forma_pagamento_id && c.prazo_pagamento_id ? { forma_pagamento_id: c.forma_pagamento_id, prazo_pagamento_id: c.prazo_pagamento_id } : {}),
     },

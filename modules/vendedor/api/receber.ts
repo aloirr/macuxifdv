@@ -23,6 +23,7 @@ import {
   PedidoPush,
 } from '../contracts';
 import {
+  combinarObservacoesParaPersistencia,
   conteudoDoEnvio,
   retratoFilialDoPedido,
   dataDoPreco,
@@ -428,7 +429,7 @@ async function receberUm(ctx: ContextoBase, db: ClienteBanco, tx: TransacaoTenan
   const [pgFormaId, pgPrazoId, pgFormaCodigo, pgFormaNome, pgPrazoCodigo, pgPrazoDescricao, pgParcelas, pgPrazoMedio] = valoresPagamento(pagamento);
   const colunas: ColunaPedido[] = [
     ['status', v.status], ['condicao_pagamento', textoPagamento], ['desconto_pct', v.desconto_pct], ['total_tabela_cents', v.total_tabela_cents],
-    ['total_cents', v.total_cents], ['observacao', p.observacao ?? null], ['visita_id', p.visita_id ?? null], ['rota_parada_id', p.route_stop_id ?? null],
+    ['total_cents', v.total_cents], ['observacao', combinarObservacoesParaPersistencia(p.observacao, p.observacao_entrega)], ['visita_id', p.visita_id ?? null], ['rota_parada_id', p.route_stop_id ?? null],
     ['criado_no_aparelho_em', p.created_offline_at ?? null], ['recebido_em', recebidoEm], ['hash_envio', hash], ['cliente_resumo', JSON.stringify(resumo), 'jsonb'],
     ['cliente_nome', cliente.nome_fantasia || cliente.razao_social], ['vendedor_nome', vendedor?.nome ?? null], ['tabela_preco_id', precos.tabela_preco_id],
     ['condicao_pagamento_id', condicao?.id ?? null], ['condicao_pagamento_descricao', textoPagamento], ['nivel_aprovacao', v.nivel],
