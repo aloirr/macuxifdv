@@ -455,28 +455,24 @@ export function PassoEmpresa({
         onClose={onClose}
         confirmandoDescarteInicial={confirmandoDescarteInicial}
         rodape={(pedirFechar) => (
-          <div data-botoes-rodape className="flex w-full flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 max-sm:w-full">
-              {etapa < 3 ? (
-                <Button key="btn-continuar" type="button" variant="primary" data-testid="empresa.continuar" onClick={avancarEtapa} className="min-w-[120px] max-sm:h-11 max-sm:flex-1">
-                  {TEXTOS_ASSISTENTE_EMPRESA.continuar}
-                </Button>
-              ) : (
-                <Button key="btn-gravar" type="submit" form={idForm} variant="primary" data-testid="empresa.gravar" disabled={enviando !== null} className="min-w-[132px] max-sm:h-11 max-sm:flex-1">
-                  {enviando === 'gravar' ? TEXTOS_NOVA_EMPRESA.criando : TEXTOS_NOVA_EMPRESA.criar}
-                </Button>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
-              {etapa > 1 && (
-                <Button type="button" data-testid="empresa.voltar" onClick={() => voltarEtapa()} disabled={enviando !== null} className="max-sm:h-11 max-sm:flex-1">
-                  {TEXTOS_ASSISTENTE_EMPRESA.voltarEtapa}
-                </Button>
-              )}
-              <Button type="button" data-salvar="false" data-testid="empresas.nova-janela.cancelar" onClick={pedirFechar} disabled={enviando !== null} className="max-sm:h-11 max-sm:flex-1">
-                {TEXTOS_ASSISTENTE_EMPRESA.cancelar}
+          <div data-botoes-rodape className="flex w-full flex-wrap items-center justify-start gap-2">
+            {etapa < 3 ? (
+              <Button key="btn-continuar" type="button" variant="primary" data-testid="empresa.continuar" onClick={avancarEtapa} className="min-w-[120px] max-[641px]:h-11">
+                {TEXTOS_ASSISTENTE_EMPRESA.continuar}
               </Button>
-            </div>
+            ) : (
+              <Button key="btn-gravar" type="submit" form={idForm} variant="primary" data-testid="empresa.gravar" disabled={enviando !== null} className="min-w-[132px] max-[641px]:h-11">
+                {enviando === 'gravar' ? TEXTOS_NOVA_EMPRESA.criando : TEXTOS_NOVA_EMPRESA.criar}
+              </Button>
+            )}
+            {etapa > 1 && (
+              <Button type="button" data-testid="empresa.voltar" onClick={() => voltarEtapa()} disabled={enviando !== null} className="max-[641px]:h-11">
+                {TEXTOS_ASSISTENTE_EMPRESA.voltarEtapa}
+              </Button>
+            )}
+            <Button type="button" data-salvar="false" data-testid="empresas.nova-janela.cancelar" onClick={pedirFechar} disabled={enviando !== null} className="max-[641px]:h-11">
+              {TEXTOS_ASSISTENTE_EMPRESA.cancelar}
+            </Button>
           </div>
         )}
       >

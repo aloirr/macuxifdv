@@ -938,58 +938,54 @@ function NovaEmpresaComPlano({
   );
 
   const renderBarraBotoes = (pedirFechar?: () => void) => (
-    <div data-botoes-rodape className="flex w-full flex-wrap items-center justify-between gap-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 max-[641px]:w-full max-[641px]:flex-col-reverse max-[641px]:items-stretch">
-        {s.etapa < 3 ? (
-          <Button
-            key="btn-continuar"
-            type="button"
-            variant="primary"
-            data-testid="empresa.continuar"
-            onClick={avancar}
-            disabled={s.etapa === 1 && s.estadoCnpj === 'buscando'}
-            className="min-w-[120px] max-[641px]:h-11 max-[641px]:w-full"
-          >
-            {TEXTOS_ASSISTENTE_EMPRESA.continuar}
-          </Button>
-        ) : (
-          <Button
-            key="btn-gravar"
-            type="submit"
-            form={idForm}
-            variant="primary"
-            data-testid="empresa.gravar"
-            disabled={!podeCriar}
-            className="min-w-[132px] max-[641px]:h-11 max-[641px]:w-full"
-          >
-            {enviando ? TEXTOS_NOVA_EMPRESA.criando : TEXTOS_NOVA_EMPRESA.criar}
-          </Button>
-        )}
-        {total && s.etapa >= 2 && (
-          <span data-testid="empresa.total" className="text-[15px] font-semibold tabular-nums text-ink max-[641px]:w-full max-[641px]:text-left">
-            {total}
-          </span>
-        )}
-      </div>
-      <div className="flex flex-wrap items-center justify-start gap-2 max-[641px]:w-full">
-        {s.etapa > 1 && (
-          <Button type="button" data-testid="empresa.voltar" onClick={() => voltar()} disabled={enviando} className="max-[641px]:h-11">
-            {TEXTOS_ASSISTENTE_EMPRESA.voltarEtapa}
-          </Button>
-        )}
-        {pedirFechar && (
-          <Button
-            type="button"
-            data-salvar="false"
-            data-testid="empresas.nova-janela.cancelar"
-            onClick={pedirFechar}
-            disabled={enviando}
-            className="max-[641px]:h-11"
-          >
-            {TEXTOS_ASSISTENTE_EMPRESA.cancelar}
-          </Button>
-        )}
-      </div>
+    <div data-botoes-rodape className="flex w-full flex-wrap items-center justify-start gap-2">
+      {s.etapa < 3 ? (
+        <Button
+          key="btn-continuar"
+          type="button"
+          variant="primary"
+          data-testid="empresa.continuar"
+          onClick={avancar}
+          disabled={s.etapa === 1 && s.estadoCnpj === 'buscando'}
+          className="min-w-[120px] max-[641px]:h-11"
+        >
+          {TEXTOS_ASSISTENTE_EMPRESA.continuar}
+        </Button>
+      ) : (
+        <Button
+          key="btn-gravar"
+          type="submit"
+          form={idForm}
+          variant="primary"
+          data-testid="empresa.gravar"
+          disabled={!podeCriar}
+          className="min-w-[132px] max-[641px]:h-11"
+        >
+          {enviando ? TEXTOS_NOVA_EMPRESA.criando : TEXTOS_NOVA_EMPRESA.criar}
+        </Button>
+      )}
+      {s.etapa > 1 && (
+        <Button type="button" data-testid="empresa.voltar" onClick={() => voltar()} disabled={enviando} className="max-[641px]:h-11">
+          {TEXTOS_ASSISTENTE_EMPRESA.voltarEtapa}
+        </Button>
+      )}
+      {pedirFechar && (
+        <Button
+          type="button"
+          data-salvar="false"
+          data-testid="empresas.nova-janela.cancelar"
+          onClick={pedirFechar}
+          disabled={enviando}
+          className="max-[641px]:h-11"
+        >
+          {TEXTOS_ASSISTENTE_EMPRESA.cancelar}
+        </Button>
+      )}
+      {total && s.etapa >= 2 && (
+        <span data-testid="empresa.total" className="text-[15px] font-semibold tabular-nums text-ink sm:ml-auto">
+          {total}
+        </span>
+      )}
     </div>
   );
 
@@ -1011,7 +1007,7 @@ function NovaEmpresaComPlano({
   return (
     <div className="flex min-w-0 max-w-full flex-col gap-4">
       {corpoFormulario}
-      <div data-rodape className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
+      <div data-rodape className="flex flex-wrap items-center justify-start gap-2 border-t border-line pt-3">
         {renderBarraBotoes()}
       </div>
     </div>

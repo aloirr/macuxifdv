@@ -21,7 +21,6 @@ import { codigoDaLicenca, mascararCnpj } from '@/lib/portal-formato';
 import { usoDaConsulta } from '@/lib/vigia-sessao';
 import {
   TEXTOS_ASSISTENTE_EMPRESA,
-  TEXTOS_NOVA_EMPRESA,
   type EmpresaCriadaNoPortal,
   type EstadoAssistenteNovaEmpresa,
 } from '@/lib/portal-nova-empresa';
@@ -287,7 +286,7 @@ export function ListaEmpresas({
       </div>
       <RodapeFixo>
         <Button type="button" variant="primary" data-testid="empresas.nova" onClick={abrirNovo}>
-          + {TEXTOS_NOVA_EMPRESA.titulo}
+          + Novo
         </Button>
         <BotaoAtualizar
           testId="empresas.atualizar"

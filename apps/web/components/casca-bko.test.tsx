@@ -66,3 +66,17 @@ it('aceita seletorEmpresa e selo opcionais para o modo super_admin sem duplicar 
   expect(html).toContain('data-testid="selo-custom"');
   expect(html).not.toContain('data-testid="menu-bko.empresa"');
 });
+
+it('ACH-3B-19: nav desktop ocupa altura disponível da janela (h-[calc(...)], sem max-h) para não forçar densidade compacta em 1366×900', () => {
+  const fonte: FonteDaCasca = {
+    empresa: 'Matriz de teste',
+    inicio: '/bko',
+    ativo: '/bko',
+    grupos: [],
+    trilha: [{ rotulo: 'Início' }],
+    menuUsuario: <button>Conta</button>,
+  };
+  const html = renderToStaticMarkup(<CascaBko fonte={fonte}><p>Ok</p></CascaBko>);
+  expect(html).toContain('h-[calc(100vh-4rem-var(--faixa-rodape-altura,0px))]');
+  expect(html).not.toContain('max-h-[calc(100vh-4rem-var(--faixa-rodape-altura,0px))]');
+});

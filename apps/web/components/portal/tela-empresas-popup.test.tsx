@@ -154,6 +154,8 @@ describe('FDV-UI-04: assistente Nova empresa em popup amplo sobre ListaEmpresas'
     // Botão no RodapeFixo não é mais link para /config/empresas/nova, é <button>
     const fechado = renderComCache(<ListaEmpresas />);
     expect(fechado).toContain('data-testid="empresas.nova"');
+    expect(fechado).toMatch(/data-testid="empresas\.nova"[^>]*>\+ Novo<\/button>/);
+    expect(fechado).not.toContain('+ Nova empresa');
     expect(fechado).not.toContain(`href="${CAMINHO_NOVA_EMPRESA}"`);
     expect(fechado).not.toContain('data-testid="empresas.nova-janela"');
 
@@ -370,8 +372,10 @@ describe('FDV-UI-04: assistente Nova empresa em popup amplo sobre ListaEmpresas'
       return html.slice(i);
     };
 
-    // Etapa 1: Continuar -> Cancelar (sem Etapa anterior)
+    // Etapa 1: Continuar -> Cancelar juntos à esquerda (ACH-3B-12: justify-start, sem justify-between)
     const r1 = extrairRodapeJanela(renderComCache(<ListaEmpresas abrirNovoInicial estadoAssistenteInicial={estadoPreenchido({ etapa: 1 })} />));
+    expect(r1).toContain('justify-start');
+    expect(r1).not.toContain('justify-between');
     expect(r1).toContain('data-testid="empresa.continuar"');
     expect(r1).not.toContain('data-testid="empresa.voltar"');
     expect(r1).toContain('data-testid="empresas.nova-janela.cancelar"');

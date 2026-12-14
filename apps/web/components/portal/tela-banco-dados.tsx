@@ -691,10 +691,11 @@ function SecaoMonitoramento({ dados }: { dados: StatusBancoResposta }) {
           </span>
           <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-ink-2">
             <span>
-              {dados.servidor.banco} · PG {versaoCurta} · {dados.servidor.tls_ativo ? 'TLS ativo' : 'Sem TLS'}
+              {dados.servidor.banco} · PG {versaoCurta}
+              {dados.servidor.tls_ativo ? ' · TLS ativo' : ''}
             </span>
             {!vecOk && <Badge tone="warning">vector &lt; 0.8</Badge>}
-            {!dados.servidor.tls_ativo && <Badge tone="danger">Sem TLS</Badge>}
+            {!dados.servidor.tls_ativo && <Badge tone="warning">Sem TLS</Badge>}
           </div>
         </div>
 
@@ -720,27 +721,29 @@ function SecaoMonitoramento({ dados }: { dados: StatusBancoResposta }) {
           </span>
           <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-ink-2">
             <span>
-              macuxi-backup.timer · {formatarDataCurtaManausBanco(dados.ultimo_backup_timer.ultimo_em_utc)}
+              Automático diário · {formatarDataCurtaManausBanco(dados.ultimo_backup_timer.ultimo_em_utc)}
             </span>
             {backupAnomalia && (
               <Badge tone={dados.ultimo_backup_timer.situacao === 'erro' ? 'danger' : 'warning'}>
-                {dados.ultimo_backup_timer.situacao === 'erro' ? 'Erro no backup' : 'Timer inativo'}
+                {dados.ultimo_backup_timer.situacao === 'erro' ? 'Erro no backup' : 'Backup pendente'}
               </Badge>
             )}
           </div>
         </div>
       </div>
 
-      {/* Tabela Modelo 1: Maiores tabelas / schemas */}
+      {/* Tabela Modelo 1: Maiores tabelas / schemas (compacta em <= 640 px com 0 overflow em 390 px, RD-3C-01) */}
       <Panel title={T.tituloMaioresTabelas}>
-        <TableScroll minWidth={560}>
+        <div id="bd-tabelas-wrap" className="w-full overflow-x-auto">
           <table className="w-full border-collapse text-[13px]" data-testid="banco.tabela.maiores">
             <thead>
               <tr>
-                <th className={th}>Schema</th>
-                <th className={th}>Tabela</th>
-                <th className={thNum}>Tamanho</th>
-                <th className={thNum}>Linhas estimadas</th>
+                <th className={cx(th, 'hidden sm:table-cell')}>Schema</th>
+                <th className={cx(th, 'max-sm:px-2 max-sm:py-2 max-sm:text-[10.5px]')}>Tabela</th>
+                <th className={cx(thNum, 'max-sm:px-2 max-sm:py-2 max-sm:text-[10.5px]')}>Tamanho</th>
+                <th className={cx(thNum, 'max-sm:px-2 max-sm:py-2 max-sm:text-[10.5px] max-sm:leading-tight max-sm:whitespace-normal')}>
+                  Linhas estimadas
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -753,16 +756,19 @@ function SecaoMonitoramento({ dados }: { dados: StatusBancoResposta }) {
               ) : (
                 dados.maiores_tabelas.map((item) => (
                   <tr key={`${item.schema}.${item.tabela}`}>
-                    <td className={cx(td, 'font-mono text-[12px] text-ink')}>{item.schema}</td>
-                    <td className={cx(td, 'font-mono text-[12px] text-ink')}>{item.tabela}</td>
-                    <td className={tdNum}>{formatarBytesBanco(item.tamanho_bytes)}</td>
-                    <td className={tdNum}>{formatarInteiroPtBr(item.linhas_estimadas)}</td>
+                    <td className={cx(td, 'hidden font-mono text-[12px] text-ink sm:table-cell')}>{item.schema}</td>
+                    <td className={cx(td, 'font-mono text-[12px] text-ink max-sm:px-2 max-sm:py-1.5 max-sm:text-[11.5px] max-sm:break-all')}>
+                      <span className="block text-[10.5px] text-ink-2 sm:hidden">{item.schema}</span>
+                      {item.tabela}
+                    </td>
+                    <td className={cx(tdNum, 'max-sm:px-2 max-sm:py-1.5 max-sm:text-[11.5px]')}>{formatarBytesBanco(item.tamanho_bytes)}</td>
+                    <td className={cx(tdNum, 'max-sm:px-2 max-sm:py-1.5 max-sm:text-[11.5px]')}>{formatarInteiroPtBr(item.linhas_estimadas)}</td>
                   </tr>
                 ))
               )}
             </tbody>
           </table>
-        </TableScroll>
+        </div>
       </Panel>
 
       {/* Tabela Modelo 1: Papéis do PostgreSQL + RLS */}

@@ -125,7 +125,7 @@ export function MolduraEstreita({
 }) {
   const fim = comBarraDeAcoes ? RESERVA_DA_BARRA_WEB : 'pb-10 sm:pb-16';
   return (
-    <div className="flex min-h-screen flex-col bg-ground">
+    <div className={cx('flex min-h-screen flex-col bg-ground', rodapeLegal && 'acesso-publico')}>
       <AvisoModoFalso />
       <div data-testid={testId} className={cx('flex flex-1 flex-col items-center px-4 pt-10 sm:pt-16', fim)}>
         <div className="flex w-full max-w-[440px] flex-col gap-5">

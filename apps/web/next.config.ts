@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
 import type { NextConfig } from 'next';
@@ -65,7 +66,24 @@ export function opcoesStandalone(valor: string | undefined, raizDoWeb: string = 
   return valor?.trim() === '1' ? { output: 'standalone', outputFileTracingRoot: path.resolve(raizDoWeb, '..', '..') } : {};
 }
 
+/** Versão do FDV exibida no rodapé legal (paridade 1:1 com Macuxi ERP): `NEXT_PUBLIC_VERSAO`, `MACUXI_VERSAO` ou última tag git. */
+export function versaoDoBuildFdv(env: Readonly<Record<string, string | undefined>> = process.env): string {
+  const dada = (env.NEXT_PUBLIC_VERSAO ?? env.MACUXI_VERSAO)?.trim().replace(/^v/i, '');
+  if (dada) return dada;
+  try {
+    return execFileSync('git', ['describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*'], { stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString()
+      .trim()
+      .replace(/^v/i, '');
+  } catch {
+    return '';
+  }
+}
+
+const versaoBuild = versaoDoBuildFdv();
+
 const nextConfig: NextConfig = {
+  ...(versaoBuild ? { env: { NEXT_PUBLIC_VERSAO: versaoBuild } } : {}),
   // pacotes e módulos do monorepo são publicados como TypeScript puro (sem build)
   transpilePackages: [
     '@macuxi/comum',
