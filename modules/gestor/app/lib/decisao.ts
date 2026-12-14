@@ -30,7 +30,17 @@ export function cartoesDaFila(itens: readonly ItemFilaAprovacao[]): CartaoDaFila
 /** O motivo é obrigatório para devolver e rejeitar (RN-GES-08); aprovar segue em 1 toque. `null` = válido. */
 export function erroDoMotivo(acao: AcaoDeDecisao, texto: string): string | null {
   if (acao === 'aprovar' || texto.trim().length >= MOTIVO_REJEICAO_MIN) return null;
-  return `Escreva o motivo com pelo menos ${MOTIVO_REJEICAO_MIN} letras para ${acao === 'devolver' ? 'devolver' : 'rejeitar'}.`;
+  return `Escreva o motivo com pelo menos ${MOTIVO_REJEICAO_MIN} caracteres.`;
+}
+
+export type FalhaDaDecisao = 'motivo' | { mensagem: string } | null;
+
+/** RN-GES-08: a orientação dá lugar ao erro após a tentativa. Uma falha de envio continua visível. */
+export function avisoDaDecisao(falha: FalhaDaDecisao, acao: AcaoDeDecisao | null, texto: string): string | null {
+  if (falha && falha !== 'motivo') return falha.mensagem;
+  const erro = acao && erroDoMotivo(acao, texto);
+  if (!erro || falha === 'motivo') return erro;
+  return `Mínimo de ${MOTIVO_REJEICAO_MIN} caracteres.`;
 }
 
 /** Título do cartão: nome do cliente; sem nome no cadastro, o código dele; sem nenhum dos dois, "Cliente". */

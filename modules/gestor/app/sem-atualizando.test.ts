@@ -15,8 +15,9 @@ describe('R-20261120-062537: Gestão sem "Atualizando…" no app e sem "Sem resp
     for (const f of appArquivos) expect(readFileSync(f, 'utf8'), f).not.toMatch(/Atualizando|Sem\s?resposta/i);
     for (const f of webArquivos) expect(readFileSync(f, 'utf8'), f).not.toMatch(/Sem\s?resposta/i);
   });
-  it('o selo-faixa mostra a hora por atualizadoEm', () => {
+  it('o selo na área clara de ações mostra a hora com o contraste padrão', () => {
     const s = readFileSync(join(__dirname, 'components', 'selo-faixa.tsx'), 'utf8');
     expect(s).toContain('atualizadoEm={g.sincronizado_em}');
+    expect(s).not.toContain('sobreFaixa');
   });
 });
