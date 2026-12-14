@@ -33,10 +33,12 @@ function oficial(repo) {
   return repo?.id === ID && repo.full_name === REPO;
 }
 
-function prExato(p, numero, branch, sha, total) {
+// O padrão continua preso ao histórico de 6 a 8. Somente o módulo de consultas
+// fornece outra base, com constantes locais independentes do texto do PR.
+export function prExato(p, numero, branch, sha, total, base = BASE) {
   return p?.number === numero && p.state === 'open' && p.merged === false && p.draft === false &&
     p.commits === 1 && p.changed_files === total && oficial(p.base?.repo) && oficial(p.head?.repo) &&
-    p.base.ref === 'main' && p.base.sha === BASE && p.head.ref === branch && p.head.sha === sha;
+    p.base.ref === 'main' && p.base.sha === base && p.head.ref === branch && p.head.sha === sha;
 }
 
 function arvoreConferida(api, sha, arquivos) {
@@ -73,7 +75,8 @@ function confereCheck(c, run, nome, resultado) {
     c.details_url === 'https://github.com/' + REPO + '/actions/runs/' + run.id + '/job/' + c.id;
 }
 
-function ciOficial(api, checks, sha, arvore, branch, pr) {
+export function ciOficial(api, checks, sha, arvore, branch, pr,
+  { base = BASE, push = [49280008240, 151621973801, 133215427295] } = {}) {
   const finais = checks.filter(c => c.app?.id === 15368 && c.name === 'ci-ok');
   if (finais.length !== 1) return false;
   const fim = finais[0];
@@ -81,10 +84,10 @@ function ciOficial(api, checks, sha, arvore, branch, pr) {
   if (!Number.isSafeInteger(id) || id < 1) return false;
   const run = api(ACOES + id);
   if (!execucao(run, id, sha, arvore, branch, 402670961, 'ci.yml', pr ? 'pull_request' : 'push', 'success')) return false;
-  if (!pr && (id !== 49280008240 || fim.id !== 151621973801 || run.check_suite_id !== 133215427295)) return false;
+  if (!pr && (id !== push[0] || fim.id !== push[1] || run.check_suite_id !== push[2])) return false;
   if (pr === 1492 && (id !== 49292989710 || fim.id !== 151665777653 || run.check_suite_id !== 133250795688)) return false;
   if (pr && !run.pull_requests?.some(p => p.number === pr && p.head?.sha === sha && p.head.ref === branch &&
-      p.head.repo?.id === ID && p.base?.sha === BASE && p.base.ref === 'main' && p.base.repo?.id === ID)) return false;
+      p.head.repo?.id === ID && p.base?.sha === base && p.base.ref === 'main' && p.base.repo?.id === ID)) return false;
   return OBRIGATORIOS.every(nome => {
     const lista = checks.filter(c => c.name === nome && c.app?.id === 15368);
     return lista.length === 1 && confereCheck(lista[0], run, nome, 'success');
@@ -111,21 +114,21 @@ function passos(job, registro, etapas) {
   return anterior <= Date.parse(registro.fim);
 }
 
-function pacote(a, r) {
+function pacote(a, r, base) {
   const sufixo = r.operacao === 'evidencias' ? '' : '-' + r.app;
   const origem = a?.workflow_run;
   return a?.id === r.artefato && a.name === 'device-farm-' + r.run + '-1' + sufixo &&
     a.expired === false && a.digest === r.zip && a.size_in_bytes === r.tamanho && a.created_at === r.criado &&
     Date.parse(a.created_at) <= Date.now() && Date.now() < Date.parse(a.expires_at) &&
-    origem?.id === r.run && origem.head_sha === BASE &&
+    (!r.expira || a.expires_at === r.expira) && origem?.id === r.run && origem.head_sha === base &&
     origem.head_branch === 'main' && origem.repository_id === ID && origem.head_repository_id === ID;
 }
 
-function grupo(api, checks, registros, etapas) {
+export function grupo(api, checks, registros, etapas, base = BASE, arvore = ARVORE) {
   const { run: id, suite, resultado } = registros[0];
   const url = ACOES + id;
   const run = api(url);
-  if (!execucao(run, id, BASE, ARVORE, 'main', 451612087, 'device-farm.yml', 'workflow_dispatch', resultado) ||
+  if (!execucao(run, id, base, arvore, 'main', 451612087, 'device-farm.yml', 'workflow_dispatch', resultado) ||
       run.check_suite_id !== suite) return false;
   const jobs = api(url + '/jobs?per_page=100');
   const arquivos = api(url + '/artifacts?per_page=100');
@@ -139,10 +142,10 @@ function grupo(api, checks, registros, etapas) {
     return Date.parse(run.created_at) <= Date.parse(run.run_started_at) &&
       Date.parse(run.run_started_at) <= Date.parse(r.inicio) && Date.parse(r.fim) <= Date.parse(run.updated_at) &&
       confereCheck(c, run, nome, r.resultado) && c.started_at === r.inicio && c.completed_at === r.fim &&
-      j?.run_id === id && j.run_attempt === 1 && j.name === nome && j.head_sha === BASE && j.head_branch === 'main' &&
+      j?.run_id === id && j.run_attempt === 1 && j.name === nome && j.head_sha === base && j.head_branch === 'main' &&
       j.status === 'completed' && j.conclusion === r.resultado && j.started_at === r.inicio && j.completed_at === r.fim &&
       j.check_run_url === 'https://api.github.com/' + API + '/check-runs/' + r.job &&
-      passos(j, r, etapas) && arquivos.artifacts.some(a => pacote(a, r));
+      passos(j, r, etapas) && arquivos.artifacts.some(a => pacote(a, r, base));
   });
 }
 
@@ -172,7 +175,7 @@ function historico(api, main) {
   return true;
 }
 
-function retrato(checks) {
+export function retrato(checks) {
   return JSON.stringify(checks.map(c => [c.id, c.name, c.app?.id, c.head_sha, c.status, c.conclusion,
     c.started_at, c.completed_at, c.check_suite?.id, c.details_url]));
 }

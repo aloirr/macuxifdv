@@ -1382,6 +1382,15 @@ export function consultarChecks(api, ref, contexto) {
   if (ref !== 'main') return normal;
   // Prova síncrona exclusiva deste branch. Os hooks de outros fluxos não precisam
   // carregar o histórico. Ausência do módulo ou da prova bloqueia esta integração.
+  if (contexto?.p?.head?.ref === 'alexandre/guardiao-recuperacao-consultas-9-10-12') {
+    const { comprovarConsultas } = createRequire(import.meta.url)('./recuperacao-consultas.mjs');
+    if (!comprovarConsultas(api, contexto, lista, { listarChecks, avaliarChecks }))
+      return { verde: false, detalhe: 'identificação das três consultas de evidências incompleta ou divergente' };
+    return {
+      verde: true, detalhe: 'consultas 49327119742, 49331091482 e 49331620068 identificadas somente para a correção de transferência, sem aprovar os testes Android',
+      recuperacao: { pr: contexto.pr, sha: contexto.p.head.sha },
+    };
+  }
   if (contexto?.p?.head?.ref === 'alexandre/guardiao-recuperacao-lotes-6-8') {
     const { comprovarLotes } = createRequire(import.meta.url)('./recuperacao-lotes.mjs');
     if (!comprovarLotes(api, contexto, lista, { listarChecks, avaliarChecks }))
