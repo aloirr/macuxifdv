@@ -18,6 +18,32 @@ const iniciarPesquisa = [
   pesquisas, ['aguarde', 'pesquisas.disponivel-1'], ['toque', 'pesquisas.disponivel-1'],
   ['aguarde', 'pesquisa.pergunta-1.sim'],
 ];
+// A base mantém os lotes já distribuídos. O toque e a foto já aguardam
+// o próprio alvo. Eliminando só essas esperas repetidas, cabe registrar
+// também a correção sem rolar pelo usuário nem enviar uma resposta válida.
+const baseValidacao = [
+  ...iniciarPesquisa, ['foto', 'inicio', 'pesquisa.progresso', '/m/responder-pesquisa'],
+  ['ache', 'pesquisa.pergunta-4.numero'], ['foto', 'meio', 'pesquisa.pergunta-4.numero'],
+  ['ache', 'pesquisa.pergunta-8.foto-tirar'], ['foto', 'anexo', 'pesquisa.pergunta-8.foto-tirar'],
+  // A barra é fixa. Só o último campo comprova que a rolagem chegou ao final do formulário.
+  ['ache', 'pesquisa.pergunta-9.codigo', { vertical: 'pesquisa.responder' }], ['foto', 'rodape', 'pesquisa.descartar'],
+  ['toque', 'pesquisa.descartar'], ['foto', 'confirmar-descarte', 'pesquisa.confirmar-descartar'],
+  ['toque', 'pesquisa.dialogo-descartar-cancelar'], ['aguarde', 'pesquisa.enviar'],
+  ['toque', 'pesquisa.enviar'], ['aguarde', 'pesquisa.pergunta-1.erro'],
+  ['foto', 'obrigatorias', 'pesquisa.pergunta-1.erro'],
+];
+const validacaoPesquisa = {
+  id: 'pesquisa-validacao', perfis: alunos, passosBase: baseValidacao,
+  passos: [
+    ...baseValidacao.filter(([acao, alvo], i) => {
+      if (acao !== 'aguarde') return true;
+      const [proxima, id, ancora] = baseValidacao[i + 1];
+      return !(proxima === 'toque' && id === alvo || proxima === 'foto' && ancora === alvo);
+    }),
+    ['toque', 'pesquisa.pergunta-1.sim'], ['foto', 'corrigida', 'pesquisa.pergunta-1.sim'],
+  ],
+};
+
 const abrirRanking = [treinar, ...abrir('treinar-abrir-ranking'), ['aguarde', 'treinar-ranking']];
 
 // RN-GES-08. Aprovar é imediato. Documentar o botão e as duas validações
@@ -35,7 +61,9 @@ function motivos(acao) {
       ['foto', 'obrigatorio', 'contem:Escreva o motivo com pelo menos'],
       ['toque', 'gestor-decidir-motivo'],
       ['escreva', 'gestor-decidir-motivo', 'Revisar quantidade de teste'],
-      ['foto', 'teclado', 'gestor-decidir-motivo'], ['teclado'],
+      ['foto', 'teclado', 'gestor-decidir-motivo'],
+      // O Voltar nativo pode fechar a folha. Toque só no rótulo e exija o mesmo texto ao recolher.
+      ['teclado', { alvo: 'gestor-rotulo-motivo', ancora: 'gestor-folha-decidir', valor: 'gestor-motivo-preenchido' }],
       ['foto', 'preenchido', 'gestor-decidir-confirmar'],
       ['toque', 'gestor-folha-decidir-rodape'],
       ['aguarde', 'gestor-decidir-aprovar'],
@@ -108,18 +136,7 @@ export const casos = [
       ['role'], ['foto', 'fim', 'pesquisas'],
     ],
   },
-  {
-    id: 'pesquisa-validacao', perfis: alunos, passos: [
-      ...iniciarPesquisa, ['foto', 'inicio', 'pesquisa.progresso', '/m/responder-pesquisa'],
-      ['ache', 'pesquisa.pergunta-4.numero'], ['foto', 'meio', 'pesquisa.pergunta-4.numero'],
-      ['ache', 'pesquisa.pergunta-8.foto-tirar'], ['foto', 'anexo', 'pesquisa.pergunta-8.foto-tirar'],
-      ['ache', 'pesquisa.descartar'], ['foto', 'rodape', 'pesquisa.descartar'],
-      ['toque', 'pesquisa.descartar'], ['foto', 'confirmar-descarte', 'pesquisa.confirmar-descartar'],
-      ['toque', 'pesquisa.dialogo-descartar-cancelar'], ['aguarde', 'pesquisa.enviar'],
-      ['toque', 'pesquisa.enviar'], ['ache', 'pesquisa.pergunta-1.erro', 'cima'],
-      ['foto', 'obrigatorias', 'pesquisa.pergunta-1.erro'],
-    ],
-  },
+  validacaoPesquisa,
   {
     id: 'pesquisa-resposta', perfis: alunos, passos: [
       ...iniciarPesquisa, ['toque', 'pesquisa.pergunta-1.sim'],

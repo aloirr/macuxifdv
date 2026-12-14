@@ -7,15 +7,16 @@
  * crie-senha.voltar, crie-senha.sem-internet.
  */
 import { estilosDeAcesso } from './estilos-de-acesso';
-import { Banner, BarraDeAcoes, CampoSenha, Screen, type as t } from '@macuxi/ui/mobile';
-import { RegrasDaSenha, CAMPO_REPITA_A_SENHA, CAMPO_SENHA_NOVA } from '@macuxi/ui/mobile';
+import { Banner, BarraDeAcoes, CAMPO_REPITA_A_SENHA, CAMPO_SENHA_NOVA, CampoSenha, RegrasDaSenha, Screen, type as t } from '@macuxi/ui/mobile';
 import { useRef, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 
 import { SENHA_MIN_CARACTERES, mensagemDaSenha, type DetalhesSenhaATrocar } from '../../contracts';
-import { erroDaTroca, subtituloDaTroca, TEXTO_SEM_INTERNET_TROCA, TITULO_CRIE_SUA_SENHA, repeticaoDaSenha, validarTroca } from '../lib/senha';
+import { erroDaTroca, subtituloDaTroca, TEXTO_SEM_INTERNET_TROCA, TITULO_CRIE_SUA_SENHA, validarTroca } from '../lib/senha';
 
 export interface PropsTelaCrieSuaSenha {
+  /** A entrada pública rola a marca junto com o formulário. */
+  rolagemExterna?: boolean;
   motivo: DetalhesSenhaATrocar['motivo'];
   email: string;
   /** O app sabe que está sem rede: aviso no topo (o botão continua ativo, para não prender a pessoa se a detecção errar). */
@@ -26,7 +27,7 @@ export interface PropsTelaCrieSuaSenha {
   onVoltar: (aviso?: string) => void;
 }
 
-export function TelaCrieSuaSenha({ motivo, email, semInternet = false, onSalvar, onVoltar }: PropsTelaCrieSuaSenha) {
+export function TelaCrieSuaSenha({ motivo, email, semInternet = false, onSalvar, onVoltar, rolagemExterna }: PropsTelaCrieSuaSenha) {
   const [nova, setNova] = useState('');
   const [repetida, setRepetida] = useState('');
   const [visivel, setVisivel] = useState(false);
@@ -67,6 +68,7 @@ export function TelaCrieSuaSenha({ motivo, email, semInternet = false, onSalvar,
 
   return (
     <Screen
+      rolagemExterna={rolagemExterna}
       gap={16}
       top={36}
       testID="crie-senha.tela"
@@ -100,6 +102,7 @@ export function TelaCrieSuaSenha({ motivo, email, semInternet = false, onSalvar,
 
       <CampoSenha
         rotulo={CAMPO_SENHA_NOVA}
+        obrigatorio
         valor={nova}
         aoMudar={setNova}
         visivel={visivel}
@@ -116,6 +119,7 @@ export function TelaCrieSuaSenha({ motivo, email, semInternet = false, onSalvar,
 
       <CampoSenha
         rotulo={CAMPO_REPITA_A_SENHA}
+        obrigatorio
         valor={repetida}
         aoMudar={setRepetida}
         visivel={visivel}
@@ -127,7 +131,7 @@ export function TelaCrieSuaSenha({ motivo, email, semInternet = false, onSalvar,
         onSubmitEditing={() => void salvar()}
       />
 
-      <RegrasDaSenha faltas={v.faltas} minimo={SENHA_MIN_CARACTERES} resumo={mensagemDaSenha(v.faltas) ?? undefined} repeticao={repeticaoDaSenha(nova, repetida)} destacar={destacar} testID="crie-senha.regras" />
+      <RegrasDaSenha faltas={v.faltas} minimo={SENHA_MIN_CARACTERES} resumo={mensagemDaSenha(v.faltas) ?? undefined} repeticao={v.repeticao} destacar={destacar} testID="crie-senha.regras" />
     </Screen>
   );
 }

@@ -47,7 +47,7 @@ function ConteudoCampo({ v, esc, avisos, onAbrirPerformance }: Pick<PropsTelaIni
       <Text style={s.h2} accessibilityRole="header">
         Metas do mês
       </Text>
-      <View style={s.grade}>
+      <View style={pares.length ? s.grade : undefined}>
         {pares.map((par, i) => (
           <View key={i} style={s.parLinha}>
             {par.map((c) => (
@@ -62,7 +62,7 @@ function ConteudoCampo({ v, esc, avisos, onAbrirPerformance }: Pick<PropsTelaIni
         </Text>
         <Icon name="chevron" size={22} color={colors.ink} />
       </Pressionavel>
-      <Cartao testID="inicio.produtividade" preenchimento={esc.produtividade.preenchimento}>
+      <Cartao testID="inicio.produtividade" preenchimento={esc.produtividade.preenchimento} style={s.produtividade}>
         <View style={s.gradeProd}>
           {v.produtividade.map((p, i) => (
             <IndicadorDoInicio key={p.indicador} p={p} divisor={i % esc.colunasProdutividade !== 0} s={s} />
@@ -81,7 +81,7 @@ function CartaoMeta({ c, s, e }: { c: CardMetaInicio; s: Estilos; e: EscalaInici
   const corDoTom = c.tom === 'batida' ? colors.ink : colors.danger;
   return (
     <View style={s.celula} testID={`inicio.meta.${c.indicador}`} accessible accessibilityLabel={leituraDaMeta(c)}>
-      <Cartao gap={e.cartao.gap} preenchimento={e.cartao.preenchimento} style={{ flexGrow: 1 }}>
+      <Cartao gap={e.cartao.gap} preenchimento={e.cartao.preenchimento} style={{ flexGrow: 1, justifyContent: 'space-evenly' }}>
         <View style={s.linhaBarra}>
           <Text style={s.rotuloMeta}>
             {c.titulo}
@@ -132,8 +132,9 @@ function estilos(e: EscalaInicio) {
   return StyleSheet.create({
     h2: { ...t.h2, fontSize: f.h2 },
     linhaTitulo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: e.meio.linhaTitulo, gap: space.md },
-    grade: { gap: e.meio.gap },
-    parLinha: { flexDirection: 'row', flexShrink: 0, gap: e.meio.gap },
+    // As duas linhas de metas e a produtividade dividem a sobra sem reduzir a altura do conteúdo.
+    grade: { flexGrow: 2, gap: e.meio.gap },
+    parLinha: { flexDirection: 'row', flexGrow: 1, flexShrink: 0, gap: e.meio.gap },
     celula: { flex: 1 },
     // Realizado e meta quebram em 2 linhas quando não cabem na largura do cartão (nunca cortam o valor)
     valores: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: space.xs },
@@ -145,7 +146,8 @@ function estilos(e: EscalaInicio) {
     rodape: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xs, justifyContent: 'space-between', alignItems: 'center' },
     sub: { ...t.sub, fontSize: f.sub },
     valorRodape: { ...fonte.semibold, fontSize: f.valorRodape, color: colors.ink, fontVariant: ['tabular-nums'] },
-    gradeProd: { flexDirection: 'row', flexWrap: 'wrap', rowGap: e.produtividade.gapLinhas },
+    produtividade: { flexGrow: 1 },
+    gradeProd: { flexGrow: 1, alignContent: 'space-evenly', flexDirection: 'row', flexWrap: 'wrap', rowGap: e.produtividade.gapLinhas },
     indicador: { width: e.colunasProdutividade === 3 ? '33.333%' : e.colunasProdutividade === 2 ? '50%' : '100%', paddingHorizontal: space.xs, gap: space.xxs },
     indicadorComDivisor: { borderLeftWidth: 1, borderLeftColor: colors.line },
     linhaValor: { flexDirection: 'row', alignItems: 'center', gap: space.xs },

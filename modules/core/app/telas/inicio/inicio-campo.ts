@@ -14,7 +14,7 @@ import { cardsDeProdutividade, cardsDeResultados, type CardProdutividade, type C
 
 // ---------- painel do topo ----------
 
-/** Espaço que não quebra a linha: "DU 9 de 20" e "Últ. sincronização" nunca se partem no meio. */
+/** Espaço que não quebra a linha: "DU 9 de 20" e "às 20:22" nunca se partem no meio. */
 const NBSP = '\u00a0';
 const semQuebra = (texto: string): string => texto.replace(/ /g, NBSP);
 
@@ -125,7 +125,7 @@ export function contarSino(itens: readonly ItemParaContar[]): ContagemSino {
   return { recados, tarefas, total: recados + tarefas };
 }
 
-/** "Últ. sincronização" e, na linha de baixo, "20:22" no fuso do tenant (ao lado do Sincronizar, em 2 linhas); nunca sincronizou: null. */
+/** Hora local ao lado de Sincronizar. Não repetir a ação. */
 export function textoUltimaSincronizacao(sincronizadoEm: string | null | undefined, fuso: string): string | null {
-  return sincronizadoEm ? `${semQuebra('Últ. sincronização')}\n${formatHHMM(sincronizadoEm, fuso)}` : null;
+  return sincronizadoEm ? `Última às${NBSP}${formatHHMM(sincronizadoEm, fuso)}` : null;
 }

@@ -194,3 +194,16 @@ export function checkoutDuration(checkinAt: string, now: Date): string {
   const d = visitDuration(checkinAt, now);
   return d === '0 min' ? '1 min' : d;
 }
+
+/** Avisa uma pendência por vez, na ordem do domínio e só após tentar concluir. */
+export function avisoDoCheckout(tentou: boolean, pendencias: readonly string[]): string | null {
+  const primeira = pendencias[0];
+  if (!tentou || !primeira) return null;
+  switch (primeira) {
+    case 'resultado': return 'Escolha como terminou a visita.';
+    case 'motivo': return 'Escolha um motivo.';
+    case 'pedido': return 'Registre um pedido ou selecione “Sem pedido”.';
+    case 'foto_fachada': return 'Tire uma foto da fachada.';
+    default: return `Conclua a etapa “${primeira}”.`;
+  }
+}

@@ -6,16 +6,16 @@
 import { Badge, Botao, BotaoFiltro, CampoBusca, CampoTexto, CelulaTexto, Chip, colors, EtiquetaFiltro, Folha, Loading, TabelaDados, TabelaRotuloValor, type as t, type LinhaTabela } from '@macuxi/ui/mobile';
 import { formatarQuantidade } from '@macuxi/comum/quantidade';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 
 import { STATUS_NF, type LinhaHistoricoNfContrato, type StatusNf } from '../../contracts';
 import { filtrarNotas, prepararItensRepeticaoNf, rotuloDaUnidade, rotuloStatusNf, statusDaParcela, tomStatusNf, type ItemRepeticaoPedido } from '../../domain';
 import { abrirArquivoRegistrado, podeAbrirFormato } from '../lib/abrir-arquivo';
 import {
   agruparNotasPorMes,
-  chipsDoFiltro,
+  apresentarFiltrosDaFicha,
+  colunasDoHistorico,
   dataBr,
-  contarFiltros,
   dataCurta,
   devolucaoNaCelula,
   FILTRO_PADRAO,
@@ -25,19 +25,20 @@ import {
   lerDataBr,
   mascararData,
   periodoEscolhido,
+  PERIODOS_RAPIDOS,
+  quantidadeDeNotas,
   linhasDoDetalheDaNota,
   removerChip,
   resumoDosItens,
   rotuloPeriodo,
   subtituloDaNota,
-  textoContagemNotas,
   valorSemMoeda,
+  type ChipDoFiltro,
   type FiltroDaFicha,
 } from '../lib/ficha-v2';
 import type { DetalheDaNota, NotasDoCliente } from '../lib/usar-ficha-online';
 import { ErroOnline } from './erro-online';
-
-const PERIODOS_RAPIDOS = ['90d', '180d', 'todas'] as const;
+import { FolhaFiltrar } from './folha-filtrar';
 
 export function AbaHistorico({
   notas,
@@ -55,40 +56,50 @@ export function AbaHistorico({
   onRepetirItens?: (itens: ItemRepeticaoPedido[]) => void;
 }) {
   const [filtrando, setFiltrando] = useState(false);
-  const chips = chipsDoFiltro(filtro);
+  const { width, fontScale } = useWindowDimensions();
+  const colunas = colunasDoHistorico(width, fontScale);
+  const { atalhoRemovivel, extras, total } = apresentarFiltrosDaFicha(filtro);
+  const quantidade = notas.estado === 'ok' ? quantidadeDeNotas(notas.linhas.length) : '';
+  const etiqueta = (c: ChipDoFiltro) => (
+    <EtiquetaFiltro key={c.id} texto={c.texto} rotuloRemover={`Tirar o filtro ${c.texto}`} onRemover={() => onFiltro(removerChip(filtro, c.id))} testID={`chip-${c.id}`} />
+  );
   const grupos = agruparNotasPorMes(notas.linhas);
   const linhas: LinhaTabela[] = grupos.flatMap((g) => [
     { tipo: 'faixa' as const, key: `faixa-${g.faixa}`, texto: g.faixa },
-    ...g.notas.map<LinhaTabela>((n) => ({
-      tipo: 'linha',
-      key: n.id,
-      testID: `nota-${n.numero_nf}`,
-      rotulo: leituraDaNota(n),
-      perigo: n.status === 'em_atraso',
-      onPress: () => detalhe.abrir(n),
-      celulas: [
-        <CelulaTexto key="d" principal={dataCurta(n.data)} mudo />,
-        <CelulaTexto key="n" principal={n.numero_nf} segunda={n.forma_pagamento} mono sublinhado />,
-        <CelulaTexto key="v" principal={valorSemMoeda(n.valor_cents)} segunda={n.devolvido_cents ? devolucaoNaCelula(n.devolvido_cents) : null} dir />,
-        <View key="s" style={{ alignItems: 'flex-start' }}>
-          <Badge label={rotuloStatusNf(n.status)} tone={tomStatusNf(n.status)} linhas={2} />
-        </View>,
-      ],
-    })),
+    ...g.notas.map<LinhaTabela>((n) => {
+      const data = <CelulaTexto principal={dataCurta(n.data)} mudo encolher numerica />;
+      const nf = <CelulaTexto principal={n.numero_nf} segunda={n.forma_pagamento} numerica sublinhado />;
+      const valor = <CelulaTexto principal={valorSemMoeda(n.valor_cents)} segunda={n.devolvido_cents ? devolucaoNaCelula(n.devolvido_cents) : null} dir />;
+      const status = <Badge label={rotuloStatusNf(n.status)} tone={tomStatusNf(n.status)} linhas={2} />;
+      return {
+        tipo: 'linha',
+        key: n.id,
+        testID: `nota-${n.numero_nf}`,
+        rotulo: leituraDaNota(n),
+        perigo: n.status === 'em_atraso',
+        onPress: () => detalhe.abrir(n),
+        celulas: colunas.length === 2 ? [
+          <View key="data-nf" style={{ gap: 4 }}>{data}{nf}</View>,
+          <View key="valor-status" style={{ gap: 4, alignItems: 'flex-end' }}>{valor}{status}</View>,
+        ] : [data, nf, valor, status],
+      };
+    }),
   ]);
 
   return (
     <View style={{ gap: 10 }} testID="cliente-historico">
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <Text style={[t.sub, { flex: 1 }]} testID="historico-contagem">
-          {notas.estado === 'ok' ? textoContagemNotas(notas.linhas.length, filtro) : ' '}
-        </Text>
-        <BotaoFiltro contagem={contarFiltros(filtro)} onPress={() => setFiltrando(true)} rotulo="Filtrar" testID="historico-filtro" />
+      <View testID="historico-contagem" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
+        {quantidade ? <Text style={[t.sub, { flex: 1 }]}>{quantidade}</Text> : null}
+        <BotaoFiltro contagem={total} onPress={() => setFiltrando(true)} rotulo="Filtrar" testID="historico-filtro" />
       </View>
 
       {/* T-0244: filtro rápido obrigatório 90 dias | 180 dias | Todas */}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} testID="historico-periodos-rapidos">
-        {PERIODOS_RAPIDOS.map((p) => (
+        {PERIODOS_RAPIDOS.map((p) => filtro.periodo === p && atalhoRemovivel ? (
+          <View key={p} testID={`historico-periodo-${p}`}>
+            {etiqueta(atalhoRemovivel)}
+          </View>
+        ) : (
           <Chip
             key={p}
             label={rotuloPeriodo(p)}
@@ -99,11 +110,9 @@ export function AbaHistorico({
         ))}
       </View>
 
-      {chips.length > 0 ? (
+      {extras.length > 0 ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          {chips.map((c) => (
-            <EtiquetaFiltro key={c.id} texto={c.texto} rotuloRemover={`Tirar o filtro ${c.texto}`} onRemover={() => onFiltro(removerChip(filtro, c.id))} testID={`chip-${c.id}`} />
-          ))}
+          {extras.map(etiqueta)}
         </View>
       ) : null}
 
@@ -111,24 +120,15 @@ export function AbaHistorico({
       {notas.estado === 'erro' ? <ErroOnline falha={notas.falha} titulo="Notas" onTentar={notas.recarregar} testID="historico-erro" /> : null}
       {notas.estado === 'ok' && linhas.length === 0 ? (
         <View style={{ gap: 8, alignItems: 'flex-start' }} testID="historico-vazio">
-          <Text style={t.sub}>{contarFiltros(filtro) > 0 ? 'Nenhuma nota' : `Nenhuma nota nos últimos ${rotuloPeriodo('90d')}`}</Text>
-          {contarFiltros(filtro) === 0 ? <Botao rotulo="Ver 12 meses" nivel="secundario" onPress={() => onFiltro({ ...filtro, periodo: '12m' })} testID="historico-ver-12m" /> : null}
+          <Text style={t.sub}>Nenhuma nota</Text>
+          {total === 0 ? <Botao rotulo="Ver 12 meses" nivel="secundario" quebrarLinha onPress={() => onFiltro({ ...filtro, periodo: '12m' })} testID="historico-ver-12m" /> : null}
         </View>
       ) : null}
       {notas.estado === 'ok' && linhas.length > 0 ? (
-        <TabelaDados
-          testID="tabela-notas"
-          colunas={[
-            { id: 'data', titulo: 'Data', largura: 36 },
-            { id: 'nf', titulo: 'Nº NF' },
-            { id: 'valor', titulo: 'Valor (R$)', largura: 64, alinhar: 'dir' },
-            { id: 'status', titulo: 'Status', largura: 92 },
-          ]}
-          linhas={linhas}
-        />
+        <TabelaDados testID="tabela-notas" colunas={colunas} linhas={linhas} />
       ) : null}
 
-      <FolhaFiltrar visivel={filtrando} onFechar={() => setFiltrando(false)} filtro={filtro} onAplicar={(f) => onFiltro(f)} base={notas.linhas} formas={notas.formas} hoje={hoje} />
+      <FolhaFiltrarNotas visivel={filtrando} onFechar={() => setFiltrando(false)} filtro={filtro} onAplicar={(f) => onFiltro(f)} base={notas.linhas} formas={notas.formas} hoje={hoje} />
       <FolhaDaNota detalhe={detalhe} onRepetirItens={onRepetirItens} />
     </View>
   );
@@ -137,16 +137,19 @@ export function AbaHistorico({
 const ORDEM_PERIODO = ['30d', '90d', '180d', '12m', 'todas'] as const;
 
 /** Folha "Filtrar": Nº da NF no topo (P14), Período, Status e Forma de pagamento, com a contagem ao vivo no botão. */
-function FolhaFiltrar({ visivel, onFechar, filtro, onAplicar, base, formas, hoje }: { visivel: boolean; onFechar: () => void; filtro: FiltroDaFicha; onAplicar: (f: FiltroDaFicha) => void; base: readonly LinhaHistoricoNfContrato[]; formas: readonly string[]; hoje: string }) {
+function FolhaFiltrarNotas({ visivel, onFechar, filtro, onAplicar, base, formas, hoje }: { visivel: boolean; onFechar: () => void; filtro: FiltroDaFicha; onAplicar: (f: FiltroDaFicha) => void; base: readonly LinhaHistoricoNfContrato[]; formas: readonly string[]; hoje: string }) {
   const [rascunho, setRascunho] = useState<FiltroDaFicha>(filtro);
   const [abriu, setAbriu] = useState(false);
   const [deTxt, setDeTxt] = useState('');
   const [ateTxt, setAteTxt] = useState('');
+  function preencher(valor: FiltroDaFicha) {
+    setRascunho(valor);
+    setDeTxt(valor.periodo === 'datas' && valor.de ? dataBr(valor.de) : '');
+    setAteTxt(valor.periodo === 'datas' && valor.ate ? dataBr(valor.ate) : '');
+  }
   if (visivel && !abriu) {
     setAbriu(true);
-    setRascunho(filtro);
-    setDeTxt(filtro.periodo === 'datas' && filtro.de ? dataBr(filtro.de) : '');
-    setAteTxt(filtro.periodo === 'datas' && filtro.ate ? dataBr(filtro.ate) : '');
+    preencher(filtro);
   }
   if (!visivel && abriu) setAbriu(false);
 
@@ -157,9 +160,25 @@ function FolhaFiltrar({ visivel, onFechar, filtro, onAplicar, base, formas, hoje
   const precisaServidor = !datasComErro && filtroPrecisaDoServidor(efetivo, hoje);
   const total = filtrarNotas(base, filtroDeNotas(efetivo, hoje)).length;
   const alternar = <T,>(lista: readonly T[], v: T): T[] => (lista.includes(v) ? lista.filter((x) => x !== v) : [...lista, v]);
-  const rotuloVer = precisaServidor ? 'Ver notas' : total === 0 ? 'Nenhuma nota' : `Ver ${total} ${total === 1 ? 'nota' : 'notas'}`;
+  const rotuloVer = precisaServidor ? 'Ver notas' : total === 0 ? 'Nenhuma nota' : `Ver ${quantidadeDeNotas(total)}`;
   return (
-    <Folha visivel={visivel} onFechar={onFechar} rotuloFechar="Fechar o filtro" titulo="Filtrar" fechar={{ rotulo: 'Fechar o filtro' }} rolavel evitarTeclado testID="folha-filtrar-notas">
+    <FolhaFiltrar
+      visivel={visivel}
+      onFechar={onFechar}
+      rotuloFechar="Fechar o filtro"
+      titulo="Filtrar"
+      testID="folha-filtrar-notas"
+      ver={{
+        testID: 'filtro-ver',
+        rotulo: rotuloVer,
+        desligado: datasComErro || (!precisaServidor && total === 0),
+        onPress: () => {
+          onAplicar(efetivo);
+          onFechar();
+        },
+      }}
+      limpar={{ testID: 'filtro-limpar', rotulo: 'Limpar', onPress: () => preencher(FILTRO_PADRAO) }}
+    >
       <View style={{ gap: 14, paddingBottom: 8 }}>
         <View style={{ gap: 6 }}>
           <Text style={t.label}>Nº da NF</Text>
@@ -176,10 +195,10 @@ function FolhaFiltrar({ visivel, onFechar, filtro, onAplicar, base, formas, hoje
           {rascunho.periodo === 'datas' ? (
             <View style={{ flexDirection: 'row', gap: 10 }} testID="filtro-datas">
               <View style={{ flex: 1 }}>
-                <CampoTexto rotulo="De" valor={deTxt} aoMudar={(x) => setDeTxt(mascararData(x))} placeholder="dd/mm/aaaa" keyboardType="number-pad" maxLength={10} erro={deTxt.length === 10 && lerDataBr(deTxt) === null} />
+                <CampoTexto rotulo="De" testID="filtro-datas-de" valor={deTxt} aoMudar={(x) => setDeTxt(mascararData(x))} placeholder="dd/mm/aaaa" keyboardType="number-pad" maxLength={10} erro={deTxt.length === 10 && lerDataBr(deTxt) === null} />
               </View>
               <View style={{ flex: 1 }}>
-                <CampoTexto rotulo="Até" valor={ateTxt} aoMudar={(x) => setAteTxt(mascararData(x))} placeholder="hoje" keyboardType="number-pad" maxLength={10} erro={ateTxt.length === 10 && lerDataBr(ateTxt) === null} />
+                <CampoTexto rotulo="Até" testID="filtro-datas-ate" valor={ateTxt} aoMudar={(x) => setAteTxt(mascararData(x))} placeholder="hoje" keyboardType="number-pad" maxLength={10} erro={ateTxt.length === 10 && lerDataBr(ateTxt) === null} />
               </View>
             </View>
           ) : null}
@@ -207,25 +226,8 @@ function FolhaFiltrar({ visivel, onFechar, filtro, onAplicar, base, formas, hoje
             </View>
           </View>
         ) : null}
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <View style={{ flex: 1 }}>
-            <Botao rotulo="Limpar" nivel="secundario" alto onPress={() => setRascunho(FILTRO_PADRAO)} testID="filtro-limpar" />
-          </View>
-          <View style={{ flex: 1.4 }}>
-            <Botao
-              rotulo={rotuloVer}
-              nivel="principal"
-              desligado={datasComErro || (!precisaServidor && total === 0)}
-              onPress={() => {
-                onAplicar(efetivo);
-                onFechar();
-              }}
-              testID="filtro-ver"
-            />
-          </View>
-        </View>
       </View>
-    </Folha>
+    </FolhaFiltrar>
   );
 }
 

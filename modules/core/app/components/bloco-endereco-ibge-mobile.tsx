@@ -148,15 +148,15 @@ export function BlocoEnderecoIbgeMobile({
           />
           <Text style={[t.bodyStrong, { color: colors.ink, flex: 1 }]}>Mesmo endereço principal</Text>
         </Pressable>
-        <Botao
-          testID={`${testIDPrefixo}-copiar`}
-          rotulo="Copiar do endereço principal"
-          onPress={aoCopiarDoPrincipal}
-        />
       </View>
 
       {!mesmoQuePrincipal ? (
         <View style={{ gap: 12 }}>
+          <Botao
+            testID={`${testIDPrefixo}-copiar`}
+            rotulo="Copiar do endereço principal"
+            onPress={aoCopiarDoPrincipal}
+          />
           <CampoEscolha
             testID={`${testIDPrefixo}-uf`}
             rotulo="UF (IBGE)"

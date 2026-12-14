@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { setTimeout as pausa } from 'node:timers/promises';
 
 import { createHash } from 'node:crypto';
-import { abrirMenu, capturarTeclado, gestos, recolherTeclado, seletor } from './gestos.mjs';
+import { abrirMenu, capturarEtapa, gestos, recolherTeclado, seletor } from './gestos.mjs';
 import { permissoes } from './permissoes.mjs';
 
 const elemento = 'element-6066-11e4-a52e-4f735466cecf';
@@ -28,8 +28,12 @@ export function appium(requisitar = fetch) {
   const mobile = nome => post('/execute/sync', { script: 'mobile: ' + nome, args: [] });
   // Em React Native o testID é um resource-id literal, sem o prefixo do pacote.
   async function procurar(id, exigirVisivel = false, area) {
-    const raiz = area ? '//*[' + seletor(area.id) + ']' : '';
-    const itens = await post('/elements', { using: 'xpath', value: raiz + '//*[' + seletor(id) + ']' });
+    // O histórico pode manter outra ficha montada. Procure a linha no próprio elemento que receberá o gesto.
+    const ficha = area?.id === 'cliente-rolagem';
+    const raiz = ficha ? '.' : area ? '//*[' + seletor(area.id) + ']' : '';
+    const origem = ficha ? '/element/' + encodeURIComponent(area.elementId) : '';
+    const itens = await post(origem + '/elements', { using: 'xpath', value: raiz + '//*[' + seletor(id) + ']' });
+    if ((ficha || id === 'cliente-rolagem') && itens.length !== 1) return;
     const alvo = itens[0]?.[elemento];
     if (!alvo || !exigirVisivel) return alvo;
     // O XPath também pode encontrar um campo montado fora da janela.
@@ -38,7 +42,9 @@ export function appium(requisitar = fetch) {
     const r = await enviar('GET', caminho + '/rect');
     if (!(r.width > 0 && r.height > 0)) return;
     const x = r.x + r.width / 2, y = r.y + r.height / 2;
-    const dentro = a => x >= a.x && x < a.x + a.width && y >= a.y && y < a.y + a.height;
+    const dentro = a => area?.inteiro
+      ? r.x >= a.x && r.y >= a.y && r.x + r.width <= a.x + a.width && r.y + r.height <= a.y + a.height
+      : x >= a.x && x < a.x + a.width && y >= a.y && y < a.y + a.height;
     if (!dentro(await enviar('GET', '/window/rect'))) return;
     // Um campo sob o rodapé pode estar na janela e fora da área rolável.
     if (area && !dentro(await enviar('GET', '/element/' + encodeURIComponent(area.elementId) + '/rect'))) return;
@@ -227,7 +233,7 @@ async function executarRoteiro(d, config, gravar, relatorio) {
     if (sincronizacao) await conferirSync();
     const foco = nome === 'recuperacao-foco';
     const tecladoAntes = foco && await d.tecladoVisivel() === true;
-    const bytes = nome.endsWith('-teclado') ? await capturarTeclado(d, nome) : await d.foto();
+    const bytes = await capturarEtapa(d, nome, config.limite);
     if (foco) relatorio.tecladoRecuperacao = tecladoAntes && await d.tecladoVisivel() === true;
     if (await d.pacote() !== pacote || ((config.casos || foco) && alvo && !await d.procurar(alvo)))
       throw Error('A tela mudou durante a captura.');

@@ -7,13 +7,14 @@
  * `aviso` mostra, no lugar do erro, o texto de uma volta (ex.: "Esta senha não vale mais. Entre de novo.").
  * Um aviso só, entre a Senha e o "Entrar" (R-20261110-093124): o erro do login ou o `aviso` do shell (string = perigo; `{ tom, texto }` = tom escolhido).
  */
-import { estilosDeAcesso } from './estilos-de-acesso';
-import { Banner, Button, CampoSenha, CampoTexto, colors, Screen, type as t } from '@macuxi/ui/mobile';
+import { Banner, BARRA_DE_ACOES, Button, CampoSenha, CampoTexto, colors, Screen, type as t } from '@macuxi/ui/mobile';
 import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, Pressable, Text, TextInput, View } from 'react-native';
 
 import { codigoDoErro, tomDoErroDoLogin } from '../../contracts';
 import { camposIniciaisDoLogin, mensagemDeErroDeLogin, validarLogin, type CamposLogin, type ErrosLogin } from '../lib/login';
+import { entradaCompacta } from './entrada-compacta';
+import { estilosDeAcesso } from './estilos-de-acesso';
 
 export interface AvisoDoLogin {
   tom: 'danger' | 'warning';
@@ -21,6 +22,8 @@ export interface AvisoDoLogin {
 }
 
 export interface PropsTelaLogin {
+  /** A entrada pública rola o formulário junto com a marca e os termos. */
+  rolagemExterna?: boolean;
   /** E-mail para reabrir o login preenchido (volta de Crie sua senha / Esqueci a senha). */
   emailInicial?: string;
   /** Faz o login; lança em caso de erro (a tela mostra a mensagem). */
@@ -31,12 +34,11 @@ export interface PropsTelaLogin {
   aviso?: string | AvisoDoLogin | null;
 }
 
-export function TelaLogin({ emailInicial, onEntrar, onEsqueci, aviso }: PropsTelaLogin) {
+export function TelaLogin({ emailInicial, onEntrar, onEsqueci, aviso, rolagemExterna }: PropsTelaLogin) {
   const [campos, setCampos] = useState<CamposLogin>(camposIniciaisDoLogin(emailInicial));
   const [erros, setErros] = useState<ErrosLogin>({});
   const [erro, setErro] = useState<AvisoDoLogin | null>(null);
   const [entrando, setEntrando] = useState(false);
-  const email = useRef<TextInput>(null);
   const senha = useRef<TextInput>(null);
   const [senhaVisivel, setSenhaVisivel] = useState(false);
 
@@ -48,6 +50,7 @@ export function TelaLogin({ emailInicial, onEntrar, onEsqueci, aviso }: PropsTel
     setErros(e);
     setErro(null);
     if (Object.keys(e).length > 0) return;
+    Keyboard.dismiss();
     setEntrando(true);
     try {
       await onEntrar(campos);
@@ -63,11 +66,43 @@ export function TelaLogin({ emailInicial, onEntrar, onEsqueci, aviso }: PropsTel
   const avisoVisivel = erro ?? doShell;
 
   return (
-    <Screen gap={16} top={36} testID="login.tela">
-      <Text style={t.h1}>Entrar</Text>
+    <Screen
+      compacta
+      rolagemExterna={rolagemExterna}
+      gap={16}
+      top={20}
+      contentStyle={entradaCompacta.corpo}
+      testID="login.tela"
+      rodape={
+        <View style={entradaCompacta.acoesLogin}>
+          <Button
+            testID="login.entrar"
+            label="Entrar"
+            variant="accent"
+            height={BARRA_DE_ACOES.alturaNoCelular}
+            quebrarLinha
+            loading={entrando}
+            onPress={() => void entrar()}
+          />
+          {onEsqueci ? (
+            <Pressable
+              testID="login.esqueci"
+              accessibilityRole="button"
+              accessibilityLabel="Esqueci a senha"
+              onPress={() => onEsqueci({ email: campos.email })}
+              style={estilosDeAcesso.link}
+            >
+              <Text style={estilosDeAcesso.linkTexto}>Esqueci a senha</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      }
+    >
+      <Text style={t.h1} accessibilityRole="header">Entrar</Text>
 
       <CampoTexto
         rotulo="E-mail"
+        obrigatorio
         valor={campos.email}
         erro={erros.email}
         testID="login.email"
@@ -76,12 +111,13 @@ export function TelaLogin({ emailInicial, onEntrar, onEsqueci, aviso }: PropsTel
         keyboardType="email-address"
         textContentType="username"
         returnKeyType="next"
-        inputRef={email}
+        submitBehavior="submit"
         onSubmitEditing={() => senha.current?.focus()}
       />
       <View style={{ gap: 4 }}>
         <CampoSenha
           rotulo="Senha"
+          obrigatorio
           valor={campos.senha}
           erro={Boolean(erros.senha)}
           testID="login.senha"
@@ -90,10 +126,11 @@ export function TelaLogin({ emailInicial, onEntrar, onEsqueci, aviso }: PropsTel
           visivel={senhaVisivel}
           aoAlternar={() => setSenhaVisivel((v) => !v)}
           returnKeyType="go"
+          submitBehavior="submit"
           inputRef={senha}
           onSubmitEditing={() => void entrar()}
         />
-        {erros.senha ? <Text style={[t.small, { color: colors.danger }]}>{erros.senha}</Text> : null}
+        {erros.senha ? <Text accessibilityLiveRegion="polite" style={[t.small, { color: colors.danger }]}>{erros.senha}</Text> : null}
       </View>
 
       {avisoVisivel ? (
@@ -101,25 +138,6 @@ export function TelaLogin({ emailInicial, onEntrar, onEsqueci, aviso }: PropsTel
           {avisoVisivel.texto}
         </Banner>
       ) : null}
-
-      <Button testID="login.entrar" label="Entrar" variant="accent" height={52} loading={entrando} onPress={() => void entrar()} />
-      {onEsqueci ? (
-        <Pressable
-          testID="login.esqueci"
-          accessibilityRole="button"
-          accessibilityLabel="Esqueci a senha"
-          onPress={() => onEsqueci({ email: campos.email })}
-          style={styles.esqueci}
-        >
-          <Text style={styles.esqueciTexto}>Esqueci a senha</Text>
-        </Pressable>
-      ) : null}
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  ...estilosDeAcesso,
-  esqueci: estilosDeAcesso.link,
-  esqueciTexto: estilosDeAcesso.linkTexto,
-});

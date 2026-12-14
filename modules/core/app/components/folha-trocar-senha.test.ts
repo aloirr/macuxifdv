@@ -62,6 +62,8 @@ describe('APP-UI-04: FolhaTrocarSenha reutilizável no módulo core', () => {
     expect(blocoTela).toContain('testID="trocar-senha.tela"');
     expect(blocoTela).toContain("fallback: '/profile'");
     expect(blocoTela).toContain('autoFocusAtual');
-    expect(blocoTela).toContain('testID="trocar-senha.salvar"');
+    expect(blocoTela).toContain('<BarraDeAcoes');
+    expect(blocoTela).toContain("testID: 'trocar-senha.salvar'");
+    expect(blocoTela).toContain('carregando: form.salvando');
   });
 });

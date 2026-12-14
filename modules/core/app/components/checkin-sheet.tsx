@@ -3,9 +3,9 @@
  * O resultado da visita (com pedido / sem pedido + motivo) fica para o checkout (components/visit-sheets.tsx).
  */
 import { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-import { Botao, ChipEstado, colors, Folha, fonte, Icon, radius, space, type as t } from '@macuxi/ui/mobile';
+import { Botao, CampoTexto, ChipEstado, colors, Folha, Icon, radius, space, type as t } from '@macuxi/ui/mobile';
 
 export type CheckinPhase =
   | { kind: 'locating' }
@@ -19,7 +19,18 @@ export function CheckinSheet({ phase, customerName, onClose, onJustificar }: { p
   // rodapé: depois do check-in, a folha só confirma e volta à ficha do cliente (o único "Novo pedido" fica lá)
   const rodape = phase?.kind === 'justificar' ? { rotulo: 'Cancelar', onPress: onClose, testID: 'checkin-cancelar' } : phase?.kind === 'done' ? { rotulo: 'Continuar', onPress: onClose, testID: 'checkin-abrir-ficha' } : undefined;
   return (
-    <Folha visivel={phase !== null} onFechar={localizando ? () => undefined : onClose} rotuloFechar="Fechar" rotuloAcessivel="Check-in" rodape={rodape} evitarTeclado testID="checkin-sheet">
+    <Folha
+      visivel={phase !== null}
+      onFechar={localizando ? () => undefined : onClose}
+      rotuloFechar="Fechar"
+      rotuloAcessivel="Check-in"
+      rodape={rodape}
+      rodapeFixo={phase?.kind === 'justificar' ? (
+        <Botao testID="checkin-confirmar-justificativa" nivel="principal" rotulo="Registrar check-in" quebrarLinha desligado={texto.trim().length < 3} onPress={() => onJustificar?.(texto.trim())} />
+      ) : null}
+      evitarTeclado
+      testID="checkin-sheet"
+    >
       {phase?.kind === 'locating' ? (
         <View style={{ alignItems: 'center', gap: space.md, paddingVertical: space.xxl }}>
           <ActivityIndicator color={colors.accent} />
@@ -29,25 +40,25 @@ export function CheckinSheet({ phase, customerName, onClose, onJustificar }: { p
         <View style={{ gap: space.md }} testID="checkin-justificar">
           <Text style={t.h2}>Você está longe do cliente</Text>
           <Text style={t.sub}>
-            Você está a cerca de {phase.distancia_m.toLocaleString('pt-BR')} m de {customerName} (o limite é {phase.raio_m.toLocaleString('pt-BR')} m). Explique por que o atendimento é aqui; o gestor vê esta justificativa.
+            Você está a cerca de {phase.distancia_m.toLocaleString('pt-BR')} m de {customerName}. O limite é {phase.raio_m.toLocaleString('pt-BR')} m. Explique ao gestor por que o atendimento é aqui.
           </Text>
-          <TextInput
+          <CampoTexto
             testID="checkin-justificativa"
-            value={texto}
-            onChangeText={setTexto}
+            rotulo="Justificativa"
+            obrigatorio
+            valor={texto}
+            aoMudar={setTexto}
             placeholder="Ex.: cliente atendeu no depósito ao lado"
-            placeholderTextColor={colors.ink3}
-            accessibilityLabel="Justificativa do check-in fora do raio"
             multiline
+            numberOfLines={3}
+            textAlignVertical="top"
             maxLength={500}
-            style={styles.input}
           />
           {texto.trim().length < 3 ? (
             <Text style={t.small} testID="checkin-justificativa-ajuda">
-              Escreva pelo menos 3 letras
+              Escreva pelo menos 3 caracteres
             </Text>
           ) : null}
-          <Botao testID="checkin-confirmar-justificativa" nivel="principal" rotulo="Registrar check-in" desligado={texto.trim().length < 3} onPress={() => onJustificar?.(texto.trim())} />
         </View>
       ) : phase ? (
         <View style={{ gap: space.md }}>
@@ -68,6 +79,5 @@ export function CheckinSheet({ phase, customerName, onClose, onJustificar }: { p
 }
 
 const styles = StyleSheet.create({
-  input: { minHeight: 72, borderRadius: radius.md, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surface, padding: space.md, ...fonte.body, fontSize: 16, color: colors.ink, textAlignVertical: 'top' },
   ok: { width: 40, height: 40, borderRadius: radius.md, backgroundColor: colors.successBg, alignItems: 'center', justifyContent: 'center' },
 });

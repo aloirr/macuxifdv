@@ -9,8 +9,9 @@
  */
 import {
   Banner,
+  BARRA_DE_ACOES,
+  BarraDeAcoes,
   Botao,
-  Button,
   CampoSenha,
   CAMPO_REPITA_A_SENHA,
   CAMPO_SENHA_NOVA,
@@ -19,7 +20,7 @@ import {
   Screen,
 } from '@macuxi/ui/mobile';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, Text, View, type TextInput } from 'react-native';
+import { Pressable, Text, useWindowDimensions, View, type TextInput } from 'react-native';
 
 import {
   mensagemDaSenha,
@@ -32,6 +33,7 @@ import {
   precheckDaTrocaVoluntaria,
   type ErroDaTrocaVoluntaria,
 } from '../../contracts';
+import { entradaCompacta } from './entrada-compacta';
 import { estilosDeAcesso } from './estilos-de-acesso';
 
 export interface PropsTelaTrocarSenha {
@@ -207,6 +209,7 @@ function CamposTrocarSenha({
 
       <CampoSenha
         rotulo={TEXTOS_TROCAR_SENHA.senhaAtual}
+        obrigatorio
         valor={form.atual}
         aoMudar={form.editar((v) => {
           form.setAtual(v);
@@ -226,6 +229,8 @@ function CamposTrocarSenha({
         testID="trocar-senha.esqueci"
         accessibilityRole="button"
         accessibilityLabel={TEXTOS_ESQUECI.titulo}
+        disabled={form.salvando}
+        accessibilityState={{ disabled: form.salvando }}
         onPress={aoEsqueci}
         style={[estilosDeAcesso.link, { alignSelf: 'flex-end' }]}
       >
@@ -234,6 +239,7 @@ function CamposTrocarSenha({
 
       <CampoSenha
         rotulo={CAMPO_SENHA_NOVA}
+        obrigatorio
         valor={form.nova}
         aoMudar={form.editar(form.setNova)}
         visivel={form.olhoNova}
@@ -247,6 +253,7 @@ function CamposTrocarSenha({
       />
       <CampoSenha
         rotulo={CAMPO_REPITA_A_SENHA}
+        obrigatorio
         valor={form.repetida}
         aoMudar={form.editar(form.setRepetida)}
         visivel={form.olhoRepita}
@@ -277,6 +284,11 @@ function CamposTrocarSenha({
  */
 export function FolhaTrocarSenha({ visivel, onFechar, online, trocar, aoConcluir, aoEsqueci }: PropsFolhaTrocarSenha) {
   const form = useFormularioTrocarSenha({ online, trocar, aoConcluir, ativo: visivel });
+  const { width, fontScale } = useWindowDimensions();
+  const { alturaNoCelular, respiro } = BARRA_DE_ACOES;
+  // Mesma distribuição da barra de ações. A Folha já mede o teclado e os próprios recuos.
+  const largura = Math.max(0, width - 2 * respiro.lados);
+  const acao = { flexBasis: '40%', flexGrow: 1, minWidth: Math.min(2 * alturaNoCelular * fontScale + 32, largura) } as const;
   const fechar = () => {
     if (form.salvando) return;
     form.limpar();
@@ -299,20 +311,18 @@ export function FolhaTrocarSenha({ visivel, onFechar, online, trocar, aoConcluir
       evitarTeclado
       testID="trocar-senha.folha"
       rodapeFixo={
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <View style={{ flex: 1 }}>
-            <Botao
-              testID="trocar-senha.salvar"
-              rotulo={form.salvando ? TEXTOS_TROCAR_SENHA.salvando : TEXTOS_TROCAR_SENHA.salvar}
-              nivel="principal"
-              alto
-              ocupado={form.salvando}
-              onPress={() => void form.salvar()}
-            />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Botao testID="trocar-senha.cancelar" rotulo="Cancelar" alto desligado={form.salvando} onPress={fechar} />
-          </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: respiro.entre }}>
+          <Botao
+            testID="trocar-senha.salvar"
+            rotulo={form.salvando ? TEXTOS_TROCAR_SENHA.salvando : TEXTOS_TROCAR_SENHA.salvar}
+            nivel="principal"
+            alto
+            quebrarLinha
+            style={acao}
+            ocupado={form.salvando}
+            onPress={() => void form.salvar()}
+          />
+          <Botao testID="trocar-senha.cancelar" rotulo="Cancelar" alto quebrarLinha style={acao} desligado={form.salvando} onPress={fechar} />
         </View>
       }
     >
@@ -325,22 +335,36 @@ export function FolhaTrocarSenha({ visivel, onFechar, online, trocar, aoConcluir
 
 export function TelaTrocarSenha({ online, trocar, aoConcluir, aoEsqueci }: PropsTelaTrocarSenha) {
   const form = useFormularioTrocarSenha({ online, trocar, aoConcluir, ativo: true });
+  const recuperar = () => {
+    if (form.salvando) return;
+    // A recuperação é empilhada sobre esta tela, que continua montada até o retorno.
+    form.limpar();
+    aoEsqueci();
+  };
   return (
     <Screen
+      compacta
+      adaptarAltura
+      contentStyle={entradaCompacta.corpo}
       gap={16}
       cabecalho={{ titulo: TEXTOS_TROCAR_SENHA.titulo, voltar: { label: TEXTOS_TROCAR_SENHA.voltarAoPerfil, fallback: '/profile' } }}
       testID="trocar-senha.tela"
+      rodape={
+        <View style={entradaCompacta.acoesRecuperacao}>
+          <BarraDeAcoes
+            acoes={[{
+              id: 'salvar',
+              testID: 'trocar-senha.salvar',
+              rotulo: form.salvando ? TEXTOS_TROCAR_SENHA.salvando : TEXTOS_TROCAR_SENHA.salvar,
+              papel: 'principal',
+              carregando: form.salvando,
+              aoAcionar: () => void form.salvar(),
+            }]}
+          />
+        </View>
+      }
     >
-      <CamposTrocarSenha form={form} aoEsqueci={aoEsqueci} autoFocusAtual />
-
-      <Button
-        testID="trocar-senha.salvar"
-        label={form.salvando ? TEXTOS_TROCAR_SENHA.salvando : TEXTOS_TROCAR_SENHA.salvar}
-        variant="accent"
-        height={52}
-        loading={form.salvando}
-        onPress={() => void form.salvar()}
-      />
+      <CamposTrocarSenha form={form} aoEsqueci={recuperar} autoFocusAtual />
     </Screen>
   );
 }

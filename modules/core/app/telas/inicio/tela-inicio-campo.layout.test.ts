@@ -1,6 +1,5 @@
 /**
- * R-20261114-145000: o desenho do Início enquadrado, conferido pela estrutura da tela (sem render nativo): o Sincronizar fica
- * fora da área que rola, a saudação cabe na largura inteira, e o sino mora no painel do topo, não na linha de "Metas do mês".
+ * R-20261114-145000: estrutura do Início enquadrado. Em altura extrema, todos os controles ficam na mesma rolagem.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,11 +13,24 @@ const dentroDoScreen = corpoDaTela.slice(corpoDaTela.indexOf('<Screen'), corpoDa
 const painel = corpoDaTela.slice(corpoDaTela.indexOf('<View style={[layoutCabecalho'), corpoDaTela.indexOf('<Screen'));
 
 describe('R-20261114-145000: Início do Campo enquadrado', () => {
-  it('o Sincronizar e a última sincronização ficam fora do Screen (fora da rolagem)', () => {
+  it('fixa a ação fora da lista e, em altura extrema, inclui topo e ação na mesma rolagem uma vez', () => {
     expect(corpoDaTela).toContain('testID="inicio-sincronizar"');
     expect(dentroDoScreen).not.toContain('inicio-sincronizar');
     expect(dentroDoScreen).not.toContain('inicio.ultima-sincronizacao');
-    expect(corpoDaTela.indexOf('inicio-sincronizar')).toBeGreaterThan(corpoDaTela.indexOf('</Screen>'));
+    const antes = corpoDaTela.slice(0, corpoDaTela.indexOf('<Screen'));
+    const depois = corpoDaTela.slice(corpoDaTela.indexOf('</Screen>'));
+    expect(antes).toContain('{!esc.rolarTudo ? topo : null}');
+    expect(depois).toContain('{!esc.rolarTudo ? rodape : null}');
+    expect(dentroDoScreen).toMatch(/\{esc\.rolarTudo \? topo : null\}[\s\S]*s\.meio[\s\S]*\{esc\.rolarTudo \? rodape : null\}/);
+  });
+
+  it('aproxima o botão do conteúdo curto nas duas variantes e deixa a lista longa rolar', () => {
+    expect(dentroDoScreen).toMatch(/<Screen\s+compacta\b/);
+    const meio = fonte.match(/meio: \{([^}]+)\}/)?.[1];
+    expect(meio).toContain('paddingBottom: e.meio.paddingBottom');
+    expect(meio).not.toMatch(/\b(flex|flexGrow|height|minHeight|maxHeight)\s*:/);
+    expect(corpoDaTela.match(/<BotaoSincronizar\b/g)).toHaveLength(1);
+    expect(corpoDaTela).toContain('refreshing={!completaVisivel && !estado.sincronizando && auto.puxando}');
   });
 
   it('Campo usa a moldura comum com a atualização do kit e o indicador de dados antigos', () => {
@@ -32,16 +44,18 @@ describe('R-20261114-145000: Início do Campo enquadrado', () => {
     expect(corpoDaTela).not.toContain('useInicioCampo()');
   });
 
-  it('a saudação pode usar duas linhas e reduz a fonte antes de truncar o nome', () => {
+  it('a saudação pode usar duas linhas sem segunda redução nativa no Android', () => {
     const saudacao = painel.slice(painel.indexOf('inicio.saudacao'), painel.indexOf('</Text>', painel.indexOf('inicio.saudacao')));
     expect(saudacao).toContain('numberOfLines={2}');
-    expect(saudacao).toContain('adjustsFontSizeToFit');
-    expect(saudacao).toMatch(/minimumFontScale=\{0\.75\}/);
+    expect(saudacao).not.toMatch(/adjustsFontSizeToFit|minimumFontScale/);
   });
 
   it('R-20261120-062210: só a citação do Campo usa o Sol claro em negrito itálico', () => {
-    expect(fonte).toContain('citacao: { ...t.fraseInicio, fontSize: f.frase }');
-    expect(painel).toContain('v.citacao && s.citacao');
+    expect(fonte).toContain('citacao: { ...t.fraseInicio, fontSize: f.frase, color: colors.accentInk }');
+    const detalhe = fonte.slice(fonte.indexOf('const detalhe ='), fonte.indexOf('const sincronizacao ='));
+    expect(detalhe).toContain('v.citacao && s.citacao');
+    expect(painel).toContain('!esc.fraseAbaixo ? detalhe : null');
+    expect(painel).toContain('{detalhe}</Pressionavel>');
     expect(campo).toContain('citacao');
   });
 
@@ -63,43 +77,50 @@ describe('R-20261114-145000: Início do Campo enquadrado', () => {
     expect(fonte).toContain('useWindowDimensions()');
     expect(fonte).toContain('escalaInicio({');
     expect(fonte).toContain('fontScale: janela.fontScale');
+    expect(fonte).toContain('setAlturaUtil(e.nativeEvent.layout.height)');
+    expect(fonte).toContain('altura: janela.height, alturaUtil,');
+    expect(painel).toContain('{esc.fraseAbaixo ? (');
   });
 
   it('o avatar do painel usa o tamanho da escala', () => {
     expect(fonte).toMatch(/avatar: \{ width: e\.painel\.avatar, height: e\.painel\.avatar/);
   });
 
-  it('variação C: foto à esquerda e os textos à direita dela (saudação com o sino na linha, data e frase embaixo)', () => {
-    const iAvatar = painel.indexOf('inicio.avatar');
-    const iSaud = painel.indexOf('inicio.saudacao');
-    const iSino = painel.indexOf('{sinoDoPainel}');
-    const iData = painel.indexOf('inicio.data');
-    const iFrase = painel.indexOf('inicio.frase');
-    expect(iAvatar).toBeGreaterThan(-1);
-    expect(iAvatar).toBeLessThan(iSaud);
-    expect(iSaud).toBeLessThan(iSino);
-    expect(iSino).toBeLessThan(iData);
-    expect(iData).toBeLessThan(iFrase);
+  it('a saudação ocupa todo o azul sem ação, e a foto, os textos e o sino ficam na linha clara', () => {
+    const faixa = painel.slice(0, painel.indexOf('<View style={s.painel}>'));
+    expect(faixa).toContain('layoutCabecalho(insets.top)');
+    expect(faixa).toContain('testID="inicio.saudacao" accessibilityRole="header"');
+    expect(faixa).not.toMatch(/onPress|sinoDoPainel|abrir-perfil/);
+    expect(fonte).toContain('color: colors.faixaTitulo');
+    const linha = painel.slice(faixa.length);
+    expect(linha).not.toContain('v.saudacao');
+    const ordem = ['inicio.avatar', 'inicio.data', '!esc.fraseAbaixo ? detalhe', 'sinoDoPainel'].map((id) => linha.indexOf(id));
+    expect(ordem.every((i) => i > 0)).toBe(true);
+    expect(ordem).toEqual([...ordem].sort((a, b) => a - b));
   });
 
-  it('variação C: o sino mantém o alvo de 48 dp, sobe 10 e avança 12 no respiro (margem negativa)', () => {
-    expect(fonte).toMatch(/linhaSaudacao: \{[^}]*marginRight: -space\.md/);
-    expect(fonte).toMatch(/sinoBox: \{[^}]*marginVertical: -10/);
+  it('o sino mantém o alvo de toque ao lado da data, sem sobreposição e fora da faixa azul', () => {
+    expect(fonte).toContain('painel: { backgroundColor: colors.surface');
+    expect(fonte).not.toMatch(/margin\w*: -/);
+    expect(fonte).toContain('sinoBox: { minWidth: ALVO_TOQUE, minHeight: ALVO_TOQUE');
     expect(painel).toContain('s.sinoBox');
   });
 
-  it('variação C: saudação encolhe até 0,75 e depois reticências; frase em até 2 linhas; foto com resizeMode cover', () => {
-    expect(painel).toMatch(/minimumFontScale=\{0\.75\}/);
+  it('variação C: somente a saudação usa reticências. A foto preserva o corte', () => {
     expect(painel).toContain('ellipsizeMode="tail"');
-    expect(painel).toMatch(/inicio\.frase' : 'inicio\.visitas[^>]*numberOfLines=\{2\}/);
+    for (const id of ['inicio.frase', 'inicio.data']) {
+      expect(fonte).toContain(id);
+      const trecho = fonte.slice(fonte.indexOf(id)).split('>')[0];
+      expect(trecho).not.toMatch(/numberOfLines|adjustsFontSizeToFit|minimumFontScale/);
+    }
     expect(painel).toContain('resizeMode="cover"');
     expect(painel).toContain('accessibilityLabel={`Foto de ${v.nome}`}');
   });
 
   it('variação C: um só alvo lido abre o Perfil e os textos ficam fora da leitura repetida', () => {
     expect(painel.match(/Abrir perfil/g)).toHaveLength(1);
-    expect(painel).toContain("[v.saudacao, v.data, v.detalhe, 'Abrir perfil']");
-    expect(painel.match(/onPress=\{onPerfil\}/g)?.length).toBeGreaterThanOrEqual(1);
+    expect(painel).toContain("[v.data, v.detalhe, 'Abrir perfil']");
+    expect(painel.match(/onPress=\{onPerfil\}/g)?.length).toBe(2);
     expect(painel).toContain('importantForAccessibility="no-hide-descendants"');
   });
 });
@@ -109,6 +130,13 @@ describe('Metas do mês no Android', () => {
     // No Yoga, flex: 1 na coluna zera a base e reduz o cartão às bordas e ao preenchimento.
     expect(campo).toMatch(/<Cartao gap=\{e.cartao.gap\}[^>]*flexGrow: 1/);
     expect(campo).not.toMatch(/<Cartao gap=\{e.cartao.gap\}[^>]*flex: 1/);
+  });
+
+  it('reparte a altura livre com os indicadores do Campo sem deslocar o rodapé', () => {
+    expect(campo).toMatch(/grade: \{[^}]*flexGrow: 2/);
+    expect(campo).toMatch(/parLinha: \{[^}]*flexGrow: 1/);
+    expect(campo).toContain('produtividade: { flexGrow: 1 }');
+    expect(campo).toContain("alignContent: 'space-evenly'");
   });
 
   it('não impõe teto de altura quando a letra aumenta e os valores quebram em duas linhas', () => {
