@@ -112,6 +112,8 @@ export interface DepsAutenticacao {
 const MENSAGEM_MUITOS_PEDIDOS = 'Muitos pedidos de senha. Aguarde alguns minutos e tente de novo.';
 /** Entre dois "Esqueci a senha" do mesmo usuário (no banco): não gera outra senha nem manda outro e-mail. */
 const INTERVALO_ESQUECI_MS = 15 * 60_000;
+/** 2A-07: máximo de sessões (famílias) simultâneas ativas por usuário; excedendo, a mais antiga é revogada. */
+export const LIMITE_SESSOES_SIMULTANEAS = 5;
 
 /** `expira_*`: só no canal `web` (ADR 0079 D5); ausentes no app. */
 type Sessao = Omit<SessaoResposta, 'tenant'> & Partial<ExpiracoesSessao>;
@@ -369,6 +371,7 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
       // entrou com a senha atual: a temporária do "Esqueci" (se havia) deixa de existir
       if (u.senha_temporaria_hash) await r.descartarSenhaTemporaria(u.id);
       if (dispositivo_id) await r.upsertDispositivo(u.id, dispositivo_id, dispositivo_nome ?? null, agoraData);
+      await r.revogarSessoesExcedentes(u.id, LIMITE_SESSOES_SIMULTANEAS - 1, agoraData);
       const tokens = await emitir(r, tid, u, randomUUID(), dispositivo_id ?? null, agoraData, u.sessao_versao, usoDoLogin(app, agoraData));
       return { tipo: 'ok', tenantId: tid, sessao: { ...tokens, usuario: await usuarioDaSessao(db, u) } };
     }, prioridadePlataforma);

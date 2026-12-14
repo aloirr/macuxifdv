@@ -5,7 +5,8 @@
  * (`teste/memoria.ts`); este SQL é conferido com o banco quando a migração existir.
  * Nada daqui entra em log (e-mail e hash são dado pessoal/segredo).
  */
-import { ErroHttpModulo, type AcessoBanco, type ClienteBanco, type Perfil } from '@macuxi/platform-sdk';
+import { ErroHttpModulo, SESSAO_WEB, type AcessoBanco, type ClienteBanco, type Perfil } from '@macuxi/platform-sdk';
+import { tetoDaSessaoWebHoras } from '../domain/sessao-inatividade';
 
 /** Aparelho que pertence a outro tenant/usuário (FK 23503, unicidade 23505, RLS 42501): erro de cliente, não 500. */
 const CODIGOS_APARELHO_INVALIDO = new Set(['23503', '23505', '42501']);
@@ -122,6 +123,8 @@ export interface RepositorioTenant {
   sessaoPorHash(hash: string): Promise<SessaoRefresh | null>;
   marcarSessaoUsada(id: string, agora: Date): Promise<void>;
   revogarFamilia(familiaId: string, agora: Date): Promise<void>;
+  /** 2A-07: mantém no máximo `maxManter` famílias ativas mais recentes do usuário e revoga as excedentes mais antigas. */
+  revogarSessoesExcedentes(usuarioId: string, maxManter: number, agora: Date): Promise<void>;
   /** ADR 0079 D3: a linha viva (não usada, não revogada) da família web; `null` = sem linha viva ou canal `app`. */
   sessaoWebDaFamilia(familiaId: string): Promise<SessaoWebDaFamilia | null>;
   /** RF-CORE-01 / ADR 0079: linha viva (não usada, não revogada) da família em qualquer canal (`web` ou `app`). */
@@ -292,6 +295,43 @@ export function repositorioTenantSql(db: ClienteBanco): RepositorioTenant {
     },
     async revogarFamilia(familiaId, agora) {
       await db.query('update core.sessao set revogado_em = $2 where familia_id = $1 and revogado_em is null', [familiaId, agora]);
+    },
+    async revogarSessoesExcedentes(usuarioId, maxManter, agora) {
+      await db.query(
+        `with familias_vivas as (
+           select s.familia_id
+             from core.sessao s
+            where s.usuario_id = $1
+              and s.usado_em is null
+              and s.revogado_em is null
+              and s.deleted_at is null
+              and s.expira_em > $3
+              and (
+                s.canal <> 'web'
+                or (
+                  s.iniciada_em is not null
+                  and s.iniciada_em + make_interval(hours => $4::int) > $3
+                  and (
+                    select max(m.ultimo_uso_em)
+                      from core.sessao m
+                     where m.familia_id = s.familia_id
+                       and m.canal = 'web'
+                       and m.revogado_em is null
+                       and m.deleted_at is null
+                  ) + make_interval(mins => $5::int) >= $3
+                )
+              )
+            group by s.familia_id
+            order by max(s.created_at) desc, s.familia_id desc
+            offset $2
+         )
+         update core.sessao
+            set revogado_em = $3
+          where usuario_id = $1
+            and revogado_em is null
+            and familia_id in (select familia_id from familias_vivas)`,
+        [usuarioId, Math.max(0, maxManter), agora, tetoDaSessaoWebHoras('bko'), SESSAO_WEB.inatividadeMin],
+      );
     },
     async trocarSenha(usuarioId, senhaHash, agora) {
       const r = await db.query<{ sessao_versao: number }>(
