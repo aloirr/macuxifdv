@@ -9,7 +9,7 @@ import { definirApiConector, definirModuloApi, type ContextoConector, type Modul
 import type { z } from 'zod';
 import manifest from '../manifest';
 import { CabecalhosConector, ParamsCliente, ParamsLote, ParamsPedido, ParamsProdutoHub, QueryClientesPendentes, QueryConsultaLote, QueryPedidosPendentes, ReconciliacaoEnvio, ROTAS_HUB, RetornoCliente, RetornoErp, SimularImpostosEntrada, SinalConector } from '../contracts';
-import { consumidorLoteRecebido } from './aplicar-lote';
+import { consumidorLoteConcluido, consumidorLoteRecebido } from './aplicar-lote';
 import { consumidorMarcaDesconhecida } from './consumidor-marca-desconhecida';
 import { rotaApagarMapeamento, rotaGravarMapeamento, rotaListarMapeamentos, rotaReprocessarRetidos } from './bko-mapeamento';
 import { consumidorPedidoAprovado, consumidorPedidoCancelado, consumidorPedidoStatusAlterado } from './consumidores-pedido';
@@ -150,7 +150,7 @@ export function criarModuloApiIntegracao(o: {
   return definirModuloApi({
     manifesto: manifest,
     // A7 (aplica o lote recebido) e A8 (pedido aprovado entra na fila do ERP; saída de aprovado a retira): ADR 0007, hub-api.md §7/§11
-    consumidores: [consumidorLoteRecebido, consumidorPedidoAprovado, consumidorPedidoStatusAlterado, consumidorPedidoCancelado, consumidorMarcaDesconhecida, consumidorClientePreCadastrado, consumidorClientePreCadastroRevisado],
+    consumidores: [consumidorLoteRecebido, consumidorLoteConcluido, consumidorPedidoAprovado, consumidorPedidoStatusAlterado, consumidorPedidoCancelado, consumidorMarcaDesconhecida, consumidorClientePreCadastrado, consumidorClientePreCadastroRevisado],
     consultas: [consultaCancelamentoErp],
     rotas: [
       rotaMonitor,

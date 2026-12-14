@@ -729,6 +729,7 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
           ...(cursorAtualPaginacao ? { cursor: cursorAtualPaginacao } : {}),
           ...(!cursorAtualPaginacao && alteradoDesdeInicial ? { alterado_desde: alteradoDesdeInicial } : {}),
           incluir_inativos: true,
+          ...(recurso === 'notas-fiscais' ? { incluir_itens: true } : {}),
           limite,
         },
         metodo: 'GET',
@@ -968,6 +969,7 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
     const res = await chamarApiErp(obterPorta(), {
       urlBase: conexao.urlBase,
       caminho: `/v1/${recurso}/${segmento}`,
+      ...(recurso === 'notas-fiscais' ? { query: { incluir_itens: true } } : {}),
       metodo: 'GET',
       chaveApi: conexao.chaveApi,
       conectorId: conexao.conectorIdErp,

@@ -16,6 +16,7 @@ import { CONSULTA_CADASTRO_CLIENTE, CONSULTA_FILIAIS, CONSULTA_MEDIDAS } from '@
 import {
   definirConsumidor,
   ehConsultaIndisponivel,
+  eventoTolerante,
   type ClienteBanco,
   type ContextoConsumo,
 } from '@macuxi/platform-sdk';
@@ -933,4 +934,13 @@ async function fecharSessaoSeCompleta(
 export const consumidorLoteRecebido = definirConsumidor({
   evento: EVENTO_LOTE_RECEBIDO,
   executar: aplicarLote,
+});
+
+/**
+ * 1D-07: o gerador de pacotes (`sync-pacotes-gerador.ts`) lê `integracao.lote.concluido@1` na outbox pela janela de
+ * `ocorrido_em`, mas não havia consumidor para marcar `publicado_em` — acumulando linhas sem publicação e fora do expurgo.
+ */
+export const consumidorLoteConcluido = definirConsumidor({
+  evento: eventoTolerante(EVENTO_LOTE_CONCLUIDO),
+  executar: async () => undefined,
 });

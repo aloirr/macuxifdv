@@ -56,6 +56,7 @@ describe.skipIf(semBanco())('Monitor × Postgres (T-0189)', () => {
       );
     await pedido('enviado', 99, '1999-05-01T12:00:00Z', null, '1999-04-30T12:00:00Z');
     await pedido('pendente', 0, null, 'mapeamento_ausente', '2000-03-01T12:00:00Z');
+    await pedido('pendente', 0, null, 'sequencia_repetida', '1990-01-01T12:00:00Z');
   });
   afterAll(async () => {
     if (admin) {
@@ -73,10 +74,14 @@ describe.skipIf(semBanco())('Monitor × Postgres (T-0189)', () => {
     expect(r.ultima_carga_por_entidade.find((u) => u.entidade === 'estoque')?.recebido_em.startsWith('2099-01-01')).toBe(true);
   });
 
-  it('RN-INT-08: parados_desde é o instante mais antigo entre presos sem retorno e retidos sem mapeamento', async () => {
+  it('RN-INT-08 (D-T0173-A1): parados_desde e retidos_sem_mapeamento ignoram sequencia_repetida', async () => {
+    const { rows } = await admin.query<{ c: number }>(
+      "select count(*)::int as c from integracao.pedido_fila_erp where tenant_id = $1 and deleted_at is null and retencao_codigo in ('mapeamento_ausente', 'mapeamento_ambiguo')",
+      [A.tenantId],
+    );
     const r = await monitor(A.tenantId);
     expect(r.resumo_pedidos.presos_sem_retorno).toBeGreaterThanOrEqual(1);
-    expect(r.resumo_pedidos.retidos_sem_mapeamento).toBeGreaterThanOrEqual(1);
+    expect(r.resumo_pedidos.retidos_sem_mapeamento).toBe(rows[0]!.c);
     expect(r.resumo_pedidos.parados_desde).toBe('1999-05-01T12:00:00.000Z');
   });
 

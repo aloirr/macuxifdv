@@ -16,6 +16,8 @@ import {
   SimularImpostosResposta,
 } from '../contracts';
 import { simularImpostosPorForaHub, traduzirRegistroErpRestParaHub } from '../domain';
+import manifest from '../manifest';
+import { consumidorLoteConcluido } from './aplicar-lote';
 import { simularImpostosPedido } from './rotas-pedidos';
 
 const AGORA = '2026-12-06T02:00:00.000Z';
@@ -210,5 +212,24 @@ describe('Fase 2 — Contratos aditivos e tradução Modo 2 (T-0244..T-0247)', (
     expect(parsed.minimo_cif_cents).toBe(250_000);
     expect(parsed.minimo_faturamento_cents).toBe(50_000);
     expect(parsed.modalidade_frete_padrao).toBe('cif');
+  });
+
+  it('1D-07: integracao declara e consome integracao.lote.concluido@1 para marcar publicado_em na outbox', async () => {
+    expect(manifest.consome).toContain('integracao.lote.concluido@1');
+    expect(consumidorLoteConcluido.evento.nome).toBe('integracao.lote.concluido@1');
+    await expect(
+      consumidorLoteConcluido.executar(
+        {
+          lote_id: '00000000-0000-4000-8000-000000000001',
+          entidade: 'produto',
+          modo: 'delta',
+          status: 'concluido',
+          recebidas: 1,
+          com_erro: 0,
+          concluido_em: AGORA,
+        },
+        {} as never,
+      ),
+    ).resolves.toBeUndefined();
   });
 });
