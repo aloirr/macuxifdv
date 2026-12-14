@@ -10,6 +10,8 @@
  */
 import { TEXTOS_TROCAR_SENHA } from '@macuxi/core/contracts';
 import { CARGA_VAZIA, type EstadoMotorSync } from '@macuxi/platform-sdk';
+import type { AcaoDaBarra } from '@macuxi/ui/mobile';
+import { desenhoBotaoSincronizar } from '@macuxi/ui/mobile/puro';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -81,6 +83,9 @@ vi.mock('react', async (importOriginal) => {
 const sim = vi.hoisted(() => ({
   toques: {} as Record<string, () => void>,
   inputs: {} as Record<string, { valor: string; onChange: (v: string) => void }>,
+  focarPerfil: null as (() => void) | null,
+  usuario: 'u1',
+  empresa: 't1',
   rotasPush: [] as string[],
   rotasReplace: [] as string[],
   folha: null as null | Record<string, unknown>,
@@ -92,6 +97,19 @@ const sim = vi.hoisted(() => ({
   vibracoes: 0,
   variante: 'campo' as 'campo' | 'gestao',
   motor: {} as Partial<EstadoMotorSync>,
+  completaEmCurso: false,
+  semSinal: false,
+  alturaPerfil: null as ((altura: number) => void) | null,
+  escala: 1,
+  largura: 390,
+  rolarTudo: undefined as boolean | undefined,
+  puxandoPorFora: undefined as boolean | undefined,
+  rolarAcoes: undefined as boolean | undefined,
+  botoes: {} as Record<string, { height?: number; quebrarLinha?: boolean }>,
+  limiteAcoes: undefined as number | undefined,
+  tecladoAcoes: undefined as string | undefined,
+  puxando: false,
+  perfil: 'vendedor' as 'vendedor' | 'promotor' | 'supervisor' | 'gerente',
   modoSessao: 'v1' as 'v1' | 'demo',
   perfilBuild: 'producao' as 'producao' | 'homologacao' | 'desenvolvimento',
   trocarChamadas: [] as Array<{ senha_atual: string; senha_nova: string }>,
@@ -102,11 +120,26 @@ type PropsBasicas = {
   children?: ReactNode;
   testID?: string;
   onPress?: () => void;
+  onLayout?: (evento: { nativeEvent: { layout: { height: number } } }) => void;
+  style?: { maxHeight?: number }[];
+  scrollEnabled?: boolean;
+  refreshControl?: { props: { refreshing: boolean } };
+  keyboardShouldPersistTaps?: string;
 };
 
 const host = (tag: string) =>
-  function Host({ children, testID, onPress }: PropsBasicas) {
+  function Host({ children, testID, onPress, onLayout, style, scrollEnabled, refreshControl, keyboardShouldPersistTaps }: PropsBasicas) {
     if (testID && onPress) sim.toques[testID] = onPress;
+    if (testID === 'perfil-area') sim.alturaPerfil = (height) => onLayout?.({ nativeEvent: { layout: { height } } });
+    if (testID === 'perfil-rolagem') {
+      sim.rolarTudo = scrollEnabled;
+      sim.puxandoPorFora = refreshControl?.props.refreshing;
+    }
+    if (testID === 'perfil-acoes') {
+      sim.rolarAcoes = scrollEnabled;
+      sim.limiteAcoes = style?.[1]?.maxHeight;
+      sim.tecladoAcoes = keyboardShouldPersistTaps;
+    }
     return createElement(tag, testID ? { 'data-testid': testID } : null, children);
   };
 
@@ -128,7 +161,7 @@ vi.mock('react-native', () => {
     BackHandler: { addEventListener: () => ({ remove: () => undefined }) },
     Keyboard: { addListener: () => ({ remove: () => undefined }), isVisible: () => false },
     AccessibilityInfo: { announceForAccessibility: () => undefined, isScreenReaderEnabled: async () => false },
-    useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
+    useWindowDimensions: () => ({ width: sim.largura, height: 844, scale: 3, fontScale: sim.escala }),
   };
   return new Proxy(base, {
     get: (alvo, chave) => (chave in alvo ? alvo[chave] : chave === 'then' ? undefined : vazio),
@@ -146,7 +179,7 @@ vi.mock('expo-constants', () => ({ default: { expoConfig: { version: '1.0.50' } 
 vi.mock('expo-router', () => ({
   Redirect: ({ href }: { href: string }) => createElement('div', { 'data-testid': 'redirect', 'data-href': href }),
   useLocalSearchParams: () => ({ origem: sim.origem }),
-  useFocusEffect: () => undefined,
+  useFocusEffect: (efeito: () => void) => { sim.focarPerfil = efeito; },
   router: {
     push: (r: string) => {
       sim.rotasPush.push(r);
@@ -166,6 +199,16 @@ vi.mock('@macuxi/ui/mobile', () => {
   const fonteProxy = new Proxy({}, { get: () => ({}) });
   const simulado: Record<string | symbol, unknown> = {
     colors: corProxy,
+    ALVO_TOQUE: 48,
+    BARRA_DE_ACOES: { respiro: { lados: 20, entre: 12 }, alturaNoCelular: 52 },
+    BarraDeAcoes: ({ acoes }: { acoes: ReadonlyArray<AcaoDaBarra> }) =>
+      acoes.map(({ id, testID, rotulo, aoAcionar, carregando, desabilitada }) => {
+        if (testID) sim.toques[testID] = aoAcionar;
+        return createElement('button', { key: id, 'data-testid': testID, disabled: Boolean(carregando || desabilitada) }, rotulo);
+      }),
+    CABECALHO: { alturaLinhaTitulo: 28 },
+    alturaMinimaCabecalho: (topo: number) => topo + 100,
+    layout: { telaLateral: 20 },
     fonte: fonteProxy,
     type: fonteProxy,
     radius: new Proxy({}, { get: () => 8 }),
@@ -175,7 +218,8 @@ vi.mock('@macuxi/ui/mobile', () => {
     dateTimeLabel: () => 'Hoje, 10:00',
     initials: (n: string) => n.slice(0, 2).toUpperCase(),
     rotuloDoPerfil: () => 'Vendedor',
-    useAtualizacaoAutomatica: () => ({ puxando: false, puxar: () => undefined }),
+    useSincronizacao: () => ({ completaEmCurso: sim.completaEmCurso, semSinal: sim.semSinal }),
+    useAtualizacaoAutomatica: () => ({ puxando: sim.puxando, puxar: () => undefined }),
     vibrarLeve: () => {
       sim.vibracoes += 1;
     },
@@ -205,9 +249,16 @@ vi.mock('@macuxi/ui/mobile', () => {
       if (testID && onPress) sim.toques[testID] = onPress;
       return createElement('button', { 'data-testid': testID, disabled: Boolean(desligado || ocupado) }, rotulo);
     },
-    BotaoSincronizar: ({ testID }: { testID?: string }) => createElement('button', { 'data-testid': testID }, 'Sincronizar'),
-    Button: ({ label, testID, variant, onPress }: { variant?: string; label: string; testID?: string; onPress?: () => void }) => {
+    BotaoSincronizar: ({ testID, progressoExterno }: { testID?: string; progressoExterno?: boolean }) => {
+      if (progressoExterno) return createElement('span', { 'data-testid': `${testID}-situacao` }, 'Última às 12:00 · 1 na fila');
+      const d = desenhoBotaoSincronizar({ semSinal: sim.semSinal, sincronizadoEm: null, naFila: 1 });
+      return createElement('div', null, createElement('button', { 'data-testid': testID, disabled: sim.semSinal }, d.rotulo), d.aviso);
+    },
+    Button: ({ label, testID, variant, onPress, height, quebrarLinha }: {
+      variant?: string; label: string; testID?: string; onPress?: () => void; height?: number; quebrarLinha?: boolean;
+    }) => {
       if (testID && onPress) sim.toques[testID] = onPress;
+      if (testID) sim.botoes[testID] = { height, quebrarLinha };
       return createElement('button', { 'data-testid': testID, 'data-variant': variant }, label);
     },
     CampoSenha: ({
@@ -249,8 +300,8 @@ vi.mock('@macuxi/ui/mobile', () => {
     Pressionavel: host('button'),
     ProgressBar: () => createElement('progress'),
     RegrasDaSenha: ({ testID }: { testID?: string }) => createElement('ul', { 'data-testid': testID }),
-    Screen: ({ children, testID, rodape, cabecalho }: { cabecalho?: { voltar?: { label: string; fallback: string } }; children?: ReactNode; testID?: string; rodape?: ReactNode }) =>
-      createElement('main', { 'data-testid': testID, 'data-voltar': cabecalho?.voltar?.label, 'data-fallback': cabecalho?.voltar?.fallback }, children, createElement('footer', null, rodape)),
+    Screen: ({ children, testID, rodape, cabecalho, refreshing, compacta, rolagemExterna }: { rolagemExterna?: boolean; compacta?: boolean; refreshing?: boolean; cabecalho?: { voltar?: { label: string; fallback: string } }; children?: ReactNode; testID?: string; rodape?: ReactNode }) =>
+      createElement('main', { 'data-testid': testID, 'data-voltar': cabecalho?.voltar?.label, 'data-fallback': cabecalho?.voltar?.fallback, 'data-puxando': refreshing, 'data-compacta': compacta, 'data-externa': rolagemExterna }, children, createElement('footer', null, rodape)),
     SectionHeader: ({ title, rightTestID, onRightPress }: { title: string; rightTestID?: string; onRightPress?: () => void }) => {
       if (rightTestID && onRightPress) sim.toques[rightTestID] = onRightPress;
       return createElement('h2', null, title);
@@ -280,6 +331,7 @@ vi.mock('@macuxi/platform-sdk/react', () => ({
   useExtensoes: (slot: string) => sim.comAtalhos && slot === 'menu.itens' ? ['clientes', 'especial'].map((caminho) => ({
     modulo: 'core', id: caminho, payload: { caminho, testID: `atalho-${caminho}`, rotulo: caminho },
   })) : [],
+  useHttp: () => ({ get: async () => ({ variante: sim.variante, versao: '1.0.51', publicada_em: null, fracao_liberada: true }) }),
   useMotorSync: () => ({
     motor: null,
     estado: {
@@ -303,7 +355,6 @@ vi.mock('@macuxi/platform-sdk/react', () => ({
 
 vi.mock('@/components/aviso-pos-login', () => ({ AvisoAoVoltar: () => null }));
 vi.mock('@/components/enviar-diagnostico', () => ({ EnviarDiagnostico: () => null }));
-vi.mock('@/components/verificar-atualizacao', () => ({ BotaoVerificarAtualizacao: () => createElement('button', null, 'Verificar atualização') }));
 vi.mock('@/components/acima-do-teclado', () => ({ AcimaDoTeclado: ({ children }: { children?: ReactNode }) => createElement('div', null, children) }));
 vi.mock('@/lib/abas', () => ({ abasDaVariante: () => ({ barra: [{ href: '/m/clientes' }], mais: sim.comMais ? [{ href: '/m/alertas' }] : [] }) }));
 vi.mock('@/lib/variante', () => ({ varianteAtual: () => sim.variante }));
@@ -316,13 +367,13 @@ vi.mock('@/state/plataforma', () => ({
   usePlataforma: () => ({
     sessao: {
       token: 'tok-atual',
-      user: { id: 'u1', name: 'Lucas Silva', email: 'lucas@exemplo.com.br', perfil: 'vendedor' as const },
-      tenant: { id: 't1', codigo: 'AM0001', nome: 'Distribuidora Norte', fuso: 'America/Manaus' },
+      user: { id: sim.usuario, name: 'Lucas Silva', email: 'lucas@exemplo.com.br', perfil: sim.perfil },
+      tenant: { id: sim.empresa, codigo: 'AM0001', nome: 'Distribuidora Norte', fuso: 'America/Manaus' },
       modo: sim.modoSessao,
     },
     me: null,
     ambiente: { online: () => true },
-    perfil: 'vendedor' as const,
+    perfil: sim.perfil,
     visao: { navegacao: [] },
     falhaSync: { mensagem: 'Erro em https://api.exemplo.invalid/v1', quando: '2026-12-13T10:00:00Z', etapa: 'carga' },
     segundoPlano: null,
@@ -353,6 +404,9 @@ beforeEach(() => {
   hooks.resetar();
   sim.toques = {};
   sim.inputs = {};
+  sim.focarPerfil = null;
+  sim.usuario = 'u1';
+  sim.empresa = 't1';
   sim.rotasPush = [];
   sim.rotasReplace = [];
   sim.folha = null;
@@ -363,6 +417,17 @@ beforeEach(() => {
   sim.saidas = 0;
   sim.vibracoes = 0;
   sim.motor = {};
+  sim.completaEmCurso = false;
+  sim.semSinal = false;
+  sim.alturaPerfil = null;
+  sim.limiteAcoes = undefined;
+  sim.tecladoAcoes = undefined;
+  sim.escala = 1;
+  sim.largura = 390;
+  sim.botoes = {};
+  sim.rolarTudo = sim.rolarAcoes = sim.puxandoPorFora = undefined;
+  sim.puxando = false;
+  sim.perfil = 'vendedor';
   sim.variante = 'campo';
   sim.modoSessao = 'v1';
   sim.perfilBuild = 'producao';
@@ -371,7 +436,10 @@ beforeEach(() => {
 });
 
 describe.each(['campo', 'gestao'] as const)('Perfil — %s (RN-CORE-23)', (variante) => {
-  beforeEach(() => { sim.variante = variante; });
+  beforeEach(() => {
+    sim.variante = variante;
+    sim.perfil = variante === 'campo' ? 'vendedor' : 'gerente';
+  });
 
   it('mantém só o botão compartilhado com seu resumo e não expõe simulação, inclusive no suporte', () => {
     const inicial = renderPerfil();
@@ -448,6 +516,112 @@ describe.each(['campo', 'gestao'] as const)('Perfil — %s (RN-CORE-23)', (varia
     expect(foto.ultimo_erro).toBe(antigo);
   });
 
+  const perfis = variante === 'campo' ? (['vendedor', 'promotor'] as const) : (['supervisor', 'gerente'] as const);
+  it.each(perfis)('mantém a barra próxima da conta e acessível fora da fila longa — %s', (perfil) => {
+    sim.perfil = perfil;
+    const curto = renderPerfil();
+    expect(curto).toContain('data-compacta="true"');
+    expect(curto).toMatch(/sync-now.*versao-app.*<footer>.*Verificar atualização.*abrir-meus-modulos.*logout/);
+    sim.motor = {
+      fila: Array.from({ length: 35 }, (_, i) => ({
+        ...falha, id: String(i), entidade: 'cliente', operacao: 'upsert', payload: {}, rotulo: 'Cadastro', detalhe: '',
+      })),
+    };
+    const longo = renderPerfil();
+    expect(longo).toMatch(/sync-now.*outbox-card.*descartar-34.*<footer>.*abrir-meus-modulos.*logout/);
+    for (const id of ['sync-now', 'abrir-meus-modulos', 'logout']) expect(longo.split(`data-testid="${id}"`)).toHaveLength(2);
+  });
+
+  it('deixa o botão informar a falta de sinal sem ocultar outra falha nem a fila', () => {
+    sim.semSinal = true;
+    sim.motor = {
+      erro: 'Sem conexão com o servidor',
+      fila: [{ ...falha, entidade: 'cliente', operacao: 'upsert', payload: {}, rotulo: 'Pré-cadastro', detalhe: '' }],
+    };
+    const offline = renderPerfil();
+    expect(offline.match(/Sem sinal/g)).toHaveLength(1);
+    expect(offline.match(/Verifique sua conexão\./g)).toHaveLength(1);
+    expect(offline).not.toContain('data-testid="sync-erro"');
+    expect(offline).toMatch(/sync-now.*descartar-teste/);
+    sim.motor.erro = 'Falha na leitura local';
+    expect(renderPerfil()).toContain('data-testid="sync-erro"');
+    sim.semSinal = false;
+    sim.motor.erro = 'Sem conexão com o servidor';
+    expect(renderPerfil()).toContain('data-testid="sync-erro"');
+  });
+
+  it.each([1.5, 2])('320 × 140 dp com fonte %sx permite rolar tudo sem reiniciar a consulta ou a edição', async (escala) => {
+    sim.escala = escala;
+    sim.largura = 320;
+    sim.puxando = true;
+    renderPerfil();
+    sim.alturaPerfil!(640);
+    expect(renderPerfil()).toContain('data-puxando="true"');
+    expect(sim.puxandoPorFora).toBe(false);
+    expect(sim.rolarTudo).toBe(false);
+    expect(sim.rolarAcoes).toBe(true);
+    for (const id of ['logout', 'abrir-meus-modulos', 'verificar-atualizacao-botao']) {
+      expect(sim.botoes[id]).toEqual({ height: 48, quebrarLinha: true });
+    }
+    sim.toques['verificar-atualizacao-botao']!();
+    sim.toques['perfil.trocar-senha']!();
+    renderPerfil();
+    sim.inputs['trocar-senha.atual']!.onChange('rascunho');
+    sim.alturaPerfil!(140);
+    const reduzido = renderPerfil();
+    expect(reduzido).toMatch(/data-externa="true".*sync-now.*Verificando….*logout/);
+    expect(sim.rolarTudo).toBe(true);
+    expect(reduzido).toContain('data-puxando="false"');
+    expect(sim.puxandoPorFora).toBe(true);
+    expect(sim.rolarAcoes).toBe(false);
+    expect(sim.limiteAcoes).toBeUndefined();
+    expect(sim.inputs['trocar-senha.atual']!.valor).toBe('rascunho');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(renderPerfil()).toContain('Versão 1.0.51 disponível');
+    sim.alturaPerfil!(640);
+    expect(renderPerfil()).toMatch(/data-externa="false".*Versão 1.0.51 disponível/);
+    expect(sim.botoes['verificar-atualizacao-nova']).toEqual({ height: 48, quebrarLinha: true });
+    expect(sim.inputs['trocar-senha.atual']!.valor).toBe('rascunho');
+    expect(sim.rolarTudo).toBe(false);
+    expect(sim.rolarAcoes).toBe(true);
+  });
+
+  it('reserva espaço para a fila ao abrir o teclado e mantém a confirmação quando a altura volta', () => {
+    sim.motor = { arquivos: [{ ...falha, tipo: 'image/jpeg', rotulo: 'Foto', caminho: 'foto.jpg', enviado_em: null }] };
+    renderPerfil();
+    sim.alturaPerfil!(288);
+    sim.escala = 1.5;
+    sim.toques.logout!();
+    const reduzido = renderPerfil();
+    expect(sim.tecladoAcoes).toBe('handled');
+    expect(sim.limiteAcoes).toBe(288 - 100 - 14 - 72);
+    expect(reduzido).toMatch(/fotos-pendentes.*<footer>.*perfil-acoes.*Sair mesmo assim/);
+    sim.alturaPerfil!(140);
+    renderPerfil();
+    expect(sim.limiteAcoes).toBeUndefined();
+    sim.alturaPerfil!(1100);
+    expect(renderPerfil()).toContain('Sair mesmo assim');
+    expect(sim.limiteAcoes).toBe(1100 - 100 - 14 - 72);
+    expect(sim.saidas).toBe(0);
+  });
+
+  it.each(perfis)('a janela da completa é a única a mostrar andamento e erro enquanto aberta — %s', (perfil) => {
+    sim.perfil = perfil;
+    sim.completaEmCurso = true;
+    sim.puxando = true;
+    sim.motor = { sincronizando: true, progresso: 0.34 };
+    const durante = renderPerfil();
+    expect(durante).not.toMatch(/sync-now|sync-andamento|34%|<progress/);
+    expect(durante).toContain('data-puxando="false"');
+    sim.motor = { sincronizando: false, erro: 'Sem conexão com o servidor' };
+    expect(renderPerfil()).not.toMatch(/sync-erro|sync-now/);
+    sim.completaEmCurso = false;
+    const depois = renderPerfil();
+    expect(depois).toContain('data-puxando="true"');
+    expect(depois.match(/data-testid="sync-erro"/g)).toHaveLength(1);
+    expect(depois.match(/data-testid="sync-now"/g)).toHaveLength(1);
+  });
+
   it('preserva falhas, descarte e progresso do motor', () => {
     sim.motor = {
       erro: 'Sem conexão com o servidor',
@@ -457,9 +631,15 @@ describe.each(['campo', 'gestao'] as const)('Perfil — %s (RN-CORE-23)', (varia
     expect(html).toContain('sync-erro');
     expect(html).toContain('descartar-teste');
     expect(html).toContain('Pré-cadastro');
+    sim.puxando = true;
     sim.motor = { ...sim.motor, sincronizando: true, progresso: 0.45 };
     const andamento = renderPerfil();
-    expect(andamento).toContain('45%');
+    expect(andamento).not.toContain('data-testid="sync-now"');
+    expect(andamento).toContain('data-puxando="false"');
+    expect(andamento).toContain('Última às 12:00 · 1 na fila');
+    expect(andamento.match(/Sincronizando/g)).toHaveLength(1);
+    expect(andamento.match(/45%/g)).toHaveLength(1);
+    expect(andamento.match(/<progress/g)).toHaveLength(1);
     expect(andamento).not.toContain('sync-erro');
   });
 });
@@ -593,6 +773,49 @@ describe('APP-UI-04 — Trocar senha em Folha modal sobre Perfil (profile.tsx)',
     expect(aposEsqueci).toContain('data-testid="profile"');
   });
 
+  it.each([
+    ['campo', 'vendedor'], ['campo', 'promotor'], ['gestao', 'supervisor'], ['gestao', 'gerente'],
+  ] as const)('%s · %s volta da recuperação à folha vazia uma única vez (§6)', (variante, perfil) => {
+    sim.variante = variante;
+    sim.perfil = perfil;
+    renderPerfil();
+    sim.toques['perfil.trocar-senha']!();
+    renderPerfil();
+    const campos = ['trocar-senha.atual', 'trocar-senha.nova', 'trocar-senha.repita'];
+    for (const id of campos) sim.inputs[id]!.onChange('Exemplo#1');
+    renderPerfil();
+    expect(campos.every(id => sim.inputs[id]!.valor !== '')).toBe(true);
+    sim.toques['trocar-senha.esqueci']!();
+    renderPerfil();
+    expect(sim.folha?.visivel).toBe(false);
+    sim.focarPerfil?.();
+    renderPerfil();
+    expect(sim.folha?.visivel).toBe(true);
+    expect(campos.map(id => sim.inputs[id]!.valor)).toEqual(['', '', '']);
+    sim.toques['trocar-senha.cancelar']!();
+    renderPerfil();
+    sim.focarPerfil?.();
+    renderPerfil();
+    expect(sim.folha?.visivel).toBe(false);
+    expect(sim.rotasPush).toEqual(['/esqueci-senha']);
+    expect(sim.rotasReplace).toEqual([]);
+    expect(sim.trocarChamadas).toEqual([]);
+    expect(sim.saidas).toBe(0);
+  });
+
+  it.each(['usuario', 'empresa'] as const)('descarta o retorno se mudar %s durante a recuperação', (chave) => {
+    renderPerfil();
+    sim.toques['perfil.trocar-senha']!();
+    renderPerfil();
+    sim.toques['trocar-senha.esqueci']!();
+    renderPerfil();
+    sim[chave] = 'outra';
+    renderPerfil();
+    sim.focarPerfil?.();
+    renderPerfil();
+    expect(sim.folha?.visivel).toBe(false);
+  });
+
   it('Voltar Android (onVoltar), botão X (trocar-senha.fechar) e Cancelar fecham a folha limpa preservando o Perfil', () => {
     // 1. Voltar Android (onVoltar)
     renderPerfil();
@@ -641,6 +864,10 @@ describe('APP-UI-04 — Trocar senha em Folha modal sobre Perfil (profile.tsx)',
     const html = renderToStaticMarkup(createElement(TrocarSenhaScreen));
     expect(html).toContain('data-testid="trocar-senha.tela"');
     expect(html).toContain('data-testid="trocar-senha.salvar"');
+    expect(html.match(/data-testid="trocar-senha\.salvar"/g)).toHaveLength(1);
+    expect(html).toMatch(/<footer>.*trocar-senha\.salvar.*<\/footer>/);
+    expect(html).toContain(TEXTOS_TROCAR_SENHA.salvar);
+    expect(sim.toques['trocar-senha.salvar']).toBeTypeOf('function');
   });
 
   it.each(['campo', 'gestao'] as const)('%s não revela o endereço nem permite editar, mesmo com suporte aberto', (variante) => {

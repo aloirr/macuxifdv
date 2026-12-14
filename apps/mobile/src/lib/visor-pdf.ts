@@ -12,6 +12,7 @@ import { pedidoDaRota, type PedidoVerFoto } from './foto-pdv';
 import { rotaDoVisor } from './visor-foto';
 
 export const ROTA_VISOR_PDF = '/pdf';
+export const TEXTO_PDF_INDISPONIVEL = 'Não foi possível abrir o PDF. Volte e tente de novo.';
 /** Pasta dos temporários, dentro do cache do app. */
 export const PASTA_PDF_TEMPORARIO = 'visor-pdf';
 

@@ -18,14 +18,14 @@
  */
 import { progressoDaEntrada } from '@macuxi/core/app';
 import { useMotorSync } from '@macuxi/platform-sdk/react';
-import { firstName } from '@macuxi/ui/mobile';
+import { Botao, Card, firstName, LinkTexto, space } from '@macuxi/ui/mobile';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, View } from 'react-native';
 
 import { AvisoCarga } from '@/components/aviso-carga';
 import { FraseCarga, useFraseDaCarga } from '@/components/frase-carga';
-import { AcaoEntrada, ErroEntrada, TelaEntrada } from '@/components/tela-entrada';
+import { ErroEntrada, TelaEntrada } from '@/components/tela-entrada';
 import { percentualDaCarga, situacaoDaCarga } from '@/lib/carga';
 import { liberadoPeloMotor } from '@/lib/carga-fundo';
 import {
@@ -121,22 +121,23 @@ export function TelaCarga() {
                   variante={variante}
                   texto={textoDoErro(parou, progresso.total, erroDeSinal(estado.erro), comLista)}
                 />
-                <AcaoEntrada
-                  variante={variante}
-                  tipo="principal"
-                  testID="tentar-de-novo"
-                  rotulo={ROTULO_TENTAR_DE_NOVO}
-                  onPress={() => void sincronizar()}
-                />
-                <AcaoEntrada
-                  variante={variante}
-                  tipo="link"
-                  testID="trocar-usuario"
-                  rotulo="Trocar usuário"
-                  onPress={() => {
-                    void logout().then(() => router.replace('/login'));
-                  }}
-                />
+                <Card testID="carga-acoes" style={{ padding: space.sm }}>
+                  <Botao
+                    nivel="principal"
+                    testID="tentar-de-novo"
+                    rotulo={ROTULO_TENTAR_DE_NOVO}
+                    onPress={() => void sincronizar()}
+                  />
+                  <View style={{ alignSelf: 'center' }}>
+                    <LinkTexto
+                      testID="trocar-usuario"
+                      rotulo="Trocar usuário"
+                      onPress={() => {
+                        void logout().then(() => router.replace('/login'));
+                      }}
+                    />
+                  </View>
+                </Card>
               </>
             )
           : null}

@@ -5,7 +5,7 @@
  * módulo só são apagados depois que o usuário confirma (RN-CORE-02, Q4).
  * T-0059 (R-20261102-090915): o cartão de sincronização não mostra nome de entidade nem etapa; o detalhe técnico da
  * última falha (etapa e mensagem) e as entidades ainda sem provedor ficam na área "Diagnóstico", fechada por padrão.
- * RN-CORE-23 (T-0065): botão Sincronizar do kit (última sincronização · N na fila, no máximo 1 vez a cada 30 s — R-20261115-125500) e puxar para baixo.
+ * RN-CORE-23 (T-0065): botão Sincronizar do kit (última às hh:mm · N na fila, no máximo 1 vez a cada 30 s — R-20261115-125500) e puxar para baixo.
  * ADR 0017: o Diagnóstico mostra também a "Última sincronização em segundo plano" (resultado, duração e mensagem).
  * T-0088: e o armazenamento ativo (SQLite do usuário e tenant com o marcador da passagem, ou AsyncStorage de reserva).
  * T-0178 / APP-UI-04 (spec docs/design/trocar-senha/spec.md §2 e §7): seção "Conta" com a linha "Trocar senha" (só na API real)
@@ -17,16 +17,20 @@ import { TEXTOS_TROCAR_SENHA } from '@macuxi/core/contracts';
 import type { SituacaoArquivo } from '@macuxi/platform-sdk';
 import { useMotorSync } from '@macuxi/platform-sdk/react';
 import {
+  ALVO_TOQUE,
+  alturaMinimaCabecalho,
   AvisoRodape,
   Badge,
   BotaoSincronizar,
   Button,
+  CABECALHO,
   Card,
   colors,
   dateTimeLabel,
   fonte,
   Icon,
   initials,
+  layout,
   Pressionavel,
   ProgressBar,
   rotuloDoPerfil,
@@ -35,12 +39,13 @@ import {
   type as t,
   useAtualizacaoAutomatica,
   useAvisoRodape,
+  useSincronizacao,
   vibrarLeve,
 } from '@macuxi/ui/mobile';
 import Constants from 'expo-constants';
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AvisoAoVoltar } from '@/components/aviso-pos-login';
@@ -74,6 +79,7 @@ function SeloDaFila({ situacao }: { situacao: SituacaoArquivo }) {
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
+  const [altura, setAltura] = useState(0);
   const { mostrar: mostrarRodape, props: propsAviso } = useAvisoRodape();
   const mostrarAviso = useCallback(
     (texto: string) => {
@@ -83,8 +89,8 @@ export default function ProfileScreen() {
     [mostrarRodape],
   );
   return (
-    <View style={{ flex: 1 }}>
-      <Perfil onAviso={mostrarAviso} />
+    <View style={styles.raiz} testID="perfil-area" onLayout={(e) => setAltura(e.nativeEvent.layout.height)}>
+      <Perfil onAviso={mostrarAviso} altura={altura} />
       {/* T-0178: "Senha trocada." na volta da rota direta `/trocar-senha` */}
       <AvisoAoVoltar respiroInferior={insets.bottom} />
       {/* APP-UI-04: "Senha trocada." ao concluir na FolhaTrocarSenha sobre o Perfil */}
@@ -93,7 +99,9 @@ export default function ProfileScreen() {
   );
 }
 
-function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
+function Perfil({ onAviso, altura }: { onAviso: (texto: string) => void; altura: number }) {
+  const { top } = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
   const { origem } = useLocalSearchParams<{ origem?: string }>();
   const app = usePlataforma();
   const { sessao, me, perfil, visao } = app;
@@ -102,11 +110,26 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
   const [diagnosticoAberto, setDiagnosticoAberto] = useState(false);
   const [suporteAberto, setSuporteAberto] = useState(false);
   const [trocarSenhaAberta, setTrocarSenhaAberta] = useState(false);
+  // A Folha limpa e fecha antes de empilhar a recuperação (§6). Retome só no primeiro foco da mesma conta.
+  const retomarTroca = useRef(false);
+  useEffect(() => {
+    retomarTroca.current = false;
+  }, [sessao?.user.id, sessao?.tenant?.id, sessao?.modo]);
+  useFocusEffect(
+    useCallback(() => {
+      if (!retomarTroca.current) return;
+      retomarTroca.current = false;
+      setTrocarSenhaAberta(true);
+    }, []),
+  );
   const variante = varianteAtual();
   const abas = abasDaVariante(visao.navegacao, variante);
   const veioDoMais = origem === 'mais' && abas.mais.length > 0;
   const diagnosticoNuvem = useDiagnosticoNuvem();
   const auto = useAtualizacaoAutomatica();
+  // A janela da carga completa já apresenta andamento e falha nas duas variantes.
+  const sincronizacao = useSincronizacao();
+  const completaVisivel = sincronizacao?.completaEmCurso;
   const falha = app.falhaSync;
   const segundoPlano = app.segundoPlano;
   // T-0140 (relato de 08/11): o último erro que teria fechado o app (tela de erro ou fatal), lido ao abrir o Diagnóstico
@@ -142,9 +165,11 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
   const fotos = estado.arquivos.filter((a) => a.situacao !== 'enviado');
 
   const pendentes = fila.length + fotos.length;
+  const falhaDeRede = erroDeSinal(estado.erro);
+  const faltaDeSinalVisivel = sincronizacao?.semSinal && falhaDeRede;
 
   const modulos = (
-    <Button testID="abrir-meus-modulos" label="Meus módulos" icon="chevron" variant="outline" onPress={() => router.push('/m/meus-modulos')} />
+    <Button height={ALVO_TOQUE} quebrarLinha testID="abrir-meus-modulos" label="Meus módulos" icon="chevron" variant="outline" onPress={() => router.push('/m/meus-modulos')} />
   );
   const sair = (
     <>
@@ -154,6 +179,8 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
         </Text>
       ) : null}
       <Button
+        height={ALVO_TOQUE}
+        quebrarLinha
         testID="logout"
         label={confirmExit && pendentes > 0 ? 'Sair mesmo assim' : 'Sair ou trocar usuário'}
         icon="logout"
@@ -169,74 +196,92 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
     </>
   );
   const temConta = contaDaSessao(sessao) !== null;
-  return (
-    <>
-      <Screen
-        rodape={
-          <View style={styles.rodape}>
-            <BotaoVerificarAtualizacao />
-            {modulos}
-            {sair}
-          </View>
-        }
-        testID="profile"
-        refreshing={auto.puxando}
-        onRefresh={auto.puxar}
-        cabecalho={{ titulo: 'Perfil', voltar: veioDoMais ? { label: 'Mais', fallback: '/mais' } : { label: 'Início', fallback: '/' } }}
-      >
-        <View style={styles.who}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{initials(name)}</Text>
-          </View>
-          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <Text style={t.h1Small}>{name}</Text>
-            <Text style={t.sub} testID="perfil-rotulo">
-              {/* RD-0014: aqui o perfil é apresentado (cabeçalho do Perfil), então vai o nome longo do kit */}
-              {perfil ? rotuloDoPerfil(perfil, { forma: 'longo' }) : 'Perfil desconhecido'}
-              {me?.seller ? ` · ${me.seller.team_name} · alçada ${me.seller.max_discount_pct.toLocaleString('pt-BR')}%` : ''}
-            </Text>
-            <Text style={t.small}>
-              {sessao.user.email}
-              {empresa ? ` · ${empresa}` : ''}
-            </Text>
-          </View>
+  // Reserve ao menos uma linha tocável para a fila e outra para as ações.
+  // Se não couberem, role a tela inteira sem remontar os campos ou a consulta de versão.
+  const escala = Math.max(1, fontScale);
+  const cabecalho = alturaMinimaCabecalho(top) + (escala - 1) * CABECALHO.alturaLinhaTitulo;
+  const linha = ALVO_TOQUE * escala;
+  const rolarTudo = altura > 0 && altura < cabecalho + 2 * linha;
+  const limiteAcoes = altura > 0 && !rolarTudo ? altura - cabecalho - linha : undefined;
+  const puxando = !completaVisivel && !estado.sincronizando && auto.puxando;
+  const tela = (
+    <Screen
+      compacta
+      rolagemExterna={rolarTudo}
+      rodape={
+        <ScrollView
+          testID="perfil-acoes"
+          scrollEnabled={!rolarTudo}
+          style={[styles.areaAcoes, { maxHeight: limiteAcoes }]}
+          contentContainerStyle={styles.rodape}
+          keyboardShouldPersistTaps="handled"
+          alwaysBounceVertical={false}
+        >
+          <BotaoVerificarAtualizacao />
+          {modulos}
+          {sair}
+        </ScrollView>
+      }
+      testID="profile"
+      refreshing={!rolarTudo && puxando}
+      onRefresh={auto.puxar}
+      cabecalho={{ titulo: 'Perfil', voltar: veioDoMais ? { label: 'Mais', fallback: '/mais' } : { label: 'Início', fallback: '/' } }}
+    >
+      <View style={styles.who}>
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>{initials(name)}</Text>
         </View>
-
-        {temConta ? (
-          <View style={{ gap: 8 }}>
-            <SectionHeader title="Conta" />
-            <Card>
-              <Pressionavel
-                testID="perfil.trocar-senha"
-                accessibilityRole="button"
-                escala={false}
-                onPress={() => setTrocarSenhaAberta(true)}
-                style={styles.linhaConta}
-              >
-                <Icon name="lock" size={20} color={colors.accent} />
-                <Text style={[t.bodyStrong, { flex: 1 }]}>{TEXTOS_TROCAR_SENHA.titulo}</Text>
-                <Icon name="chevron" size={16} color={colors.ink2} />
-              </Pressionavel>
-            </Card>
-          </View>
-        ) : null}
-
-      <Card style={{ padding: 14, gap: 10 }}>
-        {estado.sincronizando ? (
-          <View style={{ gap: 6 }}>
-            <Text style={t.small} testID="sync-andamento">
-              Sincronizando… {Math.round(estado.progresso * 100)}%
-            </Text>
-            <ProgressBar pct={estado.progresso * 100} />
-          </View>
-        ) : null}
-        {estado.erro && !estado.sincronizando ? (
-          <Text style={[t.small, { color: colors.danger }]} testID="sync-erro">
-            {mensagemDeErroDaCarga(erroDeSinal(estado.erro))}
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Text style={t.h1Small}>{name}</Text>
+          <Text style={t.sub} testID="perfil-rotulo">
+            {/* RD-0014: aqui o perfil é apresentado (cabeçalho do Perfil), então vai o nome longo do kit */}
+            {perfil ? rotuloDoPerfil(perfil, { forma: 'longo' }) : 'Perfil desconhecido'}
+            {me?.seller ? ` · ${me.seller.team_name} · alçada ${me.seller.max_discount_pct.toLocaleString('pt-BR')}%` : ''}
           </Text>
-        ) : null}
-        <BotaoSincronizar testID="sync-now" />
-      </Card>
+          <Text style={t.small}>
+            {sessao.user.email}
+            {empresa ? ` · ${empresa}` : ''}
+          </Text>
+        </View>
+      </View>
+
+      {temConta ? (
+        <View style={{ gap: 8 }}>
+          <SectionHeader title="Conta" />
+          <Card>
+            <Pressionavel
+              testID="perfil.trocar-senha"
+              accessibilityRole="button"
+              escala={false}
+              onPress={() => setTrocarSenhaAberta(true)}
+              style={styles.linhaConta}
+            >
+              <Icon name="lock" size={20} color={colors.accent} />
+              <Text style={[t.bodyStrong, { flex: 1 }]}>{TEXTOS_TROCAR_SENHA.titulo}</Text>
+              <Icon name="chevron" size={16} color={colors.ink2} />
+            </Pressionavel>
+          </Card>
+        </View>
+      ) : null}
+
+      {!completaVisivel ? (
+        <Card style={{ padding: 14, gap: 10 }}>
+          {estado.sincronizando ? (
+            <View style={{ gap: 6 }}>
+              <Text style={t.small} testID="sync-andamento">
+                Sincronizando… {Math.round(estado.progresso * 100)}%
+              </Text>
+              <ProgressBar pct={estado.progresso * 100} />
+            </View>
+          ) : null}
+          {estado.erro && !estado.sincronizando && !faltaDeSinalVisivel ? (
+            <Text style={[t.small, { color: colors.danger }]} testID="sync-erro">
+              {mensagemDeErroDaCarga(falhaDeRede)}
+            </Text>
+          ) : null}
+          <BotaoSincronizar testID="sync-now" progressoExterno={estado.sincronizando} />
+        </Card>
+      ) : null}
 
       <Pressable accessibilityRole="button" testID="versao-app" style={styles.versao}
         onPress={() => {
@@ -254,14 +299,14 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
           <Text style={t.small}>
             Ao confirmar, os itens “Não enviado” e os dados desse módulo são apagados deste aparelho.
           </Text>
-          <Button testID={`confirmar-limpeza-${modulo}`} label="Entendi, apagar do aparelho" variant="danger" onPress={() => void motor?.confirmarLimpeza(modulo)} />
+          <Button height={ALVO_TOQUE} quebrarLinha testID={`confirmar-limpeza-${modulo}`} label="Entendi, apagar do aparelho" variant="danger" onPress={() => void motor?.confirmarLimpeza(modulo)} />
         </Card>
       ))}
 
       {estado.avisos.length > 0 ? (
         <Card testID="avisos-sync" style={{ padding: 14, gap: 6 }}>
           <Text style={t.bodyStrong}>Parte dos dados ainda não está disponível no servidor</Text>
-          {suporteAberto ? <Pressable accessibilityRole="link" testID="avisos-sync-diagnostico" onPress={() => setDiagnosticoAberto(true)} hitSlop={8}>
+          {suporteAberto ? <Pressable accessibilityRole="link" testID="avisos-sync-diagnostico" style={styles.alvo} onPress={() => setDiagnosticoAberto(true)} hitSlop={8}>
             <Text style={[t.small, { color: colors.accent }]}>Diagnóstico</Text>
           </Pressable> : null}
         </Card>
@@ -284,7 +329,7 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
                   )}
                 </View>
                 {it.situacao === 'falhou' ? (
-                  <Pressable accessibilityRole="button" testID={`descartar-${it.id}`} onPress={() => void motor?.descartar(it.id)} hitSlop={8} style={styles.discard}>
+                  <Pressable accessibilityRole="button" testID={`descartar-${it.id}`} onPress={() => void motor?.descartar(it.id)} hitSlop={8} style={styles.alvo}>
                     <Text style={[t.label, { color: colors.danger }]}>Descartar</Text>
                   </Pressable>
                 ) : (
@@ -306,7 +351,7 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
                   {a.situacao === 'falhou' ? <Text style={[t.small, { color: colors.danger }]}>{semEndereco(a.ultimo_erro)}</Text> : null}
                 </View>
                 {a.situacao === 'falhou' ? (
-                  <Pressable accessibilityRole="button" testID={`descartar-foto-${a.id}`} onPress={() => void motor?.descartarArquivo(a.id)} hitSlop={8} style={styles.discard}>
+                  <Pressable accessibilityRole="button" testID={`descartar-foto-${a.id}`} onPress={() => void motor?.descartarArquivo(a.id)} hitSlop={8} style={styles.alvo}>
                     <Text style={[t.label, { color: colors.danger }]}>Descartar</Text>
                   </Pressable>
                 ) : (
@@ -365,10 +410,31 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
               </Card>
             ) : null}
           </View>
-          {comDiagnostico ? <Button label="Diagnóstico de carga" variant="outline" onPress={() => router.push('/diagnostico-carga')} /> : null}
+          {comDiagnostico ? <Button height={ALVO_TOQUE} quebrarLinha label="Diagnóstico de carga" variant="outline" onPress={() => router.push('/diagnostico-carga')} /> : null}
         </>
       ) : null}
-      </Screen>
+    </Screen>
+  );
+  return (
+    <>
+      <ScrollView
+        testID="perfil-rolagem"
+        style={styles.raiz}
+        contentContainerStyle={rolarTudo ? undefined : styles.raiz}
+        scrollEnabled={rolarTudo}
+        keyboardShouldPersistTaps="handled"
+        alwaysBounceVertical={false}
+        refreshControl={
+          <RefreshControl
+            enabled={rolarTudo}
+            refreshing={rolarTudo && puxando}
+            onRefresh={rolarTudo ? auto.puxar : undefined}
+            tintColor={colors.accent}
+          />
+        }
+      >
+        {tela}
+      </ScrollView>
       {temConta ? (
         <FolhaTrocarSenha
           visivel={trocarSenhaAberta}
@@ -380,7 +446,7 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
             onAviso(TEXTOS_TROCAR_SENHA.trocada);
           }}
           aoEsqueci={() => {
-            setTrocarSenhaAberta(false);
+            retomarTroca.current = true;
             router.push('/esqueci-senha');
           }}
         />
@@ -390,14 +456,16 @@ function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
 }
 
 const styles = StyleSheet.create({
-  rodape: { gap: 6, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: colors.surface },
+  raiz: { flex: 1, backgroundColor: colors.ground },
+  areaAcoes: { flexGrow: 0, flexShrink: 0, backgroundColor: colors.surface },
+  rodape: { gap: 6, paddingHorizontal: layout.telaLateral, paddingVertical: 8 },
   who: { flexDirection: 'row', gap: 14, alignItems: 'center' },
   avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
   avatarText: { ...fonte.bold, fontSize: 18, color: '#FFFFFF' },
   qRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 14 },
   divider: { borderBottomWidth: 1, borderBottomColor: colors.lineSoft },
-  discard: { height: 44, justifyContent: 'center' },
-  versao: { alignSelf: 'center', maxWidth: '100%', minHeight: 44, justifyContent: 'center', paddingVertical: 8 },
+  alvo: { minHeight: ALVO_TOQUE, justifyContent: 'center' },
+  versao: { alignSelf: 'center', maxWidth: '100%', minHeight: ALVO_TOQUE, justifyContent: 'center', paddingVertical: 8 },
   linhaConta: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 },
   mono: { ...fonte.mono, fontSize: 12, color: colors.ink2 },
 });

@@ -46,6 +46,7 @@ vi.mock('@macuxi/platform-sdk/react', () => ({
 }));
 vi.mock('@macuxi/ui/mobile', () => ({
   type: { sub: {} },
+  ALVO_TOQUE: 48,
   colors: {}, fonte: {}, layout: {}, space: {},
   Icon: () => null,
   Banner: host('p'),

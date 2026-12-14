@@ -8,7 +8,7 @@
  *   o toque abre direto a lista.
  * - "Ver todos" abre `/m/recados-e-tarefas` (ou a central antiga, se a página ainda não existe); a tarefa abre `/m/tarefa?id=`.
  * - Botão, cores (MC-0009) e leitura do TalkBack: o `SinoNotificacoes` do kit, o sino padrão de todas as telas
- *   (RD-2450, v1.0.17; `docs/design/componentes.md` §5.4). O sino usa `sobreFaixa` no cabeçalho e no Início das duas variantes.
+ *   (RD-2450, v1.0.17; `docs/design/componentes.md` §5.4). No cabeçalho e no Início das duas variantes, o sino fica na área clara de ações.
  * Formulário alterado (RN-VEN-38): a navegação do shell passa por `bloqueioDoShell.tentarSair`.
  */
 import * as appCore from '@macuxi/core/app';

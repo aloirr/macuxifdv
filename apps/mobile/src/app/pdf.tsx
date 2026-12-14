@@ -8,9 +8,8 @@ import { useEffect, useState } from 'react';
 
 import { PaginasDoPdf } from '@/components/visor-pdf';
 import { VisorDeFoto } from '@/components/visor-foto';
-import { TEXTO_FOTO_INDISPONIVEL } from '@/lib/foto-pdv';
 import type { EstadoVisor } from '@/lib/visor-foto';
-import { pedidoDoVisorPdf } from '@/lib/visor-pdf';
+import { pedidoDoVisorPdf, TEXTO_PDF_INDISPONIVEL } from '@/lib/visor-pdf';
 import { abrirPdfNaTela } from '@/services/visor-pdf';
 import { usePlataforma } from '@/state/plataforma';
 
@@ -30,7 +29,7 @@ export default function TelaVisorDePdf() {
   if (!pedido) return <Redirect href="/" />;
 
   const fechar = () => (router.canGoBack() ? router.back() : router.replace('/'));
-  const falhou = () => setEstado({ tipo: 'erro', mensagem: TEXTO_FOTO_INDISPONIVEL });
+  const falhou = () => setEstado({ tipo: 'erro', mensagem: TEXTO_PDF_INDISPONIVEL });
 
   return (
     <VisorDeFoto

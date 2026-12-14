@@ -35,6 +35,8 @@ vi.mock('react-native', () => ({
   Pressable: host('button'),
   TextInput: host('input'),
   KeyboardAvoidingView: host('div'),
+  ScrollView: ({ children, testID, keyboardShouldPersistTaps }: Props & { keyboardShouldPersistTaps?: string }) =>
+    createElement('section', { 'data-testid': testID, 'data-toque': keyboardShouldPersistTaps }, children),
   ActivityIndicator: ({ color }: Props) => createElement('progress', { 'data-cor': color }),
   StyleSheet: { create: <T,>(s: T) => s },
   useWindowDimensions: () => ({ width: 360, height: 800, scale: 3, fontScale: 1 }),
@@ -163,6 +165,24 @@ beforeEach(() => {
 });
 
 describe('T-0172: faixa Azul noite com o logo no topo do login (quadro 3, entrada-sync)', () => {
+  it.each(['campo', 'gestao'] as const)('%s mantém a faixa e cada etapa na mesma rolagem com e sem teclado', (variante) => {
+    sim.variante = variante;
+    for (const teclado of [false, true]) {
+      sim.teclado = teclado;
+      sim.etapa = null;
+      const entrar = html();
+      expect(entrar).toMatch(/<section data-testid="login.rolagem" data-toque="handled">.*login.faixa.*login.tela.*login.rodape.*<\/section>/);
+      expect(entrar.includes('login.rodape-legal')).toBe(!teclado);
+      expect(sim.telaLogin.at(-1)!.rolagemExterna).toBe(true);
+      sim.etapa = { tipo: 'esqueci', email: '' };
+      expect(html()).toMatch(/login.rolagem.*login.faixa.*data-testid="esqueci".*<\/section>/);
+      expect(sim.esqueci.at(-1)!.rolagemExterna).toBe(true);
+      sim.etapa = { tipo: 'trocar', email: 'teste@example.invalid', senha_atual: 'x', motivo: 'primeiro_acesso' };
+      expect(html()).toMatch(/login.rolagem.*login.faixa.*data-testid="crie-sua-senha".*<\/section>/);
+      expect(sim.crie.at(-1)!.rolagemExterna).toBe(true);
+    }
+  });
+
   it('Entrar: a faixa vem antes do formulário', () => {
     const m = html();
     expect(m).toContain('data-testid="login.tela"');

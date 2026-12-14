@@ -33,8 +33,8 @@ import type { FakeUser } from '@macuxi/core/contracts';
 import { ehUsuarioSemFilial, entraEm, ErroHttp, MENSAGEM_USUARIO_SEM_FILIAL, type Perfil } from '@macuxi/platform-sdk';
 import { Banner, Card, colors, fonte, Icon, initials, RodapeLegal, rotuloDoPerfil, Screen, type as t } from '@macuxi/ui/mobile';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, BackHandler, Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AcimaDoTeclado } from '@/components/acima-do-teclado';
@@ -105,6 +105,18 @@ export default function LoginScreen() {
   return modo === 'demo' ? <LoginDemo /> : <LoginReal />;
 }
 
+/** A faixa e as ações podem rolar junto com o campo focado, mesmo com o teclado ocupando quase toda a janela. */
+function EntradaComRolagem({ area, children }: { area: string; children: ReactNode }) {
+  return (
+    <AcimaDoTeclado>
+      <ScrollView testID="login.rolagem" keyboardShouldPersistTaps="handled" style={{ flex: 1 }}>
+        <FaixaDoLogin area={area} />
+        {children}
+      </ScrollView>
+    </AcimaDoTeclado>
+  );
+}
+
 /** Login real: tela do Core + "Crie sua senha" + "Esqueci a senha" + aviso de aparelho bloqueado (RN-CORE-15) + rodapé legal. */
 function LoginReal() {
   const {
@@ -171,9 +183,9 @@ function LoginReal() {
   if (etapa.tipo === 'trocar') {
     const atual = etapa;
     return (
-      <AcimaDoTeclado>
-        <FaixaDoLogin area={area} />
+      <EntradaComRolagem key="trocar" area={area}>
         <TelaCrieSuaSenha
+          rolagemExterna
           motivo={atual.motivo}
           email={atual.email}
           onSalvar={async (senhaNova) => {
@@ -183,16 +195,15 @@ function LoginReal() {
           }}
           onVoltar={(avisoDaTroca) => voltarAoLogin(avisoDaTroca, atual.email)}
         />
-      </AcimaDoTeclado>
+      </EntradaComRolagem>
     );
   }
 
   if (etapa.tipo === 'esqueci') {
     return (
-      <AcimaDoTeclado>
-        <FaixaDoLogin area={area} />
-        <TelaEsqueciSenha inicial={{ email: etapa.email }} onPedir={pedirSenha} onVoltar={(c) => voltarAoLogin(null, c.email)} />
-      </AcimaDoTeclado>
+      <EntradaComRolagem key="esqueci" area={area}>
+        <TelaEsqueciSenha rolagemExterna inicial={{ email: etapa.email }} onPedir={pedirSenha} onVoltar={(c) => voltarAoLogin(null, c.email)} />
+      </EntradaComRolagem>
     );
   }
 
@@ -212,10 +223,10 @@ function LoginReal() {
           ? MENSAGEM_USUARIO_SEM_FILIAL
           : doLogin.aviso;
   return (
-    <AcimaDoTeclado>
-      <FaixaDoLogin area={area} />
+    <EntradaComRolagem key="entrar" area={area}>
       <TelaLogin
         key={chaveDoLogin}
+        rolagemExterna
         aviso={avisoDoShell}
         {...(emailInicial ? { emailInicial } : {})}
         onEntrar={entrar}
@@ -225,7 +236,7 @@ function LoginReal() {
         {/* T-0204: rodapé legal só no Entrar e com o teclado fechado */}
         {teclado ? null : <RodapeLegal termosUrl={URL_TERMOS} privacidadeUrl={URL_PRIVACIDADE} />}
       </View>
-    </AcimaDoTeclado>
+    </EntradaComRolagem>
   );
 }
 

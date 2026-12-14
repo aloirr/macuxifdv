@@ -21,7 +21,7 @@ export interface PedidoVerFoto {
 }
 
 export const TEXTO_SEM_SINAL_FOTO = 'Sem internet';
-export const TEXTO_FOTO_INDISPONIVEL = 'Não foi possível abrir.';
+export const TEXTO_FOTO_INDISPONIVEL = 'Não foi possível abrir a foto. Volte e tente de novo.';
 export const ROTULO_FECHAR_FOTO = 'Fechar';
 /** Teto do download do visor (foto do PDV, fachada e documentos do cliente). */
 export const MAX_BYTES_VISOR = 20 * 1024 * 1024;
@@ -54,9 +54,9 @@ export type FonteFoto =
   | { tipo: 'erro'; mensagem: string };
 
 /** Ordem das fontes: arquivo local primeiro (vale sem sinal); sem ele, a nuvem só com sinal. */
-export function fonteDaFoto(local: string | null, online: boolean, temNuvem: boolean): FonteFoto {
+export function fonteDaFoto(local: string | null, online: boolean, temNuvem: boolean, indisponivel = TEXTO_FOTO_INDISPONIVEL): FonteFoto {
   if (local) return { tipo: 'local', uri: local };
-  if (!temNuvem) return { tipo: 'erro', mensagem: TEXTO_FOTO_INDISPONIVEL };
+  if (!temNuvem) return { tipo: 'erro', mensagem: indisponivel };
   if (!online) return { tipo: 'erro', mensagem: TEXTO_SEM_SINAL_FOTO };
   return { tipo: 'nuvem' };
 }

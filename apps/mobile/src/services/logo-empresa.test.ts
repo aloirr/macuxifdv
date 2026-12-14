@@ -2,6 +2,7 @@
  * T-0182 (RD-0708): a conferência da cópia da logo no disco é uma só (`copiaGuardada`). Arquivo de 0 byte vale como ausente nas
  * três leituras: a `lib` baixa de novo, e a tela e o PDF não usam a cópia vazia. Apagar a pasta zera o registro junto.
  */
+import { rotaLogoDoAparelho } from '@macuxi/platform-sdk';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sim = vi.hoisted(() => ({
@@ -51,8 +52,10 @@ vi.mock('expo-file-system', () => {
   return { Directory, File, Paths: { document: 'documentos' } };
 });
 
+import { completarApiUrl } from '@/lib/api-url';
 import { CHAVE_LOGO_EMPRESA, type LogoGuardada } from '@/lib/logo-empresa';
 
+import { ApiClient } from './api';
 import { dataUriDaLogoGuardada, portaLogoEmpresa, uriDaLogo } from './logo-empresa';
 
 const SHA = 'a'.repeat(64);
@@ -97,4 +100,20 @@ describe('cópia da logo no disco', () => {
     expect(sim.pastaApagada).toBe(1);
     expect(sim.gravados).toEqual([[CHAVE_LOGO_EMPRESA, null]]);
   });
+});
+
+it('baixa a logo pelo caminho do SDK sem repetir o /v1 da base do app', async () => {
+  const rede = portaLogoEmpresa(() => new ApiClient(completarApiUrl('https://api.teste'), 'tok'));
+  const dados = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+  const buscar = vi.fn(async () => new Response(dados));
+  vi.stubGlobal('fetch', buscar);
+  try {
+    expect(await rede.baixar(rotaLogoDoAparelho(SHA))).toEqual(dados);
+    expect(buscar).toHaveBeenCalledExactlyOnceWith(
+      `https://api.teste/v1/me/empresa/logo/${SHA}`,
+      expect.objectContaining({ cache: 'no-store', headers: expect.objectContaining({ Authorization: 'Bearer tok' }) }),
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
