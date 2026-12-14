@@ -58,6 +58,7 @@ describe.skipIf(semBanco())('T-0028 — matriz da demo (base demo × createApp r
 
   const noCampo = async (chave: ChaveDemo): Promise<Campo> => {
     const ap = await aparelhoCampo(api, DEMO[chave], { etapas: ETAPAS_CAMPO, entidadesExtras: entidadesMeta, posicaoAgora: gps.posicaoAgora });
+    token[chave] = ap.sessao.access_token;
     const armazem = armazemDe(ap.motor);
     return { ap, armazem, acao: { motor: ap.motor, armazem, tz: ap.sessao.tenant.fuso, vendedorId: ap.sessao.usuario.id } };
   };
@@ -125,6 +126,7 @@ describe.skipIf(semBanco())('T-0028 — matriz da demo (base demo × createApp r
       };
       for (const [k, e] of Object.entries(esperado) as [ChaveDemo, (typeof esperado)[ChaveDemo]][]) {
         const s = await entrarComSenha(post, { email: DEMO[k], senha: 'demo-macuxi' });
+        token[k] = s.access_token;
         expect(s.usuario.perfil, k).toBe(e.perfil);
         expect(s.tenant.fuso, k).toBe('America/Manaus');
         expect(mensagemPerfilForaDoApp(s.usuario.perfil, 'campo') === null, `${k} no Campo`).toBe(e.campo);

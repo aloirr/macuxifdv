@@ -393,7 +393,9 @@ describe.skipIf(semBanco())('T-0083 — tenant novo do onboarding isolado de A, 
     const deNovo = await rodar(MODULOS_N);
     expect(deNovo.json).toMatchObject({ tenant_id: N, resultado: 'sem_mudanca', admin: 'existente' });
     expect(await retrato()).toEqual(antes);
-    expect((await login(EMAIL_N, SENHA_N_CRIADA)).statusCode).toBe(200);
+    const loginN = await login(EMAIL_N, SENHA_N_CRIADA);
+    expect(loginN.statusCode).toBe(200);
+    tokenN = SessaoRespostaSchema.parse(loginN.json()).access_token;
     expect((await login(EMAIL_N, OUTRA_SENHA)).statusCode).toBe(401);
   });
 

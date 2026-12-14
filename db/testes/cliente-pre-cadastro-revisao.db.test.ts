@@ -250,6 +250,14 @@ describe.skipIf(semBanco())('0098 revisão do pré-cadastro (banco, fixture dois
       await q('set local enable_seqscan = off');
       const lista = (await q<{ 'QUERY PLAN': string }>(`explain ${LISTA_BKO.replace('$1', `'${B.tenantId}'`)}`)).map((r) => r['QUERY PLAN']).join('\n');
       expect(lista).toContain('cliente_pre_cadastro_tentativa_recusados_ix');
+      // Com >1 linha sem cliente_id_original e estatísticas atualizadas, o índice parcial (WHERE cliente_id_original IS NOT NULL)
+      // vence o índice de FK por tenant (cliente_pre_cadastro_tentativa_corrigido_por_fk_ix) sem empate de custo em tabela de 1 linha.
+      await q(
+        `insert into ${TABELA} (tenant_id, cliente_id, revisao, origem, enviado_em)
+         select $1, $2, g, 'campo', now() from generate_series(2, 21) g`,
+        [A.tenantId, A.clientes.c3],
+      );
+      await q(`analyze ${TABELA}`);
       const alias = (await q<{ 'QUERY PLAN': string }>(`explain select cliente_id from ${TABELA} where tenant_id = '${A.tenantId}' and cliente_id_original = '${A.clientes.c1}'`))
         .map((r) => r['QUERY PLAN']).join('\n');
       expect(alias).toContain('cliente_pre_cadastro_tentativa_original_ix');

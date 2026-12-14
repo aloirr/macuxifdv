@@ -47,11 +47,11 @@ function dbDaFila(fila: readonly LinhaFila[]) {
         for (const l of vivos(params[0])) n.set(l.estado, (n.get(l.estado) ?? 0) + 1);
         return { rows: [...n].map(([estado, c]) => ({ estado, n: c })) };
       }
-      // a mesma consulta do Hub (bko-monitor.ts): presos, retidos e parados_desde (T-0189)
-      if (/estado = 'enviado' and tentativas >= \$2/.test(sql) && /retencao_codigo is not null/.test(sql)) {
+      // a mesma consulta do Hub (bko-monitor.ts): presos, retidos e parados_desde (T-0189 / #1464)
+      if (/estado = 'enviado' and tentativas >= \$2/.test(sql) && /retencao_codigo in \('mapeamento_ausente', 'mapeamento_ambiguo'\)/.test(sql)) {
         const v = vivos(params[0]);
         const presos = v.filter((l) => l.estado === 'enviado' && (l.tentativas ?? 0) >= Number(params[1])).length;
-        const retidos = v.filter((l) => (l.retencao_codigo ?? null) !== null).length;
+        const retidos = v.filter((l) => l.retencao_codigo === 'mapeamento_ausente' || l.retencao_codigo === 'mapeamento_ambiguo').length;
         return { rows: [{ presos, retidos, parados_desde: v.find((l) => l.parados_desde)?.parados_desde ?? null }] };
       }
       return { rows: [] };
@@ -144,16 +144,14 @@ describe('T-0173 / RN-INT-08 — cards "Pedidos no ERP" = a fila do ERP do tenan
     });
   });
 
-  // D-T0173-A1 (defeito aberto, modulo-integracao): modules/integracao/api/bko-monitor.ts conta qualquer `retencao_codigo`
-  // (inclui `sequencia_repetida`). Quando corrigir, este it.fails fica vermelho: troque por `it`.
-  // Ponto aberto: a retenção por cadastro é gravada como `mapeamento_ausente` (domain/pedido-fila.ts:129), só a mensagem a separa.
-  it.fails('rótulo × valor (D-T0173-A1): "Retidos sem mapeamento" conta só mapeamento_ausente e mapeamento_ambiguo, sem sequencia_repetida', async () => {
+  // D-T0173-A1 (corrigido em #1464): modules/integracao/api/bko-monitor.ts conta só `mapeamento_ausente` e `mapeamento_ambiguo`.
+  it('rótulo × valor (D-T0173-A1): "Retidos sem mapeamento" conta só mapeamento_ausente e mapeamento_ambiguo, sem sequencia_repetida', async () => {
     const fila = [
       ...A({ estado: 'pendente', retencao_codigo: 'mapeamento_ausente', retencao_mensagem: 'Condição 28D sem código do ERP.' }, 2),
       ...A({ estado: 'pendente', retencao_codigo: 'mapeamento_ambiguo', retencao_mensagem: 'Condição AV com dois códigos do ERP.' }, 1),
       ...A({ estado: 'pendente', retencao_codigo: 'sequencia_repetida', retencao_mensagem: 'Item com sequência repetida.' }, 1),
     ];
-    // esperado à mão pelo rótulo e pelo campo: 2 ausentes + 1 ambíguo = 3 (a API devolve 4)
+    // esperado à mão pelo rótulo e pelo campo: 2 ausentes + 1 ambíguo = 3 (sem sequencia_repetida)
     expect((await monitor(fila)).resumo_pedidos.retidos_sem_mapeamento).toBe(3);
   });
 });
