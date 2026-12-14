@@ -11,12 +11,12 @@ import { DEFAULT_TZ, localIsoDate } from '@macuxi/comum/fuso';
 import { relogioReal } from '@macuxi/comum/relogio';
 import type { LinhaSync } from '@macuxi/platform-sdk';
 import { useAmbiente, useMotorSync } from '@macuxi/platform-sdk/react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CategoriaGondolaSync, ChecklistLojaSync, MetaShareSync, MixObrigatorioSync, TarefaTradeSync, TipoFoto, VisitaLoja } from '../../contracts';
 import { cadastrosDaLoja, checklistDaLoja, metaDaCategoria, parametrosDosBrutos, progressoChecklist, type ProgressoChecklist } from '../../domain';
 import { capturarFoto } from '../lib/captura-foto';
 import { abrirVisitaLoja, checkinAberto, fecharVisitaLoja, montarFoto, type CheckinAberto } from '../lib/loja';
-import { criarRepositorioLoja, visitaDaLoja, type DadosLoja, type RegistroLocal } from '../lib/repositorio';
+import { criarRepositorioLoja, visitaDaLoja, type RegistroLocal, type RepositorioLoja } from '../lib/repositorio';
 
 export interface ItemDoMix {
   mix: MixObrigatorioSync;
@@ -63,14 +63,20 @@ export function useLoja() {
   const { motor, estado } = useMotorSync();
   const ambiente = useAmbiente();
   const usuario = ambiente.usuario();
+  const usuarioId = usuario?.id;
   const fuso = usuario?.fuso ?? DEFAULT_TZ;
   const relogio = useMemo(() => relogioReal(), []);
-  const repo = useMemo(() => (motor ? criarRepositorioLoja(motor.armazenamentoDoModulo('promotor')) : null), [motor]);
-  const [dados, setDados] = useState<EstadoLoja>(VAZIO);
+  const repo = useMemo(() => (motor && usuarioId ? criarRepositorioLoja(motor.armazenamentoDoModulo('promotor')) : null), [motor, usuarioId]);
+  // Na troca de sessão, a primeira renderização já deve ocultar os dados da loja anterior.
+  const [leitura, setLeitura] = useState<{ repo: RepositorioLoja; dados: EstadoLoja } | null>(null);
+  const dados = leitura?.repo === repo ? leitura.dados : VAZIO;
+  const ativa = useRef<{ repo: RepositorioLoja } | null>(null);
   const parametros = parametrosDosBrutos(ambiente.parametros('promotor'));
 
   const recarregar = useCallback(async () => {
-    if (!motor || !repo || !usuario) return;
+    if (!motor || !repo || !usuarioId || ativa.current?.repo !== repo) return;
+    const leituraAtual = { repo };
+    ativa.current = leituraAtual;
     const hoje = localIsoDate(relogio.agora(), fuso);
     const [visitasCore, clientes, produtos, categorias, checklists, mixes, metas, tarefas, local] = await Promise.all([
       motor.linhas<VisitaSync & LinhaSync>('visita'),
@@ -83,15 +89,17 @@ export function useLoja() {
       motor.linhas<TarefaTradeSync & LinhaSync>('tarefa_trade'),
       repo.carregar(),
     ]);
-    const checkin = checkinAberto(visitasCore, motor.estado().fila, usuario.id);
+    // Uma leitura mais nova (ou a saída da aba) invalida o resultado anterior.
+    if (ativa.current !== leituraAtual) return;
+    const checkin = checkinAberto(visitasCore, motor.sobreposicao(['visita', 'visita_checkout']), usuarioId);
     const cliente = checkin ? vivas(clientes).find((c) => c.id === checkin.cliente_id) : undefined;
     const loja = checkin ? { id: checkin.cliente_id, nome: cliente?.nome_fantasia || cliente?.razao_social || 'Loja', segmento: cliente?.segmento ?? null } : null;
-    const visita = visitaDaLoja(local as DadosLoja, checkin?.visita_id ?? null);
+    const visita = visitaDaLoja(local, checkin?.visita_id ?? null);
     const nomes = new Map(vivas(produtos).map((p) => [p.id, p.nome] as const));
     const checklist = loja ? checklistDaLoja(vivas(checklists), loja, hoje) : null;
     const registros = visita ? (local.registros[visita.id] ?? []) : [];
     const feitas = new Set(registros.filter((r) => r.entidade === 'checklist_resposta').map((r) => r.chave.replace(/^etapa:/, '')));
-    setDados({
+    const novos: EstadoLoja = {
       carregado: true,
       hoje,
       fuso,
@@ -106,12 +114,15 @@ export function useLoja() {
       tarefas: loja ? cadastrosDaLoja(vivas(tarefas), loja, hoje) : [],
       metas: vivas(metas),
       precos: local.precos,
-    });
-  }, [motor, repo, usuario, relogio, fuso]);
+    };
+    setLeitura({ repo, dados: novos });
+  }, [motor, repo, usuarioId, relogio, fuso]);
 
   useEffect(() => {
+    ativa.current = repo ? { repo } : null;
     void recarregar();
-  }, [recarregar, estado.fila.length, estado.sincronizado_em]);
+    return () => { ativa.current = null; };
+  }, [repo, recarregar, estado.fila, estado.aceitos, estado.sincronizado_em]);
 
   /** Põe a coleta na fila e lembra dela na visita (a tela marca "feito"). Erro de contrato = bug, mensagem ao usuário. */
   const registrar = useCallback(

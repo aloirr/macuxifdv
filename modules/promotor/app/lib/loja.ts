@@ -1,5 +1,5 @@
 /**
- * Lógica da aba Loja no aparelho (T-0056), pura e testável: acha o check-in aberto do Core nas linhas locais e na fila,
+ * Lógica da aba Loja no aparelho (T-0056), pura e testável: acha o check-in aberto nas linhas e na sobreposição do Core,
  * e monta cada coleta no formato do contrato com os cálculos do domain (share, atingimento, presença, preço,
  * permanência) — a tela não calcula nada. Offline-first: tudo vem do que está no aparelho; a API revalida depois.
  * RN-PRO-01: nenhuma coleta fala de pedido.
@@ -25,21 +25,25 @@ export interface CheckinAberto {
   checkin_em: string;
 }
 
-/** Item da fila do motor (subconjunto estrutural de `ItemOutbox`). */
+/** Dados comuns a um comando da fila e a um aceite que ainda aguarda a leitura do servidor. */
 export interface ItemFila {
   entidade: string;
   payload: unknown;
 }
 
 /**
- * RN-PRO-02: a visita do Core aberta do usuário — linhas do pull (sem checkout) + check-ins ainda na fila, menos as que
- * têm checkout na fila. Mais de uma (não deveria, RN-CORE-11): a de check-in mais recente.
+ * RN-PRO-02: os comandos pendentes ou já aceitos cobrem o intervalo até a leitura do Core (ADR 0009 §3).
+ * Um checkout fecha a visita desde a fila. Quando a linha chega, ela prevalece sobre o check-in do mesmo id.
+ * Se houver mais de uma visita aberta (RN-CORE-11), vale a mais recente.
  */
-export function checkinAberto(linhas: readonly Pick<VisitaSync, 'id' | 'usuario_id' | 'cliente_id' | 'checkin_em' | 'checkout_em' | 'deleted_at'>[], fila: readonly ItemFila[], usuarioId: string): CheckinAberto | null {
-  const fechadas = new Set(fila.filter((i) => i.entidade === 'visita_checkout').map((i) => (i.payload as CheckoutVisita).visita_id));
+export function checkinAberto(linhas: readonly Pick<VisitaSync, 'id' | 'usuario_id' | 'cliente_id' | 'checkin_em' | 'checkout_em' | 'deleted_at'>[], sobreposicao: readonly ItemFila[], usuarioId: string): CheckinAberto | null {
+  const recebidas = new Set(linhas.map((l) => l.id));
+  const fechadas = new Set(sobreposicao.filter((i) => i.entidade === 'visita_checkout').map((i) => (i.payload as CheckoutVisita).visita_id));
   const abertas: CheckinAberto[] = [
     ...linhas.filter((l) => l.usuario_id === usuarioId && !l.deleted_at && !l.checkout_em).map((l) => ({ visita_id: l.id, cliente_id: l.cliente_id, checkin_em: new Date(l.checkin_em).toISOString() })),
-    ...fila.filter((i) => i.entidade === 'visita').map((i) => i.payload as CheckinVisita).map((p) => ({ visita_id: p.id, cliente_id: p.cliente_id, checkin_em: new Date(p.checkin_em).toISOString() })),
+    ...sobreposicao.filter((i) => i.entidade === 'visita').map((i) => i.payload as CheckinVisita)
+      .filter((p) => !recebidas.has(p.id))
+      .map((p) => ({ visita_id: p.id, cliente_id: p.cliente_id, checkin_em: new Date(p.checkin_em).toISOString() })),
   ].filter((v) => !fechadas.has(v.visita_id));
   if (abertas.length === 0) return null;
   return abertas.reduce((a, b) => (Date.parse(b.checkin_em) > Date.parse(a.checkin_em) ? b : a));
