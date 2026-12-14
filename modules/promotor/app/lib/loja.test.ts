@@ -22,6 +22,15 @@ describe('RN-PRO-02: check-in aberto do Core no aparelho (offline)', () => {
     expect(checkinAberto([linha(10)], fila, EU)).toMatchObject({ visita_id: u(11), cliente_id: u(3) });
   });
 
+  it.each([
+    ['encerrada', { checkout_em: em(2).toISOString() }],
+    ['removida', { deleted_at: em(2).toISOString() }],
+    ['de outro usuário', { usuario_id: u(9) }],
+  ] as const)('um aceite ainda sobreposto não reabre a visita %s já lida do Core', (_, extra) => {
+    const aceite = { entidade: 'visita', situacao: 'aceito', payload: { id: u(10), cliente_id: LOJA, checkin_em: em(0).toISOString() } };
+    expect(checkinAberto([linha(10, extra)], [aceite], EU)).toBeNull();
+  });
+
   it('checkout na fila fecha a visita; visita de outro usuário, removida ou com checkout não conta', () => {
     const fila = [{ entidade: 'visita_checkout', payload: { id: u(20), visita_id: u(10) } }];
     expect(checkinAberto([linha(10)], fila, EU)).toBeNull();
