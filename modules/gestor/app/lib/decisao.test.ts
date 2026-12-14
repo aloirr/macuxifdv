@@ -5,7 +5,7 @@ import { formatBRL } from '@macuxi/comum';
 import { corpoDaDecisao, ROTA_DA_DECISAO, type FilaAprovacao, type ItemFilaAprovacao } from '../../contracts';
 import { linhaDeMotivos, linhaDoCartao } from './apresentacao';
 import { resumirFila } from '../../domain/aprovacoes';
-import { cartoesDaFila, erroDoMotivo, filaAposDecisao, tituloDoCliente } from './decisao';
+import { avisoDaDecisao, cartoesDaFila, erroDoMotivo, filaAposDecisao, tituloDoCliente } from './decisao';
 import { pct } from './formato';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -112,11 +112,36 @@ describe('T-0184 §3: as ações chamam as rotas do Vendedor', () => {
     expect(tituloDoCliente({ cliente_nome: null, cliente_codigo: null })).toBe('Cliente');
   });
 
-  it('RN-GES-08: devolver e rejeitar pedem o motivo com 3 letras ou mais, em português; aprovar não pede', () => {
+  it('RN-GES-08: devolver e rejeitar contam caracteres após aparar espaços; aprovar não pede motivo', () => {
     expect(erroDoMotivo('aprovar', '')).toBeNull();
-    expect(erroDoMotivo('devolver', ' ab ')).toBe('Escreva o motivo com pelo menos 3 letras para devolver.');
-    expect(erroDoMotivo('recusar', '')).toBe('Escreva o motivo com pelo menos 3 letras para rejeitar.');
+    expect(erroDoMotivo('devolver', ' ab ')).toBe('Escreva o motivo com pelo menos 3 caracteres.');
+    expect(erroDoMotivo('recusar', '')).toBe('Escreva o motivo com pelo menos 3 caracteres.');
+    expect(erroDoMotivo('devolver', ' A-1 ')).toBeNull();
     expect(erroDoMotivo('recusar', 'Sem crédito')).toBeNull();
+  });
+
+  it.each(['devolver', 'recusar'] as const)('RN-GES-08: ao %s, o aviso acompanha a edição após a primeira tentativa', (acao) => {
+    expect(avisoDaDecisao(null, acao, '')).toBe('Mínimo de 3 caracteres.');
+    expect(avisoDaDecisao(null, acao, ' ab ')).toBe('Mínimo de 3 caracteres.');
+    expect(avisoDaDecisao(null, acao, 'abc')).toBeNull();
+    const aviso = erroDoMotivo(acao, '');
+    expect(avisoDaDecisao('motivo', acao, ' ab ')).toBe(aviso);
+    expect(avisoDaDecisao('motivo', acao, ' abc ')).toBeNull();
+    expect(avisoDaDecisao('motivo', acao, 'Revisar quantidade de teste')).toBeNull();
+    expect(avisoDaDecisao('motivo', acao, '   ')).toBe(aviso);
+    expect(avisoDaDecisao({ mensagem: 'Sem sinal' }, acao, 'abc')).toBe('Sem sinal');
+  });
+
+  it('RN-GES-08: a folha valida o texto atual sem decidir durante a digitação e mantém o ajuste ao teclado', () => {
+    const tela = readFileSync(join(__dirname, '..', 'screens', 'aprovacoes-screen.tsx'), 'utf8');
+    expect(tela).toContain('avisoDaDecisao(falha, acao, texto)');
+    expect(tela).toMatch(/<CampoTexto\b[^>]*\bobrigatorio\b[^>]*aoMudar=\{setTexto\}/);
+    expect(tela).toMatch(/<Folha\s[^>]*\bevitarTeclado\b/);
+    expect(tela).toContain('onPress={() => void confirmar(acao)}');
+    expect(tela).toContain('rodapeFixo={rodapeDecisao}');
+    expect(tela).toContain('testID="gestor-folha-decidir-rodape"');
+    expect(tela.match(/testID="gestor-decidir-confirmar"/g)).toHaveLength(1);
+    expect(tela.slice(tela.indexOf('<CampoTexto'), tela.indexOf('</Folha>'))).not.toContain('<Botao');
   });
 });
 

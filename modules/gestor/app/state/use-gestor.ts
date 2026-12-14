@@ -85,10 +85,16 @@ export function useGestor(opcoes: { pendencias?: boolean } = {}) {
       } catch (e) {
         return { ok: false, mensagem: mensagemDeErro(e) };
       }
-      const atual = await cache.ler('fila');
-      if (atual) await cache.gravar('fila', filaAposDecisao(atual, pedidoId, acao, motivo));
-      await recarregar();
-      void motor?.sincronizar().then(() => recarregar());
+      // O servidor já aceitou a decisão. Uma falha do aparelho não deve oferecer o mesmo envio outra vez.
+      try {
+        const atual = await cache.ler('fila');
+        if (atual) await cache.gravar('fila', filaAposDecisao(atual, pedidoId, acao, motivo));
+        await recarregar();
+      } catch {
+        setDados((d) => d.fila ? { ...d, fila: filaAposDecisao(d.fila, pedidoId, acao, motivo) } : d);
+      }
+      // O efeito acima relê o cache quando a sincronização termina. O motor expõe a falha em estado.erro.
+      void motor?.sincronizar().catch(() => undefined);
       return { ok: true };
     },
     [ambiente, cache, motor, recarregar],

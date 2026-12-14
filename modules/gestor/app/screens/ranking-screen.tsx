@@ -4,16 +4,15 @@
  */
 import { formatBRL0 } from '@macuxi/comum';
 import { BASE_APURACAO_ROTULO } from '@macuxi/core/contracts';
-import { Banner, Cartao, Chip, colors, EstadoVazio, Loading, Screen, type as t } from '@macuxi/ui/mobile';
+import { Banner, Cartao, Chip, colors, EstadoVazio, LinhaChips, Loading, Screen, type as t } from '@macuxi/ui/mobile';
 import { capitalize } from '@macuxi/comum/fuso';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { baseDoRanking, INDICADORES_RANKING, PERIODOS_RANKING, type IndicadorRanking, type PeriodoRanking, type RankingEquipe } from '../../contracts';
 import { INDICADOR_ROTULO, PERIODO_ROTULO, valorDoIndicador } from '../lib/apresentacao';
 import { SeloFaixa } from '../components/selo-faixa';
 import { CAMINHO_EQUIPE } from '../rotas';
 import { useGestor } from '../state/use-gestor';
-
 
 export default function RankingScreen() {
   const g = useGestor();
@@ -22,26 +21,30 @@ export default function RankingScreen() {
   const [r, setR] = useState<{ ranking: RankingEquipe | null; erro: string | null } | null>(null);
   useEffect(() => {
     if (!g.carregado) return;
+    let atual = true;
     setR(null);
-    void g.ranking(indicador, periodo).then(setR);
+    void g.ranking(indicador, periodo).then((resultado) => {
+      if (atual) setR(resultado);
+    });
+    return () => { atual = false; };
   }, [g.carregado, g.ranking, indicador, periodo]);
 
   return (
     <Screen testID="gestor-ranking" cabecalho={{ titulo: 'Ranking', voltar: { label: 'Equipe', fallback: `/m/${CAMINHO_EQUIPE}` }, direita: <SeloFaixa g={g} /> }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips} contentContainerStyle={styles.chipsConteudo}>
+      <LinhaChips quebrarLinhas>
         {PERIODOS_RANKING.map((p) => (
           <Chip key={p} testID={`ranking-periodo-${p}`} label={PERIODO_ROTULO[p]} active={p === periodo} onPress={() => setPeriodo(p)} />
         ))}
-      </ScrollView>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips} contentContainerStyle={styles.chipsConteudo}>
+      </LinhaChips>
+      <LinhaChips quebrarLinhas>
         {INDICADORES_RANKING.map((i) => (
           <Chip key={i} testID={`ranking-indicador-${i}`} label={INDICADOR_ROTULO[i]} active={i === indicador} onPress={() => setIndicador(i)} />
         ))}
-      </ScrollView>
+      </LinhaChips>
       {r?.ranking && baseDoRanking(r.ranking) ? <Text style={t.small}>{capitalize(BASE_APURACAO_ROTULO[baseDoRanking(r.ranking)!])}</Text> : null}
       {r?.erro ? <Banner tone="danger">{r.erro}</Banner> : null}
       {!r ? <Loading /> : null}
-      {r && !r.ranking ? <EstadoVazio icone="target" titulo="Sem ranking guardado" texto="Conecte-se à internet e escolha esta combinação de novo." /> : null}
+      {r && !r.erro && !r.ranking ? <EstadoVazio icone="target" titulo="Sem ranking guardado" texto="Conecte-se à internet e escolha esta combinação de novo." /> : null}
       {r?.ranking ? (
         <Cartao preenchimento={0} style={{ overflow: 'hidden' }}>
           {r.ranking.linhas.length === 0 ? <EstadoVazio icone="target" titulo="Ninguém tem este número ainda" texto="Escolha outro indicador ou período." /> : null}
@@ -61,8 +64,6 @@ export default function RankingScreen() {
 }
 
 const styles = StyleSheet.create({
-  chips: { marginHorizontal: -20, flexGrow: 0 },
-  chipsConteudo: { gap: 6, paddingHorizontal: 20 },
   linha: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 14 },
   divisor: { borderBottomWidth: 1, borderBottomColor: colors.lineSoft },
   posicao: { width: 28, textAlign: 'center' },
