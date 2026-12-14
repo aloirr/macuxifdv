@@ -28,14 +28,20 @@ export const GRUPOS_DA_GRADE: readonly { grupo: GrupoFiltro; rotulo: string; cam
   { grupo: 'categoria', rotulo: 'Categoria', campo: 'categoriaId' },
 ];
 
-/** Cada grupo mostra os filhos do que está escolhido no grupo de cima; o 1º mostra os nós da raiz. Nível acima sem escolha = grupo vazio. */
-export function chipsDaGrade(a: Arvore, f: FiltroDaGrade): { sistemas: readonly NoCatalogo[]; familias: readonly NoCatalogo[]; linhas: readonly NoCatalogo[]; categorias: readonly NoCatalogo[] } {
-  return {
-    sistemas: filhosDe(a, null),
-    familias: f.sistemaId ? filhosDe(a, f.sistemaId) : [],
-    linhas: f.familiaId ? filhosDe(a, f.familiaId) : [],
-    categorias: f.linhaId ? filhosDe(a, f.linhaId) : [],
+/** RN-CAT-22: um ancestral único libera os filhos sem marcar o filtro nem restringir a lista. */
+export function chipsDaGrade(a: Arvore, f: FiltroDaGrade, temProduto?: (id: string) => boolean): { sistemas: readonly NoCatalogo[]; familias: readonly NoCatalogo[]; linhas: readonly NoCatalogo[]; categorias: readonly NoCatalogo[] } {
+  const filhos = (grupo: readonly NoCatalogo[], escolhido: string | null) => {
+    if (escolhido) return filhosDe(a, escolhido);
+    const opcoes = temProduto && grupo.length > 1 ? grupo.filter((n) => temProduto(n.id)) : grupo;
+    return opcoes.length === 1 ? filhosDe(a, opcoes[0]!.id) : [];
   };
+  // Se a busca mudar após a escolha de um filho, mantenha seus irmãos acessíveis.
+  const trilha = filtroDoNo(a, noDoFiltro(f));
+  const sistemas = filhosDe(a, null);
+  const familias = filhos(sistemas, trilha.sistemaId);
+  const linhas = filhos(familias, trilha.familiaId);
+  const categorias = filhos(linhas, trilha.linhaId);
+  return { sistemas, familias, linhas, categorias };
 }
 
 /** Abertura com `?no=`: marca o caminho da raiz até o nó (até o 4º nível). Nó que não existe = sem filtro. */
@@ -60,10 +66,22 @@ export function produtosDoFiltro(a: Arvore, vinculos: readonly VinculoProdutoNo[
 }
 
 /** RN-CAT-22 (D1): os quatro grupos com as opções e os produtos de cada uma, para `contarChipsFiltrar` (as opções vêm do grupo de cima escolhido). */
-export function classificacaoDaGrade(a: Arvore, vinculos: readonly VinculoProdutoNo[], f: FiltroDaGrade): GrupoDeClassificacao[] {
-  const c = chipsDaGrade(a, f);
+export function classificacaoDaGrade(a: Arvore, vinculos: readonly VinculoProdutoNo[], f: FiltroDaGrade, base?: ReadonlySet<string>): GrupoDeClassificacao[] {
+  // Reutilize os produtos do nó na contagem depois de resolver a cascata da consulta.
+  const porNo = new Map<string, Set<string>>();
+  const produtos = (id: string) => {
+    const anteriores = porNo.get(id);
+    if (anteriores) return anteriores;
+    const ids = produtosDoNo(a, vinculos, id);
+    porNo.set(id, ids);
+    return ids;
+  };
+  const c = chipsDaGrade(a, f, base ? (id) => {
+    for (const produto of produtos(id)) if (base.has(produto)) return true;
+    return false;
+  } : undefined);
   const nos = [c.sistemas, c.familias, c.linhas, c.categorias];
-  return GRUPOS_DA_GRADE.map((g, i) => ({ grupo: g.grupo, rotulo: g.rotulo, opcoes: nos[i]!.map((n) => ({ id: n.id, nome: n.nome, produtos: produtosDoNo(a, vinculos, n.id) })) }));
+  return GRUPOS_DA_GRADE.map((g, i) => ({ grupo: g.grupo, rotulo: g.rotulo, opcoes: nos[i]!.map((n) => ({ id: n.id, nome: n.nome, produtos: produtos(n.id) })) }));
 }
 
 export interface TagEstoque {

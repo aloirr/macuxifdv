@@ -81,6 +81,7 @@ const ROTULO_DO_GRUPO = Object.fromEntries(GRUPOS_DA_GRADE.map((g) => [g.grupo, 
 /** Folha "Filtrar" do Catálogo: sistema, família, linha e categoria (chips), grupo Filial (quando há o que escolher). O "Só com estoque" fica na chave da tela. */
 export function FolhaFiltroCatalogo({
   visivel,
+  temOpcoes,
   onFechar,
   opcoes,
   escolha,
@@ -100,6 +101,7 @@ export function FolhaFiltroCatalogo({
   onCategoria,
 }: {
   visivel: boolean;
+  temOpcoes: boolean;
   onFechar: () => void;
   opcoes: OpcaoFiltroFilial[];
   escolha: EscolhaFiltro;
@@ -119,7 +121,21 @@ export function FolhaFiltroCatalogo({
   onCategoria: (id: string | null) => void;
 }) {
   return (
-    <Folha visivel={visivel} onFechar={onFechar} titulo="Filtrar" fechar={{ rotulo: 'Fechar', testID: 'catalogo-filtro-fechar' }} rotuloFechar="Fechar filtro" rolavel testID="catalogo-filtro">
+    <Folha
+      visivel={visivel}
+      onFechar={onFechar}
+      titulo="Filtrar"
+      fechar={{ rotulo: 'Fechar', testID: 'catalogo-filtro-fechar' }}
+      rotuloFechar="Fechar filtro"
+      rolavel
+      testID="catalogo-filtro"
+      rodapeFixo={temOpcoes ? (
+        <View style={e.rodape}>
+          <Botao nivel="principal" quebrarLinha rotulo="Ver produtos" onPress={onFechar} style={e.ver} testID="catalogo-filtro-ver" />
+          <Botao nivel="neutro" alto quebrarLinha rotulo="Limpar" onPress={onLimpar} style={e.limpar} testID="catalogo-filtro-limpar" />
+        </View>
+      ) : null}
+    >
       <GrupoDeChips grupo="sistema" nos={sistemas} marcado={sistemaId} onEscolher={onSistema} rotuloTodos="Todos" />
       <GrupoDeChips grupo="familia" nos={familias} marcado={familiaId} onEscolher={onFamilia} rotuloTodos={TODAS} />
       <GrupoDeChips grupo="linha" nos={linhas} marcado={linhaId} onEscolher={onLinha} rotuloTodos={TODAS} />
@@ -132,8 +148,9 @@ export function FolhaFiltroCatalogo({
           ))}
         </View>
       ) : null}
-      <Botao nivel="neutro" rotulo="Limpar" onPress={onLimpar} testID="catalogo-filtro-limpar" />
-      <Botao nivel="principal" rotulo="Ver produtos" onPress={onFechar} testID="catalogo-filtro-ver" />
+      {!temOpcoes ? (
+        <Text style={e.apoio} accessibilityLiveRegion="polite" testID="catalogo-filtro-sem-opcoes">Não há filtros disponíveis para estes produtos.</Text>
+      ) : null}
     </Folha>
   );
 }
@@ -173,6 +190,9 @@ const e = StyleSheet.create({
   sua: type.sub,
   valor: { ...fonte.semibold, fontSize: 16, fontVariant: ['tabular-nums'], textAlign: 'right' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  rodape: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  ver: { flexGrow: 3, flexShrink: 1 },
+  limpar: { flexGrow: 2, flexShrink: 1 },
   chave: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4 },
   grupo: { ...fonte.semibold, fontSize: 14, color: colors.ink2, marginTop: 8, marginBottom: 4 },
   opcao: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4 },

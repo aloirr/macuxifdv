@@ -111,6 +111,12 @@ describe('Catálogo v2: chip da filial e linhas da folha', () => {
   it('spec §4: uma filial escolhida vira "Filial X" com ✕ (o ✕ volta a "Suas filiais")', () => {
     expect(rotuloChipFiliais({ nomesProprias: ['A', 'B'], escolhida: 'Manaus' })).toEqual({ texto: 'Filial Manaus', removivel: true });
   });
+  it('RN-CORE-39: preserva o nome da filial que já contém o prefixo e evita repeti-lo na etiqueta', () => {
+    for (const escolhida of ['Filial Boa Vista', 'FILIAL CENTRO', 'Filial']) {
+      expect(rotuloChipFiliais({ nomesProprias: ['A', escolhida], escolhida })).toEqual({ texto: escolhida, removivel: true });
+    }
+    expect(rotuloChipFiliais({ nomesProprias: ['A', 'Filialista'], escolhida: 'Filialista' }).texto).toBe('Filial Filialista');
+  });
   it('spec §2.1: folha mantém a ordem recebida, marca só a de cadastro, negativo com menos', () => {
     const l = linhasDaFolhaEstoque(
       [

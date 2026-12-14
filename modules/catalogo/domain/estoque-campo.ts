@@ -119,7 +119,10 @@ export interface RotuloChipFiliais {
  * Padrão: "Suas filiais (3)" sem ✕; uma escolhida: "Filial X" com ✕ (o ✕ volta a "Suas filiais").
  */
 export function rotuloChipFiliais(e: { nomesProprias: readonly string[]; escolhida: string | null }): RotuloChipFiliais {
-  if (e.escolhida !== null && e.escolhida !== 'todas') return { texto: `Filial ${e.escolhida}`, removivel: true };
+  if (e.escolhida !== null && e.escolhida !== 'todas') {
+    const nome = e.escolhida.trim();
+    return { texto: /^filial(?:\s|$)/i.test(nome) ? nome : `Filial ${nome}`, removivel: true };
+  }
   return { texto: rotuloSuasFiliais(e.nomesProprias.length), removivel: false };
 }
 

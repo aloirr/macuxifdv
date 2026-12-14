@@ -12,7 +12,7 @@ import { relogioReal } from '@macuxi/comum/relogio';
 import { ehSemConexao } from '@macuxi/platform-sdk';
 import { useAmbiente, useMotorSync, useParametros } from '@macuxi/platform-sdk/react';
 import { Banner, BotaoFiltro, CampoBusca, CatalogoCarregando, colors, DEFAULT_TZ, Empty, EstadoVazio, EtiquetaFiltro, FolhaVeiculo, LinhaEtiquetas, MostrarMais, NadaEncontrado, PAGINA_DA_BUSCA, proximaPaginaDaBusca, Screen, TEXTO_CATALOGO_CARREGANDO, useAtualizacaoAutomatica } from '@macuxi/ui/mobile';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRoute } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { caminhoCatalogo, leituraDaEtiquetaVeiculo, leituraDoBotaoVeiculo, NAVEGACAO_VEICULO, TEXTOS_VEICULO, type ChipFiltro, type GrupoFiltro, type ItemVitrine, type VeiculoEscolhido, type VeiculoParcial, type VeiculosSaida } from '../../contracts';
@@ -53,20 +53,53 @@ interface EstadoLista {
   erro?: boolean;
 }
 
-export default function TelaCatalogo() {
+// O shell desmonta a grade ao abrir a ficha. GO_BACK copia os parâmetros da entrada
+// preservando o array cru de [...caminho]. Uma abertura nova ganha outro array, mesmo
+// com a mesma URL. Guarda só o texto enquanto a entrada existir, nunca itens ou preços.
+const buscas = new WeakMap<readonly string[], { motor: object; escopo: string; texto: string }>();
+
+function useEntradaCatalogo() {
   const params = useLocalSearchParams<{ cliente?: string; q?: string; pedido?: string; no?: string }>();
   const pedidoEmCurso = params.pedido ? String(params.pedido) : null;
-  const dentroDoPedido = Boolean(pedidoEmCurso);
   const clienteId = params.cliente ? String(params.cliente) : null;
   const ambiente = useAmbiente();
   const { motor, estado: sync } = useMotorSync();
-  const parametrosCrus = useParametros('catalogo');
   const usuario = ambiente.usuario();
   const perfil = usuario?.perfil ?? null;
   const fuso = usuario?.fuso ?? DEFAULT_TZ;
 
-  const [texto, setTexto] = useState(params.q ? String(params.q) : '');
-  const [consulta, setConsulta] = useState(texto);
+  const usuarioId = usuario?.id ?? null;
+  const caminho = (useRoute().params as { caminho?: string | string[] } | undefined)?.caminho;
+  const escopo = JSON.stringify([usuarioId, perfil, clienteId, pedidoEmCurso, params.no, params.q]);
+  return { caminho, escopo, motor, sync, ambiente, usuarioId, perfil, fuso, pedidoEmCurso, clienteId, params };
+}
+
+export default function TelaCatalogo() {
+  const entrada = useEntradaCatalogo();
+  const { caminho, motor, escopo } = entrada;
+  const [anterior, setAnterior] = useState({ caminho, motor, escopo, chave: 0 });
+  // A rota genérica também pode trocar de escopo sem desmontar. Reinicie a grade
+  // antes de renderizar os itens ou gravar o texto do contexto anterior no novo.
+  if (anterior.caminho !== caminho || anterior.motor !== motor || anterior.escopo !== escopo) {
+    setAnterior({ caminho, motor, escopo, chave: anterior.chave + 1 });
+    return null;
+  }
+  return <GradeCatalogo key={anterior.chave} {...entrada} />;
+}
+
+function GradeCatalogo({ caminho, escopo, motor, sync, ambiente, usuarioId, perfil, fuso, pedidoEmCurso, clienteId, params }: ReturnType<typeof useEntradaCatalogo>) {
+  const dentroDoPedido = Boolean(pedidoEmCurso);
+  const parametrosCrus = useParametros('catalogo');
+  const [texto, setTexto] = useState(() => {
+    const anterior = Array.isArray(caminho) ? buscas.get(caminho) : undefined;
+    return anterior && anterior.motor === motor && anterior.escopo === escopo ? anterior.texto : String(params.q ?? '');
+  });
+  const [consulta, setConsulta] = useState(texto.trim());
+  useEffect(() => {
+    if (!Array.isArray(caminho)) return;
+    if (motor && usuarioId && texto !== String(params.q ?? '')) buscas.set(caminho, { motor, escopo, texto });
+    else buscas.delete(caminho);
+  }, [caminho, motor, usuarioId, escopo, texto, params.q]);
   const [arvore, setArvore] = useState<{ arvore: Arvore; vinculos: VinculoProdutoNo[] } | null>(null);
   // RN-CAT-21: a lista só carrega depois da árvore (lida ao abrir e a cada sincronização): uma rodada por abertura e por sync, não duas
   const [cargaDaArvore, setCargaDaArvore] = useState(0);
@@ -124,7 +157,6 @@ export default function TelaCatalogo() {
   }, [veiculo]);
 
   // spec §3 e §4: filiais de venda (filtro e folha), todas as do tenant (nomes) e a de cadastro (faixa), das linhas locais
-  const usuarioId = usuario?.id ?? null;
   useEffect(() => {
     if (!motor || naCarga || !dentroDoPedido) {
       setSituacaoPedido(null);
@@ -275,9 +307,12 @@ export default function TelaCatalogo() {
     // `arvore` fica fora: ela só muda junto com `cargaDaArvore`, que já dispara a rodada
   }, [motor, cargaDaArvore, arvoreDoSync, sync.sincronizado_em, filtro, escolha, consulta, veiculo, limite, dentroDoPedido, clienteId, perfil, parametrosCrus, ambiente, fuso, modoCarga, usuarioId, tentativa, estoqueCarregando]);
 
+  // Ao fechar, lembre se a contagem descartou todos os grupos até mudar a consulta ou a base local.
+  useEffect(() => setContados(null), [motor, arvore, naCarga, veiculo, consulta, escolha, filtro, dentroDoPedido, clienteId, perfil, parametrosCrus, usuarioId, fuso]);
+
   // RN-CAT-22 (D1): com a folha Filtrar aberta, a contagem de cada chip sobre a lista de agora (veículo, busca e `Só com estoque`)
   useEffect(() => {
-    if (!folhaFiltro || !motor || !arvore || naCarga) return setContados(null);
+    if (!folhaFiltro || !motor || !arvore || naCarga) return;
     let vivo = true;
     const a = arvore;
     void (async () => {
@@ -294,7 +329,7 @@ export default function TelaCatalogo() {
             : (await vitrineLocal(motor, { ...entrada, chips, limit: TETO_RANKING_BUSCA, offset: 0 })).items;
         base = new Set(itens.map((i) => i.id));
       } else base = new Set([...ativos].filter((id) => !permitidos || permitidos.has(id)));
-      const grupos = contarChipsFiltrar(base, classificacaoDaGrade(a.arvore, a.vinculos, filtro), { sistema: filtro.sistemaId, familia: filtro.familiaId, linha: filtro.linhaId, categoria: filtro.categoriaId }, { cruzar: false });
+      const grupos = contarChipsFiltrar(base, classificacaoDaGrade(a.arvore, a.vinculos, filtro, base), { sistema: filtro.sistemaId, familia: filtro.familiaId, linha: filtro.linhaId, categoria: filtro.categoriaId }, { cruzar: false });
       const chipsDe = (g: GrupoFiltro) => grupos.find((x) => x.grupo === g)?.chips ?? [];
       if (vivo) setContados({ sistema: chipsDe('sistema'), familia: chipsDe('familia'), linha: chipsDe('linha'), categoria: chipsDe('categoria') });
     })().catch(() => vivo && setContados(null));
@@ -317,13 +352,19 @@ export default function TelaCatalogo() {
     : null;
   const nomeDoFiltro = arvore?.arvore.nos.get(noDoFiltro(filtro) ?? '')?.nome ?? '';
   const nomeDoNo = (id: string | null) => (id ? (arvore?.arvore.nos.get(id)?.nome ?? '') : '');
-  // chips da folha: com a contagem pronta, só os que têm peça (e o grupo só com 2 ou mais); sem ela, os de sempre
-  const comContagem = (nos: readonly { id: string; nome: string; codigo: string }[], c: ChipFiltro[] | undefined) =>
-    c ? c.flatMap((x) => { const n = nos.find((y) => y.id === x.id); return n ? [{ ...n, contagem: x.contagem }] : []; }) : nos;
+  // RN-CAT-22: um grupo com menos de duas opções já pode ser descartado antes da contagem.
+  const comContagem = (nos: readonly { id: string; nome: string; codigo: string }[], c: ChipFiltro[] | undefined) => {
+    if (!c) return nos.length < 2 ? [] : nos;
+    return c.flatMap((x) => {
+      const n = arvore?.arvore.nos.get(x.id);
+      return n ? [{ ...n, contagem: x.contagem }] : [];
+    });
+  };
   const sistemasDaFolha = comContagem(chips.sistemas, contados?.sistema);
   const familiasDaFolha = comContagem(chips.familias, contados?.familia);
   const linhasDaFolha = comContagem(chips.linhas, contados?.linha);
   const categoriasDaFolha = comContagem(chips.categorias, contados?.categoria);
+  const temOpcoes = [opcoesFilial, sistemasDaFolha, familiasDaFolha, linhasDaFolha, categoriasDaFolha].some((grupo) => grupo.length > 0);
   // a consulta da folha Veículo: a cascata sobre as linhas locais, no escopo do pedido (null sem o aparelho pronto)
   const consultarVeiculos = useCallback(
     async (entrada: { escolha: VeiculoParcial; busca?: string }): Promise<VeiculosSaida | null> => (motor ? cascataLocal(motor, { ...entrada, escopo: escopoPedido }, anoCivilNoFuso(relogioReal().agora(), fuso)) : null),
@@ -372,10 +413,10 @@ export default function TelaCatalogo() {
             />
           </View>
           {temVeiculos ? <BotaoFiltro testID="catalogo-veiculo" icone="carro" rotulo={leituraDoBotaoVeiculo(rotulosVeiculo)} ativo={veiculo !== null} onPress={() => setFolhaVeiculo(true)} /> : null}
-          <BotaoFiltro testID="catalogo-filtro" contagem={resumo.contagem} rotulo="Filtrar" onPress={() => setFolhaFiltro(true)} />
+          {temOpcoes ? <BotaoFiltro testID="catalogo-filtro" contagem={resumo.contagem} rotulo="Filtrar" onPress={() => setFolhaFiltro(true)} /> : null}
         </View>
         <ChaveSoComEstoque ligada={escolha.soComEstoque} onMudar={(v) => setEscolha((e) => ({ ...e, soComEstoque: v }))} />
-        {veiculo || resumo.filial || filtro.sistemaId ? (
+        {veiculo || resumo.filial || filtroLigado(filtro) ? (
           <LinhaEtiquetas testID="catalogo-etiquetas">
             {rotulosVeiculo ? <EtiquetaFiltro testID="catalogo-etiqueta-veiculo" texto={rotulosVeiculo.curto} onRemover={tirarVeiculo} rotuloRemover={leituraDaEtiquetaVeiculo(rotulosVeiculo)} /> : null}
             {filtro.sistemaId ? <EtiquetaFiltro testID="catalogo-etiqueta-sistema" texto={nomeDoNo(filtro.sistemaId)} onRemover={() => setFiltro(SEM_FILTRO)} rotuloRemover={`Remover filtro ${nomeDoNo(filtro.sistemaId)}`} /> : null}
@@ -455,7 +496,11 @@ export default function TelaCatalogo() {
         ) : null}
         <FolhaFiltroCatalogo
           visivel={folhaFiltro}
-          onFechar={() => setFolhaFiltro(false)}
+          temOpcoes={temOpcoes}
+          onFechar={() => {
+            setFolhaFiltro(false);
+            if (temOpcoes) setContados(null);
+          }}
           opcoes={opcoesFilial}
           escolha={escolha}
           onEscolher={setEscolha}

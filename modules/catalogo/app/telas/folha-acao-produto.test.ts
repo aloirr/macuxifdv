@@ -8,6 +8,7 @@
 import { createElement, Fragment, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AcaoProduto, FichaProduto, ItemVitrine, PropsFolhaAcaoProduto } from '../../contracts';
+import { montarArvore } from '../../domain/arvore';
 
 interface NoRender {
   tipo: string;
@@ -227,6 +228,8 @@ const FICHA_1: FichaProduto = {
 
 const sim = vi.hoisted(() => ({
   params: {} as Record<string, string | undefined>,
+  parametros: {},
+  caminho: ['catalogo'],
   extensoes: [] as Array<{ id: string; payload: AcaoProduto }>,
   anuncios: [] as string[],
   screenMontagens: 0,
@@ -234,7 +237,7 @@ const sim = vi.hoisted(() => ({
   ultimoFolhaProps: null as PropsFolhaAcaoProduto | null,
   ambiente: {
     usuario: () => ({ id: 'u1', perfil: 'vendedor', fuso: 'America/Manaus' }),
-    online: () => true,
+    online: (): boolean => true,
     http: { get: vi.fn() },
     consultar: vi.fn(async () => null),
   },
@@ -257,6 +260,7 @@ vi.mock('react', async (importar) => {
 
 vi.mock('expo-router', () => ({
   useLocalSearchParams: () => sim.params,
+  useRoute: () => ({ params: { ...sim.params, caminho: sim.caminho } }),
 }));
 
 vi.mock('react-native', () => ({
@@ -275,7 +279,7 @@ vi.mock('react-native', () => ({
 vi.mock('@macuxi/platform-sdk/react', () => ({
   useAmbiente: () => sim.ambiente,
   useMotorSync: () => ({ motor: sim.motor, estado: sim.sync }),
-  useParametros: () => ({}),
+  useParametros: () => sim.parametros,
   useExtensoes: () => sim.extensoes,
 }));
 
@@ -306,10 +310,13 @@ vi.mock('@macuxi/ui/mobile', () => ({
   Card: ({ children, ...props }: Record<string, unknown> & { children?: ReactNode }) => createElement('card', props, children),
   Cartao: ({ children, ...props }: Record<string, unknown> & { children?: ReactNode }) => createElement('cartao', props, children),
   CatalogoCarregando: () => createElement('catalogo-carregando'),
+  Chip: (props: Record<string, unknown>) => createElement('chip', props),
   ChipEstado: (props: Record<string, unknown>) => createElement('chip-estado', props),
   Empty: (props: Record<string, unknown>) => createElement('empty', props),
   EstadoVazio: (props: Record<string, unknown>) => createElement('estado-vazio', props),
   EtiquetaFiltro: (props: Record<string, unknown>) => createElement('etiqueta-filtro', props),
+  Folha: ({ visivel, children, rodapeFixo, ...props }: Record<string, unknown> & { children?: ReactNode; rodapeFixo?: ReactNode }) =>
+    visivel ? createElement('folha', props, children, rodapeFixo && createElement('rodape', { testID: 'rodape-fixo' }, rodapeFixo)) : null,
   FolhaVeiculo: () => null,
   Icon: () => createElement('icon'),
   LinhaEtiquetas: ({ children, ...props }: Record<string, unknown> & { children?: ReactNode }) => createElement('linha-etiquetas', props, children),
@@ -341,7 +348,7 @@ vi.mock('../lib/local', () => ({
   filiaisLocais: vi.fn(async () => [{ id: 'b1', nome: 'Matriz' }]),
   nomeDoClienteLocal: vi.fn(async () => 'Auto Peças Manaus'),
   produtosDaNavegacao: vi.fn(async () => new Set([ITEM_1.id])),
-  produtosLocais: vi.fn(async () => [{ id: ITEM_1.id, active: true }]),
+  produtosLocais: vi.fn(async () => [{ id: ITEM_1.id, ativo: true }]),
   situacaoDoCatalogoNoPedido: vi.fn(async () => ({ produtosNoAparelho: 1, clienteTemTabela: true })),
   vitrineLocal: vi.fn(async () => ({ items: [ITEM_1], total: 1 })),
 }));
@@ -381,15 +388,6 @@ vi.mock('./galeria', () => ({
   GaleriaDoProduto: () => createElement('galeria'),
 }));
 
-vi.mock('./estoque-filial', () => ({
-  BotaoEstoquePorFilial: () => null,
-  BotaoPorFilialDaFicha: () => null,
-  ChaveSoComEstoque: ({ ligada, onMudar }: { ligada: boolean; onMudar: (v: boolean) => void }) =>
-    createElement('chave-so-estoque', { testID: 'catalogo-chave-estoque', value: ligada, onValueChange: onMudar }),
-  FolhaEstoquePorFilial: () => null,
-  FolhaFiltroCatalogo: () => null,
-}));
-
 vi.mock('../rotas', () => ({
   hrefCatalogo: () => '/m/catalogo',
   irParaProduto: vi.fn(),
@@ -418,11 +416,294 @@ describe('APP-UI-03: folha modal em produto.acoes no Catálogo App (grade e fich
   beforeEach(() => {
     runtime.resetar();
     sim.params = {};
+    sim.caminho = ['catalogo'];
     sim.extensoes = [];
     sim.anuncios = [];
     sim.screenMontagens = 0;
     sim.screenDesmontagens = 0;
     sim.ultimoFolhaProps = null;
+  });
+
+  describe('Filtro do catálogo no Campo e no Gestão', () => {
+    const perfis = ['vendedor', 'promotor', 'supervisor', 'gerente'];
+    const filiais = [{ id: 'b1', nome: 'Matriz' }, { id: 'b2', nome: 'Filial Boa Vista' }, { id: 'b3', nome: 'Outra' }];
+    const sistema = (id: string) => ({ id, nome: id, codigo: id, pai_id: null, nivel: 1, ordem: 0, ativo: true });
+    const vinculo = (no_id: string) => ({ produto_id: ITEM_1.id, no_id });
+    const montarGrade = async () => {
+      runtime.montar(createElement(TelaCatalogo));
+      await aguardar();
+      runtime.atualizar();
+      await aguardar();
+      return runtime.atualizar();
+    };
+
+    it.each(perfis)('RN-CORE-39 e RN-CAT-22: %s com uma filial de venda e um sistema não recebe um filtro vazio', async (perfil) => {
+      const { filiaisLocais, arvoreLocal } = await import('../lib/local');
+      const usuario = vi.spyOn(sim.ambiente, 'usuario').mockReturnValue({ id: 'u1', perfil, fuso: 'America/Manaus' });
+      vi.mocked(filiaisLocais).mockResolvedValueOnce(filiais);
+      vi.mocked(arvoreLocal).mockResolvedValueOnce({ arvore: montarArvore([sistema('FREIOS')]), vinculos: [vinculo('FREIOS')] });
+      try {
+        const grade = await montarGrade();
+        expect(buscarPorTestID(grade, 'catalogo-filtro')).toBeNull();
+        expect(buscarPorTestID(grade, 'catalogo-busca')).not.toBeNull();
+        (buscarPorTestID(grade, 'catalogo-chave-estoque')!.props.onValueChange as (v: boolean) => void)(true);
+        expect(buscarPorTestID(runtime.atualizar(), 'catalogo-chave-estoque')!.props.value).toBe(true);
+      } finally {
+        usuario.mockRestore();
+      }
+    });
+
+    it.each(perfis)('RN-CORE-39: %s escolhe entre as duas filiais de venda sem ver a terceira', async (perfil) => {
+      const { arvoreLocal, filiaisDoUsuarioLocal, filiaisLocais } = await import('../lib/local');
+      const usuario = vi.spyOn(sim.ambiente, 'usuario').mockReturnValue({ id: 'u1', perfil, fuso: 'America/Manaus' });
+      vi.mocked(arvoreLocal).mockResolvedValueOnce({ arvore: montarArvore([sistema('FREIOS')]), vinculos: [vinculo('FREIOS')] });
+      vi.mocked(filiaisLocais).mockResolvedValueOnce(filiais);
+      vi.mocked(filiaisDoUsuarioLocal).mockResolvedValueOnce({ filiaisVenda: ['b1', 'b2'], filialCadastro: 'b1', semFilial: false });
+      try {
+        const grade = await montarGrade();
+        (buscarPorTestID(grade, 'catalogo-filtro')!.props.onPress as () => void)();
+        expect(buscarPorTestID(runtime.atualizar(), 'catalogo-chips-sistema')).toBeNull();
+        await aguardar();
+        const folha = runtime.atualizar();
+        expect(buscarPorTestID(folha, 'catalogo-filtro-sem-opcoes')).toBeNull();
+        expect(buscarPorTestID(folha, 'catalogo-filtro-filial-todas')).not.toBeNull();
+        expect(buscarPorTestID(folha, 'catalogo-filtro-filial-b1')).not.toBeNull();
+        expect(buscarPorTestID(folha, 'catalogo-filtro-filial-b3')).toBeNull();
+        const rodape = buscarPorTestID(folha, 'rodape-fixo');
+        expect(rodape?.filhos[0]?.filhos.map((botao) => botao.props.testID)).toEqual(['catalogo-filtro-ver', 'catalogo-filtro-limpar']);
+        expect(buscarPorTestID(rodape!, 'catalogo-filtro-ver')!.props).toMatchObject({ nivel: 'principal', quebrarLinha: true });
+        expect(buscarPorTestID(rodape!, 'catalogo-filtro-limpar')!.props).toMatchObject({ nivel: 'neutro', alto: true, quebrarLinha: true });
+        (buscarPorTestID(folha, 'catalogo-filtro-filial-b2')!.props.onPress as () => void)();
+        (buscarPorTestID(runtime.atualizar(), 'catalogo-filtro-ver')!.props.onPress as () => void)();
+        const filtrada = runtime.atualizar();
+        expect(buscarPorTestID(filtrada, 'catalogo-filtro-ver')).toBeNull();
+        expect(buscarPorTestID(filtrada, 'catalogo-filtro')!.props.contagem).toBe(1);
+        expect(buscarPorTestID(filtrada, 'catalogo-etiqueta-filial')!.props).toMatchObject({ texto: 'Filial Boa Vista', rotuloRemover: 'Remover filtro Filial Boa Vista' });
+        (buscarPorTestID(filtrada, 'catalogo-filtro')!.props.onPress as () => void)();
+        (buscarPorTestID(runtime.atualizar(), 'catalogo-filtro-limpar')!.props.onPress as () => void)();
+        expect(buscarPorTestID(runtime.atualizar(), 'catalogo-etiqueta-filial')).toBeNull();
+      } finally {
+        usuario.mockRestore();
+      }
+    });
+
+    it('RN-CAT-22: dois sistemas com produtos permitem filtrar mesmo sem escolha de filial', async () => {
+      const { arvoreLocal } = await import('../lib/local');
+      const sistemas = ['FREIOS', 'MOTOR'];
+      vi.mocked(arvoreLocal).mockResolvedValueOnce({ arvore: montarArvore(sistemas.map(sistema)), vinculos: sistemas.map(vinculo) });
+      const grade = await montarGrade();
+      (buscarPorTestID(grade, 'catalogo-filtro')!.props.onPress as () => void)();
+      runtime.atualizar();
+      await aguardar();
+      const folha = runtime.atualizar();
+      expect(buscarPorTestID(folha, 'catalogo-chip-sistema-FREIOS')!.props.contagem).toBe(1);
+      expect(buscarPorTestID(folha, 'catalogo-chip-sistema-MOTOR')!.props.contagem).toBe(1);
+      expect(buscarPorTestID(folha, 'catalogo-filtro-filial-b1')).toBeNull();
+    });
+
+    it('RN-CAT-22: o sistema recebido pela rota pode ser removido mesmo sem outra opção', async () => {
+      const { arvoreLocal } = await import('../lib/local');
+      sim.params = { no: 'FREIOS' };
+      vi.mocked(arvoreLocal).mockResolvedValueOnce({ arvore: montarArvore([sistema('FREIOS')]), vinculos: [vinculo('FREIOS')] });
+      const grade = await montarGrade();
+      expect(buscarPorTestID(grade, 'catalogo-filtro')).toBeNull();
+      (buscarPorTestID(grade, 'catalogo-etiqueta-sistema')!.props.onRemover as () => void)();
+      expect(buscarPorTestID(runtime.atualizar(), 'catalogo-etiqueta-sistema')).toBeNull();
+    });
+
+    it('RN-CAT-22: duas famílias do sistema selecionado mantêm o filtro disponível', async () => {
+      const { arvoreLocal } = await import('../lib/local');
+      sim.params = { no: 'FREIOS' };
+      const familias = ['PASTILHAS', 'DISCOS'];
+      const nos = [sistema('FREIOS'), ...familias.map((id) => ({ ...sistema(id), nivel: 2, pai_id: 'FREIOS' }))];
+      vi.mocked(arvoreLocal).mockResolvedValueOnce({ arvore: montarArvore(nos), vinculos: familias.map(vinculo) });
+      const grade = await montarGrade();
+      (buscarPorTestID(grade, 'catalogo-filtro')!.props.onPress as () => void)();
+      runtime.atualizar();
+      await aguardar();
+      const folha = runtime.atualizar();
+      expect(buscarPorTestID(folha, 'catalogo-chips-sistema')).toBeNull();
+      expect(buscarPorTestID(folha, 'catalogo-chip-familia-PASTILHAS')!.props.contagem).toBe(1);
+      expect(buscarPorTestID(folha, 'catalogo-chip-familia-DISCOS')!.props.contagem).toBe(1);
+    });
+
+    it.each(perfis)('RN-CAT-22: %s chega direto às famílias do sistema único sem filtrar até tocar no chip', async (perfil) => {
+      const { arvoreLocal, vitrineLocal } = await import('../lib/local');
+      const usuario = vi.spyOn(sim.ambiente, 'usuario').mockReturnValue({ id: 'u1', perfil, fuso: 'America/Manaus' });
+      const familias = ['PASTILHAS', 'DISCOS'];
+      const nos = [sistema('FREIOS'), ...familias.map((id) => ({ ...sistema(id), nivel: 2, pai_id: 'FREIOS' }))];
+      vi.mocked(arvoreLocal).mockResolvedValueOnce({ arvore: montarArvore(nos), vinculos: familias.map(vinculo) });
+      vi.mocked(vitrineLocal).mockClear();
+      try {
+        const grade = await montarGrade();
+        expect(buscarPorTestID(grade, 'catalogo-filtro')?.props.contagem).toBe(0);
+        expect(buscarPorTestID(grade, 'catalogo-etiquetas')).toBeNull();
+        (buscarPorTestID(grade, 'catalogo-filtro')!.props.onPress as () => void)();
+        runtime.atualizar();
+        await aguardar();
+        const folha = runtime.atualizar();
+        expect(buscarPorTestID(folha, 'catalogo-chips-sistema')).toBeNull();
+        expect(buscarPorTestID(folha, 'catalogo-chip-familia-PASTILHAS')!.props.contagem).toBe(1);
+        expect(vitrineLocal).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(vitrineLocal).mock.calls[0]![1].chips).not.toHaveProperty('only_product_ids');
+        (buscarPorTestID(folha, 'catalogo-chip-familia-DISCOS')!.props.onPress as () => void)();
+        (buscarPorTestID(runtime.atualizar(), 'catalogo-filtro-ver')!.props.onPress as () => void)();
+        await aguardar();
+        const filtrada = runtime.atualizar();
+        expect(buscarPorTestID(filtrada, 'catalogo-filtro')!.props.contagem).toBe(1);
+        expect(buscarPorTestID(filtrada, 'catalogo-etiqueta-sistema')).toBeNull();
+        expect(vitrineLocal).toHaveBeenLastCalledWith(sim.motor, expect.objectContaining({ chips: { only_product_ids: new Set([ITEM_1.id]) } }));
+        (buscarPorTestID(filtrada, 'catalogo-etiqueta-familia')!.props.onRemover as () => void)();
+        const limpa = runtime.atualizar();
+        expect(buscarPorTestID(limpa, 'catalogo-etiquetas')).toBeNull();
+        expect(buscarPorTestID(limpa, 'catalogo-filtro')!.props.contagem).toBe(0);
+      } finally {
+        usuario.mockRestore();
+      }
+    });
+
+    it('RN-CAT-22: a contagem troca dois sistemas por duas famílias quando só um sistema atende à busca', async () => {
+      const { arvoreLocal } = await import('../lib/local');
+      sim.params = { q: 'Pastilha' };
+      const familias = ['PASTILHAS', 'DISCOS'];
+      const nos = [sistema('FREIOS'), sistema('MOTOR'), ...familias.map((id) => ({ ...sistema(id), nivel: 2, pai_id: 'FREIOS' }))];
+      vi.mocked(arvoreLocal).mockResolvedValueOnce({ arvore: montarArvore(nos), vinculos: familias.map(vinculo) });
+      const grade = await montarGrade();
+      (buscarPorTestID(grade, 'catalogo-filtro')!.props.onPress as () => void)();
+      runtime.atualizar();
+      await aguardar();
+      const folha = runtime.atualizar();
+      expect(buscarPorTestID(folha, 'catalogo-chips-sistema')).toBeNull();
+      expect(buscarPorTestID(folha, 'catalogo-filtro-sem-opcoes')).toBeNull();
+      expect(buscarPorTestID(folha, 'catalogo-chip-familia-PASTILHAS')!.props.contagem).toBe(1);
+      expect(buscarPorTestID(folha, 'catalogo-chip-familia-DISCOS')!.props.contagem).toBe(1);
+    });
+
+    it('RN-CAT-22: se a contagem descarta o único grupo, explica a ausência e volta a avaliar ao mudar a busca', async () => {
+      const { arvoreLocal, produtosLocais } = await import('../lib/local');
+      vi.mocked(arvoreLocal).mockResolvedValueOnce({ arvore: montarArvore(['FREIOS', 'MOTOR'].map(sistema)), vinculos: [vinculo('FREIOS')] });
+      vi.mocked(produtosLocais).mockClear();
+      const grade = await montarGrade();
+      expect(produtosLocais).toHaveBeenCalledTimes(1); // só a consulta da grade
+      vi.mocked(produtosLocais).mockClear();
+      (buscarPorTestID(grade, 'catalogo-filtro')!.props.onPress as () => void)();
+      runtime.atualizar();
+      await aguardar();
+      const folha = runtime.atualizar();
+      expect(buscarPorTestID(folha, 'catalogo-filtro-sem-opcoes')).not.toBeNull();
+      expect(buscarPorTestID(folha, 'rodape-fixo')).toBeNull();
+      expect(buscarPorTestID(folha, 'catalogo-filtro-limpar')).toBeNull();
+      expect(buscarPorTestID(folha, 'catalogo-filtro-ver')).toBeNull();
+      (buscarPorTestID(folha, 'catalogo-filtro')!.props.onFechar as () => void)();
+      runtime.atualizar();
+      const fechada = runtime.atualizar();
+      expect(buscarPorTestID(fechada, 'catalogo-filtro')).toBeNull();
+      expect(produtosLocais).toHaveBeenCalledTimes(1); // uma contagem ao abrir
+      (buscarPorTestID(fechada, 'catalogo-busca')!.props.onChange as (v: string) => void)('Pastilha');
+      (buscarPorTestID(runtime.atualizar(), 'catalogo-busca')!.props.onEnviar as () => void)();
+      runtime.atualizar();
+      expect(buscarPorTestID(runtime.atualizar(), 'catalogo-filtro')).not.toBeNull();
+    });
+  });
+
+  it.each(['vendedor', 'promotor', 'supervisor', 'gerente'])('RF-CAT-02: %s volta da ficha com a busca, sem reaproveitar resultados', async (perfil) => {
+    const usuario = vi.spyOn(sim.ambiente, 'usuario').mockReturnValue({ id: 'u1', perfil, fuso: 'America/Manaus' });
+    const online = vi.spyOn(sim.ambiente, 'online').mockReturnValue(false);
+    const { buscarLocal } = await import('../lib/local');
+    const { irParaProduto } = await import('../rotas');
+    const caminho = sim.caminho;
+    vi.mocked(buscarLocal).mockClear();
+    vi.mocked(irParaProduto).mockClear();
+    try {
+      let grade = runtime.montar(createElement(TelaCatalogo));
+      await aguardar();
+      grade = runtime.atualizar();
+      await aguardar();
+      grade = runtime.atualizar();
+      (buscarPorTestID(grade, 'catalogo-busca')!.props.onChange as (v: string) => void)('Pastilha');
+      grade = runtime.atualizar();
+      (buscarPorTestID(grade, 'catalogo-busca')!.props.onEnviar as () => void)();
+      runtime.atualizar();
+      await aguardar();
+      grade = runtime.atualizar();
+      expect(buscarLocal).toHaveBeenCalledWith(sim.motor, expect.objectContaining({ q: 'Pastilha', offline: true }));
+      (buscarPorTestID(grade, 'catalogo-item-P001')!.props.onPress as () => void)();
+      expect(irParaProduto).toHaveBeenLastCalledWith(ITEM_1.id, null, null);
+      sim.caminho = ['produto'];
+      sim.params = { id: ITEM_1.id };
+      runtime.montar(createElement(TelaProduto));
+      online.mockReturnValue(true);
+      vi.mocked(buscarLocal).mockClear();
+
+      // GO_BACK transfere os parâmetros da entrada anterior para a rota genérica do shell.
+      sim.caminho = caminho;
+      sim.params = {};
+      grade = runtime.montar(createElement(TelaCatalogo));
+      expect(buscarPorTestID(grade, 'catalogo-busca')!.props.valor).toBe('Pastilha');
+      await aguardar();
+      runtime.atualizar();
+      await aguardar();
+      expect(buscarLocal).toHaveBeenCalledWith(sim.motor, expect.objectContaining({ q: 'Pastilha', perfil, offline: false }));
+    } finally {
+      usuario.mockRestore();
+      online.mockRestore();
+    }
+  });
+
+  it.each(['nova abertura', 'outra sessão', 'outro cliente', 'outro pedido', 'limpeza explícita'])('RF-CAT-02: a busca não reaparece após %s', (troca) => {
+    let grade = runtime.montar(createElement(TelaCatalogo));
+    (buscarPorTestID(grade, 'catalogo-busca')!.props.onChange as (v: string) => void)('Pastilha');
+    grade = runtime.atualizar();
+    if (troca === 'limpeza explícita') {
+      (buscarPorTestID(grade, 'catalogo-busca')!.props.onLimpar as () => void)();
+      runtime.atualizar();
+    }
+    runtime.resetar();
+    if (troca === 'nova abertura') sim.caminho = ['catalogo'];
+    if (troca === 'outra sessão') sim.motor = { ...sim.motor };
+    if (troca === 'outro cliente') sim.params = { cliente: 'cliente-2' };
+    if (troca === 'outro pedido') sim.params = { pedido: 'pedido-2' };
+    grade = runtime.montar(createElement(TelaCatalogo));
+    expect(buscarPorTestID(grade, 'catalogo-busca')!.props.valor).toBe('');
+  });
+
+  it.each(['motor', 'usuário', 'perfil', 'cliente', 'pedido', 'q', 'no', 'caminho'])('RF-CAT-02: troca de %s com a grade aberta isola texto e itens desde o primeiro quadro', async (troca) => {
+    const usuario = vi.spyOn(sim.ambiente, 'usuario');
+    const { buscarLocal } = await import('../lib/local');
+    try {
+      let grade = runtime.montar(createElement(TelaCatalogo));
+      (buscarPorTestID(grade, 'catalogo-busca')!.props.onChange as (v: string) => void)('Pastilha');
+      grade = runtime.atualizar();
+      (buscarPorTestID(grade, 'catalogo-busca')!.props.onEnviar as () => void)();
+      await aguardar();
+      runtime.atualizar();
+      await aguardar();
+      grade = runtime.atualizar();
+      expect(buscarPorTestID(grade, 'catalogo-item-P001')).not.toBeNull();
+      expect(buscarPorTestID(grade, 'catalogo-busca')!.props.valor).toBe('Pastilha');
+      vi.mocked(buscarLocal).mockClear();
+
+      if (troca === 'motor') sim.motor = { ...sim.motor };
+      else if (troca === 'usuário') usuario.mockReturnValue({ ...sim.ambiente.usuario(), id: 'u2' });
+      else if (troca === 'perfil') usuario.mockReturnValue({ ...sim.ambiente.usuario(), perfil: 'gerente' });
+      else if (troca === 'caminho') sim.caminho = [...sim.caminho];
+      else sim.params = { [troca]: 'novo' };
+      const esperado = troca === 'q' ? 'novo' : '';
+      grade = runtime.atualizar();
+      expect(buscarPorTestID(grade, 'catalogo-busca')!.props.valor).toBe(esperado);
+      expect(buscarPorTestID(grade, 'catalogo-item-P001')).toBeNull();
+      await aguardar();
+      runtime.atualizar();
+      await aguardar();
+      expect(buscarLocal).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ q: 'Pastilha' }));
+
+      // A troca não pode ter gravado o termo do contexto anterior no atual.
+      runtime.resetar();
+      grade = runtime.montar(createElement(TelaCatalogo));
+      expect(buscarPorTestID(grade, 'catalogo-busca')!.props.valor).toBe(esperado);
+    } finally {
+      usuario.mockRestore();
+    }
   });
 
   it('grade (catalogo.tsx): abre Folha sobre a tela preservando busca, filtros e montagem do Screen; exibe AvisoRodape ao concluir e mantém fallback abrir(ctx)', async () => {

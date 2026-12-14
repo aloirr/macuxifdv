@@ -33,6 +33,23 @@ describe('Catálogo em grade (T-0173)', () => {
     expect(GRUPOS_DA_GRADE.map((g) => g.rotulo)).toEqual([rotuloDoNivel(1), rotuloDoNivel(2), rotuloDoNivel(3), 'Categoria']);
   });
 
+  it('RN-CAT-22: atravessa níveis únicos sem marcar os ancestrais e mantém a categoria removível', () => {
+    const a = montarArvore([no('S', null, 1, 'Sistema'), no('F', 'S', 2, 'Grupo'), no('L', 'F', 3, 'Linha'), no('A', 'L', 4, 'A'), no('B', 'L', 4, 'B')]);
+    const itens = [{ produto_id: 'x', no_id: 'A' }, { produto_id: 'y', no_id: 'B' }];
+    expect(chipsDaGrade(a, SEM_FILTRO).categorias.map((x) => x.id)).toEqual(['A', 'B']);
+    expect(produtosDoFiltro(a, itens, SEM_FILTRO)).toBeUndefined();
+    const escolhida = escolherCategoria(SEM_FILTRO, 'A');
+    expect(produtosDoFiltro(a, itens, escolhida)).toEqual(new Set(['x']));
+    expect(escolherCategoria(escolhida, null)).toEqual(SEM_FILTRO);
+  });
+
+  it('RN-CAT-22: se a consulta deixa somente um sistema com produtos, mantém as famílias que têm opções', () => {
+    const base = new Set(['p1', 'p2']);
+    const grupos = contarChipsFiltrar(base, classificacaoDaGrade(arvore, vinculos, SEM_FILTRO, base), {}, { cruzar: false });
+    expect(grupos.map((g) => g.grupo)).toEqual(['familia']);
+    expect(grupos[0]?.chips.map((c) => c.id)).toEqual(['C1', 'C2']);
+  });
+
   it('T-0173: trocar de grupo de cima volta os de baixo para Todos; o mesmo valor mantém', () => {
     const cheio = { sistemaId: 'S1', familiaId: 'C1', linhaId: 'G1', categoriaId: 'K1' };
     expect(escolherSistema(cheio, 'S2')).toEqual({ ...SEM_FILTRO, sistemaId: 'S2' });
