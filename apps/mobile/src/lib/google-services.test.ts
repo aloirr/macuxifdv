@@ -14,10 +14,17 @@ describe('arquivoGoogleServices', () => {
       googleServicesFile: '/tmp/runner/google-services.json',
     });
   });
-  it('sem a variável, usa ./google-services.json da raiz do app, se existir', () => {
+  it('sem a variável, usa ./google-services.json relativo da raiz do app sem expor caminho absoluto', () => {
     const padrao = resolve(RAIZ, GOOGLE_SERVICES_PADRAO);
-    expect(arquivoGoogleServices(RAIZ, {}, (c) => c === padrao)).toEqual({ googleServicesFile: padrao });
-    expect(arquivoGoogleServices(RAIZ, { GOOGLE_SERVICES_JSON: '  ' }, (c) => c === padrao)).toEqual({ googleServicesFile: padrao });
+    expect(arquivoGoogleServices(RAIZ, {}, (c) => c === padrao)).toEqual({
+      googleServicesFile: GOOGLE_SERVICES_PADRAO,
+    });
+    expect(arquivoGoogleServices(RAIZ, { GOOGLE_SERVICES_JSON: '  ' }, (c) => c === padrao)).toEqual({
+      googleServicesFile: GOOGLE_SERVICES_PADRAO,
+    });
+    expect(arquivoGoogleServices(RAIZ, { GOOGLE_SERVICES_JSON: GOOGLE_SERVICES_PADRAO }, (c) => c === padrao)).toEqual({
+      googleServicesFile: GOOGLE_SERVICES_PADRAO,
+    });
   });
   it('sem o arquivo, sem a chave (dev local e bundle seguem sem push)', () => {
     expect(arquivoGoogleServices(RAIZ, {}, () => false)).toEqual({});
