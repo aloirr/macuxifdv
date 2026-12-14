@@ -175,6 +175,7 @@ export function TelaRota() {
         <GrupoFiltro rotulo="Cidade">
           <CampoEscolha
             testID="rota-filtro-cidade"
+            textoSemOpcoes="Nenhuma cidade nesta rota."
             titulo="Cidade"
             opcoes={cidadesDaRota(paradasDoRascunho).map((c) => ({ id: c, rotulo: c }))}
             valor={rascunho.cidade}
@@ -188,6 +189,7 @@ export function TelaRota() {
         <GrupoFiltro rotulo="Bairro">
           <CampoEscolha
             testID="rota-filtro-bairro"
+            textoSemOpcoes="Nenhum bairro nesta rota."
             titulo="Bairro"
             opcoes={bairrosDaRota(paradasDoRascunho, rascunho.cidade).map((b) => ({ id: b, rotulo: b }))}
             valor={rascunho.bairro}

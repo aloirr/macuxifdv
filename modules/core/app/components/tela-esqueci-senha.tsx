@@ -4,15 +4,18 @@
  * <e-mail>", nunca verde. Exige internet. testIDs: esqueci.tela, esqueci.email, esqueci.enviar,
  * esqueci.erro, esqueci.confirmacao, esqueci.voltar.
  */
-import { estilosDeAcesso } from './estilos-de-acesso';
 import { Banner, BarraDeAcoes, CampoTexto, fonte, radius, RotuloCampo, Screen, toneColors, type as t, Icon } from '@macuxi/ui/mobile';
-import { useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { useState } from 'react';
+import { Keyboard, StyleSheet, Text, View } from 'react-native';
 
 import { TEXTOS_ESQUECI, TEXTOS_TROCAR_SENHA } from '../../contracts';
 import { erroDoEsqueci, TEXTO_ESQUECI_NAO_CHEGOU, TEXTO_SEM_INTERNET_ESQUECI, validarEsqueci, type CamposEsqueci, type ErrosEsqueci } from '../lib/senha';
+import { entradaCompacta } from './entrada-compacta';
+import { estilosDeAcesso } from './estilos-de-acesso';
 
 export interface PropsTelaEsqueciSenha {
+  /** A entrada pública rola a marca junto com o formulário. No Perfil a tela cuida da rolagem. */
+  rolagemExterna?: boolean;
   /** Valores que vieram do login. */
   inicial?: Partial<CamposEsqueci>;
   semInternet?: boolean;
@@ -21,12 +24,12 @@ export interface PropsTelaEsqueciSenha {
   /** Volta ao login com o e-mail preenchido. */
   onVoltar?: (campos: CamposEsqueci) => void;
   /**
-   * T-0178 (trocar-senha/spec.md §6): modo dentro do app, a partir da "Trocar senha". Sem instrução, e-mail como texto fixo, título e voltar na faixa (volta à "Trocar senha") e a confirmação do app.
+   * T-0178 (trocar-senha/spec.md §6): dentro do app, e-mail fixo, título na faixa e retorno à "Trocar senha" na linha clara do cabeçalho.
    */
   dentroDoApp?: { email: string };
 }
 
-export function TelaEsqueciSenha({ inicial, semInternet = false, onPedir, onVoltar, dentroDoApp }: PropsTelaEsqueciSenha) {
+export function TelaEsqueciSenha({ inicial, semInternet = false, onPedir, onVoltar, dentroDoApp, rolagemExterna }: PropsTelaEsqueciSenha) {
   const [campos, setCampos] = useState<CamposEsqueci>(
     dentroDoApp ? { email: dentroDoApp.email } : { email: inicial?.email ?? '' },
   );
@@ -34,7 +37,11 @@ export function TelaEsqueciSenha({ inicial, semInternet = false, onPedir, onVolt
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [enviado, setEnviado] = useState(false);
-  const email = useRef<TextInput>(null);
+
+  const voltar = () => {
+    Keyboard.dismiss();
+    onVoltar?.(campos);
+  };
 
   const pedir = async () => {
     if (enviando) return;
@@ -42,6 +49,7 @@ export function TelaEsqueciSenha({ inicial, semInternet = false, onPedir, onVolt
     setErros(e);
     setErro(null);
     if (Object.keys(e).length > 0) return;
+    Keyboard.dismiss();
     setEnviando(true);
     try {
       await onPedir(campos);
@@ -53,17 +61,22 @@ export function TelaEsqueciSenha({ inicial, semInternet = false, onPedir, onVolt
     }
   };
 
-  const faixa = dentroDoApp ? { cabecalho: { titulo: TEXTOS_ESQUECI.titulo, voltar: { label: TEXTOS_TROCAR_SENHA.titulo, fallback: '/trocar-senha' } } } : { top: 36 };
+  const faixa = dentroDoApp ? { adaptarAltura: true, cabecalho: { titulo: TEXTOS_ESQUECI.titulo, voltar: { label: TEXTOS_TROCAR_SENHA.titulo, fallback: '/trocar-senha' } } } : { top: 20 };
 
   if (enviado) {
     return (
       <Screen
+        compacta
+        rolagemExterna={rolagemExterna}
+        contentStyle={entradaCompacta.corpo}
         gap={16}
         {...faixa}
         testID="esqueci.tela"
         rodape={
           dentroDoApp || !onVoltar ? undefined : (
-            <BarraDeAcoes acoes={[{ id: 'voltar', rotulo: TEXTOS_ESQUECI.voltar, papel: 'principal', aoAcionar: () => onVoltar(campos), testID: 'esqueci.voltar' }]} />
+            <View style={entradaCompacta.acoesRecuperacao}>
+              <BarraDeAcoes acoes={[{ id: 'voltar', rotulo: TEXTOS_ESQUECI.voltar, papel: 'principal', aoAcionar: voltar, testID: 'esqueci.voltar' }]} />
+            </View>
           )
         }
       >
@@ -83,18 +96,23 @@ export function TelaEsqueciSenha({ inicial, semInternet = false, onPedir, onVolt
 
   return (
     <Screen
+      compacta
+      rolagemExterna={rolagemExterna}
+      contentStyle={entradaCompacta.corpo}
       gap={16}
       {...faixa}
       testID="esqueci.tela"
       rodape={
-        <BarraDeAcoes
-          acoes={[
-            { id: 'enviar', rotulo: enviando ? TEXTOS_ESQUECI.enviando : TEXTOS_ESQUECI.enviar, papel: 'principal', aoAcionar: () => void pedir(), carregando: enviando, testID: 'esqueci.enviar' },
-            ...(dentroDoApp || !onVoltar
-              ? []
-              : [{ id: 'voltar-login', rotulo: TEXTOS_ESQUECI.voltar, papel: 'secundaria' as const, aoAcionar: () => onVoltar(campos), testID: 'esqueci.voltar-login' }]),
-          ]}
-        />
+        <View style={entradaCompacta.acoesRecuperacao}>
+          <BarraDeAcoes
+            acoes={[
+              { id: 'enviar', rotulo: enviando ? TEXTOS_ESQUECI.enviando : TEXTOS_ESQUECI.enviar, papel: 'principal', aoAcionar: () => void pedir(), carregando: enviando, testID: 'esqueci.enviar' },
+              ...(dentroDoApp || !onVoltar
+                ? []
+                : [{ id: 'voltar-login', rotulo: TEXTOS_ESQUECI.voltar, papel: 'secundaria' as const, aoAcionar: voltar, testID: 'esqueci.voltar-login' }]),
+            ]}
+          />
+        </View>
       }
     >
       {semInternet ? (
@@ -122,22 +140,22 @@ export function TelaEsqueciSenha({ inicial, semInternet = false, onPedir, onVolt
           </Text>
         </View>
       ) : (
-          <CampoTexto
-            rotulo={TEXTOS_ESQUECI.email}
-            valor={campos.email}
-            erro={erros.email}
-            testID="esqueci.email"
-            aoMudar={(v) => setCampos((c) => ({ ...c, email: v }))}
-            autoCapitalize="none"
-            autoFocus={!campos.email}
-            keyboardType="email-address"
-            textContentType="username"
-            returnKeyType="go"
-            inputRef={email}
-            onSubmitEditing={() => void pedir()}
-          />
+        <CampoTexto
+          rotulo={TEXTOS_ESQUECI.email}
+          obrigatorio
+          valor={campos.email}
+          erro={erros.email}
+          testID="esqueci.email"
+          aoMudar={(v) => setCampos((c) => ({ ...c, email: v }))}
+          autoCapitalize="none"
+          autoFocus={!inicial?.email}
+          keyboardType="email-address"
+          textContentType="username"
+          returnKeyType="go"
+          submitBehavior="submit"
+          onSubmitEditing={() => void pedir()}
+        />
       )}
-
     </Screen>
   );
 }

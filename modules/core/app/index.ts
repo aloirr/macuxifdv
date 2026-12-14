@@ -30,6 +30,7 @@ export { BalaoRecadosETarefas, ENTIDADE_TAREFA } from './telas/recados-e-tarefas
 export { abrirTarefaDoCore, ROTA_RECADOS_E_TAREFAS, rotaDaTarefa } from './telas/paginas-recados-e-tarefas';
 export { chaveDaCopiaPerformance, ENTIDADES_PERFORMANCE } from './telas/performance';
 export { useInicio } from './lib/usar-inicio';
+export { saudacaoComNome } from '../domain/nome';
 export { linhasDoPerfil, type LinhaDoPerfil } from './lib/perfil-dados';
 export { MolduraInicio, type PropsMolduraInicio, TelaInicioCampo, useInicioCampo, ENTIDADE_FRASE_DIA, definirResolvedorFotoPerfil, type ResolvedorFotoPerfil, type PropsTelaInicioCampo, type VisaoInicioCampo } from './telas/inicio';
 export { ENTIDADE_USUARIO_AVATAR } from './telas/inicio/foto-perfil';

@@ -5,6 +5,7 @@
  */
 import { formatarDocumento, formatBRL } from '@macuxi/comum';
 import type { LinhaRotuloValor } from '@macuxi/ui/mobile';
+import { layout, TABELA_FICHA, type ColunaTabela } from '@macuxi/ui/mobile/puro';
 
 import {
   abasDaFicha,
@@ -19,6 +20,69 @@ import {
 import type { PedidoDoCliente } from '../../../vendedor/contracts';
 import type { CartaoCredito, DocumentoLinhaContrato, LinhaHistoricoNfContrato, NotaDetalhe, StatusNf } from '../../contracts';
 import { podeAbrirFormato } from './abrir-arquivo';
+
+const escalaDaFicha = (fonte: number) => Number.isFinite(fonte) ? Math.max(1, fonte) : 1;
+const bordasDaTabela = 2 * (TABELA_FICHA.paddingLateral + 1);
+
+/** Se depois das abas e das ações não sobram duas linhas de 48 dp e 16 dp de respiro, a ficha inteira rola. */
+export function rolarFichaInteira(altura: number, topo: number, rodape: number): boolean {
+  return altura > 0 && altura - topo - rodape < 2 * TABELA_FICHA.alturaLinha + 16;
+}
+
+/** Largura medida na própria tabela, já descontada a margem da tela. A câmera ocupa um segundo alvo. */
+export function colunasDosDocumentos(largura: number, fontScale: number, comCamera: boolean): ColunaTabela[] {
+  const escala = escalaDaFicha(fontScale);
+  const data = Math.ceil(96 * escala);
+  const acoes = {
+    id: 'abrir', titulo: 'Ações', alinhar: 'centro',
+    largura: Math.max(TABELA_FICHA.botao.lado * (comCamera ? 2 : 1), Math.ceil(44 * escala)),
+  } satisfies ColunaTabela;
+  const livre = largura - bordasDaTabela - Math.ceil(112 * escala) - TABELA_FICHA.gapColunas;
+  const agrupada = { id: 'doc-data', titulo: 'Documento e data' };
+  if (livre < acoes.largura) return [agrupada];
+  if (livre < acoes.largura + data + TABELA_FICHA.gapColunas) return [agrupada, acoes];
+  return [{ id: 'doc', titulo: 'Documento' }, { id: 'data', titulo: 'Data', largura: data }, acoes];
+}
+
+/** A data centralizada reserva uma folga dos dois lados, inclusive no cabeçalho. */
+export function colunasDasCompras(largura: number, fontScale: number): ColunaTabela[] {
+  const escala = escalaDaFicha(fontScale);
+  const qtd = Math.ceil(56 * escala);
+  const data = Math.ceil(64 * escala);
+  const total = Math.ceil(88 * escala);
+  const produto = Math.ceil(88 * escala);
+  if (largura < bordasDaTabela + 3 * TABELA_FICHA.gapColunas + produto + qtd + data + total) {
+    return [{ id: 'produto-data', titulo: 'Produto e data' }, { id: 'qtd-total', titulo: 'Qtd e total (R$)', alinhar: 'dir' }];
+  }
+  return [
+    { id: 'produto', titulo: 'Produto' },
+    { id: 'qtd', titulo: 'Qtd', largura: qtd, alinhar: 'dir' },
+    { id: 'data', titulo: 'Data', largura: data, alinhar: 'centro' },
+    { id: 'total', titulo: 'Total (R$)', largura: total, alinhar: 'dir' },
+  ];
+}
+
+/** DD/MM precisa de cinco caracteres completos. Se o número da NF perder espaço, agrupe os dados em duas colunas. */
+export function colunasDoHistorico(largura: number, fontScale: number): ColunaTabela[] {
+  const escala = escalaDaFicha(fontScale);
+  const data = Math.ceil(48 * escala);
+  const valor = Math.ceil(80 * escala);
+  const status = Math.ceil(92 * escala);
+  const minimoNF = Math.ceil(56 * escala);
+  const bordas = 2 * layout.telaLateral + bordasDaTabela + TABELA_FICHA.fioPerigo;
+  if (largura < bordas + 3 * TABELA_FICHA.gapColunas + data + minimoNF + valor + status) {
+    return [
+      { id: 'data-nf', titulo: 'Data e Nº NF' },
+      { id: 'valor-status', titulo: 'Valor (R$) e status', alinhar: 'dir' },
+    ];
+  }
+  return [
+    { id: 'data', titulo: 'Data', largura: data },
+    { id: 'nf', titulo: 'Nº NF' },
+    { id: 'valor', titulo: 'Valor (R$)', largura: valor, alinhar: 'dir' },
+    { id: 'status', titulo: 'Status', largura: status },
+  ];
+}
 
 // ---------- formatos ----------
 
@@ -94,7 +158,7 @@ export function linhasPerformance(p: PerformanceCalculada, opcoes: { gestao: boo
       { rotulo: 'Frequência', valor: p.compras.frequencia_media_dias === null ? '—' : `a cada ${Math.round(p.compras.frequencia_media_dias)} dias` },
     );
   }
-  linhas.push({ rotulo: 'Visitas', valor: String(p.visitas_total), testID: 'cliente-visitas' });
+  linhas.push({ id: 'visitas', rotulo: 'Visitas', valor: String(p.visitas_total), testID: 'cliente-visitas' });
   if (p.ultima_visita_em) linhas.push({ rotulo: 'Última visita', valor: dataBr(p.ultima_visita_em), testID: 'cliente-ultima-visita' });
   if (opcoes.gestao && p.ultima_visita_por) linhas.push({ rotulo: 'Visitada por', valor: p.ultima_visita_por, testID: 'cliente-visitada-por' });
   // P12: sem acesso a compras (nem curvas nem indicadores) o bloco é só "Visitas"
@@ -117,6 +181,7 @@ export interface FiltroDaFicha {
 
 /** P8: o padrão é 90 dias, todos os status; o padrão não conta no botão. */
 export const FILTRO_PADRAO: FiltroDaFicha = { periodo: '90d', status: [], formas: [], numero: '' };
+export const PERIODOS_RAPIDOS = ['90d', '180d', 'todas'] as const;
 
 const ROTULO_PERIODO: Record<PeriodoNf, string> = { '30d': '30 dias', '90d': '90 dias', '180d': '180 dias', '12m': '12 meses', todas: 'Todas' };
 export const rotuloPeriodo = (p: PeriodoNf): string => ROTULO_PERIODO[p];
@@ -149,6 +214,13 @@ export function chipsDoFiltro(f: FiltroDaFicha): ChipDoFiltro[] {
 /** O círculo laranja do botão: quantos filtros fora do padrão (cada chip conta um). */
 export const contarFiltros = (f: FiltroDaFicha): number => chipsDoFiltro(f).length;
 
+/** O período com atalho ativo é removido no próprio atalho e continua contado no funil. */
+export function apresentarFiltrosDaFicha(f: FiltroDaFicha) {
+  const chips = chipsDoFiltro(f);
+  const atalhoRemovivel = PERIODOS_RAPIDOS.some((p) => p === f.periodo) ? chips.find((c) => c.id === 'periodo') : undefined;
+  return { atalhoRemovivel, extras: chips.filter((c) => c !== atalhoRemovivel), total: chips.length };
+}
+
 /** Tirar um chip (o "×"). */
 export function removerChip(f: FiltroDaFicha, id: string): FiltroDaFicha {
   if (id === 'numero') return { ...f, numero: '' };
@@ -173,12 +245,19 @@ export function lerDataBr(texto: string): string | null {
   return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== iso ? null : iso;
 }
 
+function avisoDaData(texto: string, campo: 'inicial' | 'final'): string {
+  return texto.trim().length < 10
+    ? `Complete a data ${campo} (dd/mm/aaaa).`
+    : `Data ${campo} inválida. Confira dia, mês e ano.`;
+}
+
 /** "Escolher datas": a data inicial é obrigatória; sem a final, vale até hoje. O erro diz o que corrigir. */
 export function periodoEscolhido(deTexto: string, ateTexto: string, hoje: string): { ok: true; de: string; ate: string } | { ok: false; erro: string } {
+  if (deTexto.trim() === '') return { ok: false, erro: 'Informe a data inicial.' };
   const de = lerDataBr(deTexto);
-  if (!de) return { ok: false, erro: 'Informe a data inicial.' };
+  if (!de) return { ok: false, erro: avisoDaData(deTexto, 'inicial') };
   const ate = ateTexto.trim() === '' ? hoje : lerDataBr(ateTexto);
-  if (!ate) return { ok: false, erro: 'Informe a data final no formato dd/mm/aaaa.' };
+  if (!ate) return { ok: false, erro: avisoDaData(ateTexto, 'final') };
   if (ate > hoje) return { ok: false, erro: 'A data final não pode ser depois de hoje.' };
   if (de > ate) return { ok: false, erro: 'A data inicial vem depois da final.' };
   return { ok: true, de, ate };
@@ -199,11 +278,15 @@ const SO_STATUS: Record<StatusNf, [string, string]> = {
 };
 const PERIODO_NA_CONTAGEM = (f: FiltroDaFicha): string => (f.periodo === 'datas' ? 'no período' : f.periodo === 'todas' ? 'todas as notas' : `últimos ${rotuloPeriodo(f.periodo)}`);
 
+/** No Histórico do app, os controles já mostram período e status. A lista vazia tem uma mensagem própria. */
+export const quantidadeDeNotas = (n: number): string => n === 0 ? '' : `${n} ${n === 1 ? 'nota' : 'notas'}`;
+
 /** A contagem à esquerda do botão: "8 notas · últimos 90 dias" ou, com um status só, "1 nota em atraso · últimos 90 dias". */
 export function textoContagemNotas(n: number, f: FiltroDaFicha): string {
   const um = n === 1;
   const unico = f.status.length === 1 ? f.status[0] : undefined;
-  const base = unico ? `${n} ${um ? 'nota' : 'notas'} ${SO_STATUS[unico][um ? 0 : 1]}` : `${n} ${um ? 'nota' : 'notas'}`;
+  const quantidade = quantidadeDeNotas(n) || '0 notas';
+  const base = unico ? `${quantidade} ${SO_STATUS[unico][um ? 0 : 1]}` : quantidade;
   return `${base} · ${PERIODO_NA_CONTAGEM(f)}`;
 }
 

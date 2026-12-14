@@ -1,6 +1,8 @@
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ENDERECO_IBGE_VAZIO } from '../../domain';
+import { BlocoEnderecoIbgeMobile } from '../components/bloco-endereco-ibge-mobile';
 import { FolhaNovoCliente, TelaNovoClientePreCadastro } from './novo-cliente';
 
 const ambiente = vi.hoisted(() => ({
@@ -21,8 +23,9 @@ vi.mock('react-native', () => {
 });
 vi.mock('@macuxi/ui/mobile', () => ({
   Folha: ({ visivel, children }: { visivel: boolean; children: ReactNode }) => visivel ? children : null,
-  CampoTexto: ({ testID }: { testID: string }) => createElement('input', { 'data-testid': testID }),
-  CampoEscolha: () => null, Icon: () => null, Botao: () => null, CabecalhoTela: () => null, RotuloSecao: () => null,
+  CampoTexto: ({ testID, obrigatorio }: { testID: string; obrigatorio?: boolean }) => createElement('input', { 'data-testid': testID, required: obrigatorio }),
+  Botao: ({ testID }: { testID: string }) => createElement('button', { 'data-testid': testID }),
+  CampoEscolha: () => null, Icon: () => null, CabecalhoTela: () => null, RotuloSecao: () => null,
   AvisoRodape: () => null, useAvisoRodape: () => ({ props: {} }), faltaVisivel: () => null, colors: {}, type: {},
 }));
 
@@ -44,5 +47,31 @@ describe('RN-CORE-78 e RN-CORE-79: UUID do pré-cadastro sem Web Crypto no Andro
     const folha = createElement(FolhaNovoCliente, { visivel: true, onFechar: vi.fn(), clienteId: 'bbbbbbbb-0000-4000-8000-000000000002' });
     expect(renderToStaticMarkup(folha)).toContain('novo-cliente-documento');
     expect(ambiente.novoId).not.toHaveBeenCalled();
+  });
+});
+
+describe('Novo cliente offline', () => {
+  it('destaca a razão social obrigatória sem indicar que o CPF ou CNPJ é exigido para salvar', () => {
+    const tela = renderToStaticMarkup(createElement(FolhaNovoCliente, { visivel: true, onFechar: vi.fn() }));
+    expect(tela).toMatch(/data-testid="novo-cliente-razao_social" required/);
+    expect(tela).not.toMatch(/data-testid="novo-cliente-documento" required/);
+  });
+  it.each(['cobranca', 'entrega'])('só permite copiar o endereço de %s quando o vínculo automático está desmarcado', (tipo) => {
+    const bloco = (mesmoQuePrincipal: boolean) => renderToStaticMarkup(createElement(BlocoEnderecoIbgeMobile, {
+      titulo: tipo,
+      testIDPrefixo: tipo,
+      valor: ENDERECO_IBGE_VAZIO,
+      aoMudar: vi.fn(),
+      mesmoQuePrincipal,
+      aoAlternarMesmo: vi.fn(),
+      aoCopiarDoPrincipal: vi.fn(),
+    }));
+    const ligado = bloco(true);
+    expect(ligado).toContain('Mesmo endereço principal');
+    expect(ligado).not.toContain(tipo + '-copiar');
+    expect(ligado).not.toContain(tipo + '-logradouro');
+    const livre = bloco(false);
+    expect(livre).toContain(tipo + '-copiar');
+    expect(livre).toContain(tipo + '-logradouro');
   });
 });

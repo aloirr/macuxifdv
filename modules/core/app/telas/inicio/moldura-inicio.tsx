@@ -1,8 +1,8 @@
-/** Início do Campo e do Gestão. Só o conteúdo do meio rola, entre o painel e o rodapé fixos. */
+/** O painel e a ação ficam fixos enquanto houver espaço para o conteúdo entre eles. */
 import { useMotorSync } from '@macuxi/platform-sdk/react';
-import { ALVO_TOQUE, BotaoSincronizar, colors, fonte, initials, layout, layoutCabecalho, Pressionavel, radius, Screen, space, type as t, useAtualizacaoAutomatica } from '@macuxi/ui/mobile';
+import { ALVO_TOQUE, BotaoSincronizar, colors, fonte, initials, layout, layoutCabecalho, Pressionavel, radius, Screen, space, type as t, useAtualizacaoAutomatica, useSincronizacao } from '@macuxi/ui/mobile';
 import type { ReactNode } from 'react';
-import { useMemo } from 'react';
+import { cloneElement, isValidElement, useMemo, useState } from 'react';
 import { Image, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -32,16 +32,25 @@ export function MolduraInicio(v: PropsMolduraInicio) {
   const { estado } = useMotorSync();
   const core = useCore();
   const auto = useAtualizacaoAutomatica({ tz: core.tz });
+  const completaVisivel = useSincronizacao()?.completaEmCurso;
   const foto = useFotoInicio(v.foto);
   const insets = useSafeAreaInsets();
-  const sinoDoPainel = v.sino;
+  // O painel tem fundo claro mesmo se o shell anterior passar o sino da faixa azul.
+  const sinoDoPainel = isValidElement<{ sobreFaixa?: boolean }>(v.sino) && v.sino.props.sobreFaixa === true
+    ? cloneElement(v.sino, { sobreFaixa: false }) : v.sino;
   const janela = useWindowDimensions();
+  const [alturaUtil, setAlturaUtil] = useState(0);
   const frase = v.detalhe ?? undefined;
   const esc = useMemo(
-    () => escalaInicio({ largura: janela.width, altura: janela.height, fontScale: janela.fontScale, topo: insets.top, base: insets.bottom, frase, saudacao: v.saudacao, kit: FONTES_DO_KIT }),
-    [janela.width, janela.height, janela.fontScale, insets.top, insets.bottom, frase, v.saudacao],
+    () => escalaInicio({ largura: janela.width, altura: janela.height, alturaUtil, fontScale: janela.fontScale, topo: insets.top, base: insets.bottom, frase, saudacao: v.saudacao, kit: FONTES_DO_KIT }),
+    [janela.width, janela.height, alturaUtil, janela.fontScale, insets.top, insets.bottom, frase, v.saudacao],
   );
   const s = useMemo(() => estilos(esc), [esc]);
+  const detalhe = v.detalhe ? (
+    <Text style={[s.frase, v.citacao && s.citacao]} testID={v.citacao ? 'inicio.frase' : 'inicio.visitas'}>
+      {v.detalhe}
+    </Text>
+  ) : null;
   const sincronizacao = {
     avisoDados: v.avisoDados ?? null,
     compacto: {
@@ -50,45 +59,55 @@ export function MolduraInicio(v: PropsMolduraInicio) {
       ultima: textoUltimaSincronizacao(estado.sincronizado_em, core.tz),
     },
   };
-  return (
-    <View style={s.raiz}>
-      <View style={[layoutCabecalho(insets.top), s.painel]}>
-        <View style={s.linhaTopo}>
-          <Pressionavel testID="abrir-perfil" accessibilityRole="button" accessibilityLabel={[v.saudacao, v.data, v.detalhe, 'Abrir perfil'].filter(Boolean).join('. ')} onPress={onPerfil} style={s.perfil}>
+  const topo = (
+    <>
+      <View style={[layoutCabecalho(insets.top), s.faixa]}>
+        <Text style={s.saudacao} testID="inicio.saudacao" accessibilityRole="header" numberOfLines={2} ellipsizeMode="tail">
+          {v.saudacao}
+        </Text>
+      </View>
+      <View style={s.painel}>
+        <View style={s.linhaPerfil}>
+          <Pressionavel testID="abrir-perfil" accessibilityRole="button" accessibilityLabel={[v.data, v.detalhe, 'Abrir perfil'].filter(Boolean).join('. ')} onPress={onPerfil} style={s.perfil}>
             <View style={s.avatar} testID="inicio.avatar" accessibilityLabel={`Foto de ${v.nome}`}>
               {foto ? <Image source={{ uri: foto }} resizeMode="cover" style={s.foto} testID="inicio.foto" /> : <Text style={s.iniciais}>{initials(v.nome)}</Text>}
             </View>
-          </Pressionavel>
-          <View style={s.textos}>
-            <View style={s.linhaSaudacao}>
-              <Pressionavel accessible={false} importantForAccessibility="no-hide-descendants" onPress={onPerfil} style={s.saudacaoBox}>
-                <Text style={s.saudacao} testID="inicio.saudacao" numberOfLines={2} ellipsizeMode="tail" adjustsFontSizeToFit minimumFontScale={0.75}>
-                  {v.saudacao}
-                </Text>
-              </Pressionavel>
-              <View style={s.sinoBox}>{sinoDoPainel}</View>
-            </View>
-            <Pressionavel accessible={false} importantForAccessibility="no-hide-descendants" onPress={onPerfil} style={s.dataEFrase}>
-              <Text style={s.data} testID="inicio.data" numberOfLines={2}>
+            <View style={s.textos} importantForAccessibility="no-hide-descendants">
+              <Text style={s.data} testID="inicio.data">
                 {v.data}
               </Text>
-              {v.detalhe ? (
-                <Text style={[s.frase, v.citacao && s.citacao]} testID={v.citacao ? 'inicio.frase' : 'inicio.visitas'} numberOfLines={2}>
-                  {v.detalhe}
-                </Text>
-              ) : null}
-            </Pressionavel>
-          </View>
+              {!esc.fraseAbaixo ? detalhe : null}
+            </View>
+          </Pressionavel>
+          <View style={s.sinoBox}>{sinoDoPainel}</View>
         </View>
+        {esc.fraseAbaixo ? (
+          <Pressionavel accessible={false} importantForAccessibility="no-hide-descendants" onPress={onPerfil}>{detalhe}</Pressionavel>
+        ) : null}
       </View>
-
-      <Screen testID="inicio" top={0} gap={esc.meio.gap} refreshing={auto.puxando} onRefresh={auto.puxar} contentStyle={s.meio}>
-        {typeof children === 'function' ? children(esc) : children}
+    </>
+  );
+  const rodape = (
+    <View style={s.linhaSinc} testID="inicio.rodape">
+      <BotaoSincronizar testID="inicio-sincronizar" {...sincronizacao} />
+    </View>
+  );
+  return (
+    <View style={s.raiz} onLayout={(e) => setAlturaUtil(e.nativeEvent.layout.height)}>
+      {!esc.rolarTudo ? topo : null}
+      <Screen
+        compacta
+        testID="inicio"
+        top={0}
+        gap={0}
+        refreshing={!completaVisivel && !estado.sincronizando && auto.puxando}
+        onRefresh={auto.puxar}
+        contentStyle={s.rolagem}>
+        {esc.rolarTudo ? topo : null}
+        <View style={s.meio}>{typeof children === 'function' ? children(esc) : children}</View>
+        {esc.rolarTudo ? rodape : null}
       </Screen>
-
-      <View style={s.linhaSinc} testID="inicio.rodape">
-        <BotaoSincronizar testID="inicio-sincronizar" {...sincronizacao} />
-      </View>
+      {!esc.rolarTudo ? rodape : null}
     </View>
   );
 }
@@ -97,26 +116,22 @@ function estilos(e: EscalaInicio) {
   const f = e.fonte;
   return StyleSheet.create({
     raiz: { flex: 1, backgroundColor: colors.ground },
-    // Painel fixo, de ponta a ponta (quadro 8 de docs/marca/propostas/2026-11-12-entrada-sync): a faixa Azul noite do `CabecalhoTela`;
-    // a área segura e o respiro de cima vêm só do `layoutCabecalho`
-    painel: { paddingBottom: e.painel.paddingBottom, gap: e.painel.gap },
-    // Variação C (docs/design/telas/inicio-cabecalho.md): foto à esquerda, textos à direita; o sino fica na linha da saudação
-    linhaTopo: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-    perfil: { minHeight: e.painel.avatar, minWidth: ALVO_TOQUE, justifyContent: 'center' },
+    // A saudação fica sozinha no azul. A foto, o texto do dia e o sino ficam no painel claro.
+    faixa: { paddingBottom: e.painel.paddingBottom },
+    painel: { backgroundColor: colors.surface, gap: e.painel.gap, paddingHorizontal: layout.telaLateral, paddingVertical: e.meio.paddingTop },
+    linhaPerfil: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+    perfil: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.md },
     textos: { flex: 1, minWidth: 0, gap: e.painel.gap },
-    // O sino (alvo de 48) sobe 10 e avança 12 no respiro do painel: só a saudação divide a linha com ele
-    linhaSaudacao: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginRight: -space.md },
-    saudacaoBox: { flex: 1, minWidth: 0 },
-    sinoBox: { marginVertical: -10 },
-    dataEFrase: { gap: e.painel.gap },
-    data: { ...fonte.body, fontSize: f.data, color: colors.faixaSub },
+    sinoBox: { minWidth: ALVO_TOQUE, minHeight: ALVO_TOQUE, alignItems: 'center', justifyContent: 'center' },
+    data: { ...fonte.body, fontSize: f.data, color: colors.ink2 },
     saudacao: { ...fonte.bold, fontSize: f.saudacao, color: colors.faixaTitulo },
-    frase: { ...fonte.body, fontSize: f.frase, color: colors.faixaSub },
+    frase: { ...fonte.body, fontSize: f.frase, color: colors.ink2 },
     avatar: { width: e.painel.avatar, height: e.painel.avatar, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.neutralBg, alignItems: 'center', justifyContent: 'center' },
     foto: { width: e.painel.avatar, height: e.painel.avatar },
     iniciais: { ...fonte.bold, fontSize: f.iniciais, color: colors.accentInk },
-    meio: { paddingTop: e.meio.paddingTop, paddingBottom: e.meio.paddingBottom, flexGrow: 1 },
-    citacao: { ...t.fraseInicio, fontSize: f.frase },
+    rolagem: { paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 },
+    meio: { gap: e.meio.gap, paddingHorizontal: layout.telaLateral, paddingTop: e.meio.paddingTop, paddingBottom: e.meio.paddingBottom },
+    citacao: { ...t.fraseInicio, fontSize: f.frase, color: colors.accentInk },
     linhaSinc: { paddingHorizontal: layout.telaLateral, paddingTop: e.rodape.paddingTop, paddingBottom: e.rodape.paddingBottom, backgroundColor: colors.ground },
   });
 }

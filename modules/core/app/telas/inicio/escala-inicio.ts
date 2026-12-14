@@ -3,12 +3,13 @@
  * Função pura: dado o tamanho da janela, a área segura e a fonte do sistema, devolve os tamanhos de letra, os espaços e as
  * alturas do painel, dos cartões e do Sincronizar, no maior fator (<= 1) em que o Início inteiro cabe sem rolar. Letra e
  * espaço escalam juntos; a letra nunca fica abaixo de 12 dp já com a fonte do sistema (piso), e os alvos de toque seguem >= 48 dp.
- * Se nem no menor fator couber (fonte do sistema muito grande), `cabe` vem falso e o meio rola, como antes.
+ * Se nem no menor fator couber, `cabe` vem falso e o meio rola. Se faltar espaço até para uma linha tocável,
+ * `rolarTudo` inclui o painel e as ações na mesma rolagem.
  *
  * A altura é estimada com 1,3 de entrelinha por linha de texto; o RN já multiplica a letra pela fonte do sistema, então aqui
  * `fontSize` é o valor base (sem `fontScale`) e `fontScale` só entra na conta da altura e no piso. Alturas e respiros do kit
- * (`ALTURA`, `ALVO_TOQUE`, `CABECALHO`) vêm de `@macuxi/ui/mobile/puro`; o painel é a variação C do cabeçalho (docs/design/telas/inicio-cabecalho.md: foto de 72 dp, piso 56, à esquerda dos textos);
- * o respiro de cima do painel é o do `layoutCabecalho` (não escala), e só ele soma a área segura.
+ * (`ALTURA`, `ALVO_TOQUE`, `CABECALHO`) vêm de `@macuxi/ui/mobile/puro`; a foto tem 72 dp, piso 56, à esquerda da data e da frase;
+ * o respiro de cima do painel é o do `layoutCabecalho` (não escala), e a área segura fica acima do painel.
  */
 import { ALTURA, ALVO_TOQUE, CABECALHO, layout, space } from '@macuxi/ui/mobile/puro';
 
@@ -18,7 +19,7 @@ const ENTRELINHA = 1.3;
 const MARGEM = 6;
 /** Piso da foto do painel (variação C, 72 dp na escala cheia): nunca menor que isto. */
 const AVATAR_PISO = 56;
-/** Texto típico da data · DU ("Sábado, 14 de novembro · DU 11 de 23"), para estimar 1 ou 2 linhas. */
+/** Texto típico da data · DU ("Sábado, 14 de novembro · DU 11 de 23"), para estimar a quantidade de linhas. */
 const CARACTERES_DATA = 36;
 /** Largura média de um caractere em fração do corpo da letra (fonte do sistema), para estimar as linhas da frase. */
 const LARGURA_CARACTERE = 0.46;
@@ -27,11 +28,13 @@ export interface EntradaEscalaInicio {
   /** `useWindowDimensions().width/height/fontScale` */
   largura: number;
   altura: number;
+  /** Altura medida da cena, já sem barra de abas, indicador de carga e área segura inferior. */
+  alturaUtil?: number;
   fontScale: number;
   /** Área segura (`useSafeAreaInsets()`). */
   topo: number;
   base: number;
-  /** Texto da frase, para estimar 1 ou 2 linhas (sem ele, 1 linha). */
+  /** Texto da frase, para estimar a quantidade de linhas. */
   frase?: string;
   saudacao?: string;
   /** Altura da barra de abas sem a área segura (padrão `ALTURA.barraAbas` do kit). */
@@ -44,13 +47,16 @@ export interface FontesDoKit { h2: number; label: number; sub: number; ultima: n
 
 export interface EscalaInicio {
   fator: number;
+  fraseAbaixo: boolean;
   colunasProdutividade: 1 | 2 | 3;
   /** Cabe sem rolar (estimativa com margem de {@link MARGEM} dp). */
   cabe: boolean;
+  /** Sem espaço sequer para uma linha entre painel e ações, rolar o conjunto. */
+  rolarTudo: boolean;
   /** Altura estimada do Início inteiro (painel + meio + rodapé) e a disponível, em dp. */
   estimada: number;
   disponivel: number;
-  /** Altura do painel sem a área segura: respiro de cima + max(foto, textos) + respiro de baixo, em dp. */
+  /** Fontes em dp antes da escala do sistema. */
   fonte: { data: number; saudacao: number; frase: number; iniciais: number; h2: number; label: number; percentual: number; real: number; meta: number; sub: number; valorRodape: number; valorIndicador: number; ultima: number };
   painel: { paddingBottom: number; gap: number; avatar: number };
   meio: { paddingTop: number; paddingBottom: number; gap: number; linhaTitulo: number };
@@ -61,7 +67,7 @@ export interface EscalaInicio {
 
 const BASE = {
   fonte: { data: 14, frase: 14, iniciais: 22, percentual: 14, real: 18, meta: 14, valorRodape: 14, valorIndicador: 18 },
-  painel: { paddingBottom: space.lg, gap: space.xxs, avatar: 72 },
+  painel: { gap: space.xxs, avatar: 72 },
   meio: { paddingTop: space.sm, paddingBottom: space.sm, gap: space.sm, linhaTitulo: 32 },
   cartao: { preenchimento: space.md, gap: space.xs, barra: 6 },
   produtividade: { preenchimento: space.md, gapLinhas: space.sm },
@@ -77,9 +83,9 @@ export function fonteDoSistemaValida(fontScale: number): number {
 }
 
 /** Tamanhos para um fator; `fs` já validado por {@link fonteDoSistemaValida}. A letra respeita o piso de 12 dp com a fonte do sistema, o espaço o mínimo de 2 dp. */
-export function tamanhosParaFator(fator: number, fs: number, kit: FontesDoKit): Omit<EscalaInicio, 'colunasProdutividade' | 'fator' | 'cabe' | 'estimada' | 'disponivel'> {
+export function tamanhosParaFator(fator: number, fs: number, kit: FontesDoKit): Omit<EscalaInicio, 'fraseAbaixo' | 'colunasProdutividade' | 'fator' | 'cabe' | 'rolarTudo' | 'estimada' | 'disponivel'> {
   const piso = Math.ceil(PISO_LETRA_DP / fs);
-  const letra = (b: number): number => Math.min(b, Math.max(piso, arredonda(b * fator)));
+  const letra = (b: number): number => Math.max(piso, arredonda(b * fator));
   const esp = (b: number): number => Math.max(2, arredonda(b * fator));
   const f = { ...BASE.fonte, ...kit };
   return {
@@ -88,7 +94,7 @@ export function tamanhosParaFator(fator: number, fs: number, kit: FontesDoKit): 
       percentual: letra(f.percentual), real: letra(f.real), meta: letra(f.meta), sub: letra(f.sub), valorRodape: letra(f.valorRodape), valorIndicador: letra(f.valorIndicador),
       ultima: letra(f.ultima),
     },
-    painel: { paddingBottom: esp(BASE.painel.paddingBottom), gap: esp(BASE.painel.gap), avatar: limita(esp(BASE.painel.avatar), AVATAR_PISO, BASE.painel.avatar) },
+    painel: { paddingBottom: CABECALHO.respiroBaixoCompacto, gap: esp(BASE.painel.gap), avatar: limita(esp(BASE.painel.avatar), AVATAR_PISO, BASE.painel.avatar) },
     meio: { paddingTop: esp(BASE.meio.paddingTop), paddingBottom: esp(BASE.meio.paddingBottom), gap: esp(BASE.meio.gap), linhaTitulo: Math.max(28, esp(BASE.meio.linhaTitulo)) },
     cartao: { preenchimento: esp(BASE.cartao.preenchimento), gap: esp(BASE.cartao.gap), barra: Math.max(4, esp(BASE.cartao.barra)) },
     produtividade: { preenchimento: esp(BASE.produtividade.preenchimento), gapLinhas: esp(BASE.produtividade.gapLinhas) },
@@ -98,10 +104,10 @@ export function tamanhosParaFator(fator: number, fs: number, kit: FontesDoKit): 
 
 type Tamanhos = ReturnType<typeof tamanhosParaFator>;
 
-/** A única conta de linhas de um texto de `caracteres` na largura útil do painel (1 ou 2; os textos têm `numberOfLines={2}`). */
+/** Estima todas as linhas do texto. Só a saudação tem limite. */
 export function linhasDeTexto(caracteres: number, corpo: number, fontScale: number, largura: number, reserva = 40): number {
   const util = Math.max(1, largura - reserva);
-  return Math.min(2, Math.max(1, Math.ceil(caracteres * corpo * fontScale * LARGURA_CARACTERE / util)));
+  return Math.max(1, Math.ceil(caracteres * corpo * fontScale * LARGURA_CARACTERE / util));
 }
 
 /** A única conta de altura de texto: `n` linhas de corpo `corpo`, com a fonte do sistema e a entrelinha estimada. */
@@ -109,20 +115,25 @@ export function alturaDeLinha(corpo: number, fontScale: number, n = 1): number {
   return corpo * fontScale * ENTRELINHA * n;
 }
 
-/**
- * Altura do painel sem a área segura (variação C): respiro de cima + max(foto, saudação + data + frase) + respiro de baixo.
- * Os textos ficam à direita da foto (largura útil = janela - laterais - foto - `space.md`); a saudação divide a linha com o sino, que
- * sobe e avança no respiro (não soma altura).
- */
+/** Abaixo de 360 dp úteis, a frase ganha a linha inteira em vez de disputar espaço com foto e sino. */
+function fraseAbaixo(e: Pick<EntradaEscalaInicio, 'largura' | 'fontScale' | 'frase'>): boolean {
+  return Boolean(e.frase) && e.largura < 360 * e.fontScale;
+}
+
+/** A faixa não contém ações. O painel abaixo inclui foto, textos e uma coluna reservada ao sino. */
 export function alturaDoPainel(t: Tamanhos, e: Pick<EntradaEscalaInicio, 'largura' | 'fontScale' | 'frase' | 'saudacao'>): number {
   const fs = e.fontScale;
   const linha = (corpo: number, n = 1): number => alturaDeLinha(corpo, fs, n);
-  const reserva = 40 + t.painel.avatar + space.md;
+  const laterais = 2 * layout.telaLateral;
+  const reserva = laterais + t.painel.avatar + space.md + ALVO_TOQUE + space.xs;
   const linhasData = linhasDeTexto(CARACTERES_DATA, t.fonte.data, fs, e.largura, reserva);
-  const nFrase = e.frase ? linhasDeTexto(e.frase.length, t.fonte.frase, fs, e.largura, reserva) : 0;
-  const linhasSaudacao = linhasDeTexto(e.saudacao?.length ?? 0, t.fonte.saudacao, fs, e.largura, reserva + ALVO_TOQUE);
-  const textos = linha(t.fonte.saudacao, linhasSaudacao) + t.painel.gap + linha(t.fonte.data, linhasData) + (e.frase ? t.painel.gap + linha(t.fonte.frase, nFrase) : 0);
-  return CABECALHO.respiroTopo + Math.max(t.painel.avatar, textos) + t.painel.paddingBottom;
+  const abaixo = fraseAbaixo(e);
+  const nFrase = e.frase ? linhasDeTexto(e.frase.length, t.fonte.frase, fs, e.largura, abaixo ? laterais : reserva) : 0;
+  const linhasSaudacao = Math.min(2, linhasDeTexto(e.saudacao?.length ?? 0, t.fonte.saudacao, fs, e.largura, laterais));
+  const faixa = CABECALHO.respiroTopo + linha(t.fonte.saudacao, linhasSaudacao) + t.painel.paddingBottom;
+  const frase = e.frase ? t.painel.gap + linha(t.fonte.frase, nFrase) : 0;
+  const textos = linha(t.fonte.data, linhasData) + (abaixo ? 0 : frase);
+  return faixa + 2 * t.meio.paddingTop + Math.max(ALVO_TOQUE, t.painel.avatar, textos) + (abaixo ? frase : 0);
 }
 
 /** Espaço para “Últ. check-in”, divisória e respiros, sem comprimir o rótulo no celular pequeno. */
@@ -151,13 +162,21 @@ export function alturaEstimadaInicio(t: Tamanhos, e: Pick<EntradaEscalaInicio, '
 /** O maior fator (passo de 0,02, de 1 até {@link FATOR_MINIMO}) em que o Início cabe; sem fator que sirva, o mínimo e `cabe: false`. */
 export function escalaInicio(entrada: EntradaEscalaInicio): EscalaInicio {
   const abas = (entrada.alturaAbas ?? ALTURA.barraAbas) + (Number.isFinite(entrada.base) ? Math.max(0, entrada.base) : 0);
-  const disponivel = entrada.altura - abas - MARGEM;
+  const medida = entrada.alturaUtil ?? 0;
+  const disponivel = (Number.isFinite(medida) && medida > 0 ? medida : entrada.altura - abas) - MARGEM;
   const fs = fonteDoSistemaValida(entrada.fontScale);
   const dados = { largura: entrada.largura, fontScale: fs, topo: Number.isFinite(entrada.topo) ? Math.max(0, entrada.topo) : 0, frase: entrada.frase, saudacao: entrada.saudacao };
   for (let passo = 0; ; passo++) {
     const fator = Math.max(FATOR_MINIMO, Math.round((1 - passo * 0.02) * 100) / 100);
     const t = tamanhosParaFator(fator, fs, entrada.kit);
     const estimada = alturaEstimadaInicio(t, dados);
-    if (estimada <= disponivel || fator === FATOR_MINIMO) return { fator, colunasProdutividade: colunasProdutividade(t, entrada.largura, fs), cabe: estimada <= disponivel, estimada: Math.round(estimada), disponivel: Math.round(disponivel), ...t };
+    if (estimada <= disponivel || fator === FATOR_MINIMO) {
+      const acoes = t.rodape.paddingTop + t.rodape.botao + t.rodape.paddingBottom;
+      // O aviso de conexão e a situação com fila usam a fonte do kit em até
+      // três linhas típicas. A reserva da linha tocável também acompanha a fonte.
+      const avisos = alturaDeLinha(entrada.kit.ultima, fs, 3);
+      const minimo = dados.topo + alturaDoPainel(t, dados) + ALVO_TOQUE * Math.max(1, fs) + acoes + avisos;
+      return { fator, fraseAbaixo: fraseAbaixo(dados), colunasProdutividade: colunasProdutividade(t, entrada.largura, fs), cabe: estimada <= disponivel, rolarTudo: disponivel < minimo, estimada: Math.round(estimada), disponivel: Math.round(disponivel), ...t };
+    }
   }
 }

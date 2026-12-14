@@ -2,7 +2,7 @@
  * Leitura integral de recados no app mobile (Campo e Gestão):
  * - `<Folha rolavel>` com `rodapeFixo` (acima da barra de 3 botões do Android), texto completo sem `numberOfLines`
  *   e botões `Fechar` (sem link) ou `Abrir` + `Fechar` (com link interno);
- * - `contentStyle={{ paddingBottom: Platform.OS === 'android' ? 72 : 32 }}` em `TelaRecadosETarefas`, `TelaNotificacoes` e `TelaTarefa`;
+ * - reserva de 72 dp no Android e 32 dp nas demais plataformas no fim da tela ou após as ações da tarefa;
  * - `BalaoRecadosETarefas` navega para a central (`onVerTodos()`) quando o recado não tem destino interno.
  */
 import { readFileSync } from 'node:fs';
@@ -153,12 +153,26 @@ describe('FolhaLeituraRecado', () => {
   });
 });
 
+describe('TelaTarefa', () => {
+  it('TelaTarefa identifica a observação sem repetir a indicação de campo opcional', () => {
+    const campo = ler('./tela-tarefa.tsx').match(/<TextInput\s+testID="tarefa-observacao"[^>]*\/>/)?.[0];
+    expect(campo).toContain('placeholder="Observação"');
+    expect(campo).toContain('accessibilityLabel="Observação"');
+    expect(campo).not.toMatch(/opcional/i);
+    expect(ler('./tela-tarefa.tsx')).toMatch(/observacao: \{[^}]*borderColor: colors\.lineStrong,/);
+  });
+});
+
 describe('proteção contra barra de 3 botões do Android nas telas de recados e tarefas', () => {
-  it('TelaRecadosETarefas, TelaNotificacoes e TelaTarefa aplicam paddingBottom 72 no Android e 32 fora dele', () => {
-    for (const rel of ['./tela-recados-e-tarefas.tsx', '../notificacoes.tsx', './tela-tarefa.tsx']) {
+  it('TelaRecadosETarefas, TelaNotificacoes e TelaTarefa respeitam a área inferior mínima de 72 dp no Android e 32 dp fora dele', () => {
+    for (const rel of ['./tela-recados-e-tarefas.tsx', '../notificacoes.tsx']) {
       const src = ler(rel);
       expect(src, rel).toContain("contentStyle={{ paddingBottom: Platform.OS === 'android' ? 72 : 32 }}");
     }
+    const tarefa = ler('./tela-tarefa.tsx');
+    expect(tarefa).toContain("Math.max(bottom, Platform.OS === 'android' ? 72 : 32)");
+    expect(tarefa).toContain('paddingBottom: acoes ? space.md : reserva');
+    expect(tarefa).toContain('s.acoes, { paddingBottom: reserva }');
   });
 
   it('TelaRecadosETarefas e TelaNotificacoes abrem FolhaLeituraRecado ao tocar em recado sem link interno', () => {

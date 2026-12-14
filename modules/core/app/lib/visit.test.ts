@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { LocalVisit } from './route';
-import { checkoutDuration, closeVisit, elapsedLabel, latestVisitFor, linkOrderToOpenVisit, normalizeVisits, openLocalVisit, ordersInVisit, reconcileOpenVisit, visitOrdersLabel } from './visit';
+import { avisoDoCheckout, checkoutDuration, closeVisit, elapsedLabel, latestVisitFor, linkOrderToOpenVisit, normalizeVisits, openLocalVisit, ordersInVisit, reconcileOpenVisit, visitOrdersLabel } from './visit';
 
 const TZ = 'America/Manaus';
 const NOW = new Date('2026-10-12T15:00:00Z'); // 11:00 em Manaus
@@ -137,5 +137,19 @@ describe('conciliação com GET /visits/open', () => {
     const out = reconcileOpenVisit([visit()], { visit: serverVisit({ order_id: 'o1' }) as never, customer_name: 'X' }, opts);
     expect(out).toHaveLength(1);
     expect(out[0]).toMatchObject({ order_id: 'o1', checkout_at: null, customer_name: 'Motopeças Ponta Negra' });
+  });
+});
+
+describe('Aviso ao concluir uma visita', () => {
+  it('só aparece após a tentativa e some quando não há pendência', () => {
+    expect(avisoDoCheckout(false, ['resultado'])).toBeNull();
+    expect(avisoDoCheckout(true, [])).toBeNull();
+  });
+  it('apresenta só a primeira pendência e mantém o nome da etapa do módulo', () => {
+    expect(avisoDoCheckout(true, ['resultado'])).toBe('Escolha como terminou a visita.');
+    expect(avisoDoCheckout(true, ['motivo', 'Pesquisa obrigatória'])).toBe('Escolha um motivo.');
+    expect(avisoDoCheckout(true, ['Pesquisa obrigatória'])).toBe('Conclua a etapa “Pesquisa obrigatória”.');
+    expect(avisoDoCheckout(true, ['foto_fachada'])).toBe('Tire uma foto da fachada.');
+    expect(avisoDoCheckout(true, ['pedido'])).toContain('Sem pedido');
   });
 });

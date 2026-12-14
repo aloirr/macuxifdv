@@ -6,9 +6,10 @@
  * - o cliente abre o Cliente 360 só se estiver na carteira (RN-CORE-TAR-04).
  * A rota é do shell; ele passa `tarefaId` e, quando houver, `responderPesquisa` (consulta da Pesquisa, N-H).
  */
-import { Botao, Cartao, colors, EstadoVazio, fonte, Icon, Pressionavel, radius, Screen, space, type as t } from '@macuxi/ui/mobile';
-import { useMemo, useState } from 'react';
-import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ALTURA, Botao, CABECALHO, CabecalhoTela, Cartao, colors, EstadoVazio, fonte, Icon, Pressionavel, radius, Screen, space, type as t } from '@macuxi/ui/mobile';
+import { useMemo, useState, type ReactNode } from 'react';
+import { KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TAREFA_FOTOS_MAX, TAREFA_OBSERVACAO_MAX } from '../../../contracts/tarefa';
 import { capturarFotoFachada } from '../../lib/foto-fachada';
@@ -27,6 +28,60 @@ export interface PropsTelaTarefa {
   rotaDaLista?: string;
 }
 
+const ALTURA_OBSERVACAO = 80;
+
+function MolduraTarefa({ titulo, rotaDaLista, children, acoes }: {
+  titulo: string;
+  rotaDaLista: string;
+  children: ReactNode;
+  acoes?: ReactNode;
+}) {
+  const { bottom } = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  const [altura, setAltura] = useState(0);
+  const [alturaCabecalho, setAlturaCabecalho] = useState(0);
+  const [alturaAcoes, setAlturaAcoes] = useState(0);
+  const reserva = Math.max(bottom, Platform.OS === 'android' ? 72 : 32);
+  const minimoCorpo = Math.max(ALTURA_OBSERVACAO, Math.ceil(ALTURA.toque * fontScale));
+  // Medimos o topo com a quebra real de Voltar e o rodapé com a reserva inferior. Só uma rolagem fica ativa.
+  const rolarTudo = !alturaCabecalho || Boolean(acoes && !alturaAcoes) || altura < alturaCabecalho + minimoCorpo + (acoes ? alturaAcoes : 0);
+
+  return (
+    <KeyboardAvoidingView
+      style={s.raiz}
+      behavior="padding"
+      keyboardVerticalOffset={Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0}
+    >
+      <ScrollView
+        testID="tarefa-rolagem"
+        style={s.raiz}
+        contentContainerStyle={rolarTudo ? undefined : s.raiz}
+        onLayout={(e) => setAltura(e.nativeEvent.layout.height)}
+        scrollEnabled={rolarTudo}
+        keyboardShouldPersistTaps="handled"
+        alwaysBounceVertical={false}
+      >
+        <View testID="tarefa-cabecalho" onLayout={(e) => setAlturaCabecalho(e.nativeEvent.layout.height)}>
+          <CabecalhoTela titulo={titulo} voltar={{ label: 'Recados e tarefas', fallback: rotaDaLista, testID: 'tarefa-voltar' }} />
+        </View>
+        <Screen
+          testID="tarefa.tela"
+          compacta
+          rolagemExterna={rolarTudo}
+          contentStyle={{ paddingTop: CABECALHO.respiroCorpo, paddingBottom: acoes ? space.md : reserva }}
+          rodape={acoes ? (
+            <View testID="tarefa-acoes" style={[s.acoes, { paddingBottom: reserva }]} onLayout={(e) => setAlturaAcoes(e.nativeEvent.layout.height)}>
+              {acoes}
+            </View>
+          ) : undefined}
+        >
+          {children}
+        </Screen>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
 export function TelaTarefa({ tarefaId, responderPesquisa, tirarFoto = capturarFotoFachada, rotaDaLista = '/' }: PropsTelaTarefa) {
   const r = useRecadosETarefas();
   const core = useCore();
@@ -39,13 +94,9 @@ export function TelaTarefa({ tarefaId, responderPesquisa, tirarFoto = capturarFo
 
   if (!item || !d) {
     return (
-      <Screen
-        testID="tarefa.tela"
-        contentStyle={{ paddingBottom: Platform.OS === 'android' ? 72 : 32 }}
-        cabecalho={{ titulo: 'Tarefa', voltar: { label: 'Recados e tarefas', fallback: rotaDaLista, testID: 'tarefa-voltar' } }}
-      >
+      <MolduraTarefa titulo="Tarefa" rotaDaLista={rotaDaLista}>
         {r.carregado ? <EstadoVazio testID="tarefa-nao-encontrada" icone="inbox" titulo="Tarefa não encontrada" /> : null}
-      </Screen>
+      </MolduraTarefa>
     );
   }
 
@@ -65,12 +116,47 @@ export function TelaTarefa({ tarefaId, responderPesquisa, tirarFoto = capturarFo
     });
   const corApoio = d.tomDoApoio === 'atrasada' ? colors.danger : d.tomDoApoio === 'apagado' ? colors.ink3 : colors.ink2;
 
+  const acoes = d.acao || d.podeDesmarcar ? (
+    <>
+      {d.acao?.tipo === 'marcar' ? (
+        <Botao testID="tarefa-marcar" alto quebrarLinha nivel="principal" rotulo={d.acao.rotulo} icone="check" ocupado={ocupado} onPress={() => void concluir()} />
+      ) : null}
+      {d.acao?.tipo === 'foto' ? (
+        <>
+          {fotos.length > 0 ? (
+            <Botao testID="tarefa-concluir-fotos" alto quebrarLinha nivel="principal" rotulo={rotuloConcluirComFotos(fotos.length)} ocupado={ocupado} onPress={() => void concluir()} />
+          ) : null}
+          <Botao
+            testID="tarefa-foto"
+            alto
+            quebrarLinha
+            nivel={fotos.length > 0 ? 'secundario' : 'principal'}
+            rotulo={d.acao.rotulo}
+            icone="camera"
+            desligado={fotos.length >= d.fotosMax || ocupado}
+            onPress={() => void foto()}
+          />
+        </>
+      ) : null}
+      {d.acao?.tipo === 'pesquisa' ? (
+        <Botao
+          testID="tarefa-pesquisa"
+          nivel="principal"
+          alto
+          quebrarLinha
+          rotulo={d.acao.rotulo}
+          desligado={!responderPesquisa || !item.tarefa.questionario_id}
+          onPress={() => responderPesquisa?.({ questionarioId: item.tarefa.questionario_id!, clienteId: item.tarefa.cliente_id, tarefaId: item.id })}
+        />
+      ) : null}
+      {d.podeDesmarcar ? (
+        <Botao testID="tarefa-desmarcar" alto quebrarLinha nivel="neutro" rotulo="Desmarcar" ocupado={ocupado} onPress={() => void agir(() => r.desmarcar(item.id))} />
+      ) : null}
+    </>
+  ) : null;
+
   return (
-    <Screen
-      testID="tarefa.tela"
-      contentStyle={{ paddingBottom: Platform.OS === 'android' ? 72 : 32 }}
-      cabecalho={{ titulo: d.titulo, voltar: { label: 'Recados e tarefas', fallback: rotaDaLista, testID: 'tarefa-voltar' } }}
-    >
+    <MolduraTarefa titulo={d.titulo} rotaDaLista={rotaDaLista} acoes={acoes}>
       <Text style={[t.body, { color: corApoio }]} testID="tarefa-apoio">
         {d.apoio}
       </Text>
@@ -106,42 +192,27 @@ export function TelaTarefa({ tarefaId, responderPesquisa, tirarFoto = capturarFo
           testID="tarefa-observacao"
           value={observacao}
           onChangeText={setObservacao}
-          placeholder="Observação (opcional)"
+          placeholder="Observação"
           placeholderTextColor={colors.ink3}
           maxLength={TAREFA_OBSERVACAO_MAX}
           multiline
-          accessibilityLabel="Observação, opcional"
+          accessibilityLabel="Observação"
           style={s.observacao}
         />
       ) : null}
 
-      {d.acao?.tipo === 'marcar' ? <Botao testID="tarefa-marcar" nivel="principal" rotulo={d.acao.rotulo} icone="check" ocupado={ocupado} onPress={() => void concluir()} /> : null}
-      {d.acao?.tipo === 'foto' ? (
-        <View style={{ gap: space.sm }}>
-          {fotos.length > 0 ? <Botao testID="tarefa-concluir-fotos" nivel="principal" rotulo={rotuloConcluirComFotos(fotos.length)} ocupado={ocupado} onPress={() => void concluir()} /> : null}
-          <Botao testID="tarefa-foto" nivel={fotos.length > 0 ? 'secundario' : 'principal'} rotulo={d.acao.rotulo} icone="camera" desligado={fotos.length >= d.fotosMax || ocupado} onPress={() => void foto()} />
-        </View>
-      ) : null}
-      {d.acao?.tipo === 'pesquisa' ? (
-        <Botao
-          testID="tarefa-pesquisa"
-          nivel="principal"
-          rotulo={d.acao.rotulo}
-          desligado={!responderPesquisa || !item.tarefa.questionario_id}
-          onPress={() => responderPesquisa?.({ questionarioId: item.tarefa.questionario_id!, clienteId: item.tarefa.cliente_id, tarefaId: item.id })}
-        />
-      ) : null}
-      {d.podeDesmarcar ? <Botao testID="tarefa-desmarcar" nivel="neutro" rotulo="Desmarcar" ocupado={ocupado} onPress={() => void agir(() => r.desmarcar(item.id))} /> : null}
-    </Screen>
+    </MolduraTarefa>
   );
 }
 
 const s = StyleSheet.create({
+  raiz: { flex: 1 },
+  acoes: { flexShrink: 0, gap: space.sm, paddingHorizontal: CABECALHO.lateral },
   cliente: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 48 },
   observacao: {
-    minHeight: 80,
+    minHeight: ALTURA_OBSERVACAO,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.lineStrong,
     borderRadius: radius.md,
     backgroundColor: colors.surface,
     paddingHorizontal: space.md,
