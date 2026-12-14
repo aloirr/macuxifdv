@@ -17,15 +17,16 @@ const TABELAS: Record<string, unknown[]> = {
     { id: 'c2', ...base, produto_id: P2, aplicacao: 'Gol 2015 a 2018', campanha: false },
   ],
   produto_referencia: [{ id: 'r1', ...base, produto_id: P1, marca_id: MARCA, marca_nome: 'Cobreq', codigo: 'N-123', ordem: 1 }],
+  marca_concorrente: [],
   sinonimo: [],
 };
 
-function ctx() {
+function ctx(extra: Record<string, unknown[]> = {}) {
   const lidas: string[] = [];
   const linhas = vi.fn(async (entidade: string) => {
     lidas.push(entidade);
-    if (entidade === 'concorrente' || entidade === 'marca_concorrente') throw new Error('a consulta não lê marcas: usa o retrato marca_nome');
-    return TABELAS[entidade] ?? [];
+    if (entidade === 'concorrente') throw new Error('a consulta não lê o Promotor');
+    return extra[entidade] ?? TABELAS[entidade] ?? [];
   });
   const versaoLinhas = vi.fn(() => 1);
   return { lidas, c: { linhas, versaoLinhas, linhasPorIds: vi.fn(), linhasPorCampo: vi.fn(), agora: () => new Date('2026-11-06T12:00:00Z'), usuario: () => null, parametros: () => ({}) } as unknown as ContextoConsultaAparelho };
@@ -46,7 +47,6 @@ describe('catalogo.busca_produtos@1 no aparelho', () => {
     expect(JSON.stringify(itens.find((i) => i.produto_id === P1)?.serve_em)).toMatch(/Uno/i);
     expect(lidas).toContain('produto');
     expect(lidas).not.toContain('concorrente');
-    expect(lidas).not.toContain('marca_concorrente');
   });
 
   it('RN-CAT-11 + R-20261120-194335: "pastilha uno 2015" (aplicação só até 2013): ninguém casa tudo, lista vazia', async () => {
@@ -55,10 +55,20 @@ describe('catalogo.busca_produtos@1 no aparelho', () => {
     expect(itens).toEqual([]);
   });
 
-  it('RN-CAT-09: o "Equivale a" usa a marca do retrato da referência, sem o cadastro de marcas', async () => {
+  it('RN-CAT-09: sem marca_concorrente sincronizada, o "Equivale a" usa o retrato da referência', async () => {
     const { c } = ctx();
     const { itens } = await buscar(c, 'N-123');
     expect(JSON.stringify(itens.find((i) => i.produto_id === P1)?.equivale_a)).toMatch(/Cobreq/);
+  });
+
+  it('RN-CAT-09 (CO-3): marca inativa em marca_concorrente some do "Equivale a" e marca ativa usa o nome do cadastro', async () => {
+    const inativa = ctx({ marca_concorrente: [{ id: MARCA, ...base, nome: 'Cobreq', ativo: false }] });
+    expect((await buscar(inativa.c, 'N-123')).itens).toEqual([]);
+
+    esquecerMemoriaLocal();
+    const ativa = ctx({ marca_concorrente: [{ id: MARCA, ...base, nome: 'Cobreq Oficial', ativo: true }] });
+    const { itens } = await buscar(ativa.c, 'N-123');
+    expect(itens[0]?.equivale_a).toMatchObject({ marca_nome: 'Cobreq Oficial', codigo: 'N-123' });
   });
 
   it('RN-CAT-11: a montagem dos produtos é memorizada pela versão das linhas', async () => {
