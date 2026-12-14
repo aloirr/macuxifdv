@@ -21,7 +21,7 @@ async function reabrirInicio(d, pacote, limite) {
 export async function auditar(d, config, registrar, relatorio) {
   const { pacote, casos, offline, limite, salvar } = config;
   const pendentes = relatorio.pendencias = [];
-  let caso, passo, operacao;
+  let caso, passo, operacao, rotaObrigatoria, capturada;
   async function estabilizar() {
     // O teclado redimensiona a folha no Android. Não usar Voltar nem repetir
     // a digitação, pois a ação pode fechar o modal ou duplicar o texto.
@@ -49,7 +49,7 @@ export async function auditar(d, config, registrar, relatorio) {
         case 'zoom': await d.zoom(a); break;
         case 'role': await d.rolar(a); break;
         case 'horizontal': await achar(d, b, null, a); break;
-        case 'ache': await achar(d, a, b); break;
+        case 'ache': await achar(d, a, b, undefined, limite, pacote); break;
         case 'aguarde': await d.esperar(a, b); break;
         case 'pausa': await pausa(a); break;
         case 'sumiu': {
@@ -80,9 +80,13 @@ export async function auditar(d, config, registrar, relatorio) {
           }
           break;
         }
-        case 'foto':
+        case 'foto': {
+          const prova = rota && rota === rotaObrigatoria;
+          if (prova && capturada) throw Error('Estados incompatíveis para a mesma rota.');
           await registrar(caso + '-' + a, b, 6500, rota, caso);
+          if (prova) capturada = true;
           break;
+        }
         default: throw Error('Passo desconhecido.');
       }
     }
@@ -91,6 +95,8 @@ export async function auditar(d, config, registrar, relatorio) {
   relatorio.condicionais = [];
   for (const item of casos) {
     caso = item.id;
+    rotaObrigatoria = item.rotaObrigatoria;
+    capturada = false;
     passo = 0;
     operacao = 'inicio';
     try {
@@ -99,6 +105,10 @@ export async function auditar(d, config, registrar, relatorio) {
       if (item !== casos[0]) await reabrirInicio(d, pacote, limite);
       else await d.esperar('abrir-perfil', 16000);
       await executar(item.passos);
+      if (rotaObrigatoria && !capturada) {
+        operacao = 'foto';
+        throw Error('Sem captura da rota obrigatória.');
+      }
     } catch {
       pendentes.push({ caso, passo, operacao, motivo: Date.now() >= limite ? 'tempo' : 'etapa' });
     } finally {

@@ -15,6 +15,8 @@ import { arquivoPdf, documento } from './documento.mjs';
 
 const host = '127.0.0.1', porta = 18443;
 const senha = () => 'T!' + randomBytes(14).toString('hex');
+// O fetch do React Native acrescenta ?_=<milissegundos> ao GET com cache: 'no-store'.
+const rotaPdf = new RegExp('^/v1/arquivos/' + arquivoPdf + '(?:\\?_=[0-9]{13})?$');
 
 function consultar(ca, caminho, corpo, token) {
   return new Promise((ok, falhar) => {
@@ -116,7 +118,7 @@ async function executar() {
     const { consultasVersao, offline, interromper } = controleRede(variante);
     servidor = createServer({ cert, key: readFileSync('localhost.key') }, async (req, res) => {
       if (interromper(req, res)) return;
-      if ((lote || validar) && req.method === 'GET' && req.url === '/v1/arquivos/' + arquivoPdf) {
+      if ((lote || validar) && req.method === 'GET' && rotaPdf.test(req.url)) {
         try {
           const autenticado = await api.app.inject({ method: 'GET', url: '/v1/me/modulos',
             headers: { authorization: req.headers.authorization ?? '' } });
@@ -149,9 +151,11 @@ async function executar() {
         if (statusIa.status !== 403 && (statusIa.status !== 200 || (await statusIa.json()).disponivel !== false)) throw Error();
       } else if (statusIa.status !== 200 || (await statusIa.json()).disponivel !== true) throw Error();
       etapa = 'visor de documento de teste';
-      if ((await consultar(cert, 'arquivos/' + arquivoPdf)).status !== 401) throw Error();
-      const pdf = await consultar(cert, 'arquivos/' + arquivoPdf, null, token);
-      if (pdf.status !== 200 || !(await pdf.text()).startsWith('%PDF-')) throw Error();
+      for (const caminho of ['arquivos/' + arquivoPdf, 'arquivos/' + arquivoPdf + '?_=' + Date.now()]) {
+        if ((await consultar(cert, caminho)).status !== 401) throw Error();
+        const pdf = await consultar(cert, caminho, null, token);
+        if (pdf.status !== 200 || !(await pdf.text()).startsWith('%PDF-')) throw Error();
+      }
       etapa = 'sincronização de clientes';
       // A margem do horizonte de sincronização exclui as inserções dos últimos 2 s.
       for (let i = 0; ; i++) {

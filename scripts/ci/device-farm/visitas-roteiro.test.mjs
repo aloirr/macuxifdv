@@ -2,10 +2,103 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { auditar } from './auditar.mjs';
 import { capturarTeclado, recolherTeclado, seletor } from './gestos.mjs';
+import { lotes } from './plano.mjs';
 import { casos } from './visitas.mjs';
 
 const pacote = 'br.com.macuxi.campo';
 const roteiro = id => casos.find(c => c.id === id).passos;
+
+const fachada = 'cliente-foto-ver-87758a09-e692-54eb-8bc6-85da99db0fd2';
+const fotoPronta = 'visor-foto-carregada';
+const pagina1 = 'visor-pdf-pagina-1', pagina2 = 'visor-pdf-pagina-2';
+
+test('o anexo com e sem sinal usa somente a fachada da massa A', async () => {
+  const { idFixo, idFotoTipoFachada } = await import('../../../db/src/ids.ts');
+  assert.equal(fachada, 'cliente-foto-ver-' + idFotoTipoFachada(idFixo('aaaaaaaa', 0, 1)));
+  for (const id of ['cliente-visor-foto', 'cliente-anexos-sem-sinal']) {
+    const alvos = roteiro(id).filter(([op, alvo]) => op === 'toque' && alvo.includes('cliente-foto-ver-'));
+    assert.deepEqual(alvos, [['toque', fachada]]);
+  }
+});
+
+// O contêiner e a imagem podem estar montados antes da primeira renderização.
+// Como no registrador real, só guardar a captura se o alvo estiver presente.
+async function conferirVisor(app, caso, entrada, falha, esperadas) {
+  const inicio = caso.passos.findIndex(([op, alvo]) => (op === 'toque' || op === 'rota') && alvo === entrada);
+  assert.ok(inicio >= 0, caso.id);
+  const trecho = { ...caso, passos: caso.passos.slice(inicio) };
+  const pdf = caso.id === 'cliente-visor-pdf';
+  const pacoteApp = 'br.com.macuxi.' + app;
+  const fotos = [], gestos = [], relatorio = {};
+  let pagina = 1, ampliada = false;
+  const d = {
+    pacote: () => pacoteApp,
+    procurar(id) {
+      const pronta = falha !== 'sem carga' && falha !== 'erro' && !(ampliada && falha === 'perdeu a imagem');
+      if (id === fotoPronta) return !pdf && pronta;
+      if (id === pagina1 || id === pagina2) return pdf && pronta && id === (pagina === 1 ? pagina1 : pagina2);
+      if (id === 'visor-foto-erro') return falha === 'erro';
+      if (id === 'visor-foto-imagem') return !pdf;
+      return ['abrir-perfil', 'visor-foto', 'cliente-documentacao', 'cliente-resumo'].includes(id);
+    },
+    esperar(id) { assert.ok(d.procurar(id), id); },
+    tocar() {}, rota() {},
+    rolar() { if (falha !== 'mesma página') pagina = 2; },
+    zoom(alvo) { gestos.push(alvo); ampliada = true; },
+  };
+  const registrar = (nome, alvo, tempo, rota) => {
+    d.esperar(alvo);
+    fotos.push([alvo, rota]);
+  };
+  const execucao = auditar(d, { pacote: pacoteApp, casos: [trecho], offline() {}, salvar() {} }, registrar, relatorio);
+  if (falha) {
+    await assert.rejects(execucao, /parcial/, falha);
+    assert.equal(relatorio.pendencias[0].caso, caso.id);
+  } else await execucao;
+  assert.deepEqual(fotos, esperadas, caso.id + ' ' + falha);
+  const pinça = !caso.id.startsWith('venda-foto-') && (!falha || falha === 'perdeu a imagem');
+  assert.deepEqual(gestos, pinça ? [pdf ? 'visor-foto' : 'visor-foto-imagem'] : []);
+}
+
+for (const [app, perfil, foto, pdf, galeria, pedido] of [
+  ['campo', 'vendedor', [6, 1], [8, 0], [13, 1], [12, 0]],
+  ['campo', 'promotor', [17, 1], [16, 0], [21, 1]],
+  ['gestao', 'gerente', [5, 1], [7, 1], [12, 0], [11, 0]],
+  ['gestao', 'supervisor', [16, 0], [18, 0], [22, 1], [21, 0]],
+]) {
+  test('os visores de ' + perfil + ' exigem conteúdo carregado e troca de página no aparelho previsto', async () => {
+    const plano = lotes(app);
+    function abrir([lote, numero], id, entrada) {
+      const grupo = plano[lote - 1][numero];
+      assert.equal(grupo.perfil, perfil);
+      const caso = grupo.casos.find(c => c.id === id);
+      assert.ok(caso, id);
+      return (falha, fotos) => conferirVisor(app, caso, entrada, falha, fotos);
+    }
+    const cliente = abrir(foto, 'cliente-visor-foto', fachada);
+    const catalogo = abrir(galeria, 'produtos-galeria', 'galeria-foto-1');
+    const documento = abrir(pdf, 'cliente-visor-pdf', '/pdf?arquivo=bbbbbbbb-0003-4000-8000-000000000001');
+    const primeira = [pagina1, '/pdf'], segunda = [pagina2, undefined];
+    const pronta = [fotoPronta, undefined], fachadaPronta = [fotoPronta, '/foto'];
+    await cliente(null, [fachadaPronta, pronta, ['cliente-documentacao', undefined]]);
+    await catalogo(null, [pronta, pronta]);
+    await documento(null, [primeira, segunda, segunda, ['cliente-resumo', undefined]]);
+    for (const visor of [cliente, catalogo, documento]) {
+      await visor('sem carga', []);
+      await visor('erro', []);
+    }
+    await documento('mesma página', [primeira]);
+    await documento('perdeu a imagem', [primeira, segunda]);
+    await cliente('perdeu a imagem', [fachadaPronta]);
+    await catalogo('perdeu a imagem', [pronta]);
+    if (pedido) {
+      const editor = abrir(pedido, 'venda-foto-' + app, 'foto-ALFA-001');
+      await editor(null, [pronta]);
+      await editor('sem carga', []);
+      await editor('erro', []);
+    }
+  });
+}
 
 test('o rótulo é único e não clicável dentro da rolagem do próprio modal', () => {
   for (const [id, folha, texto] of [

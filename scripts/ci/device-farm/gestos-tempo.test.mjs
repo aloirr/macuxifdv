@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { appium, dirigir } from './roteiro.mjs';
-import { achar } from './gestos.mjs';
+import { achar, capturarEtapa, seletor } from './gestos.mjs';
 import { auditar } from './auditar.mjs';
 import { casos } from './plano.mjs';
 
@@ -124,6 +124,178 @@ test('a busca vertical avança sem saltar a pergunta numérica e ignora elemento
   assert.ok(y > 0 && y + campo.height < janela.height);
 });
 
+test('a prova do cartão inteiro rejeita até um pequeno corte que a busca pelo centro aceita', async () => {
+  let y = 98;
+  const d = cliente(caminho => {
+    if (caminho === '/elements') return itens('cartao');
+    if (caminho.endsWith('/displayed')) return true;
+    if (caminho === '/window/rect') return janela;
+    if (caminho === '/element/corpo/rect') return { ...janela, y: 100, height: 700 };
+    assert.equal(caminho, '/element/cartao/rect');
+    return { ...campo, y };
+  });
+  const area = { id: 'pesquisa.responder', elementId: 'corpo' };
+  const observar = () => d.procurar('pesquisa.pergunta-1', true, { ...area, inteiro: true });
+  assert.equal(await d.procurar('pesquisa.pergunta-1', true, area), 'cartao');
+  assert.equal(await observar(), undefined);
+  y = 100;
+  assert.equal(await observar(), 'cartao');
+  y = 723;
+  assert.equal(await observar(), undefined);
+});
+
+test('antes de enviar, uma borda de 3 dp fora da pesquisa ainda exige rolar o último campo', async () => {
+  let y = 723, movimentos = 0;
+  const d = cliente((caminho, dados) => {
+    if (caminho === '/elements') return itens(dados.value.includes('pergunta-9') ? 'ultimo' : 'corpo');
+    if (caminho.endsWith('/displayed')) return true;
+    if (caminho === '/window/rect') return janela;
+    if (caminho === '/element/corpo/rect') return { ...janela, y: 100, height: 700 };
+    if (caminho === '/element/ultimo/rect') return { ...campo, y };
+    assert.equal(dados.script, 'mobile: scrollGesture');
+    assert.equal(dados.args[0].elementId, 'corpo');
+    movimentos++;
+    y = 720;
+    return false;
+  });
+  await achar(d, 'pesquisa.pergunta-9.codigo', { vertical: 'pesquisa.responder' });
+  assert.equal(movimentos, 1);
+});
+
+const linhasDaFicha = [
+  ['contatos', 'cliente-contatos-ultimo'],
+  ['performance', 'cliente-indicadores-visitas'],
+  ['fim', 'observacoes-cliente'],
+];
+
+test('Ficha nos quatro perfis busca a última linha de cada trecho e preserva as fotos e o retorno', () => {
+  const ficha = casos.find(c => c.id === 'cliente-ficha');
+  assert.deepEqual(ficha.perfis, ['vendedor', 'promotor', 'gerente', 'supervisor']);
+  const passos = ficha.passos.flatMap(p => p[0] === 'se' ? p[2] : [p]);
+  assert.deepEqual(passos.filter(([op]) => op === 'foto').map(([, nome]) => nome),
+    ['resumo', 'credito', 'enderecos', 'contatos', 'performance', 'compras', 'fim', 'retorno-lista']);
+  for (const [estado, alvo] of linhasDaFicha) {
+    const i = passos.findIndex(([op, nome]) => op === 'foto' && nome === estado);
+    assert.deepEqual(passos.slice(i - 1, i + 1), [
+      ['ache', alvo, { vertical: 'cliente-rolagem' }], ['foto', estado, alvo],
+    ]);
+  }
+});
+
+test('Ficha rola só o corpo ativo e rejeita um pixel cortado antes ou depois do PNG', async () => {
+  for (const [estado, alvo] of linhasDaFicha) {
+    for (const perda of ['antes', 'depois', 'corpo', 'alvo', null]) {
+      let fotos = 0, movimentos = 0, buscando = true;
+      const d = cliente((caminho, dados) => {
+        if (caminho === '/elements') {
+          assert.match(dados.value, /@resource-id="cliente-rolagem"/);
+          return fotos && perda === 'corpo' ? [] : itens('ficha');
+        }
+        if (caminho === '/element/ficha/elements') {
+          assert.equal(dados.value, './/*[@resource-id="' + alvo + '"]');
+          return fotos && perda === 'alvo' ? [] : itens('linha');
+        }
+        if (caminho.endsWith('/displayed')) return true;
+        if (caminho === '/window/rect') return janela;
+        if (caminho === '/element/ficha/rect') return { ...janela, y: 100, height: 700 };
+        if (caminho === '/element/linha/rect') {
+          const corte = !movimentos || (!buscando && perda === (fotos ? 'depois' : 'antes'));
+          return { ...campo, y: corte ? 721 : 720 };
+        }
+        if (caminho === '/screenshot') { fotos++; return 'cG5n'; }
+        assert.equal(dados.script, 'mobile: scrollGesture');
+        assert.equal(dados.args[0].elementId, 'ficha');
+        assert.equal(dados.args[0].direction, 'down');
+        movimentos++;
+        return false;
+      });
+      await achar(d, alvo, { vertical: 'cliente-rolagem' });
+      buscando = false;
+      const captura = capturarEtapa(d, 'cliente-ficha-' + estado);
+      if (perda) await assert.rejects(captura, /Ficha/);
+      else assert.equal((await captura).toString(), 'png');
+      assert.equal(fotos, perda === 'antes' ? 0 : 1);
+      assert.equal(movimentos, 1);
+    }
+  }
+});
+
+test('Ficha recusa a troca da rolagem ou da linha por outra com o mesmo testID durante o PNG', async () => {
+  for (const [estado, alvo] of linhasDaFicha) {
+    for (const substituido of ['cliente-rolagem', alvo]) {
+      let fotos = 0;
+      const d = {
+        procurar: id => fotos && id === substituido ? 'outra' : id,
+        foto: () => ++fotos,
+      };
+      await assert.rejects(capturarEtapa(d, 'cliente-ficha-' + estado), /substituída/);
+      assert.equal(fotos, 1);
+    }
+  }
+});
+
+test('Ficha sem corpo, foco ou prazo não rola o fundo nem registra outra foto', async t => {
+  let agora = 0;
+  t.mock.method(Date, 'now', () => agora);
+  for (const falha of ['corpo', 'foco', 'prazo']) {
+    let consultas = 0, movimentos = 0, fotos = 0;
+    const d = {
+      pacote: () => falha === 'foco' && consultas ? 'outro' : pacote,
+      esperar() {}, rolar() { movimentos++; },
+      procurar(id) {
+        if (id === 'cliente-rolagem') return falha === 'corpo' ? null : 'ficha';
+        consultas++;
+        if (falha === 'prazo') agora = 10;
+      },
+    };
+    const relatorio = {};
+    const passos = [['ache', 'observacoes-cliente', { vertical: 'cliente-rolagem' }], ['foto', 'fim', 'observacoes-cliente']];
+    await assert.rejects(auditar(d, { pacote, limite: 10, casos: [{ id: 'cliente-ficha', passos }], salvar() {}, offline() {} },
+      () => fotos++, relatorio), /Roteiro parcial/);
+    assert.equal(relatorio.pendencias[0].motivo, falha === 'prazo' ? 'tempo' : 'etapa');
+    assert.equal(movimentos, 0);
+    assert.equal(fotos, 0);
+  }
+});
+
+test('Ficha com dois corpos visíveis ou prazo vencido no PNG mantém o estado pendente', async t => {
+  const d = cliente((caminho, dados) => {
+    assert.equal(caminho, '/elements');
+    assert.match(dados.value, /@displayed="true"/);
+    return [...itens('ficha'), ...itens('duplicada')];
+  });
+  await assert.rejects(achar(d, 'observacoes-cliente', { vertical: 'cliente-rolagem' }), /Área de rolagem/);
+  let agora = 0, fotos = 0;
+  t.mock.method(Date, 'now', () => agora);
+  const tela = {
+    procurar: () => 'visivel',
+    foto() { fotos++; agora = 10; return Buffer.from('png'); },
+  };
+  await assert.rejects(capturarEtapa(tela, 'cliente-ficha-fim', 10), /Janela encerrada/);
+  assert.equal(fotos, 1);
+});
+
+test('o teclado precisa estar no campo da própria folha durante a foto do diagnóstico ou do motivo', async () => {
+  for (const [nome, id, campo] of [
+    ['inicio-diagnostico-campo', 'diagnostico-descricao-focada', 'diagnostico-descricao'],
+    ['inicio-diagnostico-gestao', 'diagnostico-descricao-focada', 'diagnostico-descricao'],
+    ['gestao-rejeitar', 'gestor-motivo-focado', 'gestor-decidir-motivo'],
+    ['gestao-devolver', 'gestor-motivo-focado', 'gestor-decidir-motivo'],
+  ]) {
+    const xpath = seletor(id);
+    assert.ok(xpath.includes('@resource-id="' + campo + '"') && xpath.includes('@focused="true"'));
+    for (const perder of [0, 1, 2]) {
+      let fotos = 0;
+      const d = { tecladoVisivel: () => true, foto: () => ++fotos,
+        procurar: (alvo, visivel) => alvo === id && visivel && fotos !== perder };
+      const captura = capturarEtapa(d, nome + '-teclado');
+      if (perder === 2) assert.equal(await captura, 1);
+      else await assert.rejects(captura, /foco/);
+      assert.equal(fotos, perder === 0 ? 0 : 1);
+    }
+  }
+});
+
 test('um alvo oculto não satisfaz a busca. O limite de cinco movimentos continua valendo', async () => {
   let roladas = 0;
   const d = cliente((caminho, dados) => {
@@ -140,7 +312,11 @@ test('um alvo oculto não satisfaz a busca. O limite de cinco movimentos continu
   assert.equal(roladas, 5);
 });
 
-for (const [vertical, alvo] of [['new-order', 'observacao'], ['popup-item-rolagem', 'popup-item-confirmar']]) {
+for (const [vertical, alvo] of [
+  ['new-order', 'observacao'],
+  ['popup-item-rolagem', 'popup-item-confirmar'],
+  ['pesquisa.responder', 'pesquisa.pergunta-9.codigo'],
+]) {
   test('a busca rola somente o conteúdo de ' + vertical, async () => {
     const movimentos = [];
     const d = cliente((caminho, dados) => {
