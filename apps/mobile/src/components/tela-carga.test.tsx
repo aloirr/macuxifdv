@@ -309,9 +309,17 @@ describe('Carga na tela de entrada — etapas sem nome técnico (R-20261102-0909
     expect(texto(montar())).not.toMatch(/Mantenha o app aberto|Continuando de onde parou|Preparando|Estamos deixando/);
   });
 
-  // RN-PRO-01: o promotor não vê etapa de pedido. As etapas vêm do Core (RD-0240), que ainda lista "Pedidos e metas" para
-  // o promotor: pedido ao modulo-core R-20261113-121221-engenheiro-apps; volta a ser teste quando o Core corrigir.
-  it.todo('RN-PRO-01: o promotor não vê etapa de pedido (aguarda o modulo-core)');
+  it('RN-PRO-01 (RD-0240): o promotor não vê etapa de pedido mesmo com o módulo vendedor ativo', () => {
+    sim.perfil = 'promotor';
+    sim.variante = 'campo';
+    sim.estado = { ...ESTADO_INICIAL, sincronizando: true, progresso: 0.4, carga: { ...CARGA_VAZIA, entidade: 'produto', modulo: 'catalogo', total: 10, concluidas: 4 } };
+    const html = montar();
+    expect(rotuloLeitor(html)).toBe('Etapa 4 de 4 · Catálogo e preços');
+    expect(texto(html)).toContain('Etapa 4 de 4 · Catálogo e preços');
+    expect(html).toContain('entrada-etapa-4-atual');
+    expect(html).not.toMatch(/entrada-etapa-5-/);
+    expect(texto(html)).not.toMatch(/pedido/i);
+  });
 
   it('Gestão: etapas da equipe', () => {
     sim.estado = { ...ESTADO_INICIAL, sincronizando: true, progresso: 0.2 };
