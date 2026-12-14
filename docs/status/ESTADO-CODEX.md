@@ -1,23 +1,30 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **13/12/2026 12h59 (Manaus, UTC−4)**.
+Atualizado em **13/12/2026 22h21 (Manaus, UTC−4)**.
 
-## Auditoria 12/12/2026 — Onda 1 / Lote P2/P3 validado e pronto (`6 PRs comuns + 1A-04`)
+## Auditoria 12/12/2026 — 100% concluída no `main` (Onda 1 + Governança `#1461` + Onda 2 `V1–V3` + testes pós-Onda 1)
 
-Todos os **6 PRs comuns** de correção não visual do Macuxi FDV estão validados localmente (incluindo Postgres 16 sem Docker), com **`ci-ok: pass`** e parecer **`LIBERADO`** na revisão independente:
-- **`#1448`** (`8fa8e865`, `modulo-core`): `senha-regra.ts` sem contar espaços (`2A-09`), limite FIFO de 5 sessões (`2A-07`), `login-limite` rápido em memória (`2A-08`) e omissão de `pedidos_metas` para promotor na carga inicial (`RN-PRO-01`, `1A-05`).
-- **`#1455`** (`5787a689`, `modulo-catalogo`): oculta `marca_concorrente` inativa no Equivale a local.
-- **`#1462`** R2 (`0b4864f3`, `modulo-vendedor`): preservação integral de `observacao_entrega` na fila, cópia/edição/conversão, `order_note` e PDF (217 testes).
-- **`#1464`** (`4c99a227`, `modulo-integracao`): notas fiscais, monitor BKO e importação faltante de `eventoTolerante` em `aplicar-lote.ts`.
-- **`#1467`** (`2254fb7e`, `engenheiro-software`): expurgo/retenção de outbox e integração no worker (`worker.ts`, PG16) e `senhaOperador` (`2A-09`).
-- **`#1469`** (`61a4870e`, `engenheiro-apps`): `1A-04` mantendo `googleServicesFile` relativo em `apps/mobile/app.config.ts` (desbloqueador do `#1461`).
+Todos os achados P2/P3 (não visuais e visuais aprovados nas simulações `V1–V3`) do Macuxi FDV foram validados localmente (incluindo Postgres 16 sem Docker), aprovados nas revisões independentes (`revisor-codigo` e `corretor-redundancias`, `2/2 LIBERADO` com `0` achados) e mesclados por squash no `main` via Guardião (`guardiao-exec.mjs`) com CI verde:
 
-- **Bloqueio externo atual no `main` (`2e292baf`):** a execução externa `49133019945` (`homologacao (testar-campo) / conferir`) no HEAD do `main` concluiu com `failure` (Guardião bloqueia merges enquanto houver falha no HEAD do `main`). Os 6 PRs comuns seguem prontos para squash assim que o `main` ficar verde.
-- **Fila imediatamente após o destravamento do `main`:**
-  1. Mesclar `#1448`, `#1455`, `#1462`, `#1464`, `#1467` e `#1469`.
-  2. Abrir e mesclar `testes` (`T-0093` em `tests/integracao/api/portal-email-senha-t0093.test.ts:192` e `docs/testes/T-0093.md:27`) e `engenheiro-apps` (`1A-05` ativando teste `RN-PRO-01` em `apps/mobile/src/components/tela-carga.test.tsx`).
-  3. Atualizar [`#1461`](https://github.com/aloirr/macuxifdv/pull/1461) (`[GOVERNANÇA] 1A-04`, esquema v3 APK) com `origin/main` após `#1469`, re-testar, obter `LIBERADO` final e aguardar `"autorizo o merge do PR #1461 no commit <sha40>"` do Alexandre.
-- **Documentação:** `RN-CORE-32` (`2A-09` e `2A-07`) alinhada em `docs/produto/03-regras-de-negocio.md`.
+- **Onda 1 (`#1448`, `#1455`, `#1462`, `#1464`, `#1467`, `#1469`, `#1471`):**
+  - **`#1448`** (`913cf9ff`, `modulo-core`): `senha-regra.ts` sem contar espaços (`2A-09`), limite FIFO de 5 sessões (`2A-07`), `login-limite` rápido em memória (`2A-08`) e omissão de `pedidos_metas` para promotor na carga inicial (`RN-PRO-01`, `1A-05`).
+  - **`#1455`** (`828a9495`, `modulo-catalogo`): oculta `marca_concorrente` inativa no Equivale a local.
+  - **`#1462`** (`8ba0313f`, `modulo-vendedor`): preservação integral de `observacao_entrega` na fila, cópia/edição/conversão, `order_note` e PDF (217 testes).
+  - **`#1464`** (`9114dbb2`, `modulo-integracao`): notas fiscais, monitor BKO e `eventoTolerante` em `aplicar-lote.ts`.
+  - **`#1467`** (`97d4ff95`, `engenheiro-software`): expurgo/retenção de outbox e integração no worker (`worker.ts`, PG16) e `senhaOperador` (`2A-09`).
+  - **`#1469`** (`afcb9604`, `engenheiro-apps`): `1A-04` mantendo `googleServicesFile` relativo em `apps/mobile/app.config.ts`.
+  - **`#1471`** (`eb48e825`, `gerente-projetos`): alinhamento documental de `RN-CORE-32` (`2A-09`/`2A-07`).
+- **Governança autorizada nominalmente pelo Alexandre em 13/12/2026 21h30 Manaus (`macuxifdv-recados@9691bd8`):**
+  - **`#1461`** (`baf0f6d7`, `alexandre`): `1A-04` assinatura APK esquema v2+v3 (`--v3-signing-enabled true`), validação `certificadoDoApk` (`--exigir-v3`) e `assets/app.config` sem caminho interno do runner (`9/9` testes).
+- **Onda 2 visual (`V1–V3`) e testes pós-Onda 1:**
+  - **`#1472`** (`d8e200f7`, `designer-ux`): `ACH-3B-15`, `UX-3C-03` (`@macuxi/ui` web + mobile, 876/876 testes).
+  - **`#1473`** (`07ddb290`, `engenheiro-software`): `RD-3C-02` e e-mails `V1` em paridade 1:1 com o ERP (123/123 testes).
+  - **`#1474`** (`f5e67011`, `modulo-integracao`): `ACH-3B-12` e `RD-3C-03` (12/12 testes).
+  - **`#1475`** (`8112a900`, `modulo-core`): `ACH-3B-16`, `ACH-3B-17`, `UX-3C-03` (`/rotas` sem corte e aba `Dados cadastrais` em Clientes).
+  - **`#1476`** (`de6a52b3`, `engenheiro-apps`): `ACH-3B-11/12/19` e `RD-3C-01/03` no BKO/Portal (50/50 testes).
+  - **`#1480`** (`72c1acc1`, `engenheiro-apps`): `1A-05` reativação do teste `RN-PRO-01` em `apps/mobile/src/components/tela-carga.test.tsx` (30/30 testes).
+  - **`#1483`** (`2cbbff79`, `testes`): alinhamento `T-0093` do caso de 8 espaços em `tests/integracao/api/portal-email-senha-t0093.test.ts` e `docs/testes/T-0093.md` para `RN-CORE-32` / `2A-09`.
+- **Produção atual na VM `macuxi` + APKs:** preservados intactos em **`v1.0.87`** (nenhum deploy nem reconciliação real executados sem autorização explícita). Todos os 5 repositórios do ecossistema (Simulador, Catálogo BAP, Macuxi ERP, BAP Central e Macuxi FDV) encerraram 100% da Auditoria 12/12/2026 no `main`.
 
 ## Produção atual — Macuxi FDV `v1.0.87` + APKs Campo e Gestão `v1.0.87` (13/12/2026 09h00 Manaus)
 
