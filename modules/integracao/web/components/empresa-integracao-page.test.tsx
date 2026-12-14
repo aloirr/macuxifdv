@@ -480,6 +480,8 @@ describe('página de Integração da empresa no BKO (4 abas padrão e 100% agnó
     expect(htmlModalErp).toContain('A cada 15 min (padrão)');
     expect(htmlModalErp).toContain('https://api.macuxifdv.com.br/integracao/v1/webhooks/erp/norte-ap');
     expect(htmlModalErp).toContain('integracao.erp-modal-copiar-webhook');
+    expect(htmlModalErp).toContain('Segredo de assinatura HMAC</span>');
+    expect(htmlModalErp).not.toContain('(opcional)');
     expect(htmlModalErp).not.toContain('integracao.erp-ambiente');
     expect(htmlModalErp).not.toContain('erp.macuxifdv.com.br');
     expect(htmlModalErp).not.toContain('mk_live_');
