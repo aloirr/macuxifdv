@@ -69,11 +69,17 @@ Toda tarefa roda numa **sessão da nuvem** (claude.ai/code), num branch `nuvem/*
   - **uma informação, um lugar:** o que uma seção da tela já mostra não aparece em outro lugar da mesma tela, e nenhum aviso fica fora da área "Alertas" (R-20261110-093124, RN-VEN-42);
   - **só o que o usuário usa para agir:** texto que ele não usa para decidir ou agir agora também é excesso e sai, mesmo certo e sem repetição. Exemplos: o que o sistema faz por trás ("vai junto", "o app guarda…", "a equipe vê…"), explicação de funcionamento e texto de garantia (R-20261110-192153);
   - cada build leva o relatório do corretor junto com o roteiro do testes;
-  - **exceção:** achado de gravidade baixa que esteja **só em comentário ou título de teste** não segura o lote e entra no lote seguinte (dono do produto, R-20261111-190159). Achado em código de produção, tela, texto, PDF, relatório, regra ou doc continua segurando.
+  - resolva também os achados em comentários e títulos de testes antes do envio da rodada.
 - **Validação do design-de-marca** em toda mudança de cor ou layout, em qualquer superfície (Campo, Gestão, BKO, portal, PDFs, e-mails e site), antes do lote e do build. Só o dono do produto aprova a marca (R-20261112-065914).
 - Revisão do engenheiro sem 🔴.
 - `node scripts/coord.mjs verificar` sem violações.
 - Quadro, backlog e docs atualizados.
+
+## Tudo Local Antes do GitHub · 13/12/2026
+
+Regra fixa do Alexandre para todos os agentes, inclusive Claude, Codex e Google. As revisões cabem a agentes distintos do autor, mesmo quando o projeto não tiver um perfil com o nome da função.
+
+> Tudo Local Antes do GitHub: desenvolver, rodar banco local (Postgres sem Docker), testes, lint, typecheck, build, coord.mjs verificar, revisões independentes (revisor-codigo, corretor-redundancias e, quando houver tela/PDF/e-mail, designer-ux e design-de-marca) e todas as correções 100% localmente antes de abrir PR. Consolidar tudo do mesmo dono na rodada em 1 único PR limpo e subir ao GitHub somente no final (1 commit/push final por PR já revisado e verde localmente), exclusivamente para o CI final obrigatório (ci-ok/conferir), Guardiões, merge e deploy sob as autorizações vigentes. Não usar o GitHub Actions como ambiente de tentativa e erro.
 
 ## Regra fixa de integração contínua · 13/12/2026
 
