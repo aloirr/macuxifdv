@@ -27,10 +27,10 @@ test('faixa só aceita pares autorizados no main até o fim do plano', () => {
   assert.equal(new Set([...a.rodadas, ...b.rodadas].map(p => p.teste)).size, 33);
 });
 
-function ensaio(t) {
+function ensaio(t, lote = env.LOTE) {
   const dir = mkdtempSync(join(tmpdir(), 'fdv-faixa-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const plano = parametros({ ...env, RUNNER_TEMP: dir });
+  const plano = parametros({ ...env, LOTE: lote, RUNNER_TEMP: dir });
   const conta = '883332786767';
   const base = 'arn:aws:devicefarm:us-west-2:' + conta + ':';
   const id = '11111111-1111-1111-1111-111111111111';
@@ -47,7 +47,8 @@ function ensaio(t) {
       case 'get-project': return { project: { arn: projeto } };
       case 'list-runs': return { runs: s.listar ? s.listar() : runs, nextToken: s.proxima };
       case 'create-upload': {
-        const upload = { type: args[5], arn: arn('upload', uploads.length), status: 'SUCCEEDED' };
+        const upload = { type: args[5], arn: arn('upload', uploads.length), status: 'SUCCEEDED',
+          url: 'https://teste.s3.amazonaws.com/' + args[3] + '?privado' };
         uploads.push(upload);
         return { upload };
       }
@@ -67,6 +68,7 @@ function ensaio(t) {
   writeFileSync(join(dir, 'isolado.ok'), plano.teste + ' ' + createHash('sha256').update('apk').digest('hex'));
   for (const nome of ['pg', 'db']) mkdirSync(join(dir, 'fdv-local', nome), { recursive: true });
   for (const nome of ['localhost.crt', 'localhost.key']) writeFileSync(join(dir, 'fdv-local', nome), 'fictício');
+  s.transferir = () => executar(plano, l => resumo.push(l), api, undefined, assert.fail, dir, assert.fail);
   s.rodar = () => executar(plano, l => resumo.push(l), api, async () => {}, async () => {}, dir, assert.fail);
   return s;
 }
@@ -131,4 +133,53 @@ test('não presume capacidade da variante irmã e dispensa o envio de especifica
   await s.rodar();
   assert.equal(s.uploads.length, 4);
   assert.deepEqual(s.pedidos.map(p => p.name), [s.plano.rodadas[0].teste, s.plano.rodadas[2].teste]);
+});
+
+test('a segunda leva não tenta reutilizar conexão ociosa após os agendamentos da primeira', async t => {
+  const s = ensaio(t, '6-22');
+  s.saldo = 390;
+  const recebidos = [];
+  t.mock.method(globalThis, 'fetch', async (url, opcoes) => {
+    recebidos.push([url.pathname, opcoes, s.pedidos.length]);
+    return new Response(null);
+  });
+  await s.transferir();
+  assert.equal(recebidos.length, 19);
+  for (const [, opcoes] of recebidos) {
+    assert.equal(opcoes.method, 'PUT');
+    const headers = new Headers(opcoes.headers);
+    assert.equal(headers.get('connection'), 'close');
+    assert.equal(headers.get('content-type'), 'application/octet-stream');
+    assert.ok(opcoes.body.size > 0);
+    assert.equal(opcoes.redirect, 'error');
+    assert.ok(opcoes.signal instanceof AbortSignal);
+  }
+  const specs = recebidos.slice(2);
+  assert.deepEqual(specs.map(([nome, , jaEnviados]) => [nome, jaEnviados]),
+    Array.from({ length: 17 }, (_, i) => ['/appium-lote-' + (i + 6) + '.yml', Math.floor(i / 3) * 3]));
+  assert.equal(s.pedidos.length, 17);
+  assert.equal(new Set(s.pedidos.map(x => x.name)).size, 17);
+});
+
+test('falha ao transferir a segunda leva preserva 6–8, sem novo pedido nem exposição de URL', async t => {
+  for (const [motivo, falhar] of [
+    [/HTTP 503/, () => new Response('privado', { status: 503 })],
+    [/UND_ERR_SOCKET/, () => { throw new TypeError('privado', { cause: { code: 'UND_ERR_SOCKET' } }); }],
+    [/transferência/, () => { throw new TypeError('privado', { cause: { code: 'privado' } }); }],
+  ]) {
+    const s = ensaio(t, '6-22');
+    s.saldo = 390;
+    const chamadas = [];
+    const f = t.mock.method(globalThis, 'fetch', async url => {
+      chamadas.push(url.pathname);
+      if (url.pathname === '/appium-lote-9.yml') return falhar();
+      return new Response(null);
+    });
+    await assert.rejects(s.transferir(), e => motivo.test(e.message) && !/privado|amazonaws|https/.test(e.message));
+    f.mock.restore();
+    assert.deepEqual(s.pedidos.map(p => p.name), s.plano.rodadas.slice(0, 3).map(p => p.teste));
+    assert.equal(chamadas.filter(n => n === '/appium-lote-9.yml').length, 1);
+    assert.doesNotMatch(s.resumo.join(' '), /privado|amazonaws|https/);
+    assert.equal(s.resumo.filter(l => l.startsWith('Teste inicial agendado:')).length, 3);
+  }
 });

@@ -2,13 +2,13 @@
 // Só operações manuais de teste podem consumir minutos.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, createReadStream, createWriteStream, lstatSync, mkdirSync, openAsBlob, readFileSync } from 'node:fs';
+import { appendFileSync, createReadStream, lstatSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { pipeline } from 'node:stream/promises';
 import { setTimeout as esperar } from 'node:timers/promises';
 import { nomeDoBuild } from '../../apps/mobile/src/lib/nome-build.ts';
 import { commitDaTag, erroDaOrigem, VERSAO_APP } from './apk-origem.mjs';
 import { conferirFaixa, executarFaixa, faixa, podeCompartilhar } from './device-farm/faixa.mjs';
+import { tipo, transferir } from './device-farm/transferencia.mjs';
 import { selecionar } from './device-farm/plano.mjs';
 import { pacoteAppium } from './device-farm/pacote.mjs';
 import { saude } from './device-farm/roteiro.mjs';
@@ -17,7 +17,6 @@ const conta = '883332786767';
 const prefixo = `arn:aws:devicefarm:us-west-2:${conta}:`;
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const repo = 'aloirr/macuxifdv';
-const tipo = 'application/octet-stream';
 
 export function parametros(e) {
   if (e.GITHUB_REPOSITORY !== repo || e.GITHUB_REF !== 'refs/heads/main' || e.GITHUB_EVENT_NAME !== 'workflow_dispatch')
@@ -108,21 +107,6 @@ export function franquia(settings) {
   if (![total, remaining].every(Number.isFinite) || remaining < 0 || remaining > total)
     throw new Error('A AWS não confirmou a franquia. Saldo desconhecido.');
   return `Franquia restante: ${remaining} de ${total} minutos.`;
-}
-
-// A URL pré-assinada nunca passa pela linha de comando, pelo resumo ou pelos artefatos.
-async function transferir(url, destino, apk) {
-  try {
-    const u = new URL(url);
-    if (u.protocol !== 'https:' || !u.hostname.endsWith('.amazonaws.com') || u.username || u.password || u.port)
-      throw new Error();
-    const opcoes = apk ? { method: 'PUT', body: await openAsBlob(apk), headers: { 'Content-Type': tipo } } : {};
-    const resposta = await fetch(u, { ...opcoes, redirect: 'error', signal: AbortSignal.timeout(120000) });
-    if (!resposta.ok) throw new Error();
-    if (!apk) await pipeline(resposta.body, createWriteStream(destino, { flags: 'wx', mode: 0o600 }));
-  } catch {
-    throw new Error('Falha na transferência do arquivo pelo endereço temporário da AWS.');
-  }
 }
 
 function validarFranquia(settings, minimo = 60) {
