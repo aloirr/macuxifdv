@@ -27,10 +27,10 @@ test('faixa só aceita pares autorizados no main até o fim do plano', () => {
   assert.equal(new Set([...a.rodadas, ...b.rodadas].map(p => p.teste)).size, 33);
 });
 
-function ensaio(t, lote = env.LOTE) {
+function ensaio(t, lote = env.LOTE, operacao = env.OPERACAO) {
   const dir = mkdtempSync(join(tmpdir(), 'fdv-faixa-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const plano = parametros({ ...env, LOTE: lote, RUNNER_TEMP: dir });
+  const plano = parametros({ ...env, OPERACAO: operacao, LOTE: lote, RUNNER_TEMP: dir });
   const conta = '883332786767';
   const base = 'arn:aws:devicefarm:us-west-2:' + conta + ':';
   const id = '11111111-1111-1111-1111-111111111111';
@@ -72,6 +72,21 @@ function ensaio(t, lote = env.LOTE) {
   s.rodar = () => executar(plano, l => resumo.push(l), api, async () => {}, async () => {}, dir, assert.fail);
   return s;
 }
+
+test('os dois apps exigem 490 minutos para a faixa integral e recusam 489,99 antes do envio', async t => {
+  for (const [operacao, total] of [['testar-campo', 21], ['testar-gestao', 22]]) {
+    const s = ensaio(t, '1-22', operacao);
+    assert.equal(s.plano.rodadas.length, total);
+    assert.equal(new Set([...s.plano.rodadas, ...s.plano.paralelas].map(p => p.teste)).size, 43);
+    s.saldo = 489.99;
+    await assert.rejects(s.rodar(), /Margem de franquia insuficiente/);
+    assert.equal(s.uploads.length, 0);
+    assert.equal(s.pedidos.length, 0);
+    s.saldo = 490;
+    await s.rodar();
+    assert.deepEqual(s.pedidos.map(p => p.name), s.plano.rodadas.map(p => p.teste));
+  }
+});
 
 test('um APK e um pacote para a variante, uma especificação por lote, sem reagendar', async t => {
   const s = ensaio(t);

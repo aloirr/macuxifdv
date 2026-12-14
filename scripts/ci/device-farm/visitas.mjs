@@ -1,5 +1,7 @@
 // Casos independentes da homologação. Os nomes de clientes e a NF vêm de
 // db/seeds/fixtures/dois-tenants.ts. Nenhum toque em telefone, mapa ou compartilhamento.
+import { linhasDaFicha } from './gestos.mjs';
+
 const vendedor = ['vendedor'];
 const promotor = ['promotor'];
 const campo = [...vendedor, ...promotor];
@@ -10,8 +12,14 @@ const carteira = [['menu', 'core-clientes'], ['aguarde', 'clientes-locais']];
 const ficha = [...carteira, ['ache', 'customer-Auto Peças Um'], ['toque', 'customer-Auto Peças Um'], ['aguarde', 'cliente-resumo']];
 const historico = [...ficha, ['toque', 'abas-cliente-historico'], ['aguarde', 'cliente-historico']];
 const documentos = [...ficha, ['toque', 'abas-cliente-documentacao'], ['aguarde', 'cliente-documentacao']];
+// FOTOS_PDV_FIXTURE.A.tipos.fachada. A mesma ficha também pode conter um documento restrito.
+const verFachada = 'cliente-foto-ver-87758a09-e692-54eb-8bc6-85da99db0fd2';
 const novaFicha = [...carteira, ['toque', 'clientes-novo'], ['aguarde', 'folha-novo-cliente']];
 const caso = (id, perfis, passos) => ({ id, perfis, passos });
+const trechoDaFicha = estado => [
+  ['ache', linhasDaFicha[estado], { vertical: 'cliente-rolagem' }],
+  ['foto', estado, linhasDaFicha[estado]],
+];
 
 function rotas(sufixo, perfis) {
   const rota = 'rota' + sufixo;
@@ -118,10 +126,9 @@ export const casos = [
     ...ficha, ['foto', 'resumo', 'cliente-cadastro', '/m/cliente'],
     ['se', 'cliente-credito', [['foto', 'credito', 'cliente-credito']]],
     ['ache', 'cliente-enderecos'], ['foto', 'enderecos', 'cliente-enderecos'],
-    ['ache', 'cliente-contatos'], ['foto', 'contatos', 'cliente-contatos'],
-    ['ache', 'cliente-performance'], ['foto', 'performance', 'cliente-performance'],
+    ...trechoDaFicha('contatos'), ...trechoDaFicha('performance'),
     ['se', 'cliente-ver-itens', [['toque', 'cliente-ver-itens'], ['foto', 'compras', 'cliente-ultimos-itens']]],
-    ['role'], ['foto', 'fim', 'abas-cliente'], ['voltar'], ['foto', 'retorno-lista', 'customer-search'],
+    ...trechoDaFicha('fim'), ['voltar'], ['foto', 'retorno-lista', 'customer-search'],
   ]),
   caso('cliente-pesquisa', todos, [
     ...ficha, ['toque', 'customer-pesquisa'], ['foto', 'pesquisas', 'folha-pesquisa-cliente'],
@@ -131,7 +138,9 @@ export const casos = [
     ...historico, ['foto', 'historico', 'historico-contagem'], ['toque', 'historico-filtro'],
     ['foto', 'filtrar-notas', 'folha-filtrar-notas'], ['toque', 'filtro-periodo-datas'],
     ['foto', 'intervalo', 'filtro-datas'], ['toque', 'campo:De'],
-    ['escreva', 'campo:De', '31022026'], ['teclado'], ['ache', 'filtro-datas-erro'],
+    ['escreva', 'campo:De', '31022026'],
+    ['teclado', { alvo: 'historico-rotulo-de', ancora: 'folha-filtrar-notas', valor: 'historico-de-preenchido' }],
+    ['ache', 'filtro-datas-erro'],
     ['foto', 'datas-invalidas', 'filtro-datas-erro'], ['ache', 'filtro-ver'],
     ['foto', 'acoes', 'filtro-ver'], ['toque', 'filtro-limpar'], ['toque', 'filtro-ver'],
     ['foto', 'retorno', 'historico-contagem'],
@@ -172,11 +181,11 @@ export const casos = [
     ['foto', 'reconectado', 'tabela-documentos'],
   ]),
   caso('cliente-visor-foto', todos, [
-    ...documentos, ['toque', 'prefixo:cliente-foto-ver-'], ['aguarde', 'visor-foto'],
-    ['sumiu', 'visor-foto-carregando'],
-    ['se', 'visor-foto-erro', [['foto', 'indisponivel', 'visor-foto-erro']]],
-    ['foto', 'fachada', 'visor-foto-imagem', '/foto'],
-    ['zoom', 'visor-foto-imagem'], ['foto', 'ampliada', 'visor-foto-imagem'],
+    ...documentos, ['toque', verFachada], ['aguarde', 'visor-foto'],
+    ['sumiu', 'visor-foto-carregando'], ['ausente', 'visor-foto-erro'],
+    // A montagem da imagem permite o gesto. Só o onLoad libera as capturas.
+    ['aguarde', 'visor-foto-imagem', 3000], ['foto', 'fachada', 'visor-foto-carregada', '/foto'],
+    ['zoom', 'visor-foto-imagem'], ['foto', 'ampliada', 'visor-foto-carregada'],
     ['se', 'visor-foto-mais', [
       ['toque', 'visor-foto-mais'], ['foto', 'menu', 'visor-foto-menu'], ['toque', 'visor-foto-trocar'],
       ['foto', 'troca', 'folha-foto-pdv'], ['toque', 'folha-foto-pdv-cancelar'],
@@ -188,10 +197,10 @@ export const casos = [
   caso('cliente-visor-pdf', todos, [
     ...ficha, ['rota', '/pdf?arquivo=bbbbbbbb-0003-4000-8000-000000000001'],
     ['aguarde', 'visor-foto'], ['sumiu', 'visor-foto-carregando'],
-    ['pausa', 700], ['ausente', 'visor-foto-erro'], ['ausente', 'visor-foto-imagem'],
-    ['foto', 'primeira-pagina', 'visor-foto', '/pdf'], ['role'], ['role'],
-    ['ausente', 'visor-foto-erro'], ['foto', 'segunda-pagina', 'visor-foto'],
-    ['zoom', 'visor-foto'], ['foto', 'ampliada', 'visor-foto'],
+    ['ausente', 'visor-foto-erro'], ['ausente', 'visor-foto-imagem'], ['ausente', 'visor-pdf-pagina-2'],
+    ['foto', 'primeira-pagina', 'visor-pdf-pagina-1', '/pdf'], ['role'], ['role'],
+    ['ausente', 'visor-foto-erro'], ['foto', 'segunda-pagina', 'visor-pdf-pagina-2'],
+    ['zoom', 'visor-foto'], ['foto', 'ampliada', 'visor-pdf-pagina-2'],
     ['toque', 'visor-foto-fechar'], ['foto', 'retorno', 'cliente-resumo'],
   ]),
   caso('cliente-pdf-indisponivel', todos, [
@@ -199,8 +208,8 @@ export const casos = [
     ['foto', 'erro', 'visor-foto-erro'], ['toque', 'visor-foto-fechar'], ['foto', 'retorno', 'cliente-resumo'],
   ]),
   caso('cliente-anexos-sem-sinal', todos, [
-    ...documentos, ['aguarde', 'prefixo:cliente-foto-ver-'], ['offline', true],
-    ['toque', 'prefixo:cliente-foto-ver-'], ['foto', 'foto-indisponivel', 'visor-foto-erro'],
+    ...documentos, ['aguarde', verFachada], ['offline', true],
+    ['toque', verFachada], ['foto', 'foto-indisponivel', 'visor-foto-erro'],
     ['toque', 'visor-foto-fechar'], ['aguarde', 'cliente-documentacao'],
     ['rota', '/pdf?arquivo=bbbbbbbb-0003-4000-8000-000000000001'],
     ['foto', 'pdf-indisponivel', 'visor-foto-erro'], ['offline', false], ['toque', 'visor-foto-fechar'],

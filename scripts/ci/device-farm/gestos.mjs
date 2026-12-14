@@ -1,16 +1,97 @@
 import { setTimeout as pausa } from 'node:timers/promises';
 
-export async function capturarTeclado(d, nome) {
-  async function conferir() {
-    if (await d.tecladoVisivel() !== true) throw Error('Teclado ausente.');
-    if (nome === 'cliente-inclusao-teclado' &&
-        (!await d.procurar('novo-cliente-nome-focado', true) || !await d.procurar('novo-cliente-salvar', true)))
-      throw Error('Nome ou rodapé indisponível.');
-  }
+async function capturarComProva(d, conferir) {
   await conferir();
   const foto = await d.foto();
   await conferir();
   return foto;
+}
+
+export const linhasDaFicha = {
+  contatos: 'cliente-contatos-ultimo',
+  performance: 'cliente-indicadores-visitas',
+  fim: 'observacoes-cliente',
+};
+
+function conferirPrazo(limite) {
+  if (Date.now() >= limite) throw Error('Janela encerrada.');
+}
+
+async function conferirPesquisa(d, estado) {
+  const id = 'pesquisa.responder';
+  const elementId = await d.procurar(id, true);
+  const visivel = alvo => d.procurar(alvo, true, { id, elementId, inteiro: true });
+  const erro = 'pesquisa.pergunta-1.erro';
+  if (!elementId) throw Error('Pesquisa fechada.');
+  if (estado === 'rodape') {
+    if (!await visivel('pesquisa.pergunta-9.codigo') || !await d.procurar('pesquisa.descartar', true)
+        || !await d.procurar('pesquisa.enviar', true))
+      throw Error('Pesquisa fora do último campo.');
+  } else if (estado === 'obrigatorias') {
+    if (!await visivel('pesquisa.pergunta-1') || !await visivel(erro) || !await visivel('pesquisa.pergunta-1.sim'))
+      throw Error('Pesquisa sem o primeiro cartão e seu erro visíveis.');
+  } else if (!await visivel('pesquisa-sim-marcado') || await d.procurar(erro)) {
+    throw Error('Pesquisa sem comprovação da resposta corrigida.');
+  }
+}
+
+async function conferirDecisao(d, estado) {
+  const minimo = 'texto:Mínimo de 3 caracteres.';
+  if (estado === 'retorno') {
+    if (await d.procurar('gestor-folha-decidir') || !await d.procurar('gestor-fila-resumo', true))
+      throw Error('Decisão sem retorno à fila.');
+  } else if (estado === 'motivo') {
+    if (!await d.procurar(minimo, true)) throw Error('Decisão sem orientação do motivo.');
+  } else if (await d.tecladoVisivel() !== false || !await d.procurar('gestor-motivo-preenchido', true)
+      || !await d.procurar('gestor-decidir-confirmar', true) || !await d.procurar('gestor-folha-decidir-rodape', true)
+      || await d.procurar('contem:Escreva o motivo com pelo menos') || await d.procurar(minimo)) {
+    throw Error('Decisão sem comprovação do motivo corrigido.');
+  }
+}
+
+// Só registrar o estado se ele permanecer durante a captura. Não rolar
+// para consertar a posição, repetir o toque ou aproveitar a imagem de falha.
+export async function capturarEtapa(d, nome, limite = Infinity) {
+  const ficha = /^cliente-ficha-(contatos|performance|fim)$/.exec(nome);
+  if (ficha) {
+    let antes;
+    return capturarComProva(d, async () => {
+      conferirPrazo(limite);
+      const id = 'cliente-rolagem';
+      const elementId = await d.procurar(id, true);
+      const linha = elementId && await d.procurar(linhasDaFicha[ficha[1]], true, { id, elementId, inteiro: true });
+      if (!linha) throw Error('Ficha sem a linha inteira na área ativa.');
+      if (antes && (antes.elementId !== elementId || antes.linha !== linha))
+        throw Error('Ficha ou linha substituída durante a captura.');
+      antes = { elementId, linha };
+      conferirPrazo(limite);
+    });
+  }
+  if (nome === 'cliente-historico-datas-invalidas') return capturarComProva(d, async () => {
+    if (await d.tecladoVisivel() !== false || !await d.procurar('historico-de-preenchido', true)
+        || !await d.procurar('historico-data-invalida', true)) throw Error('Histórico sem a data inválida e o aviso correspondente.');
+  });
+  const pesquisa = /^pesquisa-validacao-(rodape|obrigatorias|corrigida)$/.exec(nome);
+  if (pesquisa) return capturarComProva(d, () => conferirPesquisa(d, pesquisa[1]));
+  const decisao = /^gestao-(?:devolver|rejeitar)-(motivo|preenchido|retorno)$/.exec(nome);
+  if (decisao) return capturarComProva(d, () => conferirDecisao(d, decisao[1]));
+  const endereco = /^venda-endereco-(campo|gestao)-edicao$/.test(nome);
+  return endereco || nome.endsWith('-teclado') ? capturarTeclado(d, nome, endereco) : d.foto();
+}
+
+export async function capturarTeclado(d, nome, endereco = false) {
+  const diagnostico = /^inicio-diagnostico-(campo|gestao)-teclado$/.test(nome);
+  const motivo = /^gestao-(devolver|rejeitar)-teclado$/.test(nome);
+  async function conferir() {
+    if (await d.tecladoVisivel() !== true) throw Error('Teclado ausente.');
+    if (endereco && !await d.procurar('endereco-complemento-focado', true)) throw Error('Complemento indisponível.');
+    if (diagnostico && !await d.procurar('diagnostico-descricao-focada', true)) throw Error('Descrição sem foco.');
+    if (motivo && !await d.procurar('gestor-motivo-focado', true)) throw Error('Motivo preenchido sem foco.');
+    if (nome === 'cliente-inclusao-teclado' &&
+        (!await d.procurar('novo-cliente-nome-focado', true) || !await d.procurar('novo-cliente-salvar', true)))
+      throw Error('Nome ou rodapé indisponível.');
+  }
+  return capturarComProva(d, conferir);
 }
 
 export async function recolherTeclado(d, pacote, limite = Infinity, folha) {
@@ -46,16 +127,63 @@ export function destino(pacote, caminho) {
   return { url: 'macuxi' + variante + '://' + caminho, package: pacote };
 }
 
-export function seletor(id) {
-  if (id === 'rota-rotulo-cliente' || id === 'novo-cliente-rotulo-nome') {
-    const rota = id === 'rota-rotulo-cliente';
-    const area = (rota ? 'rota-folha' : 'folha-novo-cliente') + '-rolagem';
-    // O React Native também expõe o cabeçalho de grupo como android.view.View.
-    const rotulo = '(@class="android.widget.TextView" or @class="android.view.View") and @clickable="false"'
-      + (rota ? ' and @text="Cliente"' : ' and (@text="Nome" or @text="Nome*" or @text="Nome *" or @content-desc="Nome")')
-      + ' and ancestor::*[@resource-id="' + area + '"]';
-    return rotulo + ' and count(//*[' + rotulo + ']) = 1';
+// Os rótulos vêm do roteiro fechado. Jamais tocar no EditText de mesmo nome
+// nem escolher o primeiro entre dois textos iguais na área da folha.
+function unico(filtro) {
+  return filtro + ' and count(//*[' + filtro + ']) = 1';
+}
+
+function rotuloInerte(folha, nome, { obrigatorio, grupo, campo } = {}) {
+  const textos = ['@text="' + nome + '"'];
+  if (obrigatorio) textos.push('@text="' + nome + '*"', '@text="' + nome + ' *"');
+  if (folha !== 'rota-folha') textos.push('@content-desc="' + nome + '"');
+  // O kit oculta o texto repetido do leitor de tela. A View do rótulo fica
+  // imediatamente antes da entrada. Se existir, não recorrer ao texto antigo.
+  const legado = '(@class="android.widget.TextView" or @class="android.view.View") and (' + textos.join(' or ') + ')';
+  let alvo = legado;
+  if (campo) {
+    const marca = '@resource-id="' + campo + '-rotulo"';
+    const caixa = '(@class="android.view.View" or @class="android.view.ViewGroup") and ' + marca
+      + ' and @focusable="false" and not(.//*[@clickable="true" or @focusable="true"])'
+      + ' and following-sibling::*[1][@resource-id="' + campo + '"] and count(//*[' + marca + ']) = 1';
+    alvo = '(' + caixa + ') or (' + legado + ' and not(//*[' + marca + ']))';
   }
+  return unico('@clickable="false" and (' + alvo + ') and ancestor::*[@resource-id="' + folha + '-rolagem"]'
+    + (grupo ? ' and ancestor::*[@resource-id="' + grupo + '"]' : ''));
+}
+
+export function seletor(id) {
+  if (id === 'cliente-rolagem') return '@resource-id="cliente-rolagem" and @class="android.widget.ScrollView" and @displayed="true"';
+  if (id === 'pesquisa-sim-marcado') return '@resource-id="pesquisa.pergunta-1.sim" and @checked="true"';
+  if (id === 'rota-rotulo-cliente') return rotuloInerte('rota-folha', 'Cliente');
+  if (id === 'novo-cliente-rotulo-nome') return rotuloInerte('folha-novo-cliente', 'Nome', {
+    obrigatorio: true, campo: 'novo-cliente-razao_social',
+  });
+  if (id === 'historico-rotulo-de') return rotuloInerte('folha-filtrar-notas', 'De', {
+    grupo: 'filtro-datas', campo: 'filtro-datas-de',
+  });
+  if (id === 'diagnostico-rotulo-descricao') return rotuloInerte('diagnostico-folha', 'O que aconteceu?');
+  if (id === 'diagnostico-descricao-focada') return unico('@class="android.widget.EditText" and @resource-id="diagnostico-descricao"'
+    + ' and @focused="true" and ancestor::*[@resource-id="diagnostico-folha-rolagem"]');
+  if (id === 'gestor-rotulo-motivo') return rotuloInerte('gestor-folha-decidir', 'Motivo', {
+    obrigatorio: true, campo: 'gestor-decidir-motivo',
+  });
+  if (id === 'endereco-rotulo-complemento') return rotuloInerte('folha-endereco-pedido', 'Complemento', {
+    campo: 'endereco-complemento',
+  });
+  if (id === 'endereco-complemento-preenchido') return unico('@class="android.widget.EditText" and @resource-id="endereco-complemento"'
+    + ' and @text="Sala de teste" and ancestor::*[@resource-id="folha-endereco-pedido-rolagem"]');
+  if (id === 'endereco-complemento-focado') return seletor('endereco-complemento-preenchido') + ' and @focused="true"';
+  if (id === 'campo:De') return unico('@class="android.widget.EditText" and @content-desc="De"'
+    + ' and (@resource-id="filtro-datas-de" or (not(@resource-id) or @resource-id="")'
+    + ' and not(//*[@resource-id="filtro-datas-de" or @resource-id="filtro-datas-de-rotulo"]))'
+    + ' and ancestor::*[@resource-id="filtro-datas"] and ancestor::*[@resource-id="folha-filtrar-notas-rolagem"]');
+  if (id === 'historico-de-preenchido') return seletor('campo:De') + ' and @text="31/02/2026"';
+  if (id === 'historico-data-invalida') return '@resource-id="filtro-datas-erro" and @text="Data inicial inválida. Confira dia, mês e ano."'
+    + ' and ancestor::*[@resource-id="folha-filtrar-notas-rolagem"]';
+  if (id === 'gestor-motivo-preenchido') return unico('@class="android.widget.EditText" and @resource-id="gestor-decidir-motivo"'
+    + ' and @text="Revisar quantidade de teste" and ancestor::*[@resource-id="gestor-folha-decidir-rolagem"]');
+  if (id === 'gestor-motivo-focado') return seletor('gestor-motivo-preenchido') + ' and @focused="true"';
   if (id === 'rota-busca-preenchida') return '@resource-id="rota-filtro-cliente" and @text="SemVisitaXYZ"';
   if (id === 'novo-cliente-nome-preenchido') return '@resource-id="novo-cliente-razao_social" and @text="Loja Teste FDV"';
   if (id === 'novo-cliente-nome-focado') return seletor('novo-cliente-nome-preenchido') + ' and @focused="true"';
@@ -106,8 +234,9 @@ export function gestos(enviar, post, esperar) {
     // Um único ponteiro, com a duração do roteiro. Não repetir se a resposta se perder.
     segure: (id, duracao) => pressionar(id, 1, duracao),
     toques: (id, n) => pressionar(id, n, 50, 95),
-    async rolar(sentido, ancora, busca) {
+    async rolar(sentido, ancora, busca, limite = Infinity) {
       const r = await retangulo();
+      conferirPrazo(limite);
       if (busca?.elementId) return comando('scrollGesture', {
         elementId: busca.elementId, direction: 'down', percent: 0.65, speed: r.height,
       });
@@ -128,15 +257,21 @@ export function gestos(enviar, post, esperar) {
   };
 }
 
-export async function achar(d, id, sentido, ancora) {
+export async function achar(d, id, sentido, ancora, limite = Infinity, pacote) {
   const vertical = sentido?.vertical;
-  if (sentido && typeof sentido === 'object' && !['new-order', 'popup-item-rolagem'].includes(vertical))
+  if (sentido && typeof sentido === 'object' && !['new-order', 'popup-item-rolagem', 'pesquisa.responder', 'cliente-rolagem'].includes(vertical))
     throw Error('Área de rolagem inválida.');
   for (let i = 0; i < 6; i++) {
+    conferirPrazo(limite);
     const area = vertical && { id: vertical, elementId: await d.procurar(vertical, true) };
     if (area && !area.elementId) throw Error('Área de rolagem ausente.');
+    if (vertical === 'pesquisa.responder' || vertical === 'cliente-rolagem') area.inteiro = true;
     if (await d.procurar(id, true, area)) return;
-    if (i < 5) await d.rolar(sentido, ancora, area ?? {});
+    if (i === 5) break;
+    conferirPrazo(limite);
+    if (vertical === 'cliente-rolagem' && pacote && await d.pacote() !== pacote) throw Error('Ficha fora do aplicativo.');
+    conferirPrazo(limite);
+    await d.rolar(sentido, ancora, area ?? {}, limite);
   }
   throw Error('Opção ausente.');
 }

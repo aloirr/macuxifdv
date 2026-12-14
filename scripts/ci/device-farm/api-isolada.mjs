@@ -1,7 +1,7 @@
 // Empacotada com esbuild. A API e os papéis são os do FDV. E-mail, Receita,
 // geocodificação, push e arquivos externos não recebem credenciais nem destinos.
 import { randomBytes } from 'node:crypto';
-import { criarPermissoes } from '@macuxi/platform-sdk';
+import { criarPermissoes, ROTA_APP_VERSAO } from '@macuxi/platform-sdk';
 import { adaptadoresBloqueados, fonteIaVisual } from './ia-isolada.mjs';
 import pg from 'pg';
 import { criarModuloApiCore } from '@macuxi/core/api';
@@ -38,6 +38,13 @@ export async function criarApi(variante, senha, perfil = variante === 'campo' ? 
     // Aviso opcional nas primeiras 24 horas, sem hospedar APK ou acionar instalação.
     versoesApp: { [variante]: { variante, versao: '2.0.0', publicada_em: new Date().toISOString() } },
     urlApiPublica: 'https://127.0.0.1:18443',
+  });
+  // Na abertura o Android pode guardar a versão por cinco minutos. Só no
+  // ensaio cada toque precisa chegar ao HTTPS para comprovar queda e retorno.
+  app.addHook('onSend', async (req, reply, corpo) => {
+    if (req.method === 'GET' && req.routeOptions.url === ROTA_APP_VERSAO && reply.statusCode === 200)
+      reply.header('cache-control', 'no-store');
+    return corpo;
   });
   app.get('/amostra.jpg', async (_req, reply) => reply.type('image/jpeg').send(midias.foto));
   await app.ready();

@@ -262,7 +262,7 @@ export const casos = [
       ['foto', 'folha', 'diagnostico-folha'],
       ['toque', 'diagnostico-descricao'],
       ['foto', 'teclado', 'diagnostico-descricao'],
-      ['teclado'],
+      ['teclado', { alvo: 'diagnostico-rotulo-descricao', ancora: 'diagnostico-folha' }],
       ['toque', 'diagnostico-fechar'],
       ['aguarde', 'profile'],
       ['ache', 'versao-app', 'cima'],

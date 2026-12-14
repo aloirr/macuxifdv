@@ -80,6 +80,35 @@ const assistente = {
   }),
 };
 
+// A distribuição usa o peso do roteiro anterior. Só os passos específicos de cada perfil são executados.
+const baseFiltro = [...vitrine, toque('catalogo-filtro'),
+  foto('aberto', 'catalogo-filtro-fechar'),
+  se('catalogo-chip-sistema-FREIOS', toque('catalogo-chip-sistema-FREIOS'),
+    foto('sistema', 'catalogo-chip-sistema-FREIOS'),
+    se('catalogo-chip-familia-FREIOS-PASTILHAS', toque('catalogo-chip-familia-FREIOS-PASTILHAS'),
+      foto('familia', 'catalogo-chip-familia-FREIOS-PASTILHAS'))),
+  ache('catalogo-filtro-ver'), foto('rodape', 'catalogo-filtro-ver'),
+  toque('catalogo-filtro-ver'), foto('aplicado', 'catalogo-busca')];
+
+// RN-CAT-22. A massa A só tem Freios > Pastilhas. A única escolha possível é entre filiais.
+const gradeCarregada = [...vitrine, ['aguarde', 'catalogo-item-' + sku]];
+const filtroDuasFiliais = {
+  ...caso('produtos-filtro', ['vendedor', 'supervisor'], ...gradeCarregada,
+    ['aguarde', 'catalogo-estoque-filial-' + sku], ['ausente', 'catalogo-etiqueta-filial'],
+    toque('catalogo-filtro'), foto('aberto', 'catalogo-filtro-fechar'),
+    ['aguarde', 'catalogo-filtro-filial-todas'], toque('catalogo-filtro-filial-aaaaaaaa-000a-4000-8000-000000000001'),
+    ache('catalogo-filtro-ver'), foto('rodape', 'catalogo-filtro-ver'), toque('catalogo-filtro-ver'),
+    ['sumiu', 'catalogo-filtro-fechar'], ['aguarde', 'catalogo-busca'], foto('aplicado', 'catalogo-etiqueta-filial')),
+  passosBase: baseFiltro,
+};
+const filtroUmaFilial = {
+  ...caso('produtos-filtro-unica', ['promotor', 'gerente'], ...gradeCarregada,
+    ['aguarde', 'catalogo-estoque-' + sku], ['ausente', 'catalogo-estoque-filial-' + sku],
+    ['ausente', 'catalogo-filtro'], foto('sem-filtro', 'catalogo-estoque-' + sku, '/m/catalogo'),
+    ['ausente', 'catalogo-filtro']),
+  passosBase: baseFiltro,
+};
+
 export const casos = [
   caso('alcada-lista', vendedor, ...salvo, ['offline', true], toque('orders-acoes-folha-enviar'), ...pergunta),
   caso('alcada-edicao', vendedor, ...salvo, toque('orders-acoes-folha-editar'),
@@ -124,11 +153,14 @@ export const casos = [
   caso('venda-pendente', ['gerente'], ...todos, ache('order-000002'), toque('order-000002'),
     foto('decisao', 'rodape-decisao'), toque('pedido-rejeitar'), foto('motivo', 'reject-sheet'),
     toque('reject-reason'), foto('teclado', 'reject-reason'), teclado, toque('reject-cancel')),
-  // O atalho só existe com rascunhos locais. A rota direta documenta também a instalação limpa.
-  caso('venda-rascunhos', venda, ['rota', '/m/rascunhos'], ['aguarde', 'rascunhos'], ['sumiu', 'rascunhos-carregando'],
-    se('rascunhos-vazio', foto('vazio', 'rascunhos-vazio', '/m/rascunhos')),
-    se('rascunhos-lista', foto('lista', 'rascunhos-lista', '/m/rascunhos'),
-      toque('prefixo:rascunho-'), foto('retomada', 'abas-pedido'))),
+  // A rota direta pode abrir vazia ou com a lista. Uma falha de leitura não comprova nenhum dos dois estados.
+  {
+    ...caso('venda-rascunhos', venda, ['rota', '/m/rascunhos'], ['aguarde', 'rascunhos'], ['sumiu', 'rascunhos-carregando'],
+      se('rascunhos-vazio', foto('vazio', 'rascunhos-vazio', '/m/rascunhos')),
+      se('rascunhos-lista', foto('lista', 'rascunhos-lista', '/m/rascunhos'),
+        toque('prefixo:rascunho-'), foto('retomada', 'abas-pedido'))),
+    rotaObrigatoria: '/m/rascunhos',
+  },
   caso('venda-folha-inicial', venda, ...pedidos, toque('orders-novo-pedido'),
     foto('cliente', inicial + 'sheet'), toque(inicial + 'cliente-' + cliente),
     foto('selecionado', inicial + 'cliente-selecionado'),
@@ -150,7 +182,8 @@ export const casos = [
   ...editor('endereco', aba('entrega'), toque('entrega-alterar'),
     se('folha-entrega', foto('enderecos', 'folha-entrega'), toque('endereco-editar-neste-pedido')),
     foto('formulario', 'folha-endereco-pedido'), ache('endereco-complemento'),
-    ...foco('endereco-complemento', 'Sala de teste'), foto('edicao', 'endereco-complemento'), teclado,
+    ...foco('endereco-complemento', 'Sala de teste'), foto('edicao', 'endereco-complemento'),
+    ['teclado', { alvo: 'endereco-rotulo-complemento', ancora: 'folha-endereco-pedido', valor: 'endereco-complemento-preenchido' }],
     ache('endereco-uf'), ...selecionar('endereco-uf', 'estados'), toque('endereco-fechar'),
     foto('descarte', 'dialogo-descartar-endereco'), toque('endereco-continuar')),
   ...editor('frete', aba('entrega'), ache('frete-CIF'), toque('frete-CIF'), foto('cif', 'card-frete'),
@@ -161,7 +194,7 @@ export const casos = [
     foto('sem-resultado', 'busca-sem-resultado'), teclado, toque('product-search-limpar'),
     se('botao-veiculo', toque('botao-veiculo'), foto('veiculo', 'veiculo-folha'))),
   ...editor('foto', ...buscar, foto('resultado', 'resultados-busca'),
-    toque('foto-' + sku), foto('foto', 'visor-foto')),
+    toque('foto-' + sku), foto('foto', 'visor-foto-carregada')),
   ...editor('item', ...abrirItem, foto('quantidade', 'popup-item'), toque('popup-item-qtd-mais'),
     foto('alteracao', 'popup-item-qtd-valor'), ...selecionar(ajuste + '-tipo', 'ajustes'),
     localizarConfirmacao, foto('totais', 'popup-item-confirmar'), toque('popup-item-fechar')),
@@ -192,14 +225,8 @@ export const casos = [
     foto('teclado', 'catalogo-busca'), teclado, foto('resultado', 'catalogo-item-' + sku),
     toque('catalogo-busca-limpar'), ...foco('catalogo-busca', 'zzzinexistente'), teclado,
     foto('vazio', 'catalogo-vazio'), toque('catalogo-busca-limpar'), foto('retorno', 'prefixo:catalogo-item-')),
-  caso('produtos-filtro', consulta, ...vitrine, toque('catalogo-filtro'),
-    foto('aberto', 'catalogo-filtro-fechar'),
-    se('catalogo-chip-sistema-FREIOS', toque('catalogo-chip-sistema-FREIOS'),
-      foto('sistema', 'catalogo-chip-sistema-FREIOS'),
-      se('catalogo-chip-familia-FREIOS-PASTILHAS', toque('catalogo-chip-familia-FREIOS-PASTILHAS'),
-        foto('familia', 'catalogo-chip-familia-FREIOS-PASTILHAS'))),
-    ache('catalogo-filtro-ver'), foto('rodape', 'catalogo-filtro-ver'),
-    toque('catalogo-filtro-ver'), foto('aplicado', 'catalogo-busca')),
+  filtroDuasFiliais,
+  filtroUmaFilial,
   caso('produtos-veiculo', consulta, ...vitrine, toque('catalogo-veiculo'),
     ['aguarde', 'veiculo-folha'], foto('seletor', 'veiculo-opcao-Fiat'), toque('veiculo-opcao-Fiat'),
     ['aguarde', 'veiculo-folha'], foto('nivel', 'veiculo-opcao-Uno')),
@@ -210,7 +237,7 @@ export const casos = [
     se('produto-equivale-a', foto('similares', 'produto-equivale-a')),
     ache('produto-atributos'), foto('atributos', 'produto-atributos')),
   caso('produtos-galeria', consulta, ...produto, toque('galeria-foto-1'),
-    foto('imagem', 'visor-foto-imagem'), ['zoom', 'visor-foto-imagem'], foto('zoom', 'visor-foto-imagem')),
+    foto('imagem', 'visor-foto-carregada'), ['zoom', 'visor-foto-imagem'], foto('zoom', 'visor-foto-carregada')),
   caso('produtos-estoque', ['vendedor', 'supervisor'], ...vitrine,
     ache('catalogo-estoque-filial-' + sku), toque('catalogo-estoque-filial-' + sku), ...porFilial),
   caso('produtos-estoque-unica', ['promotor', 'gerente'], ...vitrine, ache('catalogo-estoque-' + sku),
