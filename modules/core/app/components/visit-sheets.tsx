@@ -9,18 +9,18 @@
  * obrigatória pendente de módulo ativo (RN-CORE-12).
  */
 import { useExtensoes, useMotorSync } from '@macuxi/platform-sdk/react';
-import { Botao, ChipEstado, colors, Folha, fonte, formatHHMM, Icon, radius, space, type as t } from '@macuxi/ui/mobile';
+import { ALVO_TOQUE, Botao, ChipEstado, colors, Folha, fonte, formatHHMM, Icon, radius, space, type as t } from '@macuxi/ui/mobile';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { CheckoutVisita, ContextoCheckout, EtapaCheckout, MotivoClienteFechado } from '../../contracts';
+import type { CheckoutVisita, ContextoCheckout, EtapaCheckout } from '../../contracts';
 import { prepararCheckoutVisita } from '../../domain';
 import { capturarFotoFachada } from '../lib/foto-fachada';
 import { fazerCheckout } from '../lib/acoes-visita';
 import { abrirRota } from '../lib/navegacao';
 import { useCore } from '../lib/usar-core';
-import { checkoutDuration, ordersInVisit, visitOrdersLabel } from '../lib/visit';
+import { avisoDoCheckout, checkoutDuration, ordersInVisit, visitOrdersLabel } from '../lib/visit';
 
 type Sheet = { kind: 'blocked'; target: string; serverMessage?: string; openName?: string; openAt?: string | null } | { kind: 'checkout' } | null;
 type ToastTone = 'success' | 'warning';
@@ -130,9 +130,9 @@ export function comVisitas<P extends object = object>(Tela: ComponentType<P>): C
   return Envolvida;
 }
 
-export function BottomSheet({ visible, onClose, label, testID, children, rodape }: { visible: boolean; onClose: () => void; label: string; testID: string; children: ReactNode; rodape?: { rotulo: string; onPress: () => void; testID?: string } }) {
+export function BottomSheet({ visible, onClose, label, testID, children, rodape, acao }: { acao: ReactNode; visible: boolean; onClose: () => void; label: string; testID: string; children: ReactNode; rodape?: { rotulo: string; onPress: () => void; testID?: string } }) {
   return (
-    <Folha visivel={visible} onFechar={onClose} rotuloFechar="Fechar" rotuloAcessivel={label} rolavel rodape={rodape} testID={testID}>
+    <Folha visivel={visible} onFechar={onClose} rotuloFechar="Fechar" rotuloAcessivel={label} rolavel rodapeFixo={acao} rodape={rodape} testID={testID}>
       <View style={{ gap: space.md }}>{children}</View>
     </Folha>
   );
@@ -143,7 +143,14 @@ function BlockedSheet({ sheet, onClose, onCheckout }: { sheet: Extract<Sheet, { 
   const openName = openVisit?.customer_name || sheet?.openName || 'outro cliente';
   const openAt = openVisit?.checkin_at ?? sheet?.openAt ?? null;
   return (
-    <BottomSheet visible={sheet !== null} onClose={onClose} label="Check-in bloqueado" testID="blocked-sheet" rodape={{ rotulo: 'Voltar', onPress: onClose, testID: 'blocked-back' }}>
+    <BottomSheet
+      visible={sheet !== null}
+      onClose={onClose}
+      label="Check-in bloqueado"
+      testID="blocked-sheet"
+      acao={<Botao testID="blocked-checkout" nivel="principal" rotulo="Fazer checkout" rotuloAcessivel={`Fazer checkout de ${openName}`} desligado={!openVisit} onPress={onCheckout} />}
+      rodape={{ rotulo: 'Voltar', onPress: onClose, testID: 'blocked-back' }}
+    >
       <View style={styles.lockTile}>
         <Icon name="lock" size={22} color={colors.warning} />
       </View>
@@ -161,8 +168,6 @@ function BlockedSheet({ sheet, onClose, onCheckout }: { sheet: Extract<Sheet, { 
           <Text style={styles.strong}>{sheet?.target ?? 'outro cliente'}</Text>.
         </Text>
       )}
-      <Text style={styles.free}>Pedidos para outros clientes continuam liberados.</Text>
-      <Botao testID="blocked-checkout" nivel="principal" rotulo={`Fazer checkout de ${openName}`} desligado={!openVisit} onPress={onCheckout} />
     </BottomSheet>
   );
 }
@@ -221,13 +226,13 @@ function CheckoutSheet({ visible, onClose, onDone }: { visible: boolean; onClose
   // RN-CORE-14: cliente fechado (motivo do tipo cliente_fechado) dispensa as etapas e exige a foto da fachada
   const motivoSel = motivos.find((m) => m.id === reason) ?? null;
   const fechado = motivoSel?.tipo === 'cliente_fechado';
+  // Consulte o que já foi cumprido antes da dispensa. Com o cliente fechado, o módulo
+  // também libera etapas pendentes. O domínio aplica a dispensa pelo motivo escolhido.
   const contexto: ContextoCheckout = {
     clienteId: open.customer_id,
     nomeCliente: name,
     visitaId: open.id,
     paradaId: open.route_stop_id,
-    clienteFechado: fechado,
-    motivoClienteFechado: fechado ? (motivoSel!.codigo as MotivoClienteFechado) : null,
   };
   // RN-CORE-12 (e RN-CORE-14): resultado, motivo, pedido e etapas obrigatórias dos módulos ativos — regra pura no domain
   const preparo = prepararCheckoutVisita({
@@ -239,6 +244,7 @@ function CheckoutSheet({ visible, onClose, onDone }: { visible: boolean; onClose
     etapas: etapas.map((e) => ({ modulo: e.modulo, id: e.id, rotulo: e.payload.rotulo, obrigatoria: e.payload.obrigatoria, concluida: e.payload.concluida(contexto) })),
   });
   const resultado = preparo.resultado;
+  const aviso = erro ?? avisoDoCheckout(tentou, preparo.pendencias);
 
   const tirarFoto = async () => {
     const ref = await capturarFotoFachada();
@@ -254,6 +260,7 @@ function CheckoutSheet({ visible, onClose, onDone }: { visible: boolean; onClose
     if (salvando) return;
     // RD-0182: a falta só aparece quando o vendedor tenta concluir
     if (!preparo.pode) {
+      setErro(null);
       setTentou(true);
       return;
     }
@@ -281,7 +288,19 @@ function CheckoutSheet({ visible, onClose, onDone }: { visible: boolean; onClose
   };
 
   return (
-    <BottomSheet visible={visible} onClose={onClose} label="Checkout" testID="checkout-sheet" rodape={{ rotulo: 'Continuar no atendimento', onPress: onClose, testID: 'checkout-continue' }}>
+    <BottomSheet
+      visible={visible}
+      onClose={onClose}
+      label="Checkout"
+      testID="checkout-sheet"
+      acao={
+        <View style={{ gap: space.sm }}>
+          {aviso ? <Text testID="checkout-erro" accessibilityRole="alert" style={styles.pendencia}>{aviso}</Text> : null}
+          <Botao testID="checkout-confirm" nivel="principal" rotulo="Concluir checkout" quebrarLinha desligado={salvando} ocupado={salvando} onPress={() => void confirm()} />
+        </View>
+      }
+      rodape={{ rotulo: 'Continuar no atendimento', onPress: onClose, testID: 'checkout-continue' }}
+    >
       <View style={{ gap: 2 }}>
         <Text style={styles.overline}>CHECKOUT</Text>
         <Text style={styles.title}>{name}</Text>
@@ -315,9 +334,14 @@ function CheckoutSheet({ visible, onClose, onDone }: { visible: boolean; onClose
           </Pressable>
         </>
       ) : (
-        <View testID="checkout-atendido" style={[styles.option, styles.optionOrderOn, { minHeight: 52, justifyContent: 'center' }]}>
+        <Pressable
+          testID="checkout-atendido"
+          accessibilityRole="radio"
+          accessibilityState={{ checked: resultado === 'atendido' }}
+          onPress={() => setReason(null)}
+          style={[styles.option, { minHeight: 52, justifyContent: 'center' }, resultado === 'atendido' ? styles.optionOrderOn : null]}>
           <Text style={styles.optionTitle}>Atendimento concluído</Text>
-        </View>
+        </Pressable>
       )}
       {result === 'no_order' || !vendedorEfetivo ? (
         <View style={styles.reasons} accessibilityLabel={vendedorEfetivo ? 'Motivo de não venda' : 'Cliente fechado?'}>
@@ -339,31 +363,35 @@ function CheckoutSheet({ visible, onClose, onDone }: { visible: boolean; onClose
       ) : null}
       {fechado ? (
         <View testID="checkout-foto-fachada" style={styles.etapa}>
-          <Text style={[t.bodyStrong, { flex: 1 }]}>Foto da fachada (obrigatória)</Text>
-          <Text style={t.small}>Cliente fechado: as etapas obrigatórias da visita ficam dispensadas.</Text>
-          <Botao testID="checkout-tirar-foto" nivel="secundario" icone="camera" rotulo={fotoFachada ? 'Foto tirada · refazer' : 'Tirar foto da fachada'} onPress={() => void tirarFoto()} />
+          <Text style={t.bodyStrong}>Foto da fachada (obrigatória)</Text>
+          <Botao
+            testID="checkout-tirar-foto"
+            nivel="secundario"
+            icone="camera"
+            rotulo={fotoFachada ? 'Foto tirada · refazer' : 'Tirar foto'}
+            rotuloAcessivel={fotoFachada ? 'Foto da fachada tirada. Refazer' : 'Tirar foto da fachada'}
+            quebrarLinha
+            onPress={() => void tirarFoto()}
+          />
           {erroFoto ? <Text style={styles.pendencia}>{erroFoto}</Text> : null}
         </View>
       ) : null}
       {(fechado ? [] : etapas).map((e) => {
         const Etapa = e.payload.componente;
-        const ok = e.payload.concluida(contexto);
+        // O rótulo de validação pode indicar uma obrigação que não se aplica a esta visita.
+        // O módulo apresenta o estado real e as ações da etapa obrigatória.
         return (
           <View key={`${e.modulo}-${e.id}`} testID={e.payload.testID} style={styles.etapa}>
-            <View style={styles.etapaTop}>
-              <Text style={[t.bodyStrong, { flex: 1 }]}>{e.payload.rotulo}</Text>
-              <ChipEstado pequeno texto={ok ? 'Feita' : e.payload.obrigatoria ? 'Obrigatória' : 'Opcional'} tom={ok ? 'sucesso' : e.payload.obrigatoria && tentou ? 'erro' : 'neutro'} />
-            </View>
+            {!e.payload.obrigatoria ? (
+              <View style={styles.etapaTop}>
+                <Text style={[t.bodyStrong, { flex: 1 }]}>{e.payload.rotulo}</Text>
+                <ChipEstado pequeno texto="Opcional" tom="neutro" />
+              </View>
+            ) : null}
             <Etapa contexto={contexto} />
           </View>
         );
       })}
-      {erro ? (
-        <Text testID="checkout-erro" style={styles.pendencia}>
-          {erro}
-        </Text>
-      ) : null}
-      <Botao testID="checkout-confirm" nivel="principal" rotulo="Concluir checkout" desligado={salvando} ocupado={salvando} onPress={() => void confirm()} />
     </BottomSheet>
   );
 }
@@ -374,13 +402,12 @@ const styles = StyleSheet.create({
   overline: t.rotulo,
   para: { ...fonte.body, fontSize: 14, lineHeight: 20, color: colors.ink2 },
   strong: { ...fonte.semibold, color: colors.ink },
-  free: { ...fonte.semibold, fontSize: 14, color: colors.success },
   option: { borderRadius: radius.cartao, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surface, paddingVertical: 10, paddingHorizontal: 12 },
   optionOrderOn: { borderWidth: 2, borderColor: colors.success, backgroundColor: colors.successBg },
   optionNoOrderOn: { borderWidth: 2, borderColor: colors.ink, backgroundColor: colors.ground },
   optionTitle: { ...fonte.semibold, fontSize: 16, color: colors.ink },
   reasons: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  reason: { minHeight: 44, paddingHorizontal: 14, borderRadius: radius.pilula, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  reason: { minHeight: ALVO_TOQUE, paddingHorizontal: 14, borderRadius: radius.pilula, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   reasonText: { ...fonte.semibold, fontSize: 14, color: colors.ink },
   etapa: { borderRadius: radius.cartao, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surface, padding: 12, gap: 8 },
   etapaTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },

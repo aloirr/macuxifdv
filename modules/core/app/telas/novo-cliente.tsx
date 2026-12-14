@@ -275,21 +275,25 @@ function Formulario({ clienteId, modo, onFechar, onSalvo }: PropsFormularioInter
       rolarAte(c);
     }
   };
-  const campoTexto = (c: Coluna, extra: Partial<React.ComponentProps<typeof CampoTexto>> = {}) => (
-    <View key={c} onLayout={(e) => aoPosicionar(c, e.nativeEvent.layout.y)}>
-      <CampoTexto
-        testID={`novo-cliente-${c}`}
-        rotulo={c === 'razao_social' && pessoaFisica ? 'Nome' : rotuloDoCampo(c)}
-        valor={valores[c] ?? ''}
-        aoMudar={mudar(c)}
-        onBlur={marcarSaida(c)}
-        opcional={!colunaExigida(valores, obrigatorios, c)}
-        falta={falta(c)}
-        returnKeyType="next"
-        {...extra}
-      />
-    </View>
-  );
+  const campoTexto = (c: Coluna, extra: Partial<React.ComponentProps<typeof CampoTexto>> = {}) => {
+    const exigida = colunaExigida(valores, obrigatorios, c);
+    return (
+      <View key={c} onLayout={(e) => aoPosicionar(c, e.nativeEvent.layout.y)}>
+        <CampoTexto
+          testID={`novo-cliente-${c}`}
+          rotulo={c === 'razao_social' && pessoaFisica ? 'Nome' : rotuloDoCampo(c)}
+          valor={valores[c] ?? ''}
+          aoMudar={mudar(c)}
+          onBlur={marcarSaida(c)}
+          opcional={!exigida}
+          obrigatorio={exigida && c !== 'documento'}
+          falta={falta(c)}
+          returnKeyType="next"
+          {...extra}
+        />
+      </View>
+    );
+  };
 
   function rolarAte(c: Coluna) {
     rolagem.current?.scrollTo({ y: Math.max(0, (posicoes.current[c] ?? 0) - 12), animated: true });
@@ -380,6 +384,7 @@ function Formulario({ clienteId, modo, onFechar, onSalvo }: PropsFormularioInter
       <RotuloSecao texto={ROTULO_TIPO_ENDERECO.principal} />
       <CampoEscolha
         testID="novo-cliente-uf"
+        obrigatorio={colunaExigida(valores, obrigatorios, 'uf')}
         rotulo={rotuloDoCampo('uf')}
         titulo={rotuloDoCampo('uf')}
         opcoes={ibgePrincipal.opcoesUf}

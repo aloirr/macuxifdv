@@ -45,7 +45,7 @@ export interface VisaoInicioCampo {
   produtividade: IndicadorInicio[];
   /** Para o shell desenhar o sino. */
   sino: ContagemSino;
-  /** "Últ. sincronização 20:22"; null se nunca sincronizou. */
+  /** "Última às 20:22"; null se nunca sincronizou. */
   ultimaSincronizacao: string | null;
 }
 

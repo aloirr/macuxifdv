@@ -2,9 +2,10 @@
  * Ficha do cliente v2 (T-0186; docs/design/cliente-360-v2): três abas fixas, Resumo · Histórico · Documentação (`abasDaFicha`; quem não vê
  * pedidos fica sem o Histórico, P12). Faixa Azul noite no topo (nome e "código · bairro · cidade/UF"), abas paradas
  * logo abaixo e o conteúdo rolando; o rodapé ("Check-in" sem atendimento aberto neste cliente ou "Checkout" com, "Pesquisa" e ações
- * `cliente.acoes`) fica visível em todas as abas. Alertas não financeiros (visita aberta, etapa pendente, `cliente.avisos`, erro de foto)
+ * `cliente.acoes`) está em todas as abas. Quando falta altura, topo e ações rolam com o conteúdo.
+ * Alertas não financeiros (visita aberta, etapa pendente, `cliente.avisos`, erro de foto)
  * ficam no topo do conteúdo; NENHUM alerta financeiro na ficha (R-20261119-0440): o atraso aparece só na tabela do Histórico.
- * Resumo e Fotos do PDV leem só do aparelho (offline-first); o Histórico e os documentos vêm do servidor ao abrir a aba e ao tocar (P15,
+ * Resumo e Fotos do PDV leem do aparelho, exceto a Carteira do Gestão. O Histórico e os documentos vêm do servidor ao abrir a aba e ao tocar (P15,
  * P17), sem nada guardado no aparelho. Check-in único (RN-CORE-13): o botão de check-in vive só aqui e na Rota (`?checkin=1`;
  * RN-CORE-51); com atendimento aberto em outro cliente, fica bloqueado; o pedido continua liberado. Cliente fora da rota do dia só
  * com a ação `visita.checkin_fora_de_rota` (RN-CORE-52).
@@ -28,7 +29,7 @@ import { AbaHistorico } from '../components/aba-historico';
 import { AbaResumo, type ItemCompradoLinha } from '../components/aba-resumo';
 import { codigosDaFicha, nomeDoCliente, subtituloDaFicha } from '../components/cliente360';
 import { abrirArquivoRegistrado } from '../lib/abrir-arquivo';
-import { pedidosQuePesamNoCredito, abasDoApp, FILTRO_PADRAO, type FiltroDaFicha } from '../lib/ficha-v2';
+import { pedidosQuePesamNoCredito, abasDoApp, FILTRO_PADRAO, rolarFichaInteira, type FiltroDaFicha } from '../lib/ficha-v2';
 import { useAbrirDocumento, useDetalheDaNota, useDocumentosDoCliente, useNotasDoCliente } from '../lib/usar-ficha-online';
 import { montarFichaLocal, useClientesLocais } from '../lib/usar-clientes-locais';
 import { CheckinSheet, type CheckinPhase } from '../components/checkin-sheet';
@@ -46,6 +47,10 @@ import { latestVisitFor } from '../lib/visit';
 import { FolhaNovoCliente } from './novo-cliente';
 
 export function TelaCliente() {
+  const [altura, setAltura] = useState(0);
+  const [topo, setTopo] = useState(0);
+  const [rodape, setRodape] = useState(0);
+  const rolarTudo = rolarFichaInteira(altura, topo, rodape);
   const params = useLocalSearchParams<{ id?: string; from?: string; checkin?: string }>();
   const id = String(params.id ?? '');
   const core = useCore();
@@ -221,11 +226,24 @@ export function TelaCliente() {
   const itensAbas = abasDoApp(locais.perfil, locais.verPedidos);
   const abaAtiva: AbaFicha = itensAbas.some((a) => a.id === aba) ? aba : 'resumo';
 
-  return (
-    <View style={styles.root}>
-      <CabecalhoTela titulo={nome} subtitulo={subtitulo} codigos={ficha ? codigosDaFicha(ficha.cliente) : undefined} voltar={{ label: params.from ?? 'Clientes', fallback: ROTA_CLIENTES }} />
-      <Abas abas={itensAbas} valor={abaAtiva} onChange={setAba} testID="abas-cliente" />
-      <ScrollView contentContainerStyle={{ paddingTop: 14, paddingHorizontal: 20, paddingBottom: 16, gap: 14 }} keyboardShouldPersistTaps="handled">
+  // Uma única rolagem ativa. Medir os blocos em vez de estimar a fonte preserva a aba e os campos ao girar.
+  const fichaRolavel = (
+    <ScrollView
+      testID={rolarTudo ? 'cliente-rolagem' : undefined}
+      onLayout={(e) => setAltura(e.nativeEvent.layout.height)}
+      scrollEnabled={rolarTudo}
+      contentContainerStyle={rolarTudo ? undefined : styles.root}
+      keyboardShouldPersistTaps="handled">
+      <View onLayout={(e) => setTopo(e.nativeEvent.layout.height)}>
+        <CabecalhoTela titulo={nome} subtitulo={subtitulo} codigos={ficha ? codigosDaFicha(ficha.cliente) : undefined} voltar={{ label: params.from ?? 'Clientes', fallback: ROTA_CLIENTES }} />
+        <Abas abas={itensAbas} valor={abaAtiva} onChange={setAba} testID="abas-cliente" />
+      </View>
+      <ScrollView
+        testID={rolarTudo ? undefined : 'cliente-rolagem'}
+        scrollEnabled={!rolarTudo}
+        style={rolarTudo ? styles.semLimite : undefined}
+        contentContainerStyle={{ paddingTop: 14, paddingHorizontal: 20, paddingBottom: 16, gap: 14 }}
+        keyboardShouldPersistTaps="handled">
         {/* alertas ficam no topo do conteúdo em todas as abas */}
         <OpenVisitBar from={nome} clienteAtual={id} />
         {avisoPendente ? (
@@ -304,43 +322,53 @@ export function TelaCliente() {
         )}
       </ScrollView>
 
-      {customer && temRodape ? (
-        <View style={styles.footer}>
-          {botoes.checkin ? (
-            <Button
-              testID="customer-checkin"
-              label="Check-in"
-              variant={locked ? 'locked' : 'outlineDark'}
-              icon={locked ? 'lock' : undefined}
-              accessibilityLabel={locked ? `Check-in bloqueado: você está em atendimento em ${openVisit?.customer_name ?? 'outro cliente'}` : undefined}
-              height={48}
-              style={styles.botaoRodape}
-              onPress={() => {
-                if (locked) sheets.toast(`Em atendimento em ${openVisit?.customer_name ?? 'outro cliente'}`, 'warning');
-                else void startCheckin();
-              }}
-            />
-          ) : null}
-          {botoes.checkout ? (
-            <Button testID="customer-checkout" label="Checkout" variant="outlineDark" height={48} style={styles.botaoRodape} onPress={() => sheets.askCheckout()} />
-          ) : null}
-          {botoes.pesquisa ? (
-            <Button testID="customer-pesquisa" label="Pesquisa" variant="outlineDark" height={48} style={styles.botaoRodape} onPress={() => setPesquisaAberta(true)} />
-          ) : null}
-          {acoesRodape.map((a) => (
-            <Button
-              key={`${a.modulo}-${a.id}`}
-              testID={a.payload.testID}
-              label={rotuloDe(a.payload, contexto)}
-              icon={a.payload.icone as IconName | undefined}
-              variant={a.payload.destaque ? 'accent' : 'outlineDark'}
-              height={48}
-              style={styles.botaoRodape}
-              onPress={() => a.payload.abrir(contexto)}
-            />
-          ))}
-        </View>
-      ) : null}
+      <View onLayout={(e) => setRodape(e.nativeEvent.layout.height)}>
+        {customer && temRodape ? (
+          <View style={styles.footer}>
+            {botoes.checkin ? (
+              <Button
+                testID="customer-checkin"
+                label="Check-in"
+                quebrarLinha
+                variant={locked ? 'locked' : 'outlineDark'}
+                icon={locked ? 'lock' : undefined}
+                accessibilityLabel={locked ? `Check-in bloqueado: você está em atendimento em ${openVisit?.customer_name ?? 'outro cliente'}` : undefined}
+                height={48}
+                style={styles.botaoRodape}
+                onPress={() => {
+                  if (locked) sheets.toast(`Em atendimento em ${openVisit?.customer_name ?? 'outro cliente'}`, 'warning');
+                  else void startCheckin();
+                }}
+              />
+            ) : null}
+            {botoes.checkout ? (
+              <Button testID="customer-checkout" label="Checkout" quebrarLinha variant="outlineDark" height={48} style={styles.botaoRodape} onPress={() => sheets.askCheckout()} />
+            ) : null}
+            {botoes.pesquisa ? (
+              <Button testID="customer-pesquisa" label="Pesquisa" quebrarLinha variant="outlineDark" height={48} style={styles.botaoRodape} onPress={() => setPesquisaAberta(true)} />
+            ) : null}
+            {acoesRodape.map((a) => (
+              <Button
+                key={`${a.modulo}-${a.id}`}
+                testID={a.payload.testID}
+                label={rotuloDe(a.payload, contexto)}
+                quebrarLinha
+                icon={a.payload.icone as IconName | undefined}
+                variant={a.payload.destaque ? 'accent' : 'outlineDark'}
+                height={48}
+                style={styles.botaoRodape}
+                onPress={() => a.payload.abrir(contexto)}
+              />
+            ))}
+          </View>
+        ) : null}
+      </View>
+    </ScrollView>
+  );
+
+  return (
+    <View style={styles.root}>
+      {fichaRolavel}
 
       {PesquisaComp ? (
         <Folha visivel={pesquisaAberta} onFechar={() => setPesquisaAberta(false)} rotuloFechar="Fechar pesquisa" titulo="Pesquisa" fechar={{ rotulo: 'Fechar pesquisa' }} rolavel testID="folha-pesquisa-cliente">
@@ -384,7 +412,8 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ground },
   action: { flex: 1, height: 48, borderRadius: radius.md, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   actionText: { ...fonte.semibold, fontSize: 14, color: colors.ink },
-  footer: { flexDirection: 'row', gap: 6, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12, backgroundColor: colors.ground },
-  // Rodapé a 360 dp: cada botão ocupa o que o rótulo pede e divide a sobra; padding e espaço do ícone menores que os do kit para nada ser cortado
-  botaoRodape: { flexGrow: 1, flexBasis: 'auto', paddingHorizontal: 6, gap: 6 },
+  semLimite: { flexGrow: 0, flexShrink: 0 },
+  footer: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12, backgroundColor: colors.ground },
+  // Os botões dividem a sobra da sua linha. Mesmo o rótulo mais longo não passa da largura útil.
+  botaoRodape: { flexGrow: 1, flexBasis: 'auto', maxWidth: '100%', paddingHorizontal: 6, gap: 6 },
 });

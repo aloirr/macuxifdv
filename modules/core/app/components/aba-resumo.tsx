@@ -1,17 +1,17 @@
 /**
  * Aba Resumo da ficha (T-0186, spec §3), igual no Campo e no Gestão. Ordem: Dados cadastrais · crédito (Limite, Saldo disponível e Prazo
- * médio) · Endereços · Contatos · Performance · Últimos itens comprados · seções dos módulos · Observações. Tudo lido do aparelho
- * (modo avião). Sem alerta financeiro na ficha (R-20261119-0440).
+ * médio) · Endereços · Contatos · Carteira (apenas Gestão) · Performance · Últimos itens comprados · seções dos módulos · Observações.
+ * A Carteira consulta o servidor. Os demais dados do Core vêm do aparelho. Sem alerta financeiro na ficha (R-20261119-0440).
  */
 import { Badge, BotaoCelula, CelulaTexto, colors, ObservacoesCliente, SectionHeader, TabelaDados, TabelaRotuloValor, type as t, type LinhaTabela } from '@macuxi/ui/mobile';
 import { formatarQuantidade } from '@macuxi/comum/quantidade';
 import { useState, type ReactNode } from 'react';
-import { Linking, Pressable, Text, View } from 'react-native';
+import { Linking, Pressable, Text, useWindowDimensions, View } from 'react-native';
 
 import type { CartaoCredito } from '../../contracts';
 import { observacaoComCadastro, type PerformanceCalculada } from '../../domain';
 import type { Cliente360Local } from '../lib/cliente360-local';
-import { dataCurta, linhasCartaoCredito, linhasDadosCadastrais, linhasPerformance, valorSemMoeda } from '../lib/ficha-v2';
+import { colunasDasCompras, dataCurta, linhasCartaoCredito, linhasDadosCadastrais, linhasPerformance, valorSemMoeda } from '../lib/ficha-v2';
 import { useCarteiraDoCliente } from '../lib/usar-ficha-online';
 import { mapsUrl } from '../lib/route';
 import { ErroOnline } from './erro-online';
@@ -84,6 +84,9 @@ export function AbaResumo({
   /** "Em atendimento · desde 09:41" (aviso que não é financeiro). */
   atendimento?: string | null;
 }) {
+  const { fontScale } = useWindowDimensions();
+  const [largura, setLargura] = useState(0);
+  const colunas = colunasDasCompras(largura, fontScale);
   const [todos, setTodos] = useState(false);
   const c = ficha.cliente;
   const credito = linhasCartaoCredito(cartao);
@@ -136,7 +139,7 @@ export function AbaResumo({
       <View style={{ gap: 8 }} testID="cliente-contatos">
         <SectionHeader title="Contatos" />
         {ficha.contatos.length === 0 ? (
-          <Text style={t.sub}>Nenhum contato cadastrado.</Text>
+          <Text style={t.sub} testID="cliente-contatos-vazio">Nenhum contato cadastrado.</Text>
         ) : (
           <TabelaDados
             colunas={[
@@ -145,9 +148,10 @@ export function AbaResumo({
               { id: 'ligar', titulo: 'Ligar', largura: 48, alinhar: 'centro' },
               { id: 'zap', titulo: 'WhatsApp', largura: 60, alinhar: 'centro' },
             ]}
-            linhas={ficha.contatos.map<LinhaTabela>((ct) => ({
+            linhas={ficha.contatos.map<LinhaTabela>((ct, i) => ({
               tipo: 'linha',
               key: ct.id,
+              testID: i === ficha.contatos.length - 1 ? 'cliente-contatos-ultimo' : undefined,
               celulas: [
                 <CelulaTexto key="n" principal={ct.nome} segunda={ct.principal ? 'Principal' : null} />,
                 <CelulaTexto key="c" principal={ct.cargo ?? '—'} mudo />,
@@ -163,7 +167,7 @@ export function AbaResumo({
 
       <View style={{ gap: 8 }} testID="cliente-performance">
         <SectionHeader title={perf.titulo} />
-        <TabelaRotuloValor linhas={perf.linhas} />
+        <TabelaRotuloValor linhas={perf.linhas} testID="cliente-indicadores" />
         {perf.semCompras ? (
           <Text style={t.sub} testID="cliente-sem-compras">
             Sem compras em 12 meses
@@ -172,25 +176,24 @@ export function AbaResumo({
       </View>
 
       {itens.length > 0 ? (
-        <View style={{ gap: 8 }} testID="cliente-ultimos-itens">
+        <View style={{ gap: 8 }} testID="cliente-ultimos-itens" onLayout={(e) => setLargura(e.nativeEvent.layout.width)}>
           <SectionHeader title="Últimos itens comprados" />
           <TabelaDados
-            colunas={[
-              { id: 'produto', titulo: 'Produto' },
-              { id: 'qtd', titulo: 'Qtd', largura: 52, alinhar: 'dir' },
-              { id: 'data', titulo: 'Data', largura: 44 },
-              { id: 'total', titulo: 'Total (R$)', largura: 72, alinhar: 'dir' },
-            ]}
-            linhas={visiveis.map<LinhaTabela>((i) => ({
-              tipo: 'linha',
-              key: i.produto_id,
-              celulas: [
-                <CelulaTexto key="p" principal={i.nome} segunda={i.codigo} segundaCodigo />,
-                <CelulaTexto key="q" principal={formatarQuantidade(i.quantidade, i.unidade ?? null)} dir />,
-                <CelulaTexto key="d" principal={dataCurta(i.data_local)} mudo />,
-                <CelulaTexto key="t" principal={valorSemMoeda(i.total_cents)} dir />,
-              ],
-            }))}
+            colunas={colunas}
+            linhas={visiveis.map<LinhaTabela>((i) => {
+              const produto = <CelulaTexto key="p" principal={i.nome} segunda={i.codigo} segundaCodigo />;
+              const qtd = <CelulaTexto key="q" principal={formatarQuantidade(i.quantidade, i.unidade ?? null)} dir />;
+              const data = <CelulaTexto key="d" principal={dataCurta(i.data_local)} mudo encolher numerica />;
+              const total = <CelulaTexto key="t" principal={valorSemMoeda(i.total_cents)} dir />;
+              return {
+                tipo: 'linha',
+                key: i.produto_id,
+                celulas: colunas.length === 2 ? [
+                  <View key="produto-data" style={{ gap: 4, maxWidth: '100%' }}>{produto}{data}</View>,
+                  <View key="qtd-total" style={{ gap: 4, maxWidth: '100%', alignItems: 'flex-end' }}>{qtd}{total}</View>,
+                ] : [produto, qtd, data, total],
+              };
+            })}
           />
           {!todos && itens.length > ITENS_NO_INICIO ? (
             <Pressable accessibilityRole="button" onPress={() => setTodos(true)} style={{ minHeight: 48, justifyContent: 'center' }} testID="cliente-ver-itens">

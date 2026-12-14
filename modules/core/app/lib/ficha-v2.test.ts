@@ -7,7 +7,14 @@ import {
   agruparDocumentos,
   agruparNotasPorMes,
   pedidosQuePesamNoCredito,
+  apresentarFiltrosDaFicha,
+  quantidadeDeNotas,
+  rolarFichaInteira,
   chipsDoFiltro,
+  colunasDoHistorico,
+  colunasDosDocumentos,
+  colunasDasCompras,
+  dataCurta,
   contarFiltros,
   dataDoDocumento,
   FILTRO_PADRAO,
@@ -85,6 +92,14 @@ describe('T-0186 / spec §3: Resumo', () => {
     ultima_visita_em: '2026-11-12',
     ultima_visita_por: 'Carla Lima',
   };
+  it.each([false, true])('identifica a linha de Visitas sem perder o identificador do total (gestao=%s)', (gestao) => {
+    for (const dados of [perf, { ...perf, curvas: [], compras: null }]) {
+      const { linhas } = linhasPerformance(dados, { gestao });
+      expect(linhas.filter((linha) => linha.id === 'visitas')).toEqual([
+        { id: 'visitas', rotulo: 'Visitas', valor: String(perf.visitas_total), testID: 'cliente-visitas' },
+      ]);
+    }
+  });
   it('R-20261119-0530: Performance com as três curvas, 3 indicadores e visitas; sem "Última compra"', () => {
     const r = linhasPerformance(perf, { gestao: false });
     expect(r.titulo).toBe('Performance');
@@ -131,6 +146,35 @@ describe('T-0186 / P8, P14, P17: filtro do Histórico', () => {
     expect(textoContagemNotas(8, FILTRO_PADRAO)).toBe('8 notas · últimos 90 dias');
     expect(textoContagemNotas(1, { ...FILTRO_PADRAO, status: ['em_atraso'] })).toBe('1 nota em atraso · últimos 90 dias');
     expect(textoContagemNotas(2, { ...FILTRO_PADRAO, periodo: '12m' })).toBe('2 notas · últimos 12 meses');
+  });
+  it('RD-4060 mantém apenas a quantidade quando período e status já aparecem nos controles', () => {
+    expect(quantidadeDeNotas(0)).toBe('');
+    expect(quantidadeDeNotas(1)).toBe('1 nota');
+    expect(quantidadeDeNotas(8)).toBe('8 notas');
+  });
+  it.each(['90d', '180d', 'todas'] as const)('RD-4060 mostra %s uma vez, com remoção no próprio atalho quando ativo', (periodo) => {
+    const filtro = { ...FILTRO_PADRAO, periodo, status: ['em_atraso' as const] };
+    const { extras, atalhoRemovivel, total } = apresentarFiltrosDaFicha(filtro);
+    expect(atalhoRemovivel?.id).toBe(periodo === '90d' ? undefined : 'periodo');
+    expect(extras.map((c) => c.id)).toEqual(['status:em_atraso']);
+    expect(total).toBe(contarFiltros(filtro));
+    if (atalhoRemovivel) expect(removerChip(filtro, atalhoRemovivel.id)).toEqual({ ...filtro, periodo: '90d' });
+  });
+  it.each(['30d', '12m', 'datas'] as const)('RD-4060 mantém o filtro removível de %s fora dos atalhos', (periodo) => {
+    const filtro = { ...FILTRO_PADRAO, periodo, de: '2026-08-01', ate: '2026-08-20' };
+    const { extras, atalhoRemovivel, total } = apresentarFiltrosDaFicha(filtro);
+    expect(atalhoRemovivel).toBeUndefined();
+    expect(extras).toEqual(chipsDoFiltro(filtro));
+    expect(extras[0]?.id).toBe('periodo');
+    expect(total).toBe(1);
+  });
+  it.each([1, 1.5, 2])('preserva a área útil da ficha com ações e fonte a %sx', (escala) => {
+    const topo = 152 * escala;
+    const rodape = 22 + (escala === 1 ? 48 : 2 * 48 + 6);
+    for (const altura of [140, 224, 280]) expect(rolarFichaInteira(altura, topo, rodape)).toBe(true);
+    expect(rolarFichaInteira(720, topo, rodape)).toBe(false);
+    expect(rolarFichaInteira(topo + rodape + 112, topo, rodape)).toBe(false);
+    expect(rolarFichaInteira(topo + rodape + 111, topo, rodape)).toBe(true);
   });
   it('spec §4: uma faixa por mês, na ordem em que as notas chegam', () => {
     const g = agruparNotasPorMes([{ data: '2026-11-07' }, { data: '2026-11-02' }, { data: '2026-10-28' }]);
@@ -210,8 +254,70 @@ describe('Cliente 360 v2: Escolher datas e Carteira (spec §3.5 e §4)', () => {
     expect(periodoEscolhido('10/10/2026', '20/11/2026', HOJE)).toEqual({ ok: false, erro: 'A data final não pode ser depois de hoje.' });
     expect(periodoEscolhido('10/10/2026', '', HOJE)).toEqual({ ok: true, de: '2026-10-10', ate: HOJE });
   });
+  it.each([
+    ['', '28/02/2026', 'Informe a data inicial.'],
+    ['31/02', '', 'Complete a data inicial (dd/mm/aaaa).'],
+    ['01/02/2026', '28/02', 'Complete a data final (dd/mm/aaaa).'],
+    [mascararData('31022026'), '', 'Data inicial inválida. Confira dia, mês e ano.'],
+    ['01/02/2026', mascararData('31022026'), 'Data final inválida. Confira dia, mês e ano.'],
+  ])('spec §4: Histórico do Campo e Gestão distingue o erro de “%s” até “%s”', (de, ate, erro) => {
+    expect(periodoEscolhido(de, ate, HOJE)).toEqual({ ok: false, erro });
+  });
+  it('spec §4: aceita dia bissexto e mantém hoje como fim quando Até fica em branco', () => {
+    expect(periodoEscolhido('29/02/2024', ' ', HOJE)).toEqual({ ok: true, de: '2024-02-29', ate: HOJE });
+  });
   it('spec §4 (P17): datas além dos 90 dias consultam o servidor', () => {
     expect(filtroPrecisaDoServidor({ ...FILTRO_PADRAO, periodo: 'datas', de: '2026-01-10', ate: '2026-02-10' }, HOJE)).toBe(true);
     expect(filtroPrecisaDoServidor({ ...FILTRO_PADRAO, periodo: 'datas', de: '2026-10-10', ate: '2026-11-10' }, HOJE)).toBe(false);
+  });
+});
+
+describe('Histórico do cliente no Campo e no Gestão', () => {
+  it('preserva DD/MM e reserva espaço proporcional à fonte no tablet e no celular', () => {
+    expect(dataCurta('2026-12-01')).toBe('01/12');
+    for (const [largura, escala] of [[360, 1], [390, 1.1], [768, 1.5], [768, 2]] as const) {
+      const colunas = colunasDoHistorico(largura, escala);
+      expect(colunas.map((c) => c.id)).toEqual(['data', 'nf', 'valor', 'status']);
+      expect(colunas[0]?.largura).toBeGreaterThanOrEqual(48 * escala);
+    }
+  });
+  it('agrupa os quatro dados em duas colunas flexíveis quando a fonte cresce ou a tela é estreita', () => {
+    for (const [largura, escala] of [[320, 1], [360, 1.3], [390, 2]] as const) {
+      const colunas = colunasDoHistorico(largura, escala);
+      expect(colunas.map((c) => c.id)).toEqual(['data-nf', 'valor-status']);
+      expect(colunas.every((c) => c.largura === undefined)).toBe(true);
+    }
+  });
+});
+
+describe('T-0186 / RN-CORE-38 e RN-CORE-50: largura disponível na ficha do Campo e do Gestão', () => {
+  it('mantém a data com o ano inteiro e reserva um alvo por ação nas fotos do PDV', () => {
+    for (const escala of [1, 1.5, 2]) {
+      const colunas = colunasDosDocumentos(720, escala, true);
+      expect(colunas.map((c) => c.id)).toEqual(['doc', 'data', 'abrir']);
+      expect(colunas[1]?.largura).toBeGreaterThanOrEqual(96 * escala);
+      expect(colunas[2]?.largura).toBeGreaterThanOrEqual(96);
+    }
+    expect(colunasDosDocumentos(300, 1, false)[2]?.largura).toBe(48);
+  });
+
+  it('junta a data ao documento e leva as ações para baixo só quando necessário', () => {
+    expect(colunasDosDocumentos(300, 1, true).map((c) => c.id)).toEqual(['doc-data', 'abrir']);
+    expect(colunasDosDocumentos(320, 1.5, true).map((c) => c.id)).toEqual(['doc-data', 'abrir']);
+    expect(colunasDosDocumentos(280, 2, true).map((c) => c.id)).toEqual(['doc-data']);
+  });
+
+  it('afasta a data da quantidade e do total e agrupa os quatro dados em colunas flexíveis quando apertar', () => {
+    for (const [largura, escala] of [[360, 1], [720, 2]] as const) {
+      const colunas = colunasDasCompras(largura, escala);
+      expect(colunas.map((c) => c.id)).toEqual(['produto', 'qtd', 'data', 'total']);
+      expect(colunas[2]?.alinhar).toBe('centro');
+      expect(colunas[2]?.largura).toBeGreaterThanOrEqual(64 * escala);
+    }
+    for (const [largura, escala] of [[280, 1], [328, 1.3], [360, 2]] as const) {
+      const colunas = colunasDasCompras(largura, escala);
+      expect(colunas.map((c) => c.id)).toEqual(['produto-data', 'qtd-total']);
+      expect(colunas.every((c) => c.largura === undefined)).toBe(true);
+    }
   });
 });

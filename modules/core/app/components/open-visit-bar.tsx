@@ -1,5 +1,5 @@
 /**
- * Faixa escura "EM ATENDIMENTO" no topo do Início, da Rota e da ficha do cliente:
+ * Faixa clara "EM ATENDIMENTO" no topo do Início, da Rota e da ficha do cliente:
  * cliente do check-in aberto, horário, tempo decorrido, "Fazer checkout" e "Ver cliente".
  * Na ficha do PRÓPRIO cliente do check-in (`clienteAtual`) a faixa some: a ficha já mostra "Em atendimento" e o Checkout no
  * rodapé, e "Ver cliente" abriria a mesma tela (relato do dono do produto, 08/11).
@@ -43,21 +43,21 @@ export function OpenVisitBar({ from, clienteAtual }: { from: string; clienteAtua
         <Text style={styles.hint}>{hint}</Text>
       </View>
       <View style={styles.actions}>
-        <Botao testID="open-visit-checkout" sobreEscuro nivel="secundario" rotulo="Fazer checkout" onPress={sheets.askCheckout} style={styles.btn} />
-        <Botao testID="open-visit-view" sobreEscuro nivel="neutro" rotulo="Ver cliente" onPress={() => abrirCliente(open.customer_id, from)} style={styles.btn} />
+        <Botao testID="open-visit-checkout" alto quebrarLinha nivel="secundario" rotulo="Fazer checkout" onPress={sheets.askCheckout} style={styles.btn} />
+        <Botao testID="open-visit-view" alto quebrarLinha nivel="neutro" rotulo="Ver cliente" onPress={() => abrirCliente(open.customer_id, from)} style={styles.btn} />
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  bar: { backgroundColor: colors.ink, borderRadius: radius.secao, padding: 14, gap: 10 },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.accentLight, borderWidth: 0, shadowColor: colors.accentLight, shadowOpacity: 0.6, shadowRadius: 4, shadowOffset: { width: 0, height: 0 } },
-  overline: { ...t.rotulo, color: colors.accentLight },
-  since: { marginLeft: 'auto', ...fonte.body, fontSize: 12, color: colors.darkMuted },
-  name: { ...fonte.bold, fontSize: 18, color: colors.surface },
-  hint: { ...fonte.body, fontSize: 12, color: colors.darkMuted },
-  actions: { flexDirection: 'row', gap: 8 },
-  btn: { flex: 1 },
+  bar: { backgroundColor: colors.surface, borderColor: colors.line, borderWidth: 1, borderRadius: radius.cartao, padding: 14, gap: 10 },
+  top: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.accent },
+  overline: { ...t.rotulo, color: colors.accentInk },
+  since: { marginLeft: 'auto', ...fonte.body, fontSize: 12, color: colors.ink2 },
+  name: { ...fonte.bold, fontSize: 18, color: colors.ink },
+  hint: { ...fonte.body, fontSize: 12, color: colors.ink2 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  btn: { flexGrow: 1, flexBasis: 124 },
 });

@@ -98,8 +98,8 @@ describe('T-0170 Início do Campo: sino e sincronização', () => {
     expect(contarSino([])).toEqual({ recados: 0, tarefas: 0, total: 0 });
   });
 
-  it('"Últ. sincronização" e "20:22" em 2 linhas, no fuso do tenant; sem sincronização, null', () => {
-    expect(textoUltimaSincronizacao('2026-11-13T00:22:00Z', 'America/Manaus')).toBe('Últ.\u00a0sincronização\n20:22');
+  it('hora da última atualização sem repetir o botão, no fuso do tenant; sem sincronização, null', () => {
+    expect(textoUltimaSincronizacao('2026-11-13T00:22:00Z', 'America/Manaus')).toBe('Última às\u00a020:22');
     expect(textoUltimaSincronizacao(null, 'America/Manaus')).toBeNull();
   });
 });
