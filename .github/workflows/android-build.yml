@@ -239,6 +239,7 @@ jobs:
           [ -f "$ORIGEM" ] || { echo "::error title=apk::não achei $ORIGEM"; exit 1; }
           FERRAMENTAS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           [ -x "$FERRAMENTAS/apksigner" ] || { echo '::error title=apksigner::apksigner não encontrado no build-tools'; exit 1; }
+          echo "FERRAMENTAS=$FERRAMENTAS" >> "$GITHUB_ENV"
           "$FERRAMENTAS/apksigner" sign \
             --ks "$RUNNER_TEMP/keystore.jks" \
             --ks-pass env:KS_PASSWORD \
@@ -252,7 +253,7 @@ jobs:
 
       - name: apagar keystore
         if: ${{ always() }}
-        run: rm -f "$RUNNER_TEMP/keystore.jks" apps/mobile/google-services.json "$RUNNER_TEMP/google-services.json"
+        run: rm -f "$RUNNER_TEMP/keystore.jks" apps/mobile/google-services.json
 
       # Só o DN e o SHA-256 (públicos) vão ao log, e o SHA-256 vai ao resumo. A conferência (formatos do apksigner e
       # motivos de vermelho) é do scripts/ci/android-build.mjs certificado.
@@ -274,7 +275,6 @@ jobs:
             exit 1
           fi
           echo "APK_SHA256=$(sha256sum "$APK" | awk '{print $1}')"
-          FERRAMENTAS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           echo "apksigner do build-tools $(basename "$FERRAMENTAS")"
           if ! CERTS="$("$FERRAMENTAS/apksigner" verify --verbose --print-certs "$APK")"; then
             printf '%s\n' "$CERTS"; echo '::error title=assinatura::apksigner verify falhou (saída acima)'; exit 1

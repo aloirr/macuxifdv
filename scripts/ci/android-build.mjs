@@ -14,7 +14,7 @@
  * Uso no workflow:  VARIANTE=campo VERSAO=1.0.8 PERFIL=producao VERSION_CODE_INFORMADO= node scripts/ci/android-build.mjs
  * Escreve em $GITHUB_ENV (env do perfil, NOME_BUILD, VERSION_CODE) e em $GITHUB_OUTPUT (node, nome, version_code).
  *
- * Conferência da assinatura:  apksigner verify --print-certs APK | ESPERADO=<sha> node scripts/ci/android-build.mjs certificado
+ * Conferência da assinatura:  apksigner verify --verbose --print-certs APK | ESPERADO=<sha> node scripts/ci/android-build.mjs certificado --exigir-v3
  * Mostra no log o DN de cada assinante e uma linha com o SHA-256 e o resultado (públicos) e escreve em $GITHUB_OUTPUT (sha, conferido).
  * Saída: 0 = ok; 2 = entrada inválida ou assinatura recusada (::error:: com o motivo).
  */
@@ -81,9 +81,9 @@ export function planoDoBuild({ easJson, variante, versao, perfil, versionCode })
 }
 
 /** Verifica se o apksigner (`--verbose`) confirmou APK Signature Scheme v3 ativo. */
-export function esquemaV3Ativo(saida) {
+function esquemaV3Ativo(saida) {
   const texto = String(saida ?? '');
-  return /^Verified using v3(?:\.0)? scheme \(APK Signature Scheme v3(?:\.0)?\):\s*true$/im.test(texto);
+  return /^Verified using v3(?:\.0)? scheme \(APK Signature Scheme v3(?:\.0)?\):\s*true\r?$/im.test(texto);
 }
 
 /**
