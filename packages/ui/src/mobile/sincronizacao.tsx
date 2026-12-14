@@ -1,5 +1,5 @@
 /**
- * RN-CORE-23 item 1: botão "Sincronizar" com "Última sincronização hh:mm · N na fila", sempre visível no Início e no
+ * RN-CORE-23 item 1: botão "Sincronizar" com hora e fila no Início e no
  * Perfil (Campo e Gestão). O shell (apps/mobile) monta o `SincronizacaoProvider` com o agendador único do app
  * (`criarAgendadorSync`, atualizacao.ts) e o estado do motor; o botão e o `useAtualizacaoAutomatica` das telas leem daqui.
  * O kit não depende do platform-sdk: o shell traduz o estado do motor para `ValorSincronizacao`.
@@ -9,7 +9,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import type { AgendadorSync, EstadoAgendadorSync } from './atualizacao';
-import { desenhoBotaoSincronizar, desenhoSeloAtualizacao, horaLateralDoInicio } from './atualizacao';
+import { desenhoBotaoSincronizar, desenhoSeloAtualizacao, horaLateralDoInicio, textoUltimaSincronizacao } from './atualizacao';
+import { folgaDeToque } from './componentes';
 import { Icon } from './icon';
 import { Pressionavel, useReduzirMovimento } from './movimento-rn';
 import {
@@ -46,7 +47,7 @@ export interface ValorSincronizacao {
   sincronizarCompleta?: () => void;
   /** Vibração do segurar (o shell usa expo-haptics; o kit não depende dele). */
   vibrar?: (forca: ForcaVibracao) => void;
-  /** Completa em andamento (popup aberto): o botão fica ocupado. */
+  /** Com o popup aberto, só ele apresenta o progresso. */
   completaEmCurso?: boolean;
 }
 
@@ -62,7 +63,7 @@ export function useSincronizacao(): ValorSincronizacao | null {
 }
 
 /**
- * Botão "Sincronizar" + "Última sincronização hh:mm · N na fila" (envio da fila + pull na hora, no máximo 1 vez a cada 30 s).
+ * Botão "Sincronizar" + "Última às hh:mm · N na fila" (envio da fila + pull na hora, no máximo 1 vez a cada 30 s).
  * T-0076 (referência do Início aprovada no R-20261104-164000): botão de 52 dp na largura toda (é o único botão do Início)
  * e a linha de situação CENTRALIZADA logo abaixo. Sem sinal, o botão fica "Sem sinal" desabilitado e o motivo vai numa
  * linha própria, acima da situação. O Perfil mantém esse desenho. Nos dois Inícios a hora e a fila ficam ao lado do botão.
@@ -87,12 +88,15 @@ export function BotaoSincronizar({
   testID = 'sincronizar',
   variant = 'dark',
   compacto,
+  progressoExterno = false,
   avisoDados,
 }: {
   testID?: string;
   variant?: 'dark' | 'outline' | 'accent';
   /** Início de Campo e Gestão. A escala e a hora local vêm do Core. */
   compacto?: { altura: number; fonte: number; ultima: string | null };
+  /** O Perfil já mostra o percentual da parcial. Preservar hora e fila sem outro indicador. */
+  progressoExterno?: boolean;
   /** RD-0008: aviso de dado antigo, já no fuso do tenant; troca "Última sincronização…" e mantém o "N na fila". */
   avisoDados?: string | null;
 }) {
@@ -126,14 +130,16 @@ export function BotaoSincronizar({
     if (modo !== 'segurar') controle.desligar();
   }, [modo, controle]);
 
-  if (!s) return null;
+  // O popup do shell já apresenta a operação. Os hooks acima mantêm o bloqueio do toque e encerram o contador.
+  if (!s || s.completaEmCurso) return null;
   const d = desenhoBotaoSincronizar({ semSinal: s.semSinal, sincronizadoEm: s.sincronizadoEm, naFila: s.naFila, tz: s.tz, avisoDados });
   const g = desenhoSegurar(modo === 'segurar' ? segurandoMs : null, { reduzirMovimento: reduzir });
   const dica = dicaDoSegurar({ modo, segurando: g.anel });
   const oferece = modo === 'segurar';
-  const rotuloAcessivel = d.aviso ? `${d.rotulo}. ${d.aviso}` : oferece ? ROTULO_ACESSIVEL_SYNC : undefined;
+  // O aviso tem seu próprio texto acessível, inclusive quando o progresso ocupa o lugar da ação.
+  const rotuloAcessivel = oferece ? ROTULO_ACESSIVEL_SYNC : undefined;
   const lateral = compacto && horaLateralDoInicio(compacto.ultima, s.naFila, d.tom);
-  const botao = (
+  const botao = progressoExterno && s.sincronizando ? null : (
     <Button
       testID={testID}
       label={compacto && g.rotulo ? `Segure · ${g.segundosRestantes} s` : g.rotulo ?? d.rotulo}
@@ -155,7 +161,7 @@ export function BotaoSincronizar({
     <View style={{ gap: 6 }} testID={`${testID}-bloco`}>
       {lateral ? (
         <View style={styles.linhaInicio}>
-          <View style={styles.botaoInicio}>{botao}</View>
+          {botao ? <View style={styles.botaoInicio}>{botao}</View> : null}
           <Text
             style={[t.small, { fontSize: compacto.fonte }]}
             testID="inicio.ultima-sincronizacao"
@@ -166,7 +172,7 @@ export function BotaoSincronizar({
         </View>
       ) : botao}
       {d.aviso ? (
-        <Text style={[t.small, { color: colors.warningInk, textAlign: 'center' }]} testID={`${testID}-sem-sinal`}>
+        <Text style={[t.small, { color: colors.warningInk, textAlign: 'center' }]} testID={`${testID}-sem-sinal`} accessibilityLiveRegion="polite">
           {d.aviso}
         </Text>
       ) : null}
@@ -183,11 +189,11 @@ export function BotaoSincronizar({
           </Text>
         </View>
       ) : (
-        <Text style={[t.small, { color: colors.ink2, textAlign: 'center' }]} testID={`${testID}-situacao`} accessibilityLiveRegion="polite">
-          {d.situacao}
+        <Text style={[t.small, { color: colors.ink2, textAlign: 'center' }]} testID={`${testID}-situacao`} accessibilityLabel={d.situacao} accessibilityLiveRegion="polite">
+          {textoUltimaSincronizacao(s.sincronizadoEm, s.naFila, s.tz, 'curto')}
         </Text>
       )}
-      {dica && !compacto ? (
+      {dica && !compacto && botao ? (
         <Text style={[t.small, { color: colors.ink2, textAlign: 'center' }]} testID={`${testID}-dica`}>
           {dica}
         </Text>
@@ -225,7 +231,7 @@ function AnelSegurar({ cor, progresso }: { cor: string; progresso: number }) {
  * Selo da hora da última sincronização. No app, o selo não mostra "Atualizando…" nem "Sem resposta" (R-20261120-062537);
  * no Campo, a hora fica só no Início.
  *
- * Desenho: pílula de 32 dp (alvo de 44 dp com `hitSlop`), borda `line` e fundo `surface`; em "Sem sinal", fundo
+ * Desenho: pílula de 32 dp (alvo de 48 dp com `hitSlop`), borda `line` e fundo `surface`; em "Sem sinal", fundo
  * `warningBg` e texto `warningInk` semibold. O toque tenta sincronizar.
  */
 export function SeloAtualizacao({
@@ -246,10 +252,7 @@ export function SeloAtualizacao({
   /** Hora da última sincronização, quando não há provider (testes de tela). */
   atualizadoEm?: number | string | null;
   tz?: string;
-  /**
-   * Dentro da faixa Azul noite (`CabecalhoTela`, T-0173): sem fundo, borda `faixaTrilho` e texto `faixaSub` (8,07:1). Em
-   * atenção, a pílula âmbar de sempre.
-   */
+  /** @deprecated Compatibilidade com a faixa antiga. Use a linha clara do `CabecalhoTela`. */
   sobreFaixa?: boolean;
 }) {
   const s = useSincronizacao();
@@ -267,7 +270,7 @@ export function SeloAtualizacao({
       accessibilityRole="button"
       accessibilityLabel={d.rotuloAcessivel}
       accessibilityHint={d.dica}
-      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+      hitSlop={{ top: folgaDeToque(32), bottom: folgaDeToque(32), left: 6, right: 6 }}
       onPress={() => onSincronizar()}
       style={[styles.selo, sobreFaixa && styles.seloFaixa, atencao && styles.seloAtencao]}>
       <Icon name={d.icone} size={14} color={cor} />
@@ -282,7 +285,7 @@ const styles = StyleSheet.create({
   // Se a fonte ampliada exigir mais espaço, a hora passa abaixo e o botão ocupa a linha.
   linhaInicio: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.md, rowGap: space.xs },
   botaoInicio: { flexGrow: 1, flexShrink: 0 },
-  selo: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
+  selo: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   seloFaixa: { borderColor: colors.faixaTrilho, backgroundColor: 'transparent' },
   seloAtencao: { borderColor: colors.warningBg, backgroundColor: colors.warningBg },
   seloTexto: { fontVariant: ['tabular-nums'] },

@@ -64,7 +64,7 @@ describe('fonte do sistema (R-20261115-110600)', () => {
 
   it('rótulo de campo único: `CampoSenha` usa o `RotuloCampo` e a entrada do `CampoTexto` (RD-0951)', () => {
     const senha = readFileSync(pasta('./campo-senha-rn.tsx'), 'utf8');
-    expect(senha).toContain('<RotuloCampo>{rotulo}</RotuloCampo>');
+    expect(senha).toContain('<RotuloCampo somenteVisual obrigatorio={obrigatorio}>{rotulo}</RotuloCampo>');
     expect(senha).toContain('ESTILO_CAMPO.entrada');
     expect(senha).not.toMatch(/rotulo: \{/);
   });
@@ -72,7 +72,9 @@ describe('fonte do sistema (R-20261115-110600)', () => {
   it('rótulo de campo único: `ListaSuspensa` e `Desconto` usam o `RotuloCampo`, sem estilo de rótulo próprio (RD-0953)', () => {
     for (const arq of ['./suspensa.tsx', './desconto-rn.tsx']) {
       const src = readFileSync(pasta(arq), 'utf8');
-      expect(src, arq).toContain('<RotuloCampo numberOfLines={2}>{rotulo}</RotuloCampo>');
+      expect(src, arq).toMatch(/<RotuloCampo\b[^>]*>\{rotulo\}<\/RotuloCampo>/);
+      if (arq === './desconto-rn.tsx') expect(src).toContain('<RotuloCampo numberOfLines={2}>{rotulo}</RotuloCampo>');
+      else expect(src).toContain('<RotuloCampo somenteVisual obrigatorio={destacarObrigatorio}');
       expect(src, arq).not.toMatch(/<Text style=\{s\.rotulo\}/);
     }
   });

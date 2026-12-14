@@ -118,6 +118,8 @@ export function posicaoDoMenu({
   alturaOpcao = ALTURA_OPCAO_MENU,
   maxVisiveis = MAX_OPCOES_VISIVEIS,
   alturaConteudo,
+  alturaPrimeiraComBorda = alturaOpcao + 2,
+  preferirAcima = false,
 }: {
   campo: Retangulo;
   janela: { largura: number; altura: number };
@@ -127,13 +129,18 @@ export function posicaoDoMenu({
   maxVisiveis?: number;
   /** Altura do conteúdo sem rolar (use `alturaDoMenu(opcoes)` quando alguma opção mostra motivo); sem ela, quantidade × alturaOpcao. */
   alturaConteudo?: number;
+  /** Inclui o motivo da primeira opção desabilitada e a borda do menu. */
+  alturaPrimeiraComBorda?: number;
+  /** Em folhas com ações logo abaixo, abra acima se couber ao menos uma linha e as bordas. */
+  preferirAcima?: boolean;
 }): PosicaoMenu {
   const desejada = alturaConteudo ?? Math.max(1, Math.min(Math.max(0, quantidade), maxVisiveis)) * alturaOpcao + 2;
   const espacoAbaixo = janela.altura - (campo.y + campo.altura) - FOLGA_MENU - MARGEM_MENU;
   const espacoAcima = campo.y - FOLGA_MENU - MARGEM_MENU;
   const largura = Math.min(Math.max(campo.largura, larguraMinima), Math.max(0, janela.largura - 2 * MARGEM_MENU));
   const left = Math.round(Math.min(Math.max(campo.x, MARGEM_MENU), Math.max(MARGEM_MENU, janela.largura - MARGEM_MENU - largura)));
-  const abaixo = espacoAbaixo >= desejada || espacoAbaixo >= espacoAcima;
+  const preservarRodape = preferirAcima && espacoAcima >= alturaPrimeiraComBorda;
+  const abaixo = !preservarRodape && (espacoAbaixo >= desejada || espacoAbaixo >= espacoAcima);
   if (abaixo) {
     return { left, width: Math.round(largura), top: Math.round(campo.y + campo.altura + FOLGA_MENU), maxHeight: Math.max(alturaOpcao, Math.round(Math.min(desejada, espacoAbaixo))), acima: false };
   }

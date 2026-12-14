@@ -11,6 +11,22 @@ import { radius } from './tokens';
 /** Alvo de toque mínimo dos componentes (48 dp, Material). */
 export const ALVO_TOQUE = 48;
 
+/** Preserve dois alvos para campo e rótulo. As alturas já incluem as áreas seguras e o teclado. */
+export function rolarFormularioInteiro(altura: number, topo: number, acoes: number, escala: number): boolean {
+  return altura - topo - acoes < 2 * ALVO_TOQUE * Math.max(1, escala);
+}
+
+/**
+ * Na barra inferior cada nome recebe espaço proporcional ao texto. Quando a média
+ * cai abaixo de 56 dp (48 de texto + 4 de cada lado) na escala pedida, ocupar
+ * duas linhas sem remontar os botões. O flexGrow distribui a sobra em cada linha.
+ */
+export function baseDasAbas(quantidade: number, largura: number, escala: number): `${number}%` | undefined {
+  const larguraPorAba = Math.max(ALVO_TOQUE, 56 * escala);
+  if (quantidade < 2 || largura >= larguraPorAba * quantidade) return undefined;
+  return `${Math.floor(100 / Math.ceil(quantidade / 2))}%`;
+}
+
 /** "Itens" + 3 → "Itens (3)". Sem contador (undefined/null) devolve só o rótulo. */
 export function rotuloComContador(rotulo: string, contador?: number | null): string {
   if (contador === undefined || contador === null || !Number.isFinite(contador)) return rotulo;
@@ -117,7 +133,7 @@ export interface VoltarDaTela {
 export function rotuloDoVoltar(label: string, voltar: VoltarDaTela | null | undefined): { visivel: string; acessivel: string } {
   const doShell = voltar?.rotulo?.trim();
   const visivel = doShell ? doShell : label;
-  return { visivel, acessivel: `Voltar para ${visivel}` };
+  return { visivel, acessivel: visivel === 'Voltar' ? visivel : `Voltar para ${visivel}` };
 }
 
 /** T-0128: o bloqueio de saída do shell, visto pelo `BackLink` (`ProvedorSaidaDaTela`). Mesmo formato do `bloqueioDoShell`. */
@@ -143,6 +159,17 @@ export const FOLGA_TOPO_FOLHA = 24;
 
 /** Distância entre o campo com foco e a borda de baixo da área visível da folha. */
 export const FOLGA_CAMPO_FOLHA = 8;
+
+export const TOPO_DA_FOLHA = 8;
+export const INTERVALO_DA_FOLHA = 9;
+
+/** Se o título e o rodapé medidos não deixam espaço para o rótulo e o controle, role o conjunto. */
+export function rolarFolhaInteira(maxima: number | undefined, respiro: number, topo: number, rodape: number): boolean {
+  if (maxima === undefined) return false;
+  const intervalos = rodape > 0 ? 2 : 1;
+  const corpo = maxima - TOPO_DA_FOLHA - respiro - topo - rodape - intervalos * INTERVALO_DA_FOLHA;
+  return corpo < 2 * ALVO_TOQUE;
+}
 
 /**
  * Altura máxima da folha `rolavel`: a altura da camada da folha menos a área segura do topo, a faixa de fundo
@@ -206,7 +233,9 @@ export function coberturaDoTecladoNoAndroid({
   const porScreenY = coberturaDoTeclado(baseDaCamada, topoDoTeclado);
   const alt = alturaTeclado !== null && alturaTeclado !== undefined && Number.isFinite(alturaTeclado) ? Math.max(0, Math.round(alturaTeclado)) : 0;
   if (!ehAndroid) return porScreenY;
-  if (porScreenY > 0) return porScreenY;
+  // Alguns teclados enviam screenY zero durante a troca de orientação.
+  // Nesse caso a subtração usaria a altura inteira da tela.
+  if (porScreenY > 0 && (topoDoTeclado ?? 0) > 0) return porScreenY;
   return alt;
 }
 

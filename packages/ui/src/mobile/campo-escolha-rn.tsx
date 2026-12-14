@@ -21,7 +21,7 @@ import { Folha } from './folha';
 import { CampoBusca, RotuloSecao } from './formulario';
 import { Icon } from './icon';
 import { Pressionavel } from './movimento-rn';
-import { colors, fonte } from './theme';
+import { colors, fonte, type as t } from './theme';
 
 export function CampoEscolha<T extends OpcaoEscolha>({
   rotulo,
@@ -33,6 +33,7 @@ export function CampoEscolha<T extends OpcaoEscolha>({
   rotuloLivre,
   placeholder,
   placeholderBusca,
+  textoSemOpcoes,
   rotuloFechar,
   rotuloLimpar,
   busca: comBusca = true,
@@ -58,6 +59,8 @@ export function CampoEscolha<T extends OpcaoEscolha>({
   placeholder: string;
   /** Placeholder da busca ("Buscar"). */
   placeholderBusca: string;
+  /** Lista de origem vazia. Ao filtrar uma lista não vazia a busca continua disponível. */
+  textoSemOpcoes?: string;
   /** ✕ da folha e toque fora, para o TalkBack ("Fechar"). */
   rotuloFechar: string;
   /** Botão × da busca ("Limpar a busca"). */
@@ -100,7 +103,11 @@ export function CampoEscolha<T extends OpcaoEscolha>({
       <TextoDaFalta texto={falta} testID={`${testID}-falta`} />
       <Folha visivel={aberta} onFechar={fechar} rotuloFechar={rotuloFechar} titulo={titulo} fechar={{ rotulo: rotuloFechar, testID: `${testID}-fechar` }} evitarTeclado={comBusca} rolavel testID={`${testID}-folha`}>
         <View style={s.folha}>
-          {comBusca ? <CampoBusca valor={termo} onChange={setTermo} onLimpar={() => setTermo('')} rotuloLimpar={rotuloLimpar} placeholder={placeholderBusca} testID={`${testID}-busca`} /> : null}
+          {!opcoes.length && textoSemOpcoes ? (
+            <Text style={t.sub} testID={`${testID}-sem-opcoes`}>{textoSemOpcoes}</Text>
+          ) : comBusca ? (
+            <CampoBusca valor={termo} onChange={setTermo} onLimpar={() => setTermo('')} rotuloLimpar={rotuloLimpar} placeholder={placeholderBusca} testID={`${testID}-busca`} />
+          ) : null}
           {lista.map((o) => {
             const on = !rotuloLivre && o.id === valor;
             return (

@@ -8,7 +8,7 @@ const corpo = fonteRn.slice(fonteRn.indexOf('export function CampoLeitura'), fon
 describe('CampoLeitura (mobile; ADR 0072, Parcelas só leitura)', () => {
   it('é exportado e usa o mesmo RotuloCampo e a mesma caixa (altura) do CampoTexto', () => {
     expect(corpo).toContain('export function CampoLeitura');
-    expect(corpo).toContain('<RotuloCampo>{rotulo}</RotuloCampo>');
+    expect(corpo).toContain('<RotuloCampo somenteVisual>{rotulo}</RotuloCampo>');
     expect(corpo).toContain('ESTILO_CAMPO.entrada, ESTILO_CAMPO.leitura');
   });
 

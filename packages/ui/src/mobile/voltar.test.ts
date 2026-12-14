@@ -1,14 +1,38 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-import { alturaMaximaDaFolha, coberturaDoTeclado, FOLGA_CAMPO_FOLHA, FOLGA_TOPO_FOLHA, rolagemAteCampo, rotuloDoVoltar, tocarNoVoltar } from './componentes';
+import { alturaMaximaDaFolha, coberturaDoTeclado, FOLGA_CAMPO_FOLHA, FOLGA_TOPO_FOLHA, rolagemAteCampo, rolarFolhaInteira, rotuloDoVoltar, tocarNoVoltar } from './componentes';
 
 const ler = (arq: string) => readFileSync(new URL(arq, import.meta.url), 'utf8');
+
+describe('Folha de criação no Campo e Gestão com o teclado aberto', () => {
+  it('mantém o rodapé fixo se restam o rótulo e o campo, inclusive no limite', () => {
+    // 60 de título e alça, 123 de ações, 8 + 12 de margens e 2 intervalos de 9.
+    expect(rolarFolhaInteira(317, 12, 60, 123)).toBe(false);
+    expect(rolarFolhaInteira(316, 12, 60, 123)).toBe(true);
+    expect(rolarFolhaInteira(640, 70, 70, 184)).toBe(false);
+    expect(rolarFolhaInteira(undefined, 70, 70, 184)).toBe(false);
+  });
+
+  it('evita a área útil zero em 224 e 140 dp, incluindo fonte maior e duas linhas de ações', () => {
+    for (const util of [140, 224]) {
+      const maxima = alturaMaximaDaFolha({ alturaCamada: 720, teclado: 720 - util });
+      expect(rolarFolhaInteira(maxima, 12, 60, 123)).toBe(true);
+      expect(rolarFolhaInteira(maxima, 12, 75, 165)).toBe(true);
+    }
+  });
+});
 
 describe('rótulo do voltar (T-0072, R-20261105-132419): ProvedorVoltar do shell × label do módulo', () => {
   it('sem provedor (null/undefined), vale o label do módulo, como antes', () => {
     expect(rotuloDoVoltar('Pedidos', null)).toEqual({ visivel: 'Pedidos', acessivel: 'Voltar para Pedidos' });
     expect(rotuloDoVoltar('Treinar', undefined)).toEqual({ visivel: 'Treinar', acessivel: 'Voltar para Treinar' });
+  });
+
+  it('anuncia a ação uma vez se a tela não nomeia o destino', () => {
+    expect(rotuloDoVoltar('Voltar', null)).toEqual({ visivel: 'Voltar', acessivel: 'Voltar' });
+    expect(rotuloDoVoltar('Pedidos', { rotulo: ' Voltar ' })).toEqual({ visivel: 'Voltar', acessivel: 'Voltar' });
+    expect(rotuloDoVoltar('Voltar', { rotulo: 'Clientes' }).acessivel).toBe('Voltar para Clientes');
   });
 
   it('raiz de pilha aberta pelo Início: "‹ Início", lido "Voltar para Início"', () => {
@@ -78,7 +102,10 @@ describe('folha alta e teclado (T-0072): partes puras', () => {
     expect(src).toMatch(/rolavel\?: boolean;/);
     expect(src).toMatch(/evitarTeclado\?: boolean;/);
     expect(src).toContain('const comRolagem = Boolean(rolavel || evitarTeclado);');
-    expect(src).toContain('useTecladoNaFolha(Boolean(evitarTeclado) && montado)');
+    expect(src).toContain('useTecladoNaFolha(Boolean(evitarTeclado) && montado, alturaCamada)');
+    expect(src).toContain('Keyboard.metrics?.()');
+    expect(src).toContain('onFocus={teclado.aoFocar}');
+    expect(src).toContain('if (leitura !== versao) return;');
     expect(src).toContain("maxima !== undefined ? { maxHeight: maxima } : null");
     // sem teclado, o respiro de baixo usa a função pura com área segura (e piso de 48 dp no Android)
     expect(src).toContain('const respiroBaixo = respiroInferiorDaFolha({');

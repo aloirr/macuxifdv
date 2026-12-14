@@ -72,6 +72,12 @@ describe('CampoSenha (mobile; R-20261115-071000, docs/design/campo-senha/spec.md
     expect(jsx).not.toMatch(/'(Mostrar|Esconder|Ocultar)'/);
   });
 
+  it('indica a senha obrigatória no kit e preserva a prioridade visual do erro', () => {
+    expect(fonteRn).toContain('obrigatorio?: boolean');
+    expect(fonteRn).toContain('accessibilityLabel={leituraDoRotulo(rotulo, false, obrigatorio)}');
+    expect(fonteRn).toMatch(/obrigatorio \? ESTILO_CAMPO\.entradaObrigatoria : null,[\s\S]+erro \? ESTILO_CAMPO\.entradaComErro : null/);
+  });
+
   it('os ícones olho e olhoRiscado existem no kit, no traço comum', () => {
     for (const nome of ['olho', 'olhoRiscado']) {
       const bloco = new RegExp(`case '${nome}':([\\s\\S]*?)\\);\\n`).exec(fonteIcone)?.[1] ?? '';

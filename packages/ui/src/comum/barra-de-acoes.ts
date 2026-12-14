@@ -24,7 +24,7 @@ export const BARRA_DE_ACOES = {
   maxAcoes: 3,
   /** Celular: botões por linha, cada um com a mesma largura. */
   porLinhaNoCelular: 2,
-  /** Celular: todos os botões da barra com 52 de altura (alinhados); o nível vem da cor. */
+  /** Altura mínima dos botões da barra no celular. */
   alturaNoCelular: 52,
   /** Respiro da barra (topo e laterais) e entre os botões. */
   respiro: { topo: 12, lados: 20, baixoMinimo: 12, entre: 12 },

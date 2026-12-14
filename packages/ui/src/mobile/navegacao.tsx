@@ -85,9 +85,17 @@ export function Trilha({
 
 /**
  * Linha de chips com rolagem horizontal. Encosta nas bordas da tela (`sangria` = respiro lateral do `Screen`, 20) para o
- * último chip não ficar cortado no meio do respiro.
+ * último chip não ficar cortado no meio do respiro. Em filtros curtos, `quebrarLinhas` mostra todas
+ * as escolhas e reserva 6 dp acima e abaixo de cada linha para o toque do Chip.
  */
-export function LinhaChips({ children, sangria = 20, testID }: { children: ReactNode; sangria?: number; testID?: string }) {
+export function LinhaChips({ children, sangria = 20, quebrarLinhas = false, testID }: { children: ReactNode; sangria?: number; quebrarLinhas?: boolean; testID?: string }) {
+  if (quebrarLinhas) {
+    return (
+      <View testID={testID} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 12, paddingVertical: 6 }}>
+        {children}
+      </View>
+    );
+  }
   return (
     <ScrollView
       horizontal

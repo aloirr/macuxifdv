@@ -196,10 +196,11 @@ export function criarAgendadorSync(op: OpcoesAgendadorSync): AgendadorSync {
 }
 
 /** "Última sincronização hh:mm · N na fila" (RN-CORE-23 item 1), hora no fuso do tenant. */
-export function textoUltimaSincronizacao(sincronizadoEm: number | string | Date | null | undefined, naFila: number, tz?: string): string {
+export function textoUltimaSincronizacao(sincronizadoEm: number | string | Date | null | undefined, naFila: number, tz?: string, formato: 'completo' | 'curto' = 'completo'): string {
   const fila = `${naFila} na fila`;
   if (sincronizadoEm === null || sincronizadoEm === undefined || sincronizadoEm === '') return `Ainda não sincronizado · ${fila}`;
-  return `Última sincronização ${formatHHMM(sincronizadoEm, tz)} · ${fila}`;
+  const inicio = formato === 'curto' ? 'Última às' : 'Última sincronização';
+  return `${inicio} ${formatHHMM(sincronizadoEm, tz)} · ${fila}`;
 }
 
 /**

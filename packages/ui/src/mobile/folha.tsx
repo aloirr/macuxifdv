@@ -7,7 +7,7 @@
  * "reduzir movimento", aparece e some sem deslocamento. O diálogo só esmaece (200 ms; nada com movimento reduzido).
  * Folha alta e teclado (T-0072, opcionais; sem eles a folha é a mesma de antes):
  * - `rolavel`: a folha para na altura máxima (a camada menos a área segura do topo e uma faixa de 24 dp do fundo, para ainda
- *   dar para tocar fora) e o conteúdo rola; alça, título e rodapé ficam fixos;
+ *   dar para tocar fora). Alça, título e rodapé rolam junto se não houver espaço para o rótulo e o campo.
  * - `evitarTeclado`: a folha sobe junto com o teclado (o Android do Expo 57 é edge-to-edge e a janela não encolhe), a altura
  *   máxima desconta o teclado e o campo com foco rola até ficar inteiro à vista. Liga a rolagem junto.
  */
@@ -33,8 +33,11 @@ import {
   alturaMaximaDaFolha,
   ALVO_TOQUE,
   coberturaDoTecladoNoAndroid,
+  INTERVALO_DA_FOLHA,
   respiroInferiorDaFolha,
   rolagemAteCampo,
+  rolarFolhaInteira,
+  TOPO_DA_FOLHA,
 } from './componentes';
 import { Icon, type IconName } from './icon';
 import { deslocamentoDaFolha, duracaoMovimento } from './movimento';
@@ -67,25 +70,33 @@ function useEntradaSaida(visivel: boolean, duracao: number) {
  * `ligado`; mede a camada (View em tela cheia) em coordenadas da janela, como o `endCoordinates.screenY` do teclado, com
  * fallback seguro em `endCoordinates.height` no Android edge-to-edge.
  */
-function useTecladoNaFolha(ligado: boolean) {
+function useTecladoNaFolha(ligado: boolean, alturaCamada: number) {
   const camada = useRef<View | null>(null);
   const area = useRef<ScrollView | null>(null);
   /** moldura da área rolável (View): o ScrollView não tem `measureInWindow` nos tipos do RN 0.86 */
   const moldura = useRef<View | null>(null);
   const y = useRef(0);
+  const versaoRolagem = useRef(0);
   const [cobertura, setCobertura] = useState(0);
   const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     y.current = e.nativeEvent.contentOffset.y;
   }, []);
   /** Rola a área até o campo com foco ficar à vista (depois de a folha subir e encolher). */
   const levarCampo = useCallback(() => {
+    const leitura = ++versaoRolagem.current;
     const campo = TextInput.State.currentlyFocusedInput?.();
     const rolagem = area.current;
     const caixa = moldura.current;
     if (!campo || !rolagem || !caixa) return;
+    // O Android pode manter o mesmo campo em foco quando o teclado fecha ou muda de altura.
+    const atual = () => leitura === versaoRolagem.current && moldura.current === caixa &&
+      area.current === rolagem && TextInput.State.currentlyFocusedInput?.() === campo;
     requestAnimationFrame(() => {
+      if (!atual()) return;
       caixa.measureInWindow((_ax, areaTopo, _aw, areaAltura) => {
+        if (!atual() || areaAltura <= 0) return;
         campo.measureInWindow((_x, campoTopo, _w, campoAltura) => {
+          if (!atual() || campoAltura <= 0) return;
           const dy = rolagemAteCampo({ campoTopo, campoBaixo: campoTopo + campoAltura, areaTopo, areaBaixo: areaTopo + areaAltura });
           if (dy !== 0) rolagem.scrollTo({ y: Math.max(0, y.current + dy), animated: true });
         });
@@ -100,15 +111,23 @@ function useTecladoNaFolha(ligado: boolean) {
     const mostrar = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const esconder = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     let prazo: ReturnType<typeof setTimeout> | null = null;
-    const subMostrar = Keyboard.addListener(mostrar, (e) => {
-      const topo = e.endCoordinates.screenY;
-      const alturaTeclado = e.endCoordinates.height;
+    let versao = 0;
+    const invalidarMedidas = () => {
+      versao++;
+      versaoRolagem.current++;
+      if (prazo !== null) clearTimeout(prazo);
+      prazo = null;
+    };
+    const atualizar = ({ screenY: topo, height: alturaTeclado }: { screenY: number; height: number }) => {
+      invalidarMedidas();
+      const leitura = versao;
       const ehAndroid = Platform.OS === 'android';
       if (!camada.current) {
         if (ehAndroid && alturaTeclado > 0) setCobertura(Math.round(alturaTeclado));
         return;
       }
       camada.current.measureInWindow((_x, cy, _w, ch) => {
+        if (leitura !== versao) return;
         setCobertura(
           coberturaDoTecladoNoAndroid({
             baseDaCamada: cy + ch,
@@ -117,19 +136,25 @@ function useTecladoNaFolha(ligado: boolean) {
             ehAndroid,
           }),
         );
-        if (prazo) clearTimeout(prazo);
         // espera a folha subir e encolher antes de medir o campo
         prazo = setTimeout(levarCampo, 120);
       });
+    };
+    const subMostrar = Keyboard.addListener(mostrar, (e) => atualizar(e.endCoordinates));
+    const subEsconder = Keyboard.addListener(esconder, () => {
+      invalidarMedidas();
+      setCobertura(0);
     });
-    const subEsconder = Keyboard.addListener(esconder, () => setCobertura(0));
+    // A folha pode abrir ou mudar de altura já com o teclado visível, sem novo evento.
+    const atual = Keyboard.metrics?.();
+    if (atual && alturaCamada > 0) atualizar(atual);
     return () => {
+      invalidarMedidas();
       subMostrar.remove();
       subEsconder.remove();
-      if (prazo) clearTimeout(prazo);
     };
-  }, [ligado, levarCampo]);
-  return { camada, area, moldura, cobertura, onScroll };
+  }, [ligado, levarCampo, alturaCamada]);
+  return { camada, area, moldura, cobertura, onScroll, aoFocar: ligado && cobertura > 0 ? levarCampo : undefined };
 }
 
 export interface AcaoTexto {
@@ -149,7 +174,7 @@ export interface PropsFolha {
   titulo?: string;
   /**
    * ✕ à direita do título (T-0141, pranchas do Novo pedido v3): alvo de 48 dp, chama `onFechar` (o mesmo do toque fora e do
-   * Voltar do Android). Fica fixo com o título, fora da rolagem. `rotulo` é a leitura do leitor de tela ("Fechar").
+   * Voltar do Android). Acompanha o título. `rotulo` é a leitura do leitor de tela ("Fechar").
    */
   fechar?: { rotulo: string; testID?: string };
   /** Nome da folha para o leitor de tela; sem ele usa o título. */
@@ -157,8 +182,7 @@ export interface PropsFolha {
   /** Ação de texto centralizada no fim (ex.: "Voltar"). */
   rodape?: AcaoTexto;
   /**
-   * Área fixa no pé da folha, fora da rolagem, com traço `lineSoft` em cima (ex.: o principal "Ver peças" da `FolhaCascata`,
-   * 52 dp, largura toda). Sem a prop, nada muda.
+   * Ações juntas ao pé da folha, com traço `lineSoft` em cima. Ficam fixas enquanto houver espaço para o formulário.
    */
   rodapeFixo?: ReactNode;
   /** Altura máxima com rolagem do conteúdo (lista longa, checkout com muitas etapas). Sem a prop, a folha cresce com o conteúdo. */
@@ -192,8 +216,10 @@ function FolhaConteudo({
   const insets = useSafeAreaInsets();
   const [altura, setAltura] = useState(600);
   const [alturaCamada, setAlturaCamada] = useState(0);
+  const [alturaTopo, setAlturaTopo] = useState(0);
+  const [alturaRodape, setAlturaRodape] = useState(0);
   const comRolagem = Boolean(rolavel || evitarTeclado);
-  const teclado = useTecladoNaFolha(Boolean(evitarTeclado) && montado);
+  const teclado = useTecladoNaFolha(Boolean(evitarTeclado) && montado, alturaCamada);
   const desloc = deslocamentoDaFolha(altura + teclado.cobertura, reduzir);
   const maxima = comRolagem && alturaCamada > 0 ? alturaMaximaDaFolha({ alturaCamada, topoSeguro: insets.top, teclado: teclado.cobertura }) : undefined;
   // com o teclado aberto, ele já cobre a barra de navegação; fechado, aplica piso de 48 dp no Android para barra de 3 botões
@@ -202,6 +228,35 @@ function FolhaConteudo({
     tecladoCobertura: teclado.cobertura,
     ehAndroid: Platform.OS === 'android',
   });
+  const temRodape = Boolean(rodapeFixo || rodape);
+  const rolarTudo = rolarFolhaInteira(maxima, respiroBaixo, alturaTopo, temRodape ? alturaRodape : 0);
+  const topo = (
+    <View style={s.rolagemConteudo} onLayout={comRolagem ? (e) => setAlturaTopo(e.nativeEvent.layout.height) : undefined}>
+      <View style={s.alca} />
+      {fechar ? (
+        <View style={s.cabecalho}>
+          <Text style={[s.titulo, s.tituloComFechar]} accessibilityRole={titulo ? 'header' : undefined}>
+            {titulo ?? ''}
+          </Text>
+          <Pressionavel testID={fechar.testID ?? `${testID}-fechar`} accessibilityRole="button" accessibilityLabel={fechar.rotulo} onPress={onFechar} style={s.fechar}>
+            <Icon name="close" size={20} color={colors.ink} strokeWidth={2.2} />
+          </Pressionavel>
+        </View>
+      ) : titulo ? (
+        <Text style={s.titulo} accessibilityRole="header">{titulo}</Text>
+      ) : null}
+    </View>
+  );
+  const acoes = temRodape ? (
+    <View style={s.rolagemConteudo} onLayout={comRolagem ? (e) => setAlturaRodape(e.nativeEvent.layout.height) : undefined}>
+      {rodapeFixo ? <View style={s.rodapeFixo}>{rodapeFixo}</View> : null}
+      {rodape ? (
+        <Pressionavel testID={rodape.testID ?? `${testID}-rodape`} accessibilityRole="button" onPress={rodape.onPress} escala={false} style={s.rodape}>
+          <Text style={s.rodapeTexto}>{rodape.rotulo}</Text>
+        </Pressionavel>
+      ) : null}
+    </View>
+  ) : null;
   return (
     <>
       <Animated.View style={[s.fundo, { opacity: progresso }]}>
@@ -221,23 +276,9 @@ function FolhaConteudo({
         testID={testID}
         accessibilityViewIsModal
         accessibilityLabel={rotuloAcessivel ?? titulo}>
-        <View style={s.alca} />
-        {fechar ? (
-          <View style={s.cabecalho}>
-            <Text style={[s.titulo, s.tituloComFechar]} accessibilityRole={titulo ? 'header' : undefined}>
-              {titulo ?? ''}
-            </Text>
-            <Pressionavel testID={fechar.testID ?? `${testID}-fechar`} accessibilityRole="button" accessibilityLabel={fechar.rotulo} onPress={onFechar} style={s.fechar}>
-              <Icon name="close" size={20} color={colors.ink} strokeWidth={2.2} />
-            </Pressionavel>
-          </View>
-        ) : titulo ? (
-          <Text style={s.titulo} accessibilityRole="header">
-            {titulo}
-          </Text>
-        ) : null}
+        {rolarTudo ? null : topo}
         {comRolagem ? (
-          <View ref={teclado.moldura} collapsable={false} style={s.rolagem}>
+          <View ref={teclado.moldura} collapsable={false} style={s.rolagem} onFocus={teclado.aoFocar}>
             <ScrollView
               ref={teclado.area}
               testID={`${testID}-rolagem`}
@@ -246,18 +287,15 @@ function FolhaConteudo({
               keyboardShouldPersistTaps="handled"
               onScroll={teclado.onScroll}
               scrollEventThrottle={32}>
+              {rolarTudo ? topo : null}
               {children}
+              {rolarTudo ? acoes : null}
             </ScrollView>
           </View>
         ) : (
           children
         )}
-        {rodapeFixo ? <View style={s.rodapeFixo}>{rodapeFixo}</View> : null}
-        {rodape ? (
-          <Pressionavel testID={rodape.testID ?? `${testID}-rodape`} accessibilityRole="button" onPress={rodape.onPress} escala={false} style={s.rodape}>
-            <Text style={s.rodapeTexto}>{rodape.rotulo}</Text>
-          </Pressionavel>
-        ) : null}
+        {rolarTudo ? null : acoes}
       </Animated.View>
     </>
   );
@@ -441,7 +479,8 @@ const s = StyleSheet.create({
   desligado: { opacity: 0.45 },
   // .dim / .sheet
   fundo: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: FUNDO },
-  folha: { position: 'absolute', left: 0, right: 0, bottom: 0, alignSelf: 'center', width: '100%', maxWidth: 560, backgroundColor: colors.surface, borderTopLeftRadius: radius.folha, borderTopRightRadius: radius.folha, paddingTop: 8, paddingHorizontal: 16, gap: 9, ...shadow.folha },
+  // No Yoga, ancorar a esquerda de uma folha absoluta anula o centro quando a largura atinge o limite.
+  folha: { position: 'absolute', bottom: 0, alignSelf: 'center', width: '100%', maxWidth: 560, backgroundColor: colors.surface, borderTopLeftRadius: radius.folha, borderTopRightRadius: radius.folha, paddingTop: TOPO_DA_FOLHA, paddingHorizontal: 16, gap: INTERVALO_DA_FOLHA, ...shadow.folha },
   /** alça visual no topo (indica que a folha desce) */
   alca: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.lineStrong, marginBottom: 6 },
   titulo: { ...fonte.bold, fontSize: 22, color: colors.ink, marginBottom: 0 },
@@ -451,7 +490,7 @@ const s = StyleSheet.create({
   fechar: { width: ALVO_TOQUE, height: ALVO_TOQUE, alignItems: 'flex-end', justifyContent: 'center' },
   /** área rolável da folha alta: encolhe até caber na altura máxima; entre os filhos, o mesmo gap da folha (9) */
   rolagem: { flexGrow: 0, flexShrink: 1 },
-  rolagemConteudo: { gap: 9 },
+  rolagemConteudo: { gap: INTERVALO_DA_FOLHA },
   rodape: { minHeight: ALVO_TOQUE, alignItems: 'center', justifyContent: 'center', marginTop: 5 },
   rodapeTexto: { ...fonte.semibold, fontSize: 14, color: colors.ink2 },
   /** pé fixo (`.pe` da simulação do filtro de veículo): traço em cima, 10 dp de respiro acima do botão */

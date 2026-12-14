@@ -14,6 +14,7 @@ import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 
 import { CAMPO_SENHA, iconeDoOlhoDaSenha, propsDeTecladoDaSenha } from './campo-senha';
 import { rotuloDoOlhoDaSenha, type FinalidadeSenha } from '../comum/senha';
+import { leituraDoRotulo } from '../comum/campo-mascara';
 import { ESTILO_CAMPO, RotuloCampo } from './campo-texto-rn';
 import { Icon } from './icon';
 import { Pressionavel } from './movimento-rn';
@@ -32,6 +33,8 @@ export type CampoSenhaProps = Omit<TextInputProps, PropsDeTeclado | 'value' | 'o
   aoAlternar?: () => void;
   /** `login` (padrão): `password`; `criacao`: `new-password` ("Crie sua senha", troca de senha). */
   finalidade?: FinalidadeSenha;
+  /** Usa a mesma indicação visual e falada dos demais campos obrigatórios. */
+  obrigatorio?: boolean;
   /** Falta ou erro no campo: borda vermelha (o texto do erro fica com a tela, na área de alertas). */
   erro?: boolean;
   inputRef?: Ref<TextInput>;
@@ -47,6 +50,7 @@ export function CampoSenha({
   visivel,
   aoAlternar,
   finalidade = 'login',
+  obrigatorio,
   erro = false,
   inputRef,
   testID,
@@ -56,7 +60,7 @@ export function CampoSenha({
   const teclado = propsDeTecladoDaSenha(visivel, finalidade);
   return (
     <View style={ESTILO_CAMPO.caixa}>
-      <RotuloCampo>{rotulo}</RotuloCampo>
+      <RotuloCampo somenteVisual obrigatorio={obrigatorio}>{rotulo}</RotuloCampo>
       <View>
         <TextInput
           {...resto}
@@ -65,9 +69,14 @@ export function CampoSenha({
           testID={testID}
           value={valor}
           onChangeText={aoMudar}
-          accessibilityLabel={rotulo}
+          accessibilityLabel={leituraDoRotulo(rotulo, false, obrigatorio)}
           placeholderTextColor={colors.ink3}
-          style={[ESTILO_CAMPO.entrada, aoAlternar ? { paddingRight: CAMPO_SENHA.recuoDoTexto } : null, erro ? ESTILO_CAMPO.entradaComErro : null]}
+          style={[
+            ESTILO_CAMPO.entrada,
+            aoAlternar ? { paddingRight: CAMPO_SENHA.recuoDoTexto } : null,
+            obrigatorio ? ESTILO_CAMPO.entradaObrigatoria : null,
+            erro ? ESTILO_CAMPO.entradaComErro : null,
+          ]}
         />
         {aoAlternar ? (
           <Pressionavel

@@ -14,6 +14,7 @@ export * from '../comum/contraste';
 
 /** neutro de apoio da marca #5B6673: texto terciário (`ink3`) e opção desabilitada (`inkDisabled`), um valor só */
 const NEUTRO_APOIO = '#5B6673';
+const ATENCAO = '#7A4F00';
 
 export const colors = {
   /** fundo das telas: Pérola */
@@ -65,8 +66,8 @@ export const colors = {
   successOnDark: '#7FD1A8',
   /** vermelho de alerta sobre o grafite (ex.: aviso do gatilho no cartão Minha RV, T-0082): 8,5:1 sobre ink, 5,4:1 sobre darkTrack */
   dangerOnDark: '#F7A59C',
-  warning: '#7A4F00',
-  warningInk: '#5C3B00',
+  warning: ATENCAO,
+  warningInk: ATENCAO,
   warningBg: '#FFF1D6',
   danger: '#A8261B',
   dangerBg: '#FDE8E6',
