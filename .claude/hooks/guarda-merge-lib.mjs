@@ -25,6 +25,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, win32, posix } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import {
   tokenizar, comandosSimples, alvosDoComando, SO_LEITURA, COORD_SO_LEITURA, PACOTES_SO_LEITURA, DESCARTE,
 } from './guarda-bash-lib.mjs';
@@ -333,7 +334,12 @@ const PROIBIDAS = {
  * Valida um `gh pr merge` (regra b). Função pura.
  * @returns {{erros: string[], pr: number|null, sha: string|null, repo: string|null}}
  */
-export function validarComandoMerge({ palavras, tirados = [], estranho = false, gh = 0 }) {
+export function validarComandoMerge(comando) {
+  const { erros, pr, sha, repo } = interpretarComandoMerge(comando);
+  return { erros, pr, sha, repo };
+}
+
+function interpretarComandoMerge({ palavras, tirados = [], estranho = false, gh = 0 }) {
   const erros = [];
   if (gh !== 0 || tirados.length || estranho)
     erros.push('rode o gh pr merge sem nada antes (sem env, sudo, timeout, xargs nem VAR=...): GH_REPO/GH_HOST mudariam o repositório');
@@ -343,7 +349,7 @@ export function validarComandoMerge({ palavras, tirados = [], estranho = false, 
   let repo = null;
   const repos = [];
   let squash = false;
-  const shas = [];
+  const shas = [], corpos = [];
   const posicionais = [];
   let fim = false;
   const valorDe = (i, nome) => {
@@ -365,6 +371,7 @@ export function validarComandoMerge({ palavras, tirados = [], estranho = false, 
         if (valor === null) continue;
         if (nome === '--repo') repos.push(valor);
         if (nome === '--match-head-commit') shas.push(valor);
+        if (nome === '--body') corpos.push(valor);
         continue;
       }
       erros.push(`opção ${nome} não é aceita no gh pr merge (aceitas: -R/--repo, --squash, --match-head-commit, --body, --subject)`);
@@ -380,6 +387,7 @@ export function validarComandoMerge({ palavras, tirados = [], estranho = false, 
         let valor = a.slice(j + 1);
         if (!valor) [valor, i] = valorDe(i, curta);
         if (valor !== null && c === 'R') repos.push(valor);
+        if (valor !== null && c === 'b') corpos.push(valor);
         break;
       }
       erros.push(`opção ${curta} não é aceita no gh pr merge (aceitas: -R/--repo, --squash, --match-head-commit, --body, --subject)`);
@@ -401,7 +409,7 @@ export function validarComandoMerge({ palavras, tirados = [], estranho = false, 
   if (posicionais.length !== 1) erros.push(posicionais.length ? `informe um PR só (veio: ${posicionais.join(' ')})` : 'falta o número do PR (gh pr merge <N> ...)');
   else if (!/^\d+$/.test(posicionais[0])) erros.push(`o PR tem de ser o número (veio "${posicionais[0]}"; URL e branch não são aceitos)`);
   else pr = Number(posicionais[0]);
-  return { erros, pr, sha, repo };
+  return { erros, pr, sha, repo, corpoGovernanca: corpos.length === 1 && corpos[0] === 'Agente: alexandre' };
 }
 
 // ───────────────────────────── identidade (regra a) ─────────────────────────────
@@ -482,10 +490,13 @@ export function decidirMerge({ pr, sha, consulta, autorizacoes }) {
   if (!shaCompativel(sha, head))
     erros.push(`o head do PR #${pr} é ${head} e o --match-head-commit é ${sha}: o PR mudou depois da conferência. Confira de novo (CI do PR e do main) antes do merge`);
   const governanca = mudancasDeGovernanca(arquivos.map((caminho) => ({ status: 'M', caminho }))).map((m) => m.caminho);
+  const prova = consulta.ciMain?.recuperacao;
+  if (prova && (prova.pr !== pr || prova.sha !== head || sha !== head || !governanca.length))
+    erros.push('a recuperação exige o PR de governança conferido e o SHA integral da revisão');
   let autorizacao;
   if (governanca.length) {
     const doPr = autorizacoes.filter((a) => a.pr === pr);
-    const valida = doPr.find((a) => shaCompativel(a.sha, head) && shaCompativel(sha, head));
+    const valida = doPr.find((a) => (!prova || a.sha === head) && shaCompativel(a.sha, head) && shaCompativel(sha, head));
     if (valida) autorizacao = valida.id;
     else {
       const lista = governanca.slice(0, 10).map((c) => `   · ${c}`).join('\n') + (governanca.length > 10 ? `\n   · ... e mais ${governanca.length - 10}` : '');
@@ -585,7 +596,7 @@ export function conferirMerge({ comando, agente, origem = '', subagente = false,
   let governanca = [];
   let autorizacao;
   if (merges.length === 1) {
-    const v = validarComandoMerge(merges[0]);
+    const v = interpretarComandoMerge(merges[0]);
     erros.push(...v.erros);
     pr = v.pr ?? undefined;
     // Só consulta o GitHub com o comando e a identidade em ordem (sem gastar a chamada à toa).
@@ -596,6 +607,8 @@ export function conferirMerge({ comando, agente, origem = '', subagente = false,
       try { recados = lerRecados() || []; } catch { recados = []; }
       const d = decidirMerge({ pr: v.pr, sha: v.sha, consulta, autorizacoes: autorizacoesDoAlexandre(recados) });
       erros.push(...d.erros);
+      if (consulta?.ciMain?.recuperacao && !v.corpoGovernanca)
+        erros.push('a recuperação exige um único --body "Agente: alexandre" no squash de governança');
       governanca = d.governanca;
       autorizacao = d.autorizacao;
     }
@@ -1273,7 +1286,7 @@ const ETAPAS_DEVICE_FARM = [
   'Guardar somente o pacote cifrado por um dia',
 ];
 
-function etapasConferem(job, fase) {
+export function etapasConferem(job, fase) {
   const falha = fase === 'falha';
   const numeros = falha ? [1,2,3,4,5,6,7,8,9,10,19,20,21] : [1,2,3,4,5,6,7,8,9,10,18,19,20,21];
   if (!Array.isArray(job.steps) || job.steps.length !== numeros.length) return false;
@@ -1362,11 +1375,23 @@ function reposicaoConfere(api, checks, { app, lote, falha, intermediaria, reposi
 }
 
 /** Mesma consulta para Bash e MCP. Somente o main histórico admite reposições comprovadas. */
-export function consultarChecks(api, ref) {
+export function consultarChecks(api, ref, contexto) {
   const resposta = listarChecks(api, ref);
   const normal = avaliarChecks(resposta);
   const lista = resposta.check_runs;
-  if (ref !== 'main' || lista[0]?.head_sha !== SHA_COLETA) return normal;
+  if (ref !== 'main') return normal;
+  // Prova síncrona exclusiva deste branch. Os hooks de outros fluxos não precisam
+  // carregar o histórico. Ausência do módulo ou da prova bloqueia esta integração.
+  if (contexto?.p?.head?.ref === 'alexandre/guardiao-prova-fdv-1486-1488') {
+    const { recuperacaoComprovada } = createRequire(import.meta.url)('./recuperacao-fdv.mjs');
+    if (!recuperacaoComprovada(api, contexto, lista, { listarChecks, avaliarChecks, etapasConferem }))
+      return { verde: false, detalhe: 'prova de recuperação do FDV incompleta ou divergente' };
+    return {
+      verde: true, detalhe: 'recuperação comprovada de 49246953219 e 49249829397 somente neste PR',
+      recuperacao: { pr: contexto.pr, sha: contexto.p.head.sha },
+    };
+  }
+  if (lista[0]?.head_sha !== SHA_COLETA) return normal;
   const checks = new Map(lista.map((r) => [r.id, r]));
   const ci = checks.get(151112541104);
   if (ci?.name !== 'ci-ok' || ci.app?.id !== 15368 || ci.conclusion !== 'success' || ci.status !== 'completed') {
@@ -1426,22 +1451,24 @@ export function consultarPrRest(pr, { env = process.env, timeout = 15000, prazo 
     const p = api(`${base}/pulls/${pr}`);
     const head = String(p?.head?.sha || '');
     if (!SHA_COMPLETO.test(head)) return { ok: false, erro: 'resposta do PR sem head.sha' };
-    const arquivos = [];
+    const arquivos = [], itens = [];
     for (let pagina = 1; pagina <= 35; pagina++) {
       const lista = api(`${base}/pulls/${pr}/files?per_page=100&page=${pagina}`);
       if (!Array.isArray(lista)) return { ok: false, erro: 'resposta da lista de arquivos não é uma lista' };
+      itens.push(...lista);
       for (const f of lista) {
         if (f?.filename) arquivos.push(barras(f.filename));
         if (f?.previous_filename) arquivos.push(barras(f.previous_filename)); // renomeado: o caminho antigo também conta
       }
       if (lista.length < 100) break;
     }
+    const checksPr = listarChecks(api, head);
     return {
       ok: true, headRefOid: head, arquivos: [...new Set(arquivos)],
       total: typeof p.changed_files === 'number' ? p.changed_files : undefined,
       estado: String(p.state || ''), mesclado: Boolean(p.merged),
-      ciPr: consultarChecks(api, head),
-      ciMain: consultarChecks(api, 'main'),
+      ciPr: avaliarChecks(checksPr),
+      ciMain: consultarChecks(api, 'main', { pr, p, arquivos: itens, checksPr }),
     };
   } catch (e) {
     return { ok: false, erro: String(e?.message || e) };

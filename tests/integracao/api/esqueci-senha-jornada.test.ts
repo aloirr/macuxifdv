@@ -138,7 +138,7 @@ describe.skipIf(semBanco())('"Esqueci a senha" de ponta a ponta (R-20261114-2045
     const casos: [App, Perfil, string][] = [
       ['campo', 'vendedor', 'no app Macuxi Campo'],
       ['gestao', 'supervisor', 'no app Macuxi Gestão'],
-      ['web', 'analista', 'no backoffice'],
+      ['web', 'analista', 'no Macuxi FDV'],
     ];
     it.each(casos)('app %s (perfil %s)', async (app, perfil, onde) => {
       const chave = `jornada.${app}`;
