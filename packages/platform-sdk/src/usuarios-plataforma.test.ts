@@ -41,7 +41,7 @@ describe('T-0161: contratos Zod de usuários da plataforma', () => {
     ).toBe(false);
   });
 
-  it.each(['SemSimbolo8', '1234567!', 'Abcdefg ', 'Árvore!', ' SenhaLonga!', 'A!'.padEnd(129, 'a')])(
+  it.each(['SemSimbolo8', '1234567!', 'Abcdefg ', 'Árvore!', ' SenhaLonga!', 'a      !', 'a   b  !', 'A!'.padEnd(129, 'a')])(
     'recusa senha fora da política na criação e na redefinição (%#)',
     (senha) => {
       const operador = { nome: 'Ana', email: 'ana@macuxi.test', perfil: 'administrador', senha };

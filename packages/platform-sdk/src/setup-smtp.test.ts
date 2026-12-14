@@ -34,7 +34,7 @@ describe('contratos setup e painel SMTP (@macuxi/platform-sdk)', () => {
     expect(AutorizarSetupEntradaSchema.parse({ codigo: 'ABCD-1234-EFGH' }).codigo).toBe('ABCD-1234-EFGH');
     expect(() => AutorizarSetupEntradaSchema.parse({ codigo: '123' })).toThrow();
 
-    for (const invalida of ['curta', 'abcdefgh', '1234567!']) {
+    for (const invalida of ['curta', 'abcdefgh', '1234567!', 'a      !', 'a   b  !']) {
       expect(() =>
         ConcluirSetupEntradaSchema.parse({
           nome: 'Admin Macuxi',
