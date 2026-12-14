@@ -3,10 +3,14 @@
  * Toque na lição liberada (ou concluída, para rever) abre a lição.
  */
 import {
+  ALTURA,
   Cartao,
   ChipEstado,
   colors,
   EstadoVazio,
+  fonte,
+  radius,
+  TONS_ESTADO,
   Loading,
   IconTile,
   ProgressBar,
@@ -17,7 +21,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { rotuloDoPrazo } from '../lib/estado';
-import { mapaDaTrilha, type LicaoNoMapa } from '../lib/telas';
+import { mapaDaTrilha, type LicaoNoMapa, type ModuloNoMapa } from '../lib/telas';
 import { hrefTreinar, irParaLicao } from '../rotas';
 import { useTreinamento } from '../state/use-treinamento';
 
@@ -27,6 +31,21 @@ const TIPO: Record<LicaoNoMapa['tipo'], string> = {
   pdf: 'PDF',
   link: 'Link',
 };
+
+function EstadoDoModulo({ modulo, igualAoResumo }: { modulo: ModuloNoMapa; igualAoResumo: boolean }) {
+  const unica = modulo.licoes.length === 1 ? modulo.licoes[0] : null;
+  const andamento = modulo.status === 'liberado' && modulo.licoes.some((l) => l.status === 'concluida');
+  if (modulo.status === 'concluido') {
+    return igualAoResumo || unica?.status === 'concluida' ? null : <ChipEstado texto="Concluído" tom="sucesso" pequeno style={styles.selo} />;
+  }
+  if (modulo.status === 'bloqueado') {
+    return unica?.status === 'bloqueada' ? null : <ChipEstado texto="Bloqueado" tom="neutro" pequeno style={styles.selo} />;
+  }
+  if (andamento) {
+    return igualAoResumo ? null : <ChipEstado texto="Em andamento" tom="aviso" pequeno style={styles.selo} />;
+  }
+  return unica?.status === 'liberada' ? null : <ChipEstado texto="Liberado" tom="destaque" pequeno style={styles.selo} />;
+}
 
 export default function TrilhaScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -47,6 +66,11 @@ export default function TrilhaScreen() {
     );
   }
   const prazo = resumo ? rotuloDoPrazo(resumo) : null;
+  const corPrazo = resumo?.atrasada ? TONS_ESTADO.erro : TONS_ESTADO.destaque;
+  const resumoConcluido = resumo?.concluida && trilha.status !== 'arquivada';
+  const resumoEmAndamento = Boolean(resumo && !resumo.concluida && !trilha.obrigatoria && trilha.status !== 'arquivada' && resumo.licoes_concluidas > 0);
+  // Se a trilha inteira é uma lição, o resumo já diz que ela foi concluída.
+  const conclusaoUnica = resumoConcluido && mapa.length === 1 && mapa[0]?.licoes.length === 1;
 
   return (
     <Screen
@@ -64,17 +88,19 @@ export default function TrilhaScreen() {
               {resumo.licoes_total === 1 ? 'lição' : 'lições'}
             </Text>
             {trilha.status === 'arquivada' ? (
-              <ChipEstado texto="Arquivada" tom="neutro" pequeno />
+              <ChipEstado texto="Arquivada" tom="neutro" pequeno style={styles.selo} />
             ) : resumo.concluida ? (
-              <ChipEstado texto="Concluída" tom="sucesso" pequeno />
+              <ChipEstado texto="Concluída" tom="sucesso" pequeno style={styles.selo} />
+            ) : trilha.obrigatoria && prazo && Math.abs(resumo.dias_para_prazo ?? 0) > 1 ? (
+              <Text testID="treinar-prazo" style={[styles.prazo, { color: corPrazo.fg, backgroundColor: corPrazo.bg }]}>{prazo}</Text>
             ) : trilha.obrigatoria ? (
               <ChipEstado
                 texto={prazo ?? (resumo.atrasada ? 'Atrasada' : 'Obrigatória')}
                 tom={resumo.atrasada ? 'erro' : 'destaque'}
-                pequeno
+                pequeno style={styles.selo}
               />
-            ) : resumo.licoes_concluidas > 0 ? (
-              <ChipEstado texto="Em andamento" tom="aviso" pequeno />
+            ) : resumoEmAndamento ? (
+              <ChipEstado texto="Em andamento" tom="aviso" pequeno style={styles.selo} />
             ) : null}
           </View>
           <ProgressBar pct={resumo.progresso_pct} />
@@ -87,31 +113,15 @@ export default function TrilhaScreen() {
             <Text style={t.h2}>
               {mi + 1}. {m.titulo}
             </Text>
-            <ChipEstado
-              texto={
-                m.status === 'concluido'
-                  ? 'Concluído'
-                  : m.status === 'liberado'
-                    ? m.licoes.some((l) => l.status === 'concluida')
-                      ? 'Em andamento'
-                      : 'Liberado'
-                    : 'Bloqueado'
-              }
-              tom={
-                m.status === 'concluido'
-                  ? 'sucesso'
-                  : m.status === 'liberado'
-                    ? m.licoes.some((l) => l.status === 'concluida')
-                      ? 'aviso'
-                      : 'destaque'
-                    : 'neutro'
-              }
-              pequeno
+            <EstadoDoModulo
+              modulo={m}
+              igualAoResumo={mapa.length === 1 && (m.status === 'concluido' ? Boolean(resumoConcluido) : resumoEmAndamento)}
             />
           </View>
           <Cartao preenchimento={0} style={{ overflow: 'hidden' }}>
             {m.licoes.map((l, li) => {
               const bloqueada = l.status === 'bloqueada';
+              const seloConclusao = l.status === 'concluida' && !conclusaoUnica;
               return (
                 <Pressable
                   key={l.id}
@@ -119,7 +129,7 @@ export default function TrilhaScreen() {
                   accessibilityRole="button"
                   accessibilityState={{ disabled: bloqueada }}
                   accessibilityLabel={
-                    bloqueada ? `${l.titulo}, bloqueada: conclua as anteriores` : `Abrir a lição ${l.titulo}`
+                    bloqueada ? `${l.titulo}, bloqueada: conclua as anteriores` : `Abrir a lição ${l.titulo}${l.status === 'concluida' ? ', concluída' : ''}`
                   }
                   disabled={bloqueada}
                   onPress={() => irParaLicao(l.id)}
@@ -130,11 +140,11 @@ export default function TrilhaScreen() {
                   ]}
                 >
                   <IconTile
-                    icon={l.status === 'concluida' ? 'check' : bloqueada ? 'lock' : 'file'}
-                    tone={l.status === 'concluida' ? 'success' : bloqueada ? 'neutral' : 'accent'}
+                    icon={seloConclusao ? 'check' : bloqueada ? 'lock' : 'file'}
+                    tone={seloConclusao ? 'success' : bloqueada ? 'neutral' : 'accent'}
                   />
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={[t.bodyStrong, bloqueada && { color: colors.ink3 }]} numberOfLines={2}>
+                  <View style={styles.descricao}>
+                    <Text style={[t.bodyStrong, bloqueada && { color: colors.ink3 }]}>
                       {l.titulo}
                     </Text>
                     <Text style={t.small}>
@@ -142,11 +152,13 @@ export default function TrilhaScreen() {
                       {l.tem_quiz ? ' com quiz' : ''}
                     </Text>
                   </View>
-                  <ChipEstado
-                    texto={l.status === 'concluida' ? 'Concluída' : bloqueada ? 'Bloqueada' : 'Liberada'}
-                    tom={l.status === 'concluida' ? 'sucesso' : bloqueada ? 'neutro' : 'destaque'}
-                    pequeno
-                  />
+                  {conclusaoUnica && l.status === 'concluida' ? null : (
+                    <ChipEstado
+                      texto={l.status === 'concluida' ? 'Concluída' : bloqueada ? 'Bloqueada' : 'Liberada'}
+                      tom={l.status === 'concluida' ? 'sucesso' : bloqueada ? 'neutro' : 'destaque'}
+                      pequeno style={styles.selo}
+                    />
+                  )}
                 </Pressable>
               );
             })}
@@ -159,9 +171,13 @@ export default function TrilhaScreen() {
 }
 
 const styles = StyleSheet.create({
-  linha: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  linha: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  selo: { height: 'auto', minHeight: ALTURA.chipEstadoPequeno, maxWidth: '100%' },
+  prazo: { ...fonte.semibold, fontSize: 12, maxWidth: '100%', paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.sm },
+  descricao: { flexBasis: '50%', flexGrow: 1, gap: 2 },
   licao: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 12,
     paddingVertical: 12,

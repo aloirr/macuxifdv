@@ -9,7 +9,9 @@ import {
   Cartao,
   ChipEstado,
   colors,
+  ESCALA_FONTE,
   EstadoVazio,
+  layout,
   Loading,
   ProgressBar,
   Screen,
@@ -18,15 +20,23 @@ import {
   Strong,
   type as t,
 } from '@macuxi/ui/mobile';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { rotuloDoPrazo } from '../lib/estado';
 import { avisoSemSinal, type TrilhaDaLista } from '../lib/telas';
-import { irParaLicao, irParaRanking, irParaTrilha } from '../rotas';
+import { CAMINHO_TREINAR, irParaLicao, irParaRanking, irParaTrilha } from '../rotas';
 import { useTreinamento } from '../state/use-treinamento';
 
 export default function TreinarScreen() {
   const tr = useTreinamento();
   const { jornada } = tr;
+  const { dias, maior, em_risco, ativa_hoje } = jornada.streak;
+  const { fontScale } = useWindowDimensions();
+  // Reserve seis ems para o rótulo “Sequência” antes de distribuir a largura entre os cartões.
+  const indicador = {
+    flexBasis: 6 * ESCALA_FONTE.minimo * fontScale + 2 * layout.cartao,
+    flexGrow: 1,
+    flexShrink: 1,
+  };
   const nivel = jornada.nivel;
   const aviso = avisoSemSinal(tr.offline, tr.mostraHora);
   // Um só botão principal na tela: o da primeira trilha com lição a fazer (a lista já vem com obrigatórias antes).
@@ -52,7 +62,6 @@ export default function TreinarScreen() {
             onSincronizar={tr.auto.puxar}
             atualizadoEm={tr.sincronizadoEm}
             tz={tr.tz}
-            sobreFaixa
           />
         ) : undefined,
       }}>
@@ -84,26 +93,24 @@ export default function TreinarScreen() {
         <Cartao
           testID="treinar-sequencia"
           gap={space.xs}
-          style={[styles.kpi, jornada.streak.em_risco && { borderColor: colors.warning }]}
+          style={[indicador, em_risco && { borderColor: colors.warning }]}
         >
           <Text style={t.label}>Sequência</Text>
           <Text style={t.number}>
-            {jornada.streak.dias} {jornada.streak.dias === 1 ? 'dia' : 'dias'}
+            {dias} {dias === 1 ? 'dia' : 'dias'}
           </Text>
-          <Text style={[t.small, jornada.streak.em_risco && { color: colors.warning }]}>
-            {jornada.streak.em_risco
-              ? 'Faça uma lição hoje'
-              : jornada.streak.ativa_hoje
-                ? 'Hoje já conta'
-                : 'Comece hoje'}
+          <Text style={[t.small, em_risco && { color: colors.warning }]}>
+            {em_risco ? 'Faça uma lição hoje' : ativa_hoje ? 'Hoje já conta' : 'Comece hoje'}
           </Text>
+          {maior > 0 ? (
+            <Text style={t.small}>
+              {maior === dias ? 'Recorde pessoal' : `Recorde: ${maior} ${maior === 1 ? 'dia' : 'dias'}`}
+            </Text>
+          ) : null}
         </Cartao>
-        <Cartao testID="treinar-xp-hoje" gap={space.xs} style={styles.kpi}>
+        <Cartao testID="treinar-xp-hoje" gap={space.xs} style={indicador}>
           <Text style={t.label}>XP de hoje</Text>
           <Text style={t.number}>{jornada.xp_hoje}</Text>
-          <Text style={t.small}>
-            Recorde: {jornada.streak.maior} {jornada.streak.maior === 1 ? 'dia' : 'dias'}
-          </Text>
         </Cartao>
       </View>
 
@@ -204,7 +211,7 @@ function LinhaTrilha({
           rotulo={tl.licoes_concluidas === 0 ? 'Começar' : 'Continuar'}
           seta
           nivel={principal ? 'principal' : 'secundario'}
-          onPress={() => irParaLicao(tl.proxima_licao_id!)}
+          onPress={() => irParaLicao(tl.proxima_licao_id!, CAMINHO_TREINAR)}
         />
       ) : null}
     </View>
@@ -213,8 +220,7 @@ function LinhaTrilha({
 
 const styles = StyleSheet.create({
   linha: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  kpis: { flexDirection: 'row', gap: 10 },
-  kpi: { flex: 1 },
+  kpis: { flexDirection: 'row', flexWrap: 'wrap', gap: layout.entreCartoes },
   medalhas: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   trilha: { padding: space.md + 2, gap: 10 },
   divisor: { borderBottomWidth: 1, borderBottomColor: colors.lineSoft },

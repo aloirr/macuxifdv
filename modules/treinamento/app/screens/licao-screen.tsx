@@ -4,6 +4,7 @@
  * aparelho (fila do motor) e mostra o XP na hora; o servidor revalida tudo ao sincronizar.
  */
 import {
+  ALTURA,
   Banner,
   Botao,
   Cartao,
@@ -21,11 +22,11 @@ import { Linking, StyleSheet, Text, View } from 'react-native';
 import { Celebracao, conquistasDe, type Conquistas } from '../components/celebracao';
 import { textoDoTempo } from '../lib/estado';
 import { licaoNaTela } from '../lib/telas';
-import { hrefTrilha, hrefTreinar, irParaLicao, irParaQuiz, irParaTrilha } from '../rotas';
+import { avancarParaLicao, contextoDaEtapa, hrefTreinar, irParaQuiz, voltarParaTrilha } from '../rotas';
 import { useTreinamento } from '../state/use-treinamento';
 
 export default function LicaoScreen() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, origem } = useLocalSearchParams<{ id?: string; origem?: string }>();
   const tr = useTreinamento();
   const tela = useMemo(
     () => (id ? licaoNaTela(tr.trilhas, id, tr.estado, tr.params) : null),
@@ -60,6 +61,7 @@ export default function LicaoScreen() {
     );
   }
   const { licao, trilha } = tela;
+  const etapa = contextoDaEtapa(trilha, origem);
   const atingiu = segundos >= tela.tempo_minimo_seg;
   const concluida = tela.status === 'concluida';
   const proxima = tr.listaDeTrilhas.find((x) => x.trilha_id === trilha.id)?.proxima_licao_id ?? null;
@@ -92,7 +94,7 @@ export default function LicaoScreen() {
         titulo: licao.titulo,
         subtitulo: tela.modulo_titulo,
         posicaoSubtitulo: 'acima',
-        voltar: { label: trilha.titulo, fallback: hrefTrilha(trilha.id) },
+        voltar: etapa.voltar,
       }}>
       {tela.status === 'bloqueada' ? (
         <Banner testID="treinar-licao-bloqueada" tone="warning" icon="lock">
@@ -143,29 +145,33 @@ export default function LicaoScreen() {
             <Botao
               testID="treinar-proxima-licao"
               rotulo="Próxima lição"
+              quebrarLinha
               seta
               nivel="principal"
-              onPress={() => irParaLicao(proxima)}
+              onPress={() => avancarParaLicao(proxima, etapa.origem)}
             />
           ) : (
             <Botao
               testID="treinar-voltar-trilha"
               rotulo="Voltar à trilha"
+              quebrarLinha
               nivel="principal"
-              onPress={() => irParaTrilha(trilha.id)}
+              onPress={() => voltarParaTrilha(trilha.id)}
             />
           )}
         </View>
       ) : concluida ? (
         <View style={styles.linha}>
-          <ChipEstado texto="Concluída" tom="sucesso" icone="check" />
+          <ChipEstado texto="Concluída" tom="sucesso" icone="check" style={styles.selo} />
           {proxima ? (
             <Botao
               testID="treinar-proxima-licao"
+              style={styles.proxima}
               rotulo="Próxima lição"
+              quebrarLinha
               seta
               nivel="principal"
-              onPress={() => irParaLicao(proxima)}
+              onPress={() => avancarParaLicao(proxima, etapa.origem)}
             />
           ) : null}
         </View>
@@ -183,17 +189,19 @@ export default function LicaoScreen() {
             <Botao
               testID="treinar-fazer-quiz"
               nivel="principal"
+              quebrarLinha
               rotulo={
                 atingiu ? 'Fazer o quiz' : `Leia por mais ${textoDoTempo(tela.tempo_minimo_seg - segundos)}`
               }
               icone="clipboard"
               desligado={!atingiu}
-              onPress={() => irParaQuiz(licao.id, segundos)}
+              onPress={() => irParaQuiz(licao.id, segundos, etapa.origem)}
             />
           ) : (
             <Botao
               testID="treinar-concluir"
               nivel="principal"
+              quebrarLinha
               rotulo={
                 atingiu ? 'Concluir lição' : `Leia por mais ${textoDoTempo(tela.tempo_minimo_seg - segundos)}`
               }
@@ -215,5 +223,9 @@ export default function LicaoScreen() {
 }
 
 const styles = StyleSheet.create({
-  linha: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  selo: { height: 'auto', minHeight: ALTURA.chipEstado, maxWidth: '100%' },
+  proxima: { maxWidth: '100%', flexGrow: 1 },
+  linha: {
+    flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8,
+  },
 });

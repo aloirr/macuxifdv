@@ -2,7 +2,6 @@
  * Ranking (RF-TRE-04, RN-TRE-03): calculado no servidor, visível só dentro do tenant. Online busca e guarda no
  * armazenamento do módulo; sem sinal mostra o último guardado com o horário (ou pede conexão).
  */
-import { ehSemConexao } from '@macuxi/platform-sdk';
 import { useHttp } from '@macuxi/platform-sdk/react';
 import {
   Cartao,
@@ -10,18 +9,16 @@ import {
   ChipEstado,
   colors,
   EstadoVazio,
-  Loading,
   fonte,
   formatHHMM,
   LinhaChips,
   Screen,
-  space,
   type as t,
 } from '@macuxi/ui/mobile';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useReducer, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { RankingResposta, ROTAS_TREINAMENTO, type LinhaRankingContrato } from '../../contracts';
-import { chaveDoRanking } from '../lib/estado';
+import { ROTAS_TREINAMENTO, type LinhaRankingContrato } from '../../contracts';
+import { armazenamentoRanking, consultarRanking, type ResultadoRanking } from '../lib/ranking';
 import { hrefTreinar } from '../rotas';
 import { useTreinamento } from '../state/use-treinamento';
 
@@ -42,52 +39,32 @@ type Escopo = (typeof ESCOPOS)[number]['id'];
 export default function RankingScreen() {
   const tr = useTreinamento();
   const http = useHttp();
-  const arm = useMemo(() => tr.motor?.armazenamentoDoModulo('treinamento') ?? null, [tr.motor]);
+  const arm = armazenamentoRanking(tr.motor);
   const [periodo, setPeriodo] = useState<Periodo>('semanal');
   const [escopo, setEscopo] = useState<Escopo>('geral');
-  const [dados, setDados] = useState<RankingResposta | null>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
-  const [carregando, setCarregando] = useState(false);
-
-  const carregar = useCallback(async () => {
-    const chave = chaveDoRanking(periodo, escopo);
-    setCarregando(true);
-    setAviso(null);
-    const guardado = arm ? RankingResposta.safeParse(await arm.ler(chave)) : null;
-    if (guardado?.success) setDados(guardado.data);
-    else setDados(null);
-    try {
-      const r = RankingResposta.parse(await http.get(ROTAS_TREINAMENTO.ranking, { periodo, escopo }));
-      setDados(r);
-      if (arm) await arm.gravar(chave, r);
-    } catch (e) {
-      if (ehSemConexao(e))
-        setAviso(
-          guardado?.success
-            ? `Sem sinal: ranking guardado às ${formatHHMM(guardado.data.calculado_em, tr.tz)}.`
-            : 'Ranking precisa de conexão; conecte e puxe para atualizar.',
-        );
-      else
-        setAviso(
-          (e as { message?: string } | null)?.message ||
-            'Não foi possível carregar o ranking. Puxe para tentar de novo.',
-        );
-    } finally {
-      setCarregando(false);
-    }
-  }, [arm, http, periodo, escopo, tr.tz]);
+  const [resultado, setResultado] = useState<ResultadoRanking | null>(null);
+  const [revisao, atualizar] = useReducer((n: number) => n + 1, 0);
 
   useEffect(() => {
-    void carregar();
-  }, [carregar]);
+    // Uma resposta atrasada da Empresa não pode substituir o aviso da regional.
+    let atual = true;
+    setResultado(null);
+    const filtro = { periodo, escopo };
+    const buscar = () => http.get(ROTAS_TREINAMENTO.ranking, filtro);
+    void consultarRanking(arm, filtro, buscar, () => atual).then(
+      (resposta) => { if (atual) setResultado(resposta); },
+      () => { if (atual) setResultado({ dados: null, aviso: 'Não foi possível acessar o ranking no aparelho.' }); },
+    );
+    return () => { atual = false; };
+  }, [arm, http, periodo, escopo, revisao]);
 
   return (
     <Screen
       testID="treinar-ranking"
-      refreshing={carregando}
-      onRefresh={() => void carregar()}
+      refreshing={!resultado}
+      onRefresh={atualizar}
       cabecalho={{ titulo: 'Ranking', voltar: { label: 'Treinar', fallback: hrefTreinar() } }}>
-      <LinhaChips>
+      <LinhaChips quebrarLinhas>
         {PERIODOS.map((p) => (
           <Chip
             key={p.id}
@@ -98,7 +75,7 @@ export default function RankingScreen() {
           />
         ))}
       </LinhaChips>
-      <LinhaChips>
+      <LinhaChips quebrarLinhas>
         {ESCOPOS.map((x) => (
           <Chip
             key={x.id}
@@ -109,41 +86,32 @@ export default function RankingScreen() {
           />
         ))}
       </LinhaChips>
-      {aviso ? (
-        <Text style={[t.small, { color: colors.warning }]} testID="ranking-aviso">
-          {aviso}
-        </Text>
-      ) : null}
-      {dados?.minha_linha ? (
-        <Cartao testID="ranking-minha-posicao" tom="escuro" gap={space.xs}>
-          <Text style={[t.label, { color: colors.darkMuted }]}>Sua posição</Text>
-          <Text style={[t.h2, { color: colors.surface }]}>
-            {dados.minha_linha.posicao}º · {dados.minha_linha.pontos} XP
-          </Text>
-        </Cartao>
-      ) : null}
+      {resultado ? <ConteudoRanking resultado={resultado} tz={tr.tz} /> : null}
+    </Screen>
+  );
+}
+
+export function ConteudoRanking({ resultado, tz }: { resultado: ResultadoRanking; tz: string }) {
+  const { dados, aviso } = resultado;
+  const mensagem = aviso ? (
+    <Text style={[t.small, { color: colors.warning }]} testID="ranking-aviso">{aviso}</Text>
+  ) : null;
+  if (!dados) return mensagem;
+  return (
+    <>
+      {mensagem}
       <Cartao preenchimento={0} style={{ overflow: 'hidden' }}>
-        {!dados || dados.linhas.length === 0 ? (
-          carregando ? (
-            <Loading />
-          ) : (
-            <EstadoVazio
-              icone="target"
-              titulo="Ninguém pontuou ainda"
-              texto="Conclua uma lição para entrar."
-            />
-          )
+        {dados.linhas.length === 0 ? (
+          <EstadoVazio icone="target" titulo="Ninguém pontuou ainda" texto="Conclua uma lição para entrar." />
         ) : null}
-        {dados?.linhas.map((l, i) => (
+        {dados.linhas.map((l, i) => (
           <Linha key={l.usuario_id} l={l} ultima={i === dados.linhas.length - 1} />
         ))}
       </Cartao>
-      {dados ? (
-        <Text style={[t.small, { textAlign: 'center' }]}>
-          Atualizado às {formatHHMM(dados.calculado_em, tr.tz)} · empate: quem chegou primeiro ao XP
-        </Text>
-      ) : null}
-    </Screen>
+      <Text style={[t.small, { textAlign: 'center' }]}>
+        Atualizado às {formatHHMM(dados.calculado_em, tz)}{dados.linhas.length > 1 ? ' · empate: quem chegou primeiro ao XP' : ''}
+      </Text>
+    </>
   );
 }
 
@@ -162,7 +130,7 @@ function Linha({ l, ultima }: { l: LinhaRankingContrato; ultima: boolean }) {
           {l.trilhas_concluidas === 1 ? '1 trilha concluída' : `${l.trilhas_concluidas} trilhas concluídas`}
         </Text>
       </View>
-      {l.eu ? <ChipEstado texto="Você" tom="destaque" pequeno /> : null}
+      {l.eu ? <ChipEstado testID="ranking-minha-posicao" texto="Você" tom="destaque" pequeno /> : null}
       <Text style={t.bodyStrong}>{l.pontos} XP</Text>
     </View>
   );
