@@ -350,9 +350,24 @@ export function seloPrincipal(selos: ReadonlyArray<Selo | null | undefined>): Se
   return selos.find((s): s is Selo => !!s) ?? null;
 }
 
+/** Texto neutro sem pílula para situação normal "Ativo"/"Ativa" nas listas de cadastro (UX-3C-03). */
+export function TextoSituacaoAtiva({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <span className={cx('situacao-ativa-texto text-[13px] font-medium whitespace-nowrap text-ink', className)}>
+      {children}
+    </span>
+  );
+}
+
+const TEXTO_SITUACAO_NORMAL = /^ativ[ao]$/i;
+
 export function SeloSituacao({ selos }: { selos: ReadonlyArray<Selo | null | undefined> }) {
   const s = seloPrincipal(selos);
-  return s ? <Badge tone={s.tom}>{s.texto}</Badge> : null;
+  if (!s) return null;
+  if (s.tom === 'success' && TEXTO_SITUACAO_NORMAL.test(s.texto.trim())) {
+    return <TextoSituacaoAtiva>{s.texto}</TextoSituacaoAtiva>;
+  }
+  return <Badge tone={s.tom}>{s.texto}</Badge>;
 }
 
 /**

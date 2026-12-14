@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { classeDaPrioridade, indiceNoMenu, nomeLegivel, posicaoDoMenu } from './tabela-dados';
 import { ordenarAcoes } from './menu-acoes';
 import { iconeDoModulo, infoDoModulo, modulosContrataveis, IDS_DOS_MODULOS } from './modulos';
-import { IconCatalogo, IconCore, IconGestor, IconIntegracao, IconMais, IconPesquisa, IconPromotor, IconTreinamento, IconVendedor } from './icons';
-import { CLASSE_CAMPO, CLASSE_CAMPO_BASE, EstadoVazio, rotuloComContagem, seloPrincipal } from './ui';
+import { IconCatalogo, IconCore, IconeSino, IconGestor, IconIntegracao, IconMais, IconPesquisa, IconPromotor, IconSino, IconTreinamento, IconVendedor } from './icons';
+import { CLASSE_CAMPO, CLASSE_CAMPO_BASE, EstadoVazio, rotuloComContagem, seloPrincipal, SeloSituacao, TextoSituacaoAtiva } from './ui';
 
 const fonte = (arquivo: string) => readFileSync(new URL(arquivo, import.meta.url), 'utf8');
 
@@ -141,5 +141,27 @@ describe('EstadoVazio: semBorda dentro do cartão (manual da marca §4, cartão;
   it('mesma tipografia com e sem borda', () => {
     expect(titulo(true)).toBe(titulo(false));
     expect(titulo(true)).toContain('text-[15px]');
+  });
+});
+
+describe('UX-3C-03: Ativo/Ativa sem pílula e IconeSino SVG sem emoji', () => {
+  it('SeloSituacao renderiza Ativo/Ativa como TextoSituacaoAtiva neutro (sem pílula) e mantém Badge para demais estados', () => {
+    const ativo = SeloSituacao({ selos: [{ tom: 'success', texto: 'Ativo' }] });
+    const ativa = SeloSituacao({ selos: [{ tom: 'success', texto: 'Ativa' }] });
+    const aprovado = SeloSituacao({ selos: [{ tom: 'success', texto: 'Aprovado' }] });
+    const inativo = SeloSituacao({ selos: [{ tom: 'neutral', texto: 'Inativo' }] });
+    expect(ativo?.type).toBe(TextoSituacaoAtiva);
+    expect(ativa?.type).toBe(TextoSituacaoAtiva);
+    expect(aprovado?.type).not.toBe(TextoSituacaoAtiva);
+    expect(inativo?.type).not.toBe(TextoSituacaoAtiva);
+    const span = TextoSituacaoAtiva({ children: 'Ativo' });
+    expect(String(span.props.className)).toContain('situacao-ativa-texto');
+    expect(String(span.props.className)).not.toContain('rounded-full');
+  });
+
+  it('IconeSino é alias do SVG oficial IconSino e não usa emoji 🔔', () => {
+    expect(IconeSino).toBe(IconSino);
+    expect(fonte('./icons.tsx')).not.toContain('🔔');
+    expect(fonte('./sino.tsx')).not.toContain('🔔');
   });
 });

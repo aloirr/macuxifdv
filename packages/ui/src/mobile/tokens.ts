@@ -78,8 +78,11 @@ export const colors = {
   darkTrack: '#34404D',
   mapBg: MARCA.nevoa,
   mapBorder: MARCA.claroNaFaixa,
-  /** fundo escurecido atrás da folha e do diálogo */
-  scrim: 'rgba(15,20,25,0.45)',
+  /** destaque de campo obrigatório (Manual da Marca §3, ACH-3B-15): fundo creme suave e borda âmbar */
+  campoObrigatorioBg: '#FFF8EB',
+  campoObrigatorioBorda: '#A47838',
+  /** fundo escurecido atrás da folha e do diálogo (Grafite #16202A com 45% de opacidade) */
+  scrim: 'rgba(22,32,42,0.45)',
 } as const;
 
 /**

@@ -292,6 +292,8 @@ export const IconSino = (p: IconProps) => (
     <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
   </Svg>
 );
+/** Alias pt-BR oficial de `IconSino` (SVG de traço sem emoji; UX-3C-03). */
+export const IconeSino = IconSino;
 /** Foguete (T-0217): notificação de lançamento de app. */
 export const IconFoguete = (p: IconProps) => (
   <Svg {...p}>

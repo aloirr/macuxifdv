@@ -37,6 +37,7 @@ export function CampoEscolha<T extends OpcaoEscolha>({
   rotuloLimpar,
   busca: comBusca = true,
   ordem = 'alfabetica',
+  obrigatorio,
   falta,
   desligado,
   testID = 'campo-escolha',
@@ -65,6 +66,8 @@ export function CampoEscolha<T extends OpcaoEscolha>({
   busca?: boolean;
   /** T-0223: `alfabetica` (padrão, pt-BR) ou `recebida`, quando a ordem do módulo tem sentido (níveis, períodos). A opção final fica no fim. */
   ordem?: OrdemDasOpcoes;
+  /** Campo obrigatório: aplica fundo `#FFF8EB`, borda `#A47838` e `*` vermelho no rótulo (ACH-3B-15). */
+  obrigatorio?: boolean;
   /** Texto curto da falta já visível (`faltaVisivel`): borda `danger` e o texto embaixo. */
   falta?: string | null;
   desligado?: boolean;
@@ -82,7 +85,7 @@ export function CampoEscolha<T extends OpcaoEscolha>({
   const nome = rotulo ?? titulo;
   return (
     <View style={s.bloco} testID={testID}>
-      {rotulo ? <RotuloSecao texto={rotulo} /> : null}
+      {rotulo ? <RotuloSecao texto={rotulo} obrigatorio={obrigatorio} /> : null}
       <CampoAbrir
         testID={`${testID}-campo`}
         texto={campo.texto}
@@ -90,6 +93,7 @@ export function CampoEscolha<T extends OpcaoEscolha>({
         leitura={leituraDoCampoComFalta(nome, campo.texto, falta)}
         onPress={() => setAberta(true)}
         aberto={aberta}
+        obrigatorio={obrigatorio}
         falta={falta}
         desligado={desligado}
       />
@@ -149,6 +153,7 @@ export function CampoAbrir({
   leitura,
   onPress,
   aberto,
+  obrigatorio,
   falta,
   desligado,
   testID = 'campo-abrir',
@@ -161,6 +166,8 @@ export function CampoAbrir({
   onPress: () => void;
   /** A folha que ele abre está aberta (TalkBack: expandido). */
   aberto?: boolean;
+  /** Campo obrigatório: aplica fundo `#FFF8EB` e borda `#A47838` (ACH-3B-15). */
+  obrigatorio?: boolean;
   /** Texto curto da falta já visível: borda `danger` (o texto embaixo é de quem usa o campo). */
   falta?: string | null;
   desligado?: boolean;
@@ -175,7 +182,7 @@ export function CampoAbrir({
       disabled={desligado}
       onPress={onPress}
       escala={false}
-      style={[s.campo, bordaDaFalta(falta), desligado && s.campoDesligado]}>
+      style={[s.campo, obrigatorio && !desligado && s.campoObrigatorio, bordaDaFalta(falta), desligado && s.campoDesligado]}>
       <Text style={[s.campoTexto, (vazio || desligado) && s.campoVazio]} numberOfLines={1}>
         {texto}
       </Text>
@@ -200,6 +207,11 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  campoObrigatorio: {
+    backgroundColor: colors.campoObrigatorioBg,
+    borderColor: colors.campoObrigatorioBorda,
+    borderWidth: 1.5,
   },
   campoDesligado: { backgroundColor: colors.ground },
   campoTexto: { flex: 1, ...fonte.body, fontSize: CAMPO_ESCOLHA.fonte, color: colors.ink },

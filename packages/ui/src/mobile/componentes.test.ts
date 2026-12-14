@@ -288,3 +288,26 @@ describe('Folha Android: barra de 3 botões e teclado edge-to-edge (navigationBa
     expect(f).toContain('coberturaDoTecladoNoAndroid(');
   });
 });
+
+describe('ACH-3B-15: destaque de campo obrigatório no Kit Mobile (#FFF8EB / #A47838 + *)', () => {
+  it('RotuloCampo e CampoTexto suportam prop obrigatorio com fundo #FFF8EB, borda #A47838 e * em colors.danger', () => {
+    const src = ler('./campo-texto-rn.tsx');
+    expect(src).toContain('colors.campoObrigatorioBg');
+    expect(src).toContain('colors.campoObrigatorioBorda');
+    expect(src).toContain('obrigatorio?: boolean');
+    expect(src).toContain('obrigatorio: { ...fonte.bold, color: colors.danger }');
+    expect(src).toContain('<Text style={ESTILO_CAMPO.obrigatorio}>*</Text>');
+    expect(src).toContain('ESTILO_CAMPO.entradaObrigatoria');
+  });
+
+  it('CampoEscolha, CampoAbrir e RotuloSecao suportam prop obrigatorio com destaque oficial e *', () => {
+    const escolha = ler('./campo-escolha-rn.tsx');
+    const form = ler('./formulario.tsx');
+    expect(escolha).toContain('obrigatorio?: boolean');
+    expect(escolha).toContain('colors.campoObrigatorioBg');
+    expect(escolha).toContain('colors.campoObrigatorioBorda');
+    expect(escolha).toContain('<RotuloSecao texto={rotulo} obrigatorio={obrigatorio} />');
+    expect(form).toContain('obrigatorio?: boolean');
+    expect(form).toContain('<Text style={s.rotuloObrigatorio}>*</Text>');
+  });
+});

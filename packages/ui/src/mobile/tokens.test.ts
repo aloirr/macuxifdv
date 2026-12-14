@@ -41,6 +41,11 @@ describe('tokens (T-0072): identidade e contraste', () => {
     expect(colors.inkDisabled).toBe('#5B6673');
     expect(colors.graficoEscuro).toBe('#F59A52');
     expect([colors.faixa, colors.faixaTitulo, colors.faixaSub]).toEqual(['#1E3350', '#FFFFFF', '#C9CED5']);
+    // ACH-3B-15: destaque de campo obrigatório (#FFF8EB / #A47838) e scrim no Grafite oficial #16202A
+    expect(colors.campoObrigatorioBg).toBe('#FFF8EB');
+    expect(colors.campoObrigatorioBorda).toBe('#A47838');
+    expect(colors.scrim).toBe('rgba(22,32,42,0.45)');
+    expect(contraste(colors.ink, colors.campoObrigatorioBg)).toBeGreaterThanOrEqual(4.5);
   });
 
   it('contraste: calcula pela WCAG (preto × branco = 21)', () => {
