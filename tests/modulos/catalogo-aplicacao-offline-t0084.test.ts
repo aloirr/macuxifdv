@@ -26,9 +26,8 @@
  *       preço nem estoque.
  *  CO-1 (revisão R-20261106-042958): a C9 do aparelho (`catalogo.busca_produtos@1`, registro real de consultas) dá o mesmo 1º item,
  *       "Serve em" e "Equivale a" que a aba para "pastilha uno 2012", "filtro gol 2014" e "cb3401".
- *  CO-2: com o Promotor no aparelho a C9 não lança Error e usa o retrato `marca_nome`. CO-3 (`it.fails`): marca inativa segue no
- *       "Equivale a" da C9 pelo retrato até a lápide da referência chegar (o servidor simulado não a gera; ADR 0034 §6).
- * Convenção: `it` = vale hoje; `it.fails` = defeito/divergência aberta (fica vermelho quando resolver e vira `it`).
+ *  CO-2/CO-3 (#1455): com o Promotor no aparelho a C9 lê `marca_concorrente` sem lançar Error, exibe o nome do cadastro
+ *       (`Freiomax Cadastro`) e oculta marca inativa do "Equivale a" como a aba Catálogo.
  */
 import { criarRelogio } from '@macuxi/comum/relogio';
 import { CONSULTA_BUSCA_PRODUTOS } from '@macuxi/catalogo/contracts';
@@ -349,14 +348,11 @@ describe('T-0084/T-0085 — busca offline com aplicação e referência cruzada 
       expect(uno.itens.find((i) => i.produto_id === P.uno)?.serve_em).toMatchObject({ inclui_ano: 2012 });
       const ref = await c9(ap, 'cb3401');
       expect(ref.itens[0]?.produto_id).toBe(P.uno);
-      // a C9 não lê o cadastro de marcas: o nome vem do retrato `marca_nome` da referência (a aba mostra o do cadastro)
-      expect(ref.itens[0]!.equivale_a).toMatchObject({ marca_nome: 'Freiomax', codigo: 'CB 3401' });
+      // #1455: a C9 lê o cadastro de marcas concorrentes e oculta inativas como a aba Catálogo
+      expect(ref.itens[0]!.equivale_a).toMatchObject({ marca_nome: 'Freiomax Cadastro', codigo: 'CB 3401' });
     });
 
-    // Divergência conhecida (revisão R-20261106-042958): a C9 não lê o cadastro de marcas, então a marca INATIVA segue no
-    // "Equivale a" pelo retrato até a lápide da referência chegar (em produção o pull a manda junto, ADR 0034 §6; o servidor
-    // simulado não); a aba tira (RO-2). Pergunta ao modulo-catalogo em R-20261109-105246-testes. Quando resolver, vira `it`.
-    it.fails('CO-3 (RN-CAT-09) DIVERGÊNCIA: marca inativa no cadastro do Catálogo some do "Equivale a" da C9 como some da aba', async () => {
+    it('CO-3 (RN-CAT-09): marca inativa no cadastro do Catálogo some do "Equivale a" da C9 como some da aba (#1455)', async () => {
       const ap = await aparelho({ promotor: true, marcas: [linha(MARCA.filtrobom, { nome: 'Filtrobom', ativo: false })] });
       const aba = await busca(ap, 'fb0207');
       expect(aba.items.find((i) => i.id === P.gol)?.equivale_a ?? null).toBeNull();

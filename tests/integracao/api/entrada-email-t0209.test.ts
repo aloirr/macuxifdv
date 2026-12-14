@@ -345,6 +345,7 @@ describe.skipIf(semBanco())('T-0209 — login só com e-mail e senha, 1 usuário
 
   describe('E9 o e-mail de acesso sem o código da empresa (critério 1, RN-CORE-32)', () => {
     it('"Seu acesso ao Macuxi" do cadastro no BKO: login, senha e validade, sem `codigo_empresa`', async () => {
+      tokenAdminA = sessaoDe(await login({ email: ADMIN_A, senha: SENHA, app: 'web' })).access_token;
       const antes = email.anotados.length;
       const r = await criarPeloBko(tokenAdminA, A.tenantId, EM('acesso'));
       expect(r.statusCode, r.body).toBe(201);

@@ -127,6 +127,11 @@ describe.skipIf(semBanco())('T-0039 §2 — tolerância no checkout: Campo (moto
   const pendentesNoAparelho = async (email: string, vid: string, tenant: typeof A | typeof B = A): Promise<number | undefined | null> => {
     await esperarHorizonte();
     const ap = await aparelhoCampo(api, email, { tenant });
+    if (tenant === A) {
+      if (email === 'vendedor@exemplo.com.br') tk.vendedor1 = ap.sessao.access_token;
+      else if (email === 'vendedor2@exemplo.com.br') tk.vendedor2 = ap.sessao.access_token;
+      else if (email === 'promotor@exemplo.com.br') tk.promotor = ap.sessao.access_token;
+    }
     expect(await ap.sincronizar(), ap.motor.estado().erro ?? '').toBe(true);
     const linha = (await ap.motor.linhas<LinhaSync & { etapas_pendentes?: number }>('visita')).find((l) => l.id === vid);
     if (!linha) return null;

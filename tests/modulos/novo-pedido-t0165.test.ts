@@ -477,7 +477,7 @@ describe('T-0165 TR — transportadora da lista (regra 8, §5.6, RD-0146)', () =
 
 // =====================================================================================================================
 describe('T-0165 O — Observação do pedido no Resumo; só a da entrega na Entrega (regras 8 e 9, RD-0145/0147)', () => {
-  it.fails('O1: o push do pedido leva as DUAS observações (pedido e entrega), cada uma até 500 caracteres', () => {
+  it('O1: o push do pedido leva as DUAS observações (pedido e entrega), cada uma até 500 caracteres', () => {
     const shape = (contratos.PedidoPush as unknown as { shape: Record<string, { safeParse: (v: unknown) => { success: boolean } }> }).shape;
     expect(shape['observacao']).toBeDefined();
     expect(shape['observacao_entrega']).toBeDefined();
