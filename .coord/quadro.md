@@ -2,8 +2,8 @@
 
 > Dono: gerente-projetos. Status: aberta → em_andamento → em_teste → em_revisao → concluida (ou bloqueada).
 
-> **15/12/2026 · Thathyany e catálogo · em revisão**
-> Alexandre aprovou as telas, os PDFs e os limites de até 32 referências por produto e 20.000 caracteres de aplicação. Prevalecem os limites menores definidos pela empresa. A autorização cobre a abertura dos PRs. Cada integração depende de CI e Guardiões verdes e de aprovação do respectivo commit.
+> **15/12/2026 · Thathyany e catálogo · publicado**
+> O servidor, o Campo e o Gestão estão na `v1.0.90`. Os dois instaladores foram conferidos nos endereços públicos. O ERP e o Mail estão na `v0.3.89` e o simulador na `v1.0.26`. [Conferência da entrega](../docs/status/ESTADO-CODEX.md#thathyany-e-catalogo).
 
 > **Orçamento com IA no FDV · 15/12/2026.** Busca e revisão integradas em `main` pelos PRs #1519, #1521, #1520 e #1522. A busca verifica a peça e a aplicação antes de consultar preços e saldo da filial. Se há mais de uma opção, o vendedor escolhe. [Evidências da rodada](../docs/status/ESTADO-CODEX.md#orcamento-com-ia). A integração do código e a publicação têm registros separados.
 

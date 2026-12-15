@@ -1,12 +1,22 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **15/12/2026 10h46 (Manaus, UTC−4)**.
+Atualizado em **15/12/2026 14h07 (Manaus, UTC−4)**.
 
-## Thathyany e catálogo em revisão
+## Thathyany e catálogo
 
-No FDV, a revisão abrange a busca no catálogo, o orçamento com IA, os PDFs, a sincronização e a migração `0148`. O ensaio local com o simulador, o ERP e o FDV usou 56.492 registros de demonstração. Conferir os limites e as marcas da empresa antes de liberar o envio pelo ERP.
+O servidor do FDV `v1.0.90` entrou em produção em 15/12/2026 às 13h42 de Manaus. A migração `0148` foi aplicada. Às 14h01, os dois aplicativos foram liberados na mesma versão. Os endereços `api` e `fdv` responderam HTTP 200 sem alertas nem eventos pendentes na fila.
 
-Alexandre aprovou as telas e os PDFs. O teto é de 32 referências por produto e 20.000 caracteres de aplicação, respeitados os limites menores de cada empresa. Aguardar o CI, os Guardiões e a aprovação de cada commit antes do merge. Testes em aparelhos e publicação ficam fora desta etapa.
+A busca, a sincronização e os PDFs passaram a tratar referências com e sem marca. A pesquisa considera a aplicação, o veículo e o ano. O orçamento com IA reconhece referências compostas sem interpretar ano ou quantidade como código de peça. O ERP `v0.3.89` informa no contrato público até 32 referências por produto e 20.000 caracteres de aplicação. Os limites menores da empresa continuam valendo. O simulador Thathyany v1.0.26 consultou esse contrato em produção. A carga local usou 56.492 registros de demonstração.
+
+Os arquivos públicos do Campo e do Gestão têm código de versão `1000090`, assinaturas v2 e v3 e o mesmo certificado da versão anterior de cada aplicativo. O SHA-256 de cada arquivo confere com o da compilação e o da publicação. A conferência do Campo incluiu o download completo em 19 partes. Esta entrega não teve teste em aparelho.
+
+Os PRs #1528 a #1530 e #1535 a #1538 compõem a entrega no commit `85338aba82087461aeb55bb9ddac55eefbab7e9f`. Os originais #1531 a #1534 foram preservados. A issue #1539 registra a aprovação. Preparo #49597343313, aprovação #49604961053 e publicação #49605171270. Recados `R-20261215-124207-gerente-projetos` e `R-20261215-140631-gerente-projetos`.
+
+O preparo passou na segunda tentativa após um conflito de bloqueios no PostgreSQL de teste. Depois da publicação, o PR #1540 (`d4c78cac`) isolou os dois testes que excluem empresas em bancos descartáveis. Os aplicativos e o servidor mantêm o código publicado.
+
+## Histórico das entregas anteriores
+
+As versões e pendências nos registros abaixo correspondem à data de cada entrega.
 
 <a id="orcamento-com-ia"></a>
 ## Orçamento com IA
