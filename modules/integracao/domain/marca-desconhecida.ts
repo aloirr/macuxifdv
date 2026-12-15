@@ -1,6 +1,6 @@
 /**
  * T-0103 (desenho §14): aviso `marca_concorrente_desconhecida` no monitor do lote, a partir de
- * `catalogo.referencia.marca_desconhecida@1`. Aviso, nunca erro: o lote já terminou e a referência foi carregada.
+ * `catalogo.referencia.marca_desconhecida@1`. Aviso, nunca erro: o lote já terminou. O produto foi carregado sem as referências rejeitadas.
  * Funções puras; a API só grava o resultado em `integracao.lote.avisos`.
  */
 import type { AvisoLinha } from '../contracts';
@@ -22,7 +22,7 @@ export function avisoMarcaDesconhecida(e: MarcaDesconhecidaEntrada): AvisoLinha 
     indice: 0,
     external_id: e.produto_external_id,
     codigo: 'marca_concorrente_desconhecida',
-    mensagem: `Produto ${e.produto_codigo ?? e.produto_external_id}: marca ${marcas} não cadastrada; a referência foi carregada sem marca resolvida. Cadastre a marca em Catálogo > Marcas.`,
+    mensagem: `Produto ${e.produto_codigo ?? e.produto_external_id}. As referências com marcas não reconhecidas (${marcas}) ficaram de fora. Confira Catálogo > Marcas. Corrija a marca no ERP e reenvie o produto ou inclua a referência na ficha do produto.${e.marcas.length === 3 ? ' O aviso exibe até três marcas.' : ''}`,
   };
 }
 

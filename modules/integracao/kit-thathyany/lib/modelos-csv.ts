@@ -18,6 +18,9 @@ import { ORDEM_CARGA_ENTIDADES, schemaRegistro, type Entidade } from '../../cont
 import { DEPENDENCIAS } from '../../domain/ordem';
 import { defDe, desembrulhar, estruturaDoSchema, VERSAO_ENVIADA } from './csv-para-lote';
 
+/** Versão do leiaute CSV/SQL instalado. Ampliar o Hub não muda as colunas do conector legado. */
+export const REFERENCIAS_FIXAS_KIT = 3;
+
 export interface CampoDicionario {
   /** Nome da coluna no cabeçalho (`external_id`, `endereco.cidade`…). */
   campo: string;
