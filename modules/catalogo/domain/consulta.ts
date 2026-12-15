@@ -4,12 +4,18 @@
  * LLM não pode contradizer: código exato, valores de preço escritos na frase.
  */
 import { FiltrosInterpretados } from '../contracts';
+import { ehAnoDaConsulta } from './aplicacao';
+import { codigoCompacto } from './codigo-busca';
 import { chaveDeTermo, normalizarTexto, tokensDeBusca } from './texto';
 import { compararPtBr } from '@macuxi/comum/ordem';
 
 /** Vocabulário do tenant: só marcas e categorias cadastradas viram filtro (RN-CAT-01). */
 export interface VocabularioTenant {
   marcas: readonly string[];
+  /** RN-CAT-09: marcas das referências ativas. Só a dupla com código vira filtro de referência. */
+  marcasReferencia?: readonly string[];
+  /** Códigos inteiros das referências ativas, para distinguir a referência de um modelo ou SKU avulso. */
+  codigosReferencia?: ReadonlySet<string>;
   /** Categorias/linhas de produto (`ProductBase.line`). */
   linhas: readonly string[];
 }
@@ -182,6 +188,59 @@ function candidatoACodigo(bruto: string): string | null {
   return t.toUpperCase();
 }
 
+/** Ano, faixa de anos e cilindrada são informações do veículo. */
+function codigoNumericoDeReferencia(p: string): boolean {
+  if (p.length > 30 || !/^\d+(?:[-./_]\d+)*$/.test(p) || /^\d{1,2}(?:[-./]\d{1,2})+$/.test(p)) return false;
+  const blocos = p.split(/[-./_]/);
+  return blocos.join('').length >= 3 && !blocos.some(ehAnoDaConsulta);
+}
+
+/** RN-CAT-09: primeiro o código inteiro cadastrado, inclusive "CB 3401", antes do número "3401". */
+function codigosDaReferencia(brutas: string[], conhecidos?: ReadonlySet<string>) {
+  const inteiros: string[] = [];
+  const avulsos: string[] = [];
+  for (let i = 0; i < brutas.length; i++) {
+    const p = brutas[i]!;
+    if (p.length > 30 || !/\d/.test(p) || MEDIDA_RE.test(normalizarTexto(p))) continue;
+    const numero = codigoNumericoDeReferencia(p);
+    if (numero) {
+      const anterior = brutas[i - 1];
+      if (anterior && /^[a-z]+$/i.test(anterior) && conhecidos?.has(codigoCompacto(anterior + p))) inteiros.push(anterior + ' ' + p);
+    } else if (!/[a-z]/i.test(p) || p.replace(/\D/g, '').length < 3) continue;
+    if (conhecidos?.has(codigoCompacto(p))) inteiros.push(p);
+    else if (numero) avulsos.push(p);
+  }
+  return { inteiros, avulsos };
+}
+
+/** R-20261120-101755: marca e código cadastrados podem aparecer em qualquer ordem na frase. */
+function extrairReferencia(brutas: string[], partes: string[], usados: boolean[], vocabulario: VocabularioTenant) {
+  if (!vocabulario.marcasReferencia?.length) return null;
+  const { inteiros, avulsos } = codigosDaReferencia(brutas, vocabulario.codigosReferencia);
+  if (!inteiros.length && !avulsos.length) return null;
+  const ocupados = [...usados];
+  const marca = acharNoVocabulario(partes, ocupados, vocabulario.marcasReferencia, ['marca', 'fabricante'], false);
+  if (!marca) return null;
+  for (const codigo of [...inteiros, ...avulsos]) {
+    const frase = normalizarTexto(codigo).split(' ');
+    const i = acharFrase(partes, ocupados, frase);
+    if (i < 0) continue;
+    // Número desconhecido só é uma tentativa de referência se a marca estiver junto.
+    const vizinha = (k: number) => ocupados[k] && !usados[k];
+    if (avulsos.includes(codigo) && !vizinha(i - 1) && !vizinha(i + frase.length)) continue;
+    ocupados.fill(true, i, i + frase.length);
+    return { marca, codigo: codigo.replace(/ /g, ''), ocupados };
+  }
+  return null;
+}
+
+/** No código avulso o texto conserva o próprio SKU, inclusive ao aplicar um chip de marca. */
+export function referenciaPedida(f: FiltrosInterpretados) {
+  if (!f.brand || f.code?.type !== 'sku' || f.text === tokensDeBusca(f.code.value).join(' ')) return null;
+  if (codigoCompacto(f.brand + f.text) === codigoCompacto(f.code.value)) return null;
+  return { marca: f.brand, codigo: f.code.value };
+}
+
 /**
  * Interpreta a frase com regras locais: código/EAN exato, marca e categoria do vocabulário do tenant, faixa de
  * preço, estoque, ordenação por preço e medidas canônicas. O que sobra é o texto livre.
@@ -203,7 +262,7 @@ export function interpretarConsulta(texto: string, vocabulario: VocabularioTenan
   }
 
   const partes = normalizarTexto(marcarDinheiro(restoBruto)).split(' ').filter(Boolean);
-  const usados: boolean[] = partes.map(() => false);
+  let usados: boolean[] = partes.map(() => false);
 
   const preco = extrairPreco(partes, usados);
   const estoqueCom = consumirFrase(partes, usados, FRASES_COM_ESTOQUE);
@@ -211,7 +270,12 @@ export function interpretarConsulta(texto: string, vocabulario: VocabularioTenan
   const barato = consumirFrase(partes, usados, FRASES_BARATO);
   const caro = consumirFrase(partes, usados, FRASES_CARO);
   consumirFrase(partes, usados, FRASES_CLIENTE_ATUAL);
-  const brand = acharNoVocabulario(partes, usados, vocabulario.marcas, ['marca', 'fabricante'], false);
+  const referencia = code ? null : extrairReferencia(palavrasBrutas, partes, usados, vocabulario);
+  if (referencia) {
+    code = { type: 'sku', value: referencia.codigo };
+    usados = referencia.ocupados;
+  }
+  const brand = referencia?.marca ?? acharNoVocabulario(partes, usados, vocabulario.marcas, ['marca', 'fabricante'], false);
   const line = acharNoVocabulario(partes, usados, vocabulario.linhas, ['categoria', 'linha', 'departamento', 'setor'], true);
 
   const livres = partes.filter((_p, i) => !usados[i]);

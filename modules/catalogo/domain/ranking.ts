@@ -8,8 +8,11 @@
  */
 import type { FiltrosInterpretados, Referencia } from '../contracts';
 import { anoForaDaAplicacao, ehAnoDaConsulta, expandirAplicacao } from './aplicacao';
+import { codigoCompacto } from './codigo-busca';
+import { referenciaPedida } from './consulta';
 import type { ParametrosCatalogo } from './parametros';
-import { chaveDeTermo, expandirSinonimos, semAcento, tokensComInteiros, tokensDeBusca, tokensDeBuscaSemMemo, type SinonimoDoTenant } from './texto';
+import { chaveDeTermo, expandirSinonimos, normalizarTexto, semAcento, tokensComInteiros, tokensDeBusca, tokensDeBuscaSemMemo, type SinonimoDoTenant } from './texto';
+import { separarAplicacoes, SEPARADOR_SEGMENTO } from './trechos-aplicacao';
 import { fonteDoProduto, nomesDeVeiculo, NomesDeVeiculo, soLetras } from './veiculos';
 
 /** Documento da busca: cadastro do Core + preço/estoque já resolvidos para o usuário e sinais de venda. */
@@ -108,8 +111,6 @@ export const TOKENS_DO_PRODUTO = new WeakMap<object, TokensDoDoc>();
 
 /** `aplicacao` é o padrão de `peso_aplicacao` (RN-CAT-12); o ranking usa o do tenant. */
 const PESO_CAMPO = { nome: 1, codigo: 1, marca: 0.6, categoria: 0.4, atributos: 0.3, aplicacao: 0.5 } as const;
-/** Separador de trechos da aplicação (igual ao do "Serve em"). */
-const SEPARADOR_TRECHO = /[;|•·\r\n]/;
 /** RN-CAT-09: tamanho do código (já compactado) para casar por n-grama. */
 const CODIGO_MIN = 3;
 const CODIGO_MAX = 30;
@@ -240,8 +241,7 @@ interface AnaliseAplicacao {
   anos: number[];
   /** Termos do texto inteiro: só calculados quando a busca não precisa casar por trecho. */
   todos?: TermosAplicacao;
-  segmentos: number;
-  /** Só quando a consulta tem ano e a aplicação tem 2+ trechos com anos (RN-CAT-12, mesmo trecho). */
+  /** Consulta com ano, motor ou geração. A lista vazia sinaliza uma aplicação sem divisões. */
   trechos?: { anos: number[]; termos: TermosAplicacao }[];
 }
 type Trecho = { anos: number[]; termos: TermosAplicacao };
@@ -297,21 +297,20 @@ function analisarAplicacao(id: string, aplicacao: string, anoAtual: number, comT
   } else {
     const e = expandirAplicacao(aplicacao, { anoAtual });
     novo = e;
-    a = { texto: aplicacao, anos: e.anos, segmentos: aplicacao.split(SEPARADOR_TRECHO).filter((x) => x.trim() !== '').length };
+    a = { texto: aplicacao, anos: e.anos };
     MEMO_APLICACAO.delete(chave);
     if (MEMO_APLICACAO.size >= LIMITE_MEMO_APLICACAO) MEMO_APLICACAO.delete(MEMO_APLICACAO.keys().next().value!);
     MEMO_APLICACAO.set(chave, a);
   }
-  const porTrecho = comTrechos && a.segmentos >= 2 && a.anos.length > 0;
-  if (porTrecho && !a.trechos) {
-    a.trechos = aplicacao
-      .split(SEPARADOR_TRECHO)
+  if (comTrechos && !a.trechos) {
+    const partes = separarAplicacoes(aplicacao)
+      .split(SEPARADOR_SEGMENTO)
       .map((x) => x.trim())
-      .filter((x) => x !== '')
-      .map((seg) => analisarTrecho(seg, anoAtual));
+      .filter((x) => x !== '');
+    a.trechos = partes.length > 1 ? partes.map((seg) => analisarTrecho(seg, anoAtual)) : [];
   }
   // o texto expandido não fica na memória (só os termos): reexpandir custa pouco perto de guardar ~2× o cadastro
-  if (!porTrecho && !a.todos) a.todos = termosDaAplicacao(novo?.textoIndice ?? expandirAplicacao(aplicacao, { anoAtual }).textoIndice);
+  if ((!comTrechos || !a.trechos?.length) && !a.todos) a.todos = termosDaAplicacao(novo?.textoIndice ?? expandirAplicacao(aplicacao, { anoAtual }).textoIndice);
   return a as AnaliseAplicacao & { todos: TermosAplicacao };
 }
 const MEDIDA_RE = /^\d+(\.\d+)?(ml|g|cm|mm|un)$/;
@@ -514,7 +513,7 @@ export function pontuacaoTextual(grupos: readonly (readonly string[])[], doc: Do
   const aplicacao = doc.aplicacao ?? '';
   const pesoAplicacao = opcoes.pesoAplicacao ?? PESO_CAMPO.aplicacao;
   const anoAtual = opcoes.anoAtual ?? 0;
-  const temAnoNaConsulta = grupos.some((g) => g.some((alt) => ehAnoDaConsulta(alt)));
+  const porTrecho = grupos.some((g) => g.some((alt) => ehAnoDaConsulta(alt) || /^(?:g\d{1,2}|\d\.\d)$/.test(alt)));
   // RN-CAT-20: a palavra grudada do texto casa as duas vizinhas de uma vez; vale para os dois grupos
   const pares = opcoes.pares ?? paresColados(grupos);
   const paresDoGrupo = grupos.map((_g, gi) => pares.filter((x) => x.grupos[0] === gi || x.grupos[1] === gi).map((x) => x.palavra));
@@ -565,12 +564,12 @@ export function pontuacaoTextual(grupos: readonly (readonly string[])[], doc: Do
   // atalho: se todo termo já casa nos outros campos com nota >= à máxima possível da aplicação (o peso), ela não muda nada
   // (nem a nota, nem `so_aplicacao`, nem o grupo do ano, que só zera onde os outros campos zeram): mesmo resultado, sem analisar
   if (outros.every((o) => o > 0 && o >= pesoAplicacao)) return avaliar(null, [], false);
-  const analise = analisarAplicacao(doc.id, aplicacao, anoAtual, temAnoNaConsulta);
-  const trechos = temAnoNaConsulta ? analise.trechos : undefined;
-  if (!trechos) {
+  const analise = analisarAplicacao(doc.id, aplicacao, anoAtual, porTrecho);
+  const trechos = porTrecho ? analise.trechos : undefined;
+  if (!trechos?.length) {
     return avaliar(analise.todos, analise.anos, analise.anos.length > 0);
   }
-  // RN-CAT-12 (T-0084-A4): com ano na consulta, veículo/modelo e ano têm de casar no MESMO trecho (separado por ";"): cada trecho é
+  // RN-CAT-12 (T-0084-A4): ano, motor ou geração e modelo têm de casar no MESMO trecho: cada trecho é
   // avaliado sozinho e vale o que cobre mais grupos (R-20261120-194335: a cobertura manda na regra de exibição), depois a nota
   let melhorResultado: PontuacaoTextual | null = null;
   for (const t of trechos) {
@@ -632,15 +631,29 @@ export interface EntradaRanking {
 
 const mesmaChave = (a: string, b: string) => chaveDeTermo(a) === chaveDeTermo(b);
 
-/** Forma compacta de um código (`PAS-DIA-150` → `pasdia150`): só letras e dígitos, sem acento nem caixa (T-0052-B1). */
-export function codigoCompacto(s: string | null | undefined): string {
-  return s ? semAcento(s).toLowerCase().replace(/[^a-z0-9]/g, '') : '';
+export { codigoCompacto };
+
+/** RN-CAT-09: marca e código inteiros precisam estar no mesmo registro, inclusive para exibir "Equivale a". */
+export function indiceReferenciaExata(referencias: readonly Referencia[] | undefined, compacto: string, marca?: string): number {
+  if (!compacto || !referencias?.length) return -1;
+  const chave = marca === undefined ? null : normalizarTexto(marca);
+  if (chave === '') return -1;
+  return referencias.findIndex((r) => codigoCompacto(r.codigo) === compacto && (chave === null || normalizarTexto(r.marca_nome) === chave));
 }
 
-export function casaComCodigo(d: Pick<DocBusca, 'ean' | 'sku'> & { referencias?: DocBusca['referencias'] | undefined }, code: NonNullable<FiltrosInterpretados['code']>): boolean {
-  if (code.type === 'ean') return d.ean === code.value;
-  const v = codigoCompacto(code.value);
-  return d.ean === code.value || (v !== '' && (codigoCompacto(d.sku) === v || (d.referencias ?? []).some((r) => codigoCompacto(r.codigo) === v)));
+/** Mesma igualdade na vitrine, no seletor e no orçamento. Um trecho da referência nunca é prova. */
+export function origemDoCodigo(d: Pick<DocBusca, 'ean' | 'sku' | 'external_id'> & { referencias?: DocBusca['referencias'] }, compacto: string, tipo?: 'ean' | 'sku' | 'erp' | 'referencia') {
+  if (!compacto) return null;
+  if ((!tipo || tipo === 'sku') && codigoCompacto(d.sku) === compacto) return 'sku';
+  if ((!tipo || tipo === 'ean') && codigoCompacto(d.ean) === compacto) return 'ean';
+  if ((!tipo || tipo === 'erp') && codigoCompacto(d.external_id) === compacto) return 'erp';
+  return (!tipo || tipo === 'referencia') && indiceReferenciaExata(d.referencias, compacto) >= 0 ? 'referencia' : null;
+}
+
+export function casaComCodigo(d: Pick<DocBusca, 'ean' | 'sku' | 'external_id'> & { referencias?: DocBusca['referencias'] }, code: NonNullable<FiltrosInterpretados['code']>): boolean {
+  const alvo = codigoCompacto(code.value);
+  if (code.type === 'ean') return alvo !== '' && codigoCompacto(d.ean) === alvo;
+  return origemDoCodigo(d, alvo) !== null;
 }
 
 /** Filtros estruturados (RN-CAT-01): marca, categoria, faixa de preço e estoque. O código é tratado à parte. */
@@ -705,10 +718,20 @@ export function rankear(docs: readonly DocBusca[], entrada: EntradaRanking): Ite
   const plano = planejarGrupos(grupos, comTexto ? (entrada.veiculos ?? nomesDeVeiculo(docs.filter((d) => d.ativo !== false).map(fonteDoProduto))) : SEM_VEICULOS);
 
   const pares = paresColados(grupos);
-  let candidatos = docs.filter((d) => casaComFiltros(d, filtros));
+  const referencia = referenciaPedida(filtros);
+  const codigoRef = codigoCompacto(referencia?.codigo);
+  const paresExatos = new Map<string, number>();
+  let candidatos = docs.filter((d) => {
+    if (!casaComFiltros(d, filtros)) return false;
+    if (!referencia) return true;
+    const ref = indiceReferenciaExata(d.referencias, codigoRef, referencia.marca);
+    if (ref < 0) return false;
+    paresExatos.set(d.id, ref);
+    return true;
+  });
   let exatos = new Set<string>();
-  if (filtros.code) {
-    const achados = docs.filter((d) => casaComCodigo(d, filtros.code!) && casaComFiltros(d, filtros));
+  if (filtros.code && !referencia) {
+    const achados = candidatos.filter((d) => casaComCodigo(d, filtros.code!));
     if (achados.length > 0) {
       candidatos = achados;
       exatos = new Set(achados.map((d) => d.id));
@@ -718,7 +741,7 @@ export function rankear(docs: readonly DocBusca[], entrada: EntradaRanking): Ite
   }
 
   // RN-CAT-09: n-grama da consulta que bate com o SKU ou com uma referência cruzada também deixa o produto exato
-  const ngramas = comTexto ? codigosDaConsulta(filtros.text) : [];
+  const ngramas = comTexto && !referencia ? codigosDaConsulta(filtros.text) : [];
   if (ngramas.length > 0) {
     for (const d of candidatos) {
       if (ngramas.includes(codigoCompacto(d.sku)) || referenciaCruzadaContem(ngramas, d.referencias ?? [])) exatos.add(d.id);
@@ -729,12 +752,15 @@ export function rankear(docs: readonly DocBusca[], entrada: EntradaRanking): Ite
   const itens: ItemRankeado[] = [];
   for (const doc of candidatos) {
     const pt = pontuacaoTextual(grupos, doc, { pesoAplicacao: p.peso_aplicacao, anoAtual: entrada.anoAtual, plano, pares });
+    // Confirmar a referência não dispensa as outras palavras da consulta, inclusive modelo e ano.
+    if (referencia && pt.casados < grupos.length) continue;
     const textual = pt.pontos;
     const semantica = comSemantica ? (entrada.semantica!.get(doc.id) ?? 0) : null;
     const exato = exatos.has(doc.id);
     const base = exato ? 1 : comTexto || comSemantica ? combinarNotas(textual, semantica, p.peso_semantico) : 1;
     const nota = notaFinal(base, { estoque: doc.estoque, vendas_norm: maxVendas > 0 ? doc.vendas / maxVendas : 0, campanha: doc.campanha }, p);
-    if (nota > 0) itens.push({ doc, nota, textual, semantica, exato, so_aplicacao: pt.so_aplicacao && !exato, referencia_casada: pt.referencia_casada ?? (exato ? referenciaPorCodigo(doc, filtros, ngramas) : null), casados: exato ? grupos.length : pt.casados });
+    const ref = referencia ? paresExatos.get(doc.id) : null;
+    if (nota > 0) itens.push({ doc, nota, textual, semantica, exato, so_aplicacao: pt.so_aplicacao && !exato, referencia_casada: ref ?? pt.referencia_casada ?? (exato ? referenciaPorCodigo(doc, filtros, ngramas) : null), casados: exato ? grupos.length : pt.casados });
   }
   // R-20261120-194335 (substitui os "mais próximos" do R-20261120-103142): com texto, só aparece quem casa TODAS as palavras (o exato por código conta
   // como casa-tudo); se ninguém casa tudo, a lista é vazia. Só vale sem nota semântica (a vetorial traz quem não casa palavra).

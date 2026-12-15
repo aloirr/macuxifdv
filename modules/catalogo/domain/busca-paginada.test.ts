@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { BuscaProdutosSaida } from '../contracts';
-import { buscaPodeRodar, codigoExatoNoTopo, MINIMO_CARACTERES_BUSCA, paginaDaBusca, sugerirTermo, TAMANHO_PAGINA_BUSCA, TETO_RANKING_BUSCA } from './busca-consulta';
+import { PARAMETROS_PADRAO } from './parametros';
+import { construirIndiceVeiculos } from './veiculo-indice';
+import { buscarComTotal, buscaPodeRodar, codigoExatoNoTopo, MINIMO_CARACTERES_BUSCA, paginaDaBusca, sugerirTermo, TAMANHO_PAGINA_BUSCA, TETO_RANKING_BUSCA } from './busca-consulta';
 import type { ProdutoCatalogo } from './vitrine';
 
 const p = (id: string, o: Partial<ProdutoCatalogo> = {}): ProdutoCatalogo => ({ id, sku: id.toUpperCase(), ean: null, nome: 'Produto', marca: '', categoria: '', unidade: 'UN', ativo: true, atributos: [], thumbnail_url: null, campanha: false, vendas: 0, ...o });
@@ -67,5 +69,30 @@ describe('RF-CAT-01: "Você quis dizer…" pelo vocabulário do índice', () => 
   });
   it('RF-CAT-01: no empate de distância vence o termo mais frequente', () => {
     expect(sugerirTermo('corria', new Map([['correia', 12], ['corrida', 80]]))).toBe('corrida');
+  });
+});
+
+describe('Busca manual e orçamento compartilham o alcance e a igualdade de código', () => {
+  it('o limite de 400 vale depois de testar modelo, geração, motor e ano no mesmo trecho', () => {
+    const base = Array.from({ length: TETO_RANKING_BUSCA }, (_, n) =>
+      p(String(n), { nome: 'Vela', aplicacao: 'Gol G5 2011–2014 1.6 · Polo G6 2015 1.6' }),
+    );
+    base.push(p('z', { nome: 'Vela', aplicacao: 'VW Gol G6 2014–2016 1.6' }));
+    const veiculos = new Set(['gol', 'polo']);
+    const indiceVeiculos = construirIndiceVeiculos(base, { anoAtual: 2026, veiculos });
+    const resultado = buscarComTotal({
+      produtos: base, q: 'vela', limite: 1, sinonimos: [], parametros: PARAMETROS_PADRAO,
+      anoAtual: 2026, veiculos, indiceVeiculos,
+      veiculo: { modelo: 'Gol', ano: 2015, motor: '1,6', montadora: 'VW', versao: 'G6' },
+    });
+    expect(resultado.total).toBe(1);
+    expect(resultado.itens[0]?.produto_id).toBe('z');
+  });
+
+  it('mantém os zeros iniciais ao comparar código ERP e EAN', () => {
+    const base = [p('erp', { external_id: '00.10/ABC' }), p('ean', { ean: '7891234567895' })];
+    expect(codigoExatoNoTopo([], base, '0010 abc').map((i) => i.produto_id)).toEqual(['erp']);
+    expect(codigoExatoNoTopo([], base, '10-abc')).toHaveLength(0);
+    expect(codigoExatoNoTopo([], base, '789 1234 567895')[0]?.produto_id).toBe('ean');
   });
 });

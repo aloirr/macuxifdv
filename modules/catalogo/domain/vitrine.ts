@@ -10,7 +10,7 @@ import type { VocabularioTenant } from './consulta';
 import { estoqueVisivel } from './estoque';
 import type { ParametrosCatalogo } from './parametros';
 import { MENSAGEM_SEM_PRECO_CLIENTE, precoVisivel } from './preco';
-import { rankear, TOKENS_DO_PRODUTO, type DocBusca } from './ranking';
+import { codigoCompacto, rankear, TOKENS_DO_PRODUTO, type DocBusca } from './ranking';
 import { veiculosDe } from './veiculos';
 import { trechoServeEm } from './serve-em';
 import { chaveDeTermo, expandirSinonimos, type SinonimoDoTenant } from './texto';
@@ -317,5 +317,15 @@ export function vocabularioDe(produtos: readonly ProdutoCatalogo[]): Vocabulario
     return [...porChave.values()].sort((a, b) => compararPtBr(a, b));
   };
   const ativos = produtos.filter((p) => p.ativo);
-  return { marcas: unicos(ativos.map((p) => p.marca)), linhas: unicos(ativos.map((p) => p.categoria)) };
+  const nomes: string[] = [];
+  const codigosReferencia = new Set<string>();
+  for (const p of ativos) for (const r of p.referencias ?? []) {
+    nomes.push(r.marca_nome);
+    codigosReferencia.add(codigoCompacto(r.codigo));
+  }
+  const marcasReferencia = unicos(nomes);
+  return {
+    marcas: unicos(ativos.map((p) => p.marca)), linhas: unicos(ativos.map((p) => p.categoria)),
+    ...(marcasReferencia.length ? { marcasReferencia, codigosReferencia } : {}),
+  };
 }

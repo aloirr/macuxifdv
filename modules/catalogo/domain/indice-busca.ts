@@ -8,8 +8,9 @@
 import type { FiltrosInterpretados } from '../contracts';
 import { anoCivilNoFuso } from './ano-civil';
 import { anoForaDaAplicacao, ehAnoDaConsulta, expandirAplicacao } from './aplicacao';
+import { referenciaPedida } from './consulta';
 import { ContadorVeiculos, definirVeiculos, fonteDoProduto } from './veiculos';
-import { casaComCodigo, chavesDeMarcaDoProduto, cmp, codigoCompacto, codigosCompactosDoProduto, codigosDaConsulta, nivelDaPalavra, nomeChave, paresColados, planejarGrupos, type PalavraPlano, notaFinal, referenciaCruzadaContem, soCasaExato, TOKENS_DO_PRODUTO, tokensDoDoc, toleranciaDaPalavra } from './ranking';
+import { casaComCodigo, chavesDeMarcaDoProduto, cmp, codigoCompacto, codigosCompactosDoProduto, codigosDaConsulta, indiceReferenciaExata, nivelDaPalavra, nomeChave, paresColados, planejarGrupos, type PalavraPlano, notaFinal, referenciaCruzadaContem, soCasaExato, TOKENS_DO_PRODUTO, tokensDoDoc, toleranciaDaPalavra } from './ranking';
 import { chaveDeTermo, expandirSinonimos, tokensComInteiros, tokensDeBuscaSemMemo, type SinonimoDoTenant } from './texto';
 import { aplicarChips, entraNaVitrine, temEstoqueParaBusca, type ChipsVitrine, type ContextoVitrine, type ProdutoCatalogo } from './vitrine';
 import { filtrosParaPerfil } from './visibilidade';
@@ -42,7 +43,7 @@ export interface IndiceBusca {
   aplicacao: SubIndice;
   /** Anos que a aplicação cobre, por posição (`null` = sem aplicação ou sem ano): o ano da consulta fora deles faz o grupo do ano não casar (RN-CAT-12 + R-20261120-103142). */
   anos: readonly (readonly number[] | null)[];
-  /** Códigos exatos (EAN cru, SKU e referências compactados) → posições. */
+  /** Códigos exatos (EAN, SKU, ERP e referências compactados) → posições. */
   porCodigo: ReadonlyMap<string, readonly number[]>;
   /** T-0119: apenas códigos compactos de referências cruzadas → posições (evita varrer 20 mil SKUs na busca por trecho). */
   porRefCodigo: ReadonlyMap<string, readonly number[]>;
@@ -130,7 +131,7 @@ export class ConstrutorIndice {
       const rc = codigoCompacto(r.codigo);
       if (rc) acrescentar(this.porRefCodigo, rc, i);
     }
-    if (p.ean) acrescentar(this.porCodigo, p.ean, i);
+    if (p.ean) acrescentar(this.porCodigo, codigoCompacto(p.ean), i);
     this.marcasChave[i] = chavesDeMarcaDoProduto(p.marca, p.referencias);
     this.categoriaChave[i] = chaveDeTermo(p.categoria);
     if (p.ativo && p.vendas > this.maxVendasAtivos) this.maxVendasAtivos = p.vendas;
@@ -329,22 +330,25 @@ export function candidatosDaBusca(e: EntradaCandidatos): Candidatos | null {
   const linhaDoFiltro = filtros.line === null ? null : chaveDeTermo(filtros.line);
   const entra = (i: number) => entraNaVitrine(e.produtos[i]!, e.chips) && passaCadastro(indice, i, marcaDoFiltro, linhaDoFiltro);
   const saida = (posicoes: Iterable<number>): Candidatos => {
-    const ordenadas = [...posicoes].sort((a, b) => a - b);
-    return { produtos: ordenadas.map((i) => e.produtos[i]!), maxVendas: 0, veiculos: indice.veiculos };
+    const produtos = [...posicoes].sort((a, b) => a - b).map((i) => e.produtos[i]!);
+    return { produtos, maxVendas: produtos.reduce((m, p) => Math.max(m, p.vendas), 0), veiculos: indice.veiculos };
   };
 
   // código exato (SKU, EAN, referência): se achou, só eles entram (igual ao `rankear`)
   if (filtros.code) {
     const v = codigoCompacto(filtros.code.value);
+    const referencia = referenciaPedida(filtros);
+    if (referencia) {
+      const validos = (indice.porRefCodigo.get(v) ?? []).filter((i) =>
+        entra(i) && indiceReferenciaExata(e.produtos[i]!.referencias, v, referencia.marca) >= 0);
+      return saida(validos);
+    }
     const achados = new Set<number>();
     // o índice só aponta; quem decide se o código casa é a mesma função do ranking (`casaComCodigo`)
     for (const i of indice.porCodigo.get(filtros.code.value) ?? []) if (casaComCodigo(e.produtos[i]!, filtros.code)) achados.add(i);
-    if (filtros.code.type !== 'ean' && v !== '') for (const i of indice.porCodigo.get(v) ?? []) if (casaComCodigo(e.produtos[i]!, filtros.code)) achados.add(i);
+    if (v && v !== filtros.code.value) for (const i of indice.porCodigo.get(v) ?? []) if (casaComCodigo(e.produtos[i]!, filtros.code)) achados.add(i);
     const validos = [...achados].filter(entra);
-    if (validos.length > 0) {
-      const r = saida(validos);
-      return { ...r, maxVendas: r.produtos.reduce((m, p) => Math.max(m, p.vendas), 0) };
-    }
+    if (validos.length > 0) return saida(validos);
     if (grupos.length === 0) return { produtos: [], maxVendas: 0, veiculos: indice.veiculos };
   }
 

@@ -6,12 +6,11 @@ import type { TrechoBusca } from '../contracts';
 import { ehAnoDaConsulta, expandirAplicacao, type FaixaAnos } from './aplicacao';
 import { nivelDaPalavra, paresColados, planejarGrupos, type PalavraPlano } from './ranking';
 import { tokensDeBusca } from './texto';
+import { PALAVRA_RE, separarAplicacoes, SEPARADOR_SEGMENTO } from './trechos-aplicacao';
 
+export { PALAVRA_RE, SEPARADOR_SEGMENTO };
 export const SERVE_EM_MAX = 90;
 const MAX_MARCAS = 20;
-export const SEPARADOR_SEGMENTO = /[;|•·\r\n]/;
-/** Uma palavra do texto (letras e números; "1.0" e "2,5" ficam inteiros). Usada também pelo índice de veículos. */
-export const PALAVRA_RE = /[\p{L}\p{N}]+(?:[.,][\p{N}]+)*/gu;
 
 interface Palavra {
   inicio: number;
@@ -139,7 +138,7 @@ export function trechoServeEm(aplicacao: string | null | undefined, grupos: read
 
   // desempate em vence
   let melhor: { texto: string; c: Casamento } | null = null;
-  for (const bruto of texto.split(SEPARADOR_SEGMENTO)) {
+  for (const bruto of separarAplicacoes(texto).split(SEPARADOR_SEGMENTO)) {
     const seg = bruto.trim();
     if (seg === '') continue;
     const c = casar(seg, grupos, opcoes.anoAtual, opcoes.veiculos);

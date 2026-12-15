@@ -37,6 +37,8 @@ export interface RepositorioCatalogo {
    */
   produtosEmCache?(): Promise<readonly ProdutoCatalogo[]>;
   produto(id: string): Promise<ProdutoCatalogo | null>;
+  /** Nova leitura em lote das peças a propor, sem recorrer ao retrato em memória. */
+  produtosAtuais?(ids: readonly string[]): Promise<readonly ProdutoCatalogo[]>;
   sinonimos(): Promise<Sinonimo[]>;
   /**
    * Sem cliente (`clienteId` nulo) vale a tabela da filial `filialId` (RN-VEN-01: a de mais itens nela; `precosDaFilialSemCliente`);
