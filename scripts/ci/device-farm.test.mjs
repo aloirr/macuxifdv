@@ -103,6 +103,10 @@ test('evidências só de execução concluída do projeto, sem nomes externos ne
   const p = parametros({ ...env, OPERACAO: 'evidencias', EXECUCAO: run });
   await assert.rejects(s.rodar({ run: run.replace(id, id.replaceAll('1', '2')) }), /outro projeto/);
   s.dados['list-runs'].runs[0].status = 'RUNNING';
+  await s.rodar(p);
+  assert.match(s.resumo.at(-1), /EM ANDAMENTO \(RUNNING\)/);
+  assert.equal(s.envio.length, 0);
+  s.dados['list-runs'].runs[0].status = 'DESCONHECIDO';
   await assert.rejects(s.rodar(p), /concluída/);
   s.dados['list-runs'].runs[0].status = 'COMPLETED';
   await s.rodar(p);
@@ -333,7 +337,7 @@ test('a matriz dispara os dois apps de forma independente e guarda pacotes disti
 test('evidências localizam apenas o ARN exato em ListRuns, inclusive com dois aparelhos', async t => {
   const s = simular(t);
   s.dados['list-runs'] = { runs: [{ arn: run + '1', status: 'COMPLETED', result: 'PASSED' }] };
-  await assert.rejects(s.rodar({ run }), /concluída/);
+  await assert.rejects(s.rodar({ run }), /não encontrada/);
   assert.equal(s.envio.length, 0);
   s.dados['list-runs'].runs.push({ arn: run, status: 'COMPLETED', result: 'FAILED', totalJobs: 2 });
   await s.rodar({ run });
