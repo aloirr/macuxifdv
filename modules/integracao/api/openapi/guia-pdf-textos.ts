@@ -3,7 +3,7 @@
  * Os JSON de exemplo, os tipos, os limites e os status vêm do OpenAPI (`gerar.ts`); aqui ficam só as explicações em português.
  * Regras do texto (corretor): só o que o integrador usa para agir; nada de como o sistema funciona por dentro; uma informação, um lugar.
  */
-import { ENTIDADES, LIMITE_LINHAS_INVALIDAS_PADRAO, LIMITE_PEDIDOS_POLL_PADRAO, type CodigoErroLinha, type Entidade } from '../../contracts';
+import { ENTIDADES, LIMITES_CATALOGO_PRODUTO, LIMITE_LINHAS_INVALIDAS_PADRAO, LIMITE_PEDIDOS_POLL_PADRAO, type CodigoErroLinha, type Entidade } from '../../contracts';
 
 /** Texto único para "uma das N entidades" (N vem do contrato). */
 export const UMA_DAS_ENTIDADES = `uma das ${ENTIDADES.length} entidades`;
@@ -526,13 +526,13 @@ export const DESCRICAO_CAMPO: Record<string, string> = {
   custo_cents: 'Custo, em centavos.',
   preco_venda_cents: 'Preço de venda, em centavos.',
   desconto_maximo_pct: 'Desconto máximo permitido, em %.',
-  aplicacao: 'Texto de aplicação do produto. Acima do limite é cortado, com aviso.',
-  referencias: 'Referências cruzadas do produto (até 10).',
+  aplicacao: `O Hub corta o texto acima de ${LIMITES_CATALOGO_PRODUTO.aplicacao.toLocaleString('pt-BR')} caracteres e avisa no lote. Confira também o limite da empresa.`,
+  referencias: `O catálogo mantém as ${LIMITES_CATALOGO_PRODUTO.referencias} primeiras com código válido e avisa se houver corte. Se enviar a marca, cadastre-a antes.`,
   marca_external_id: '`external_id` da marca.',
   marca_nome: 'Nome da marca.',
   'ReferenciaCruzada.codigo': 'Código da referência.',
-  oferece_junto: '`external_id` de produtos para oferecer junto (até 20).',
-  etiquetas: 'Etiquetas livres do produto (até 10).',
+  oferece_junto: `Envie os \`external_id\` dos produtos para oferecer junto. O catálogo guarda até ${LIMITES_CATALOGO_PRODUTO.ofereceJunto}.`,
+  etiquetas: `Etiquetas livres do produto. O catálogo guarda até ${LIMITES_CATALOGO_PRODUTO.etiquetas}.`,
   // preço, estoque
   tabela_external_id: 'Identificador da tabela de preço.',
   tabela_nome: 'Nome da tabela de preço.',

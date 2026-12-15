@@ -247,6 +247,10 @@ function achatarCampos(ctx: Contexto, schemaNome: string, schema: Json, prefixo 
       const r = itens ? regraDe(k, ctx.resolver(itens).q) : '';
       if (r) regra = [regra, `cada item: ${r}`].filter(Boolean).join('; ');
     }
+    // O catálogo pode guardar menos do que a API aceita no lote.
+    if (regra && schemaNome === 'ProdutoPayload' && ['aplicacao', 'referencias', 'oferece_junto', 'etiquetas'].includes(k)) {
+      regra = `Na API, ${regra}`;
+    }
     if (f.anulavel && obrigatorio === 'sim') regra = [regra, 'aceita `null`'].filter(Boolean).join('; ');
     linhas.push({ campo: prefixo + k, tipo, obrigatorio, descricao, regra });
     if (f.filhos && profundidade < 4) {

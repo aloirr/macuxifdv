@@ -166,10 +166,11 @@ export const SIGLA_MEDIDA_FORMATO = /^[A-Z]{1,4}$/;
 export const EMBALAGEM_QUANTIDADE_MAX = 9999;
 
 // ---------- produto (cadastro base do Core, ADR-0005) ----------
-/** Teto de proteção da aplicação no contrato; o teto de negócio (2.000) é aplicado por corte com aviso (RN-CAT-11). */
-export const APLICACAO_PROTECAO_MAX = 20_000;
+/** Teto de proteção da aplicação no contrato; o teto de negócio (20.000) é aplicado por corte com aviso (RN-CAT-11). */
+export const APLICACAO_PROTECAO_MAX = 40_000;
+export const REFERENCIAS_PROTECAO_MAX = 64;
 /** Tetos de negócio do Catálogo (RN-CAT-09/11): acima disso o Hub corta e avisa. */
-export const LIMITES_CATALOGO_PRODUTO = { aplicacao: 2000, referencias: 3, ofereceJunto: 5, etiquetas: 4 } as const;
+export const LIMITES_CATALOGO_PRODUTO = { aplicacao: 20_000, referencias: 32, ofereceJunto: 5, etiquetas: 4 } as const;
 
 /** Referência cruzada do ERP: só o código é obrigatório (RN-CAT-09, decisão de 15/11/2026); a marca, quando vem, é pelo `external_id` ou pelo nome (o ERP não conhece os ids do Macuxi). */
 export const ReferenciaCruzada = z.object({
@@ -240,11 +241,11 @@ const ProdutoBase = RegistroBase.extend({
   desconto_maximo_pct: z.number().min(0).max(100).nullish(),
   /**
    * T-0084/T-0085 (aditivos e opcionais no v1; ausente = não altera, `null`/`[]` = limpa). Os limites do contrato são de proteção:
-   * o que passa dos tetos do Catálogo (aplicação 2.000, referências 3, oferece junto 5, etiquetas 4) é CORTADO pelo Hub, com aviso
+   * o que passa dos tetos de LIMITES_CATALOGO_PRODUTO é CORTADO pelo Hub, com aviso
    * no monitor, sem recusar a linha (`limitarCatalogoDoProduto`, RN-CAT-11/RN-CAT-09).
    */
   aplicacao: z.string().max(APLICACAO_PROTECAO_MAX, `aplicacao aceita até ${APLICACAO_PROTECAO_MAX} caracteres`).nullish(),
-  referencias: z.array(ReferenciaCruzada).max(10, 'referencias aceita até 10 itens').nullish(),
+  referencias: z.array(ReferenciaCruzada).max(REFERENCIAS_PROTECAO_MAX, `referencias aceita até ${REFERENCIAS_PROTECAO_MAX} itens`).nullish(),
   oferece_junto: z.array(ExternalId).max(20, 'oferece_junto aceita até 20 itens').nullish(),
   etiquetas: z.array(z.string()).max(10, 'etiquetas aceita até 10 itens').nullish(),
   /** T-0245 (aditivo no v1): produtos similares para troca direta quando sem estoque. Ausente = não altera; `null`/`[]` = limpa. */
