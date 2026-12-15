@@ -251,17 +251,34 @@ describe('"Equivale a" no PDF (T-0138, RN-CAT-09/10, desenho T-0085 §5)', () =>
 
   it('RN-CAT-10: o PDF interno sempre traz "Equivale a: <marca> <código>" abaixo do item', () => {
     const html = buildOrderPdfHtml(pedido(), 'bko', ctx);
-    expect(html).toContain('Equivale a: Freiomax <strong>CB 3401</strong> · Cobreq <strong>N-123</strong>');
+    expect(html).toContain('Equivale a: <span>Freiomax <strong>CB 3401</strong></span> · <span>Cobreq <strong>N-123</strong></span>');
   });
   it('RN-CAT-10: o PDF do cliente NÃO traz a referência por padrão', () => {
     expect(buildOrderPdfHtml(pedido(), 'customer', ctx)).not.toContain('Equivale a');
   });
   it('RN-CAT-10: com referencia_no_orcamento ligado, o PDF do cliente também traz', () => {
-    expect(buildOrderPdfHtml(pedido(), 'customer', { ...ctx, reference_on_customer_pdf: true })).toContain('Equivale a: Freiomax');
+    expect(buildOrderPdfHtml(pedido(), 'customer', { ...ctx, reference_on_customer_pdf: true })).toContain('Equivale a: <span>Freiomax');
   });
-  it('RN-CAT-09: até 3 referências, texto escapado; sem referência a linha não sai', () => {
-    const muitas = Array.from({ length: 5 }, (_, i) => ({ brand: `M${i}`, code: `C${i}` }));
-    expect(equivaleAHtml({ references: muitas }, 'bko', {}).match(/<strong>/g)).toHaveLength(3);
+  it('RN-CAT-09/10: até 32 referências com ou sem marca, em ordem, sem afetar o retrato da aplicação', () => {
+    const muitas = Array.from({ length: 33 }, (_, i) => ({ brand: i === 31 ? ' ' : `M${i + 1}`, code: `C/${i + 1}` }));
+    const original = pedido();
+    const item = { ...original.items[0]!, references: muitas, application: 'Retrato do pedido' };
+    const completo = { ...original, items: [item] };
+    for (const view of ['bko', 'customer'] as const) {
+      const html = buildOrderPdfHtml(completo, view, { ...ctx, reference_on_customer_pdf: true });
+      expect(html).toContain('Aplicação: Retrato do pedido');
+      expect(html.match(/<strong>C\/\d+<\/strong>/g)).toEqual(muitas.slice(0, 32).map((r) => `<strong>${r.code}</strong>`));
+      expect(html).toContain('<span>M31 <strong>C/31</strong></span> · <span><strong>C/32</strong></span>');
+      expect(html).not.toContain('C/33');
+    }
+    expect(buildOrderPdfHtml(completo, 'bko', ctx)).toContain('<strong>C/32</strong>');
+    expect(buildOrderPdfHtml(completo, 'customer', ctx)).not.toContain('C/32');
+    expect(buildOrderPdfHtml(completo, 'customer', ctx)).toContain('Aplicação: Retrato do pedido');
+  });
+  it('RN-CAT-09: ignora códigos vazios e escapa nome e código, inclusive quando há apenas o código', () => {
+    expect(equivaleAHtml({ references: [{ brand: '', code: ' 0<&> ' }] }, 'bko', {})).toContain('Equivale a: <span><strong>0&lt;&amp;&gt;</strong></span>');
+    expect(equivaleAHtml({ references: [{ code: '01' }, { brand: null, code: '02' }] }, 'bko', {})).toContain('Equivale a: <span><strong>01</strong></span> · <span><strong>02</strong></span>');
+    expect(equivaleAHtml({ references: [{ brand: 'Outra', code: ' ' }] }, 'bko', {})).toBe('');
     expect(equivaleAHtml({ references: [{ brand: '<b>', code: 'x' }] }, 'bko', {})).toContain('&lt;b&gt;');
     expect(equivaleAHtml({}, 'bko', {})).toBe('');
     expect(equivaleAHtml({ references: [] }, 'bko', {})).toBe('');
