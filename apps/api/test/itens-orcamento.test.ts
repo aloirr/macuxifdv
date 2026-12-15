@@ -123,6 +123,96 @@ describe('Lista e comprovantes do orçamento IA', () => {
     expect(interpretarPecas(pedido, 'AMORTECEDOR GOL 2007 MAHLE 00200 OUTRA 33000').erro).toBeTruthy();
     expect(interpretarPecas({ ...pedido, codigo: '2007' }, texto).erro).toBeTruthy();
   });
+  it('RN-CAT-09: preserva a referência literal com pontuação, sem transformar seus trechos em quantidade', () => {
+    for (const codigo of ['FT0012:345', 'CZ..02', 'FX123/ 2', '00002RR / .BR', 'BD 04 AZUL (TX023)', 'K1--02', '078900 = AZ 123', 'AB-20#L', 'PE123. PE321', '00031 02###']) {
+      const pedido = { consulta: codigo, codigo, tipo_codigo: 'referencia' };
+      expect(interpretarPecas(pedido, 'referência ' + codigo).pecas, codigo).toEqual([{ ...pedido, quantidade: 1 }]);
+    }
+  });
+  it('RN-CAT-09: a marca literal precede o código e não altera unidade, quantidade ou aplicação', () => {
+    for (const marca_referencia of ['Eixo. Norte', 'A & B', 'T&J', 'ABC / Motores', '7-ABC']) {
+      const pedido = { consulta: 'AB001', codigo: 'AB001', tipo_codigo: 'referencia', marca_referencia };
+      expect(interpretarPecas(pedido, 'referência ' + marca_referencia + ' AB001').pecas, marca_referencia).toEqual([{ ...pedido, quantidade: 1 }]);
+    }
+    const item = { consulta: 'BR..001', codigo: 'BR..001', marca_referencia: '7-ABC', tipo_codigo: 'referencia', veiculo: { modelo: 'Gol' } };
+    const texto = '2 caixas ref. 7-ABC BR..001 para Gol 2015';
+    expect(interpretarPecas(item, texto).pecas?.[0]).toMatchObject({ ...item, quantidade: 2, unidade: 'CX', veiculo: { modelo: 'Gol', ano: 2015 } });
+    expect(interpretarPecas({ ...item, quantidade: 7 }, texto).erro).toBeTruthy();
+  });
+  it.each([['3-RHO', '3RHO'], ['AC-ME', 'ACME']])('RN-CAT-09: diferencia as marcas %s e %s no mesmo código', (a, b) => {
+    const item = { consulta: 'AB123', codigo: 'AB123', tipo_codigo: 'referencia' };
+    for (const [marca_referencia, outra] of [[a, b], [b, a]] as const) {
+      const pedido = { ...item, marca_referencia };
+      const texto = 'ref ' + marca_referencia + ' AB123';
+      expect(interpretarPecas(pedido, texto).pecas).toEqual([{ ...pedido, quantidade: 1 }]);
+      expect(interpretarPecas({ ...pedido, marca_referencia: outra }, texto).erro).toBeTruthy();
+    }
+  });
+  it('RN-CAT-09: ignora caixa, acentos e espaços repetidos da marca, preservando seus separadores', () => {
+    const item = { consulta: 'AB123', codigo: 'AB123', tipo_codigo: 'referencia', marca_referencia: 'Água Boa' };
+    const texto = 'REFERÊNCIA agua   BOA AB123';
+    expect(interpretarPecas(item, texto).pecas).toEqual([{ ...item, quantidade: 1 }]);
+    expect(interpretarPecas({ ...item, marca_referencia: 'AguaBoa' }, texto).erro).toBeTruthy();
+  });
+  it('RN-CAT-09: recusa sufixo cortado, marca trocada, tipo divergente e código inventado na referência literal', () => {
+    const codigo = 'AZ01:321';
+    const pedido = { consulta: codigo, codigo, tipo_codigo: 'referencia' };
+    const texto = 'referência R & T ' + codigo;
+    for (const parte of ['AZ01', '321', 'AZ1:321', 'AZ01:32', 'AZ01=321']) {
+      expect(interpretarPecas({ ...pedido, consulta: parte, codigo: parte }, 'referência ' + codigo).erro, parte).toBeTruthy();
+    }
+    for (const sufixo of ['..22', '/ 2', ' = 123', '#4', '. 321', ' (AB012)']) {
+      expect(interpretarPecas({ ...pedido, codigo: 'AZ01', consulta: 'AZ01' }, 'ref AZ01' + sufixo).erro, sufixo).toBeTruthy();
+    }
+    for (const marca_referencia of ['R & Z', 'T', 'RT', undefined]) {
+      expect(interpretarPecas({ ...pedido, marca_referencia }, texto).erro).toBeTruthy();
+    }
+    for (const outro of ['SKU ' + codigo, 'referência ' + codigo + ' ref AB123', 'referência ' + codigo + ' sem estoque', 'referência R & T\n' + codigo, codigo]) {
+      expect(interpretarPecas(pedido, outro).erro, outro).toBeTruthy();
+    }
+    for (const erro of [{ tipo_codigo: 'sku' }, { quantidade: 321 }, { unidade: 'CX' }, { preco_unitario_cents: 1 }]) {
+      expect(interpretarPecas({ ...pedido, ...erro }, 'referência ' + codigo).erro).toBeTruthy();
+    }
+  });
+  it('RN-CAT-09: a referência pontuada não pode engolir uma quantidade, veículo, valor ou filtro', () => {
+    for (const codigo of [
+      '2 caixas AZ..123', '2x AZ..123', '2 AZ..123', '2cx AZ..123', 'AZ..123 2', 'AZ..123 x 2',
+      'AZ..123 com estoque', 'AZ..123 Gol 2015', 'AZ..123 até 40 reais', 'AZ..123 outra marca',
+      'AZ..123 2018', 'AZ..123 1.6', 'AZ..123 G5', 'AZ..123 ou BC..123', 'AZ..123 premium',
+    ]) {
+      expect(interpretarPecas({ consulta: codigo, codigo, tipo_codigo: 'referencia' }, 'referência ' + codigo).erro, codigo).toBeTruthy();
+    }
+  });
+  it('RN-CAT-09: o grupo técnico não incorpora outro número, um multiplicador ou dados de veículo', () => {
+    for (const codigo of ['AZ..K 002 x 2', 'AZ..K 012 2014', 'AZ..K 012 1.6', 'AZ..K 012 G5', 'AZ..K 012 x', 'AZ..K 012 2cx']) {
+      expect(interpretarPecas({ consulta: codigo, codigo, tipo_codigo: 'referencia' }, 'ref ' + codigo).erro, codigo).toBeTruthy();
+    }
+    const item = { consulta: 'AZ..K 002', codigo: 'AZ..K 002', tipo_codigo: 'referencia' };
+    expect(interpretarPecas(item, 'ref AZ..K 002 x 2').pecas).toEqual([{ ...item, quantidade: 2 }]);
+  });
+  it('RN-CAT-09: marca composta não permite confundir sufixos de veículo ou multiplicadores com a referência', () => {
+    for (const marca_referencia of ['3-RHO', 'A & B', 'Eixo']) {
+      for (const codigo of ['TX 023 x 2', 'TX 023 X2', 'TX 023 2014', 'TX 023 G5', 'TX 023 1.6', '2jg AZ012', '2l AZ012', '2pares AZ012']) {
+        const pedido = { consulta: codigo, codigo, tipo_codigo: 'referencia', marca_referencia };
+        expect(interpretarPecas(pedido, 'ref ' + marca_referencia + ' ' + codigo).erro, codigo).toBeTruthy();
+      }
+    }
+    const item = { consulta: 'TX 023', codigo: 'TX 023', tipo_codigo: 'referencia', marca_referencia: '3-RHO' };
+    expect(interpretarPecas(item, 'ref 3-RHO TX 023 x 2').pecas).toEqual([{ ...item, quantidade: 2 }]);
+    expect(interpretarPecas(item, '2 jogos ref 3-RHO TX 023').pecas).toEqual([{ ...item, quantidade: 2, unidade: 'JG' }]);
+    const inteiro = { ...item, consulta: 'TX 023X2', codigo: 'TX 023X2' };
+    expect(interpretarPecas(inteiro, 'ref 3-RHO TX 023X2').pecas).toEqual([{ ...inteiro, quantidade: 1 }]);
+  });
+  it('RN-CAT-09: um número seguido de unidade não é uma marca composta', () => {
+    for (const codigo of ['2 AZ123', '2cx AZ123', 'AZ123 2', 'AZ123 x 2']) {
+      const pedido = { consulta: codigo, codigo, tipo_codigo: 'referencia', marca_referencia: 'A & B' };
+      expect(interpretarPecas(pedido, 'referência A & B ' + codigo).erro, codigo).toBeTruthy();
+    }
+    for (const marca_referencia of ['2-CX', '2-UN', '2-KG', '2-PAR', '2-JG', '2-X']) {
+      const pedido = { consulta: 'AZ..12', codigo: 'AZ..12', tipo_codigo: 'referencia', marca_referencia };
+      expect(interpretarPecas(pedido, 'referência ' + marca_referencia + ' AZ..12').erro).toBeTruthy();
+    }
+  });
   it('o código não pode consumir a quantidade, a unidade ou a marca de referência', () => {
     for (const [texto, codigo] of [
       ['2x 001-23', '2x001-23'], ['2 001-23', '2001-23'], ['2 cx de vela', '2CX'],

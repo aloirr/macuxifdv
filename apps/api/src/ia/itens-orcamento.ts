@@ -212,23 +212,57 @@ function semVeiculo(texto: string, v: PecaSolicitada['veiculo']) {
   return s;
 }
 
+/** RN-CAT-09: só o marcador da referência permite pontuação técnica fora dos tokens de localizar.
+ * Confira o par inteiro antes de separar quantidade, filtros e veículo. Não compacte o texto para este caso. */
+function referenciaLiteral(linha: string, p: Entrada) {
+  if (p.tipo_codigo !== 'referencia' || !p.codigo) return;
+  const marcador = /\b(?:referencia|ref)\b[\s.:#]+/.exec(linha);
+  if (!marcador) return;
+  const codigo = espacos(p.codigo);
+  const marca = espacos(p.marca_referencia ?? '');
+  const codigoComposto = /[:=#()]|[./_-]{2}|[./_-] | [./_-]/.test(codigo);
+  const sigla = /^\d+-([a-z]+)$/.exec(marca)?.[1];
+  const marcaComposta = !!sigla || /&|[./] | [./]/.test(marca);
+  if (!codigoComposto && !marcaComposta) return;
+  if (sigla && (sigla === 'x' || sigla in unidades)) return;
+  const inicio = marcador.index + marcador[0].length;
+  const par = marca ? marca + ' ' + codigo : codigo;
+  if (!linha.startsWith(par, inicio) || /[a-z0-9]/.test(linha[inicio + par.length] ?? '')) return;
+  if (!/^[a-z0-9][a-z0-9./_:#=() -]*$/.test(codigo) || !/\d/.test(codigo)) return;
+  if (marca && !/^(?:[a-z][a-z &./-]*|\d+-[a-z]+)$/.test(marca)) return;
+  // "TX 023" admite um bloco com dígitos após o prefixo. Outro bloco pode ser ano, motor ou quantidade.
+  if (!codigoComposto && /^(?:\d{1,3} |[a-z0-9./_-]*\d \d+$)/.test(codigo)) return;
+  if (codigoComposto && codigo.split(/[./_:#=()-]+/).some((bruto) => {
+    const [prefixo, numero, ...resto] = bruto.trim().split(' ');
+    if (!numero) return false;
+    return !/^[a-z]+$/.test(prefixo!) || !/\d/.test(numero) || resto.some((parte) => parte === 'x' || /\d/.test(parte));
+  })) return;
+  // O provedor não pode incorporar ao par termos do pedido que precisam de validação própria.
+  if (indicioCodigo.test(par) || modeloConhecido.test(par) ||
+    /\b(?:\d+x|cx|un|kg|unidades?|caixas?|jogos?|litros?|reais|para|com|sem|ate|estoque|marca|precos?|comparar|opcoes|economica|premium|ou|equivalentes?|similares?|complementares?|complementos?)\b/.test(par)) return;
+  const posicao = inicio + par.length - codigo.length;
+  return { inicio: marcaComposta ? inicio : posicao, codigo, marca, posicao };
+}
+
 function validarCodigo(linha: string, p: Entrada) {
   if (!p.codigo && /^[a-z0-9./_-]*\d[a-z0-9./_-]*$/i.test(p.consulta)) p.codigo = p.consulta;
   if (!p.codigo) {
     if (indicioCodigo.test(linha) || p.tipo_codigo || p.marca_referencia) return null;
     return linha;
   }
-  const literal = localizar(linha, p.codigo);
+  const ref = referenciaLiteral(linha, p);
+  const literal = ref?.codigo ?? localizar(linha, p.codigo);
   if (!literal) return null;
-  const posicao = linha.indexOf(literal);
+  const posicao = ref?.posicao ?? linha.indexOf(literal);
   const antes = linha.slice(0, posicao);
   const depois = linha.slice(posicao + literal.length);
   // RN-CAT-09: "amortecedor Gol 2007 MAHLE 33000" é um par indivisível.
   // O catálogo precisa confirmar a marca e o número na MESMA referência.
-  const marcaRef = p.marca_referencia && localizar(antes, p.marca_referencia);
+  const marcaRef = p.marca_referencia && (ref?.marca ?? localizar(antes, p.marca_referencia));
   const pareada = marcaRef && antes.trimEnd().endsWith(marcaRef) && /[a-z]/.test(marcaRef) &&
     !/^(?:unidades?|un|cx|kg|m|caixas?|jogos?|litros?)$/.test(marcaRef);
-  if (p.marca_referencia && !pareada) return null;
+  // localizar admite grafias compactas de códigos, mas o hífen e os espaços distinguem marcas.
+  if (p.marca_referencia && (!pareada || marcaRef !== espacos(p.marca_referencia))) return null;
   if (!indicioCodigo.test(antes)) {
     // Sem "SKU"/"código", juntar tokens pode transformar marca + referência
     // ou multiplicador + peça em um SKU de outro produto. 5X100 é um só token.
@@ -244,13 +278,24 @@ function validarCodigo(linha: string, p: Entrada) {
   // Não aceite o sufixo "123" de "00 123", nem "CB" de "CB 3401".
   if (/^\s+\d{2,}\b/.test(depois) && !/^\s+(?:19[5-9]\d|20\d\d|2100)\b/.test(depois)) return null;
   const prefixo = antes.split(indicioCodigo).at(-1)!.replace(/^[\s:#.]+/, '').trim();
-  if (indicioCodigo.test(antes) && prefixo && (!p.marca_referencia || codigoCompacto(prefixo) !== codigoCompacto(p.marca_referencia))) return null;
+  if (indicioCodigo.test(antes) && prefixo && prefixo !== marcaRef) return null;
   const tipo = tipoExplicito.exec(antes)?.[1];
   const origem = tipo === 'ref' || (!tipo && pareada) ? 'referencia' : tipo === 'gtin' ? 'ean' : tipo;
   if (p.tipo_codigo && p.tipo_codigo !== origem) return null;
   if (origem === 'referencia' || origem === 'sku' || origem === 'ean' || origem === 'erp') p.tipo_codigo = origem;
-  if (p.marca_referencia && (!localizar(linha, p.marca_referencia) || p.tipo_codigo !== 'referencia')) return null;
-  return antes + ' ' + depois;
+  if (p.marca_referencia && p.tipo_codigo !== 'referencia') return null;
+  if (tipo === 'referencia' || tipo === 'ref') {
+    // Confira o trecho escrito tanto para a marca composta quanto para os códigos localizados por tokens.
+    // "TX 023 x 2" tem multiplicador, "TX 023X2" é o código inteiro.
+    const partes = literal.split(' ');
+    if (partes.length > 1) {
+      const sigla = /^\d+([a-z]+)$/.exec(partes[0]!)?.[1];
+      if ((sigla && (sigla === 'x' || sigla in unidades)) || /\s+x\s*\d+$/.test(literal) || anoOuMotor.test(partes.at(-1)!)) return null;
+    }
+    // Em "ref AZ01:321", o sufixo faz parte do código, não é uma venda de 321 unidades.
+    if (/^\s*(?:[:/_=#(-][\s.:/_=#(-]*[a-z0-9]|\.(?:[.a-z0-9]|\s+\d))/.test(depois)) return null;
+  }
+  return (ref ? linha.slice(0, ref.inicio) : antes) + ' ' + depois;
 }
 
 /** Compare nos dois sentidos com o mesmo singular e as mesmas medidas da busca manual.
