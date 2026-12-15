@@ -21,7 +21,8 @@ export function AreaAlertas({ alertas, aoTocar, texto, testID = 'area-alertas' }
           const linha = (
             <View style={[s.linha, i > 0 && s.separador]}>
               <Icon name="alert" size={18} color={colors.danger} />
-              <Text style={s.texto} numberOfLines={2}>
+              {/* Sem destino, a própria linha é o único lugar para ler o aviso inteiro. */}
+              <Text style={s.texto} numberOfLines={toca ? 2 : undefined}>
                 {texto ? texto(a) : a.texto}
                 {a.aba ? <Text style={s.aba}>{` · aba ${a.aba}`}</Text> : null}
               </Text>

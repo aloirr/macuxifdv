@@ -8,10 +8,10 @@
  * Consulta `GET /v1/core/clientes`, `GET /v1/core/clientes/:id` (limites do cliente) e
  * `GET /v1/vendedor/pedidos/formas-pagamento` (com `valor_minimo_cents`) em `useEffect`.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatBRL } from '@macuxi/comum';
 import type { ClienteListaItem } from '@macuxi/core/contracts';
-import { CampoBusca, SelectField } from '@macuxi/ui/web';
+import { AsteriscoObrigatorio, CampoBusca, CampoFormulario, CLASSE_CAMPO, cx, FOCO_VISIVEL } from '@macuxi/ui/web';
 import type { FormaPagamento, PrazoPagamento } from '../../../contracts';
 import {
   descricaoDoPrazo,
@@ -44,7 +44,7 @@ export interface PropsSeletorClientePagamentoWeb {
   aberto: boolean;
   prefixoTestId: string;
   estado: EstadoPagamentoWeb;
-  onMudar: (proximo: EstadoPagamentoWeb) => void;
+  onMudar: (proximo: EstadoPagamentoWeb, conferencia?: 'pendente' | 'confirmada' | 'alterada' | 'falha') => void;
   /** Dados opcionais pré-carregados (útil em testes ou quando o chamador já carregou). */
   clientesIniciais?: readonly ClienteListaItem[];
   formasIniciais?: readonly FormaPagamento[];
@@ -63,6 +63,7 @@ export function SeletorClientePagamentoWeb({
   const [busca, setBusca] = useState('');
   const [clientes, setClientes] = useState<readonly ClienteListaItem[]>(clientesIniciais ?? []);
   const [carregandoClientes, setCarregandoClientes] = useState(false);
+  const [falhaBusca, setFalhaBusca] = useState(false);
   const [formas, setFormas] = useState<readonly FormaPagamento[]>(formasIniciais ?? []);
   const [prazos, setPrazos] = useState<readonly PrazoPagamento[]>(prazosIniciais ?? []);
   const [limites, setLimites] = useState<LimitePagamentoDoCliente>({
@@ -70,35 +71,34 @@ export function SeletorClientePagamentoWeb({
     prazo_medio_max_dias: null,
   });
   const [carregandoLimites, setCarregandoLimites] = useState(false);
-
-  // Carrega formas e prazos ativos ao abrir o modal
-  useEffect(() => {
-    if (!aberto || formasIniciais) return;
-    const ctrl = new AbortController();
-    void buscarFormasEPrazosPedido(ctrl.signal)
-      .then((res) => {
-        setFormas(res.formas);
-        setPrazos(res.prazos);
-      })
-      .catch(() => {
-        // Falha silenciosa: mantém lista atual se offline ou cancelado
-      });
-    return () => ctrl.abort();
-  }, [aberto, formasIniciais]);
+  const [falhaLimites, setFalhaLimites] = useState(false);
+  const [formasProntas, setFormasProntas] = useState(Boolean(formasIniciais));
+  const ultimaSelecao = useRef({ estado, onMudar });
+  useEffect(() => { ultimaSelecao.current = { estado, onMudar }; }, [estado, onMudar]);
 
   // Busca clientes da carteira autorizada com debounce curto
   useEffect(() => {
-    if (!aberto || clientesIniciais || estado.cliente) return;
+    if (clientesIniciais) return;
+    setClientes([]);
+    setFalhaBusca(false);
+    if (!aberto || estado.cliente) {
+      setCarregandoClientes(false);
+      return;
+    }
     const ctrl = new AbortController();
     setCarregandoClientes(true);
     const timer = setTimeout(() => {
       void buscarClientesParaPedido(busca, ctrl.signal)
         .then((itens) => {
+          if (ctrl.signal.aborted) return;
           setClientes(itens);
           setCarregandoClientes(false);
         })
         .catch(() => {
-          if (!ctrl.signal.aborted) setCarregandoClientes(false);
+          if (ctrl.signal.aborted) return;
+          setClientes([]);
+          setFalhaBusca(true);
+          setCarregandoClientes(false);
         });
     }, 200);
     return () => {
@@ -116,47 +116,71 @@ export function SeletorClientePagamentoWeb({
     [prazos, estado.forma, limites.prazo_medio_max_dias],
   );
 
+  // Ajustar remonta o seletor. Confira os limites tanto nessa volta quanto ao trocar de cliente.
+  const clienteId = estado.cliente?.id;
+  useEffect(() => {
+    setFormasProntas(false);
+    setFormas([]);
+    setPrazos([]);
+    setLimites({ formas_pagamento: null, prazo_medio_max_dias: null });
+    if (!aberto || !clienteId) {
+      setCarregandoLimites(false);
+      setFalhaLimites(false);
+      return;
+    }
+    const { cliente, forma, prazo } = ultimaSelecao.current.estado;
+    if (!cliente || cliente.id !== clienteId) return;
+    const ctrl = new AbortController();
+    setCarregandoLimites(true);
+    setFalhaLimites(false);
+    if (forma || prazo) ultimaSelecao.current.onMudar({ cliente, forma: null, prazo: null }, 'pendente');
+    // As listas vigentes e os limites do cliente têm de pertencer à mesma abertura.
+    const opcoes = formasIniciais ? Promise.resolve({ formas: formasIniciais, prazos: prazosIniciais ?? [] }) :
+      buscarFormasEPrazosPedido(ctrl.signal);
+    void Promise.all([buscarLimitesClientePedido(clienteId, ctrl.signal), opcoes])
+      .then(([lim, dados]) => {
+        if (ctrl.signal.aborted || ultimaSelecao.current.estado.cliente?.id !== clienteId) return;
+        setFormas(dados.formas);
+        setPrazos(dados.prazos);
+        setFormasProntas(true);
+        setLimites({ formas_pagamento: lim.formas_pagamento, prazo_medio_max_dias: lim.prazo_medio_max_dias });
+        const permitidas = formasDoCliente(dados.formas, lim.formas_pagamento);
+        const antiga = permitidas.find((f) => f.id === forma?.id);
+        const anterior = antiga && prazosDaForma(dados.prazos, antiga.id, lim.prazo_medio_max_dias).find((p) => p.id === prazo?.id);
+        const padrao = forma || prazo ? null : pagamentoPadrao(permitidas, dados.prazos, lim.prazo_medio_max_dias);
+        const vigente = antiga && anterior && cliente.filial_id === lim.filial_id &&
+          (anterior.percentual_ajuste ?? 0) === (prazo?.percentual_ajuste ?? 0) &&
+          (anterior.valor_minimo_cents ?? 0) === (prazo?.valor_minimo_cents ?? 0);
+        ultimaSelecao.current.onMudar({
+          cliente: { ...cliente, filial_id: lim.filial_id },
+          forma: ((antiga ?? padrao?.forma) as FormaPagamento | undefined) ?? null,
+          prazo: ((anterior ?? padrao?.prazo) as PrazoPagamento | undefined) ?? null,
+        }, forma || prazo ? vigente ? 'confirmada' : 'alterada' : undefined);
+      })
+      .catch(() => {
+        if (ctrl.signal.aborted || ultimaSelecao.current.estado.cliente?.id !== clienteId) return;
+        setFalhaLimites(true);
+        ultimaSelecao.current.onMudar({ cliente: { ...cliente, filial_id: null }, forma: null, prazo: null }, 'falha');
+      })
+      .finally(() => { if (!ctrl.signal.aborted) setCarregandoLimites(false); });
+    return () => ctrl.abort();
+  }, [aberto, clienteId, formasIniciais, prazosIniciais]);
+
   const selecionarCliente = (item: ClienteListaItem) => {
-    const clienteSel: ClienteSelecionadoWeb = {
+    const cliente = {
       id: item.id,
       nome: item.nome_fantasia?.trim() || item.razao_social,
       codigo: item.external_id ?? item.codigo_fdv ?? null,
       filial_id: null,
     };
     setBusca('');
-    const padraoSemLimite = pagamentoPadrao(formasDoCliente(formas, null), prazos, null);
-    onMudar({
-      cliente: clienteSel,
-      forma: (padraoSemLimite?.forma as FormaPagamento | undefined) ?? null,
-      prazo: (padraoSemLimite?.prazo as PrazoPagamento | undefined) ?? null,
-    });
-
-    setCarregandoLimites(true);
-    void buscarLimitesClientePedido(item.id)
-      .then((lim) => {
-        setLimites({
-          formas_pagamento: lim.formas_pagamento,
-          prazo_medio_max_dias: lim.prazo_medio_max_dias,
-        });
-        const padrao = pagamentoPadrao(
-          formasDoCliente(formas, lim.formas_pagamento),
-          prazos,
-          lim.prazo_medio_max_dias,
-        );
-        onMudar({
-          cliente: { ...clienteSel, filial_id: lim.filial_id },
-          forma: (padrao?.forma as FormaPagamento | undefined) ?? null,
-          prazo: (padrao?.prazo as PrazoPagamento | undefined) ?? null,
-        });
-      })
-      .catch(() => {
-        setLimites({ formas_pagamento: null, prazo_medio_max_dias: null });
-      })
-      .finally(() => setCarregandoLimites(false));
+    setClientes([]);
+    onMudar({ cliente, forma: null, prazo: null });
   };
 
   const trocarForma = (formaId: string) => {
-    const f = formas.find((x) => x.id === formaId) ?? null;
+    const f = formas.find((x) => x.id === formaId && x.ativo &&
+      (!limites.formas_pagamento?.length || limites.formas_pagamento.includes(x.codigo))) ?? null;
     if (!f) {
       onMudar({ ...estado, forma: null, prazo: null });
       return;
@@ -171,7 +195,7 @@ export function SeletorClientePagamentoWeb({
   };
 
   const trocarPrazo = (prazoId: string) => {
-    const p = prazos.find((x) => x.id === prazoId) ?? null;
+    const p = prazos.find((x) => x.id === prazoId && opcoesPrazo.some((op) => op.id === x.id)) ?? null;
     onMudar({ ...estado, prazo: p });
   };
 
@@ -188,51 +212,79 @@ export function SeletorClientePagamentoWeb({
       .slice(0, 8);
   }, [clientes, clientesIniciais, busca]);
 
+  const prontas = Boolean(estado.cliente && formasProntas && !carregandoLimites && !falhaLimites);
+  const semForma = prontas && !opcoesForma.some((o) => o.habilitada);
+  const semPrazo = prontas && !semForma && (estado.forma ? !opcoesPrazo.length :
+    !pagamentoPadrao(formasDoCliente(formas, limites.formas_pagamento), prazos, limites.prazo_medio_max_dias));
+  const orientacao = falhaLimites ? 'Não foi possível consultar as condições. Selecione o cliente de novo.'
+    : semForma ? 'Sem forma de pagamento disponível. Troque o cliente.'
+    : semPrazo ? 'Sem prazo disponível. Troque a forma de pagamento ou o cliente.'
+    : null;
+
   return (
     <div
-      className="grid grid-cols-12 gap-3 rounded-md border border-line bg-ground/60 p-3"
+      className="grid min-w-0 grid-cols-12 gap-3 rounded-md border border-line bg-ground p-3 [overflow-wrap:anywhere]"
       data-testid={`${prefixoTestId}.cliente-pagamento`}
     >
-      <div className="col-span-12 md:col-span-6 flex flex-col gap-1.5">
-        <span className="text-[12px] font-semibold text-ink-2">Cliente *</span>
+      <div className="col-span-12 flex min-w-0 flex-col gap-1 md:col-span-6">
         {estado.cliente ? (
+          <>
+          <span className="text-[12px] font-semibold text-accent-ink">Cliente<AsteriscoObrigatorio /></span>
           <div
-            className="flex items-center justify-between gap-2 rounded-md border border-accent bg-accent-soft/60 px-3 py-1.5 text-[13px]"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-accent bg-accent-soft px-3 py-1.5 text-[13px]"
             data-testid={`${prefixoTestId}.cliente-selecionado`}
           >
-            <div className="min-w-0">
-              <div className="truncate font-semibold text-ink">{estado.cliente.nome}</div>
+            <div className="min-w-0 flex-1">
+              <div className="font-semibold text-ink">{estado.cliente.nome}</div>
               {estado.cliente.codigo && (
-                <div className="text-[12px] text-ink-2">Cód. {estado.cliente.codigo}</div>
+                <div className="font-mono text-[12px] text-ink-2 tabular-nums">{estado.cliente.codigo}</div>
               )}
             </div>
             <button
               type="button"
+              disabled={carregandoLimites}
               data-testid={`${prefixoTestId}.trocar-cliente`}
               onClick={() => {
+                setFormasProntas(false);
+                setFormas([]);
+                setPrazos([]);
+                setClientes([]);
+                setFalhaLimites(false);
+                setCarregandoLimites(false);
                 setLimites({ formas_pagamento: null, prazo_medio_max_dias: null });
                 onMudar({ cliente: null, forma: null, prazo: null });
               }}
-              className="shrink-0 text-[12px] font-semibold text-accent-ink hover:underline"
+              className={cx('shrink-0 text-[13px] font-semibold text-accent-ink hover:underline max-md:min-h-11', FOCO_VISIVEL)}
             >
               Trocar
             </button>
           </div>
+          </>
         ) : (
           <div className="flex flex-col gap-1.5">
+            <CampoFormulario rotulo="Cliente">
             <CampoBusca
               rotulo="Buscar cliente por nome, código ou CNPJ"
+              className="max-w-full sm:w-full!"
               value={busca}
               maxLength={80}
-              onChange={(e) => setBusca(e.target.value)}
+              onChange={(e) => {
+                setClientes([]);
+                setFalhaBusca(false);
+                setBusca(e.target.value);
+              }}
               data-testid={`${prefixoTestId}.busca-cliente`}
             />
+            </CampoFormulario>
             <div
+              aria-live="polite"
               className="max-h-36 overflow-y-auto rounded-md border border-line bg-surface divide-y divide-line-soft"
               data-testid={`${prefixoTestId}.lista-clientes`}
             >
               {carregandoClientes ? (
                 <div className="px-3 py-2 text-[12px] text-ink-2">Buscando clientes…</div>
+              ) : falhaBusca ? (
+                <div role="alert" className="px-3 py-2 text-[13px] text-danger">Não foi possível buscar os clientes. Tente outra busca.</div>
               ) : listaFiltrada.length === 0 ? (
                 <div className="px-3 py-2 text-[12px] text-ink-2">Nenhum cliente encontrado.</div>
               ) : (
@@ -242,15 +294,15 @@ export function SeletorClientePagamentoWeb({
                     type="button"
                     data-testid={`${prefixoTestId}.cliente-${c.id}`}
                     onClick={() => selecionarCliente(c)}
-                    className="flex w-full flex-col px-3 py-1.5 text-left hover:bg-ground"
+                    className={cx('flex w-full flex-col px-3 py-1.5 text-left hover:bg-ground max-md:min-h-11', FOCO_VISIVEL)}
                   >
-                    <span className="truncate text-[13px] font-medium text-ink">
+                    <span className="text-[13px] font-medium text-ink">
                       {c.nome_fantasia?.trim() || c.razao_social}
                     </span>
-                    <span className="truncate text-[12px] text-ink-2">
-                      {[c.external_id ? `Cód. ${c.external_id}` : null, c.cidade, c.uf]
-                        .filter(Boolean)
-                        .join(' · ')}
+                    <span className="text-[12px] text-ink-2">
+                      {(c.external_id || c.codigo_fdv) && <span className="font-mono tabular-nums">{c.external_id || c.codigo_fdv}</span>}
+                      {(c.external_id || c.codigo_fdv) && (c.cidade || c.uf) ? ' · ' : ''}
+                      {[c.cidade, c.uf].filter(Boolean).join(' · ')}
                     </span>
                   </button>
                 ))
@@ -260,35 +312,35 @@ export function SeletorClientePagamentoWeb({
         )}
       </div>
 
-      <div className="col-span-12 md:col-span-3">
-        <SelectField
-          label="Forma de pagamento *"
-          ordem="recebida"
-          value={estado.forma?.id ?? ''}
-          disabled={!estado.cliente || carregandoLimites}
+      <CampoFormulario rotulo="Forma de pagamento" className="col-span-12 md:col-span-3">
+        <select
+          required
+          className={CLASSE_CAMPO}
+          value={prontas ? estado.forma?.id ?? '' : ''}
+          disabled={!prontas || semForma}
           onChange={(e) => trocarForma(e.target.value)}
           data-testid={`${prefixoTestId}.forma`}
         >
-          <option value="">{estado.cliente ? 'Escolha' : 'Selecione o cliente'}</option>
-          {opcoesForma.map((op) => (
+          <option value="">{carregandoLimites ? 'Consultando…' : !estado.cliente ? 'Selecione o cliente' : semForma || falhaLimites ? '—' : 'Escolha'}</option>
+          {prontas && opcoesForma.map((op) => (
             <option key={op.forma.id} value={op.forma.id} disabled={!op.habilitada}>
               {op.habilitada ? op.forma.nome : `${op.forma.nome} (não aceita)`}
             </option>
           ))}
-        </SelectField>
-      </div>
+        </select>
+      </CampoFormulario>
 
-      <div className="col-span-12 md:col-span-3">
-        <SelectField
-          label="Prazo *"
-          ordem="recebida"
-          value={estado.prazo?.id ?? ''}
-          disabled={!estado.cliente || !estado.forma || carregandoLimites}
+      <CampoFormulario rotulo="Prazo" className="col-span-12 md:col-span-3">
+        <select
+          required
+          className={CLASSE_CAMPO}
+          value={prontas ? estado.prazo?.id ?? '' : ''}
+          disabled={!prontas || !estado.forma || semPrazo}
           onChange={(e) => trocarPrazo(e.target.value)}
           data-testid={`${prefixoTestId}.prazo`}
         >
-          <option value="">{estado.forma ? 'Escolha' : 'Escolha a forma'}</option>
-          {opcoesPrazo.map((p) => {
+          <option value="">{semForma || semPrazo || falhaLimites ? '—' : estado.forma ? 'Escolha' : 'Escolha a forma'}</option>
+          {prontas && opcoesPrazo.map((p) => {
             const minCents = p.valor_minimo_cents ?? 0;
             const rotulo =
               minCents > 0
@@ -300,8 +352,9 @@ export function SeletorClientePagamentoWeb({
               </option>
             );
           })}
-        </SelectField>
-      </div>
+        </select>
+      </CampoFormulario>
+      {orientacao && <p role="alert" className="col-span-12 text-[13px] text-danger">{orientacao}</p>}
     </div>
   );
 }

@@ -25,6 +25,13 @@ describe('RN-VEN-42 (T-0150): alertas do Novo pedido', () => {
     expect(r).toEqual([{ item: 'a', codigo: 'BIS-400' }, { item: 'c', codigo: 'CAF-500' }]);
   });
 
+  it('RN-VEN-20: a caixa e as unidades da mesma peça consomem o mesmo saldo da filial', () => {
+    const estoque = () => ({ erp_code: '001', stock_total: 12 });
+    expect(itensSemEstoque([linha('p', 10), linha('p', 5)], estoque)).toEqual([{ item: 'p', codigo: '001' }]);
+    expect(itensSemEstoque([linha('p', 10), linha('p', 2)], estoque)).toEqual([]);
+    expect(itensSemEstoque([linha('p', 0.1), linha('p', 0.2)], () => ({ erp_code: '002', stock_total: 0.3 }))).toEqual([]);
+  });
+
   it('RN-VEN-42: máximo e estoque levam ao item; faltante leva à aba; ordem da spec', () => {
     const a = alertasDoNovoPedido({
       cliente,

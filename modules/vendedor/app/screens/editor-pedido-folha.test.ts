@@ -31,6 +31,12 @@ interface EstadoNo {
   efeitos: Map<number, EfeitoPendente>;
 }
 
+type AtualizarRascunho = (
+  chave: string,
+  clienteId: string,
+  alterar: (rascunho: Record<string, unknown>) => Record<string, unknown>,
+) => Promise<void>;
+
 const runtime = vi.hoisted(() => {
   const nos = new Map<string, EstadoNo>();
   const vistos = new Set<string>();
@@ -224,6 +230,7 @@ const mocks = vi.hoisted(() => {
             { id: 'p1', erp_code: 'SKU-1', description: 'Filtro de óleo', unit: 'UN', price_cents: 5000, stock_total: 10 },
           ],
           faixas: [],
+          precos_embalagens: {} as Record<string, Record<string, number>>,
         },
       },
       rascunhos,
@@ -237,8 +244,8 @@ const mocks = vi.hoisted(() => {
     enderecos: [],
     transportadoras: [],
     carteiras: [],
-    unidades: [],
-    filiais: [],
+    unidades: [] as { produto_id: string; unidade: string; fator: number; padrao: boolean }[],
+    filiais: [] as { id: string; minimo_cif_cents: number }[],
     saldosEstoque: [],
     similaresCatalogo: [],
     limiteDesconto: null,
@@ -246,11 +253,13 @@ const mocks = vi.hoisted(() => {
     limitesDe: vi.fn(() => ({ formas_pagamento: [], prazos_pagamento: [] })),
     situacaoDoCliente: vi.fn(() => ({ ativo: true, bloqueado: false, cadastro_incompleto: false, campos_faltantes: [] })),
     garantirProdutos: vi.fn(async () => []),
+    chaveDaTabela: () => 'tab-1',
+    tabelaDe() { return this.dados.produtos['tab-1'].items; },
     enviarPedido: vi.fn(async () => ({ kind: 'queued', id: 'ord-novo' })),
     salvarEdicao: vi.fn(async () => ({ kind: 'server', order: { id: 'ord-1', number: '10045', tipo: 'pedido', status: 'received' } })),
     guardarComoPedidoSalvo: vi.fn(() => ({ chave: 'salvo-1', gravado: Promise.resolve() })),
     descartarRascunho: vi.fn(async () => undefined),
-    atualizarRascunho: vi.fn(async () => undefined),
+    atualizarRascunho: vi.fn<AtualizarRascunho>(async () => undefined),
     creditoDoCliente: vi.fn(async (): Promise<ModeloDoCredito | null> => null),
     sugestoesDoPedido: vi.fn(async () => ({ mais_vendidos: [], combina: [], embalagem_maior: [] })),
     buscarProdutos: vi.fn(async () => ({ tipo: 'reserva' })),
@@ -262,7 +271,7 @@ const mocks = vi.hoisted(() => {
   const tecladoAberto = vi.fn((_nome: string, _ouvir: (e: { endCoordinates: { screenY: number } }) => void) => ({ remove: vi.fn() }));
   const emFoco = vi.fn();
   return { listenersVoltar, bloquearSaida, routerMock, vendedor, rascunhos, tecladoAberto, emFoco, iaDisponivel: false,
-    mostrarAviso: vi.fn(), online: true, motor: null as object | null, sugestao: null as object | null, parametrosPagina: {} as Record<string, string> };
+    mostrarAviso: vi.fn(), online: true, motor: null as object | null, solicitarSugestao: vi.fn(), parametrosPagina: {} as Record<string, string> };
 });
 
 vi.mock('react', async () => {
@@ -324,7 +333,7 @@ vi.mock('@macuxi/platform-sdk/react', () => {
     parametros: () => ({}),
     fracaoLiberada: () => false,
     http: {
-      requisitar: vi.fn(async (metodo: string) => metodo === 'POST' ? mocks.sugestao : ({
+      requisitar: vi.fn(async (metodo: string, _rota: string, opcoes?: { body: unknown }) => metodo === 'POST' ? mocks.solicitarSugestao(opcoes?.body) : ({
         disponivel: mocks.iaDisponivel, habilitado_empresa: true, provedor_configurado: true, usado_mes: 1, limite_mes: 5,
       })),
     },
@@ -458,7 +467,12 @@ describe('APP-UI-02: FolhaNovoPedidoInicial → FolhaEditorPedido (comportamento
     mocks.iaDisponivel = false;
     mocks.online = true;
     mocks.motor = null;
-    mocks.sugestao = null;
+    mocks.solicitarSugestao.mockReset();
+    mocks.vendedor.atualizarRascunho.mockReset();
+    mocks.vendedor.dados.produtos['tab-1'].items.splice(1);
+    mocks.vendedor.dados.produtos['tab-1'].precos_embalagens = {};
+    mocks.vendedor.unidades = [];
+    mocks.vendedor.filiais = [];
     mocks.mostrarAviso.mockReset();
     mocks.vendedor.perfil = 'vendedor';
     mocks.tecladoAberto.mockClear();
@@ -695,16 +709,20 @@ describe('APP-UI-02: FolhaNovoPedidoInicial → FolhaEditorPedido (comportamento
     expect(mocks.mostrarAviso).toHaveBeenLastCalledWith({ tom: 'info', texto: 'Sem sinal. Adicione itens à mão.' });
   });
 
-  it.each([0, 1])('RN-IA-06: o aviso confirma somente uma inclusão efetiva (%i item novo)', async (quantidade) => {
+  function prepararSugestao(quantidade: number) {
     mocks.rascunhos['cli-1'] = {
       customer_id: 'cli-1', lines: {}, ajustes: {}, discount_pct: 0, forma_pagamento_id: 'fp-1',
       payment_terms: 'À vista', updated_at: '2026-12-07T15:00:00.000Z', aba: 'itens',
     };
+    const productId = '00000000-0000-4000-8000-000000000002';
+    mocks.vendedor.dados.produtos['tab-1'].items.push({
+      id: productId, erp_code: 'A', description: 'Peça', price_cents: 100, unit: 'UN', stock_total: 1,
+    });
     const subtotal = 100 * quantidade;
-    mocks.sugestao = {
+    const resposta = {
       telemetria_id: '00000000-0000-4000-8000-000000000001',
       itens: quantidade ? [{
-        product_id: '00000000-0000-4000-8000-000000000002', sku: 'A', nome: 'Peça', unidade: 'UN', quantidade: 1,
+        product_id: productId, sku: 'A', nome: 'Peça', unidade: 'UN', quantidade,
         preco_unitario_cents: 100, subtotal_cents: subtotal, caixa_master_unidade: null, caixa_master_quantidade: null,
         estoque_disponivel_base: 1, justificativa_curta: 'Item sugerido',
       }] : [],
@@ -712,14 +730,194 @@ describe('APP-UI-02: FolhaNovoPedidoInicial → FolhaEditorPedido (comportamento
         subtotal_carrinho_atual_cents: 0, subtotal_sugerido_cents: subtotal, total_projetado_cents: subtotal,
         piso_minimo_cents: 0, piso_estrito_acima_minimo_cents: 0, alvo_comercial_cents: 100, fonte_mix: 'catalogo_filial',
       },
-      alertas: [], cota_usuario: { usado_mes: 1, limite_mes: 5 },
+      alertas: [] as string[], cota_usuario: { usado_mes: 2, limite_mes: 5 },
     };
-    const itens = await abrirItens('vendedor');
+    mocks.solicitarSugestao.mockReturnValue(resposta);
+    return resposta;
+  }
+
+  function aplicarProximaAlteracao() {
+    mocks.vendedor.atualizarRascunho.mockImplementationOnce(async (chave, _cliente, alterar) => {
+      mocks.rascunhos[chave] = alterar(mocks.rascunhos[chave]!);
+    });
+  }
+
+  it.each(['vendedor', 'supervisor', 'gerente'])('%s: pede a sugestão para o cliente sem usar a filial estimada para o CIF', async (perfil) => {
+    mocks.vendedor.filiais.push({ id: 'fil-2', minimo_cif_cents: 30000 });
+    prepararSugestao(0);
+    const itens = await abrirItens(perfil);
     (porTestID(itens, 'itens-gerar-sugestao-ia')!.props.onPress as () => void)();
     await Promise.resolve();
+    expect(mocks.solicitarSugestao).toHaveBeenCalledExactlyOnceWith({
+      cliente_id: 'cli-1', forma_pagamento_id: 'fp-1', itens_atuais: [],
+      ...(perfil === 'vendedor' ? {} : { em_nome_de_usuario_id: 'vend-1' }),
+      origem_app: perfil === 'vendedor' ? 'campo' : 'gestao',
+    });
+  });
+
+  it.each(['supervisor', 'gerente'])('%s: ao retomar o orçamento da IA no Gestão, mantém o vendedor da aba Venda', (perfil) => {
+    mocks.vendedor.perfil = perfil;
+    const id = '22222222-2222-4222-8222-222222222222';
+    equipe.push({ usuario_id: id, nome: 'Vendedor da equipe', perfil: 'vendedor', equipe_id: null, equipe_nome: null, ativo: true });
+    mocks.rascunhos['ia:1'] = {
+      customer_id: 'cli-1', lines: { p1: 2 }, discount_pct: 0, payment_terms: 'À vista', aba: 'itens',
+      vendedor_em_nome_id: id, vendedor_em_nome_nome: 'Vendedor da equipe', updated_at: '2026-12-07T15:00:00.000Z',
+    };
+    mocks.vendedor.atualizarRascunho.mockImplementation(async (chave, _cliente, alterar) => {
+      mocks.rascunhos[chave] = alterar(mocks.rascunhos[chave]!);
+    });
+    mocks.parametrosPagina = { customerId: 'cli-1', rascunhoId: 'ia:1', emNome: '1' };
+    try {
+      const tela = runtime.montar(createElement(NewOrderScreen));
+      (porTestID(tela, 'abas-pedido')!.props.onChange as (aba: string) => void)('venda');
+      expect(porTestID(runtime.atualizar(), 'em-nome-de')?.props.valor).toBe(id);
+      expect(mocks.rascunhos['ia:1']).toMatchObject({ vendedor_em_nome_id: id, lines: { p1: 2 } });
+    } finally {
+      mocks.parametrosPagina = {};
+    }
+  });
+
+  it.each([0, 1])('RN-IA-06: o aviso confirma somente uma inclusão efetiva (%i item novo)', async (quantidade) => {
+    const resposta = prepararSugestao(quantidade);
+    const itens = await abrirItens('vendedor');
+    if (quantidade) aplicarProximaAlteracao();
+    const gerar = porTestID(itens, 'itens-gerar-sugestao-ia')!.props.onPress as () => void;
+    gerar();
+    gerar();
+    await Promise.resolve();
+    expect(mocks.solicitarSugestao).toHaveBeenCalledTimes(1);
+    expect(mocks.rascunhos['cli-1']!.lines).toEqual(quantidade ? { [resposta.itens[0]!.product_id]: 1 } : {});
     expect(mocks.mostrarAviso).toHaveBeenCalledExactlyOnceWith(quantidade
       ? { tom: 'sucesso', texto: '1 item sugerido adicionado.' }
       : { tom: 'info', texto: 'Sugestão sem itens novos.' });
+  });
+
+  it.each([
+    ['vendedor', 'excluir', { lines: {} }],
+    ['vendedor', 'trocar forma', { forma_pagamento_id: 'fp-2' }],
+    ['gerente', 'trocar prazo', { prazo_pagamento_id: 'prazo-2' }],
+    ['gerente', 'alterar o desconto', { discount_pct: 5 }],
+  ] as const)('%s: o aviso da última cota perde a validade ao %s depois da inclusão', async (perfil, _acao, alteracao) => {
+    const resposta = prepararSugestao(1);
+    resposta.cota_usuario.usado_mes = 5;
+    resposta.alertas.push('Acima do limite de crédito.');
+    const itens = await abrirItens(perfil);
+    aplicarProximaAlteracao();
+    (porTestID(itens, 'itens-gerar-sugestao-ia')!.props.onPress as () => void)();
+    await Promise.resolve();
+    const aposMescla = runtime.atualizar();
+    expect(porTestID(aposMescla, 'area-alertas-ia')).toBeDefined();
+    expect(porTestID(aposMescla, 'itens-gerar-sugestao-ia')).toBeUndefined();
+    mocks.rascunhos['cli-1'] = { ...mocks.rascunhos['cli-1'], ...alteracao };
+    expect(porTestID(runtime.atualizar(), 'area-alertas-ia')).toBeUndefined();
+    expect(mocks.solicitarSugestao).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserva o item recém-digitado que a memória recebeu antes de o editor redesenhar', async () => {
+    prepararSugestao(1);
+    const itens = await abrirItens('vendedor');
+    const memoria = { ...mocks.rascunhos['cli-1'], lines: { p1: 3 } };
+    let resultado: Record<string, unknown> | undefined;
+    mocks.vendedor.atualizarRascunho.mockImplementationOnce(async (_chave, _cliente, alterar) => {
+      resultado = alterar(memoria);
+    });
+    (porTestID(itens, 'itens-gerar-sugestao-ia')!.props.onPress as () => void)();
+    await Promise.resolve();
+    expect(resultado).toBe(memoria);
+    expect(mocks.mostrarAviso).not.toHaveBeenCalled();
+  });
+
+  it.each(['vendedor', 'gerente'])('%s: preserva a edição durante a sugestão, mas desconta a última cota', async (perfil) => {
+    const resposta = prepararSugestao(1);
+    resposta.cota_usuario.usado_mes = 5;
+    resposta.alertas.push('Aviso da versão anterior.');
+    const itens = await abrirItens(perfil);
+    mocks.vendedor.atualizarRascunho.mockClear();
+    (porTestID(itens, 'itens-gerar-sugestao-ia')!.props.onPress as () => void)();
+    mocks.rascunhos['cli-1'] = { ...mocks.rascunhos['cli-1'], lines: { p1: 3 } };
+    runtime.atualizar();
+    await Promise.resolve();
+    const atual = runtime.atualizar();
+    expect(mocks.vendedor.atualizarRascunho).not.toHaveBeenCalled();
+    expect(mocks.mostrarAviso).not.toHaveBeenCalled();
+    for (const id of ['itens-gerar-sugestao-ia', 'area-alertas-ia', 'order-error']) expect(porTestID(atual, id)).toBeUndefined();
+  });
+
+  it.each(['saldo', 'preço', 'falha'])('Itens mostra o retorno de %s no topo uma única vez e preserva a rolagem ao voltar', async (caso) => {
+    const resposta = prepararSugestao(0);
+    if (caso === 'saldo') resposta.alertas.push('Sem saldo disponível.');
+    if (caso === 'preço') resposta.resumo.total_projetado_cents++;
+    if (caso === 'falha') mocks.solicitarSugestao.mockRejectedValueOnce(new Error('Serviço indisponível.'));
+    const itens = await abrirItens('vendedor');
+    const scrollTo = vi.fn();
+    (porTestID(itens, 'new-order')!.props.ref as { current: unknown }).current = { scrollTo };
+    (porTestID(itens, 'itens-gerar-sugestao-ia')!.props.onPress as () => void)();
+    // A chamada HTTP adota a promessa do provedor. Aguarde a rejeição atravessar ambas.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const atual = runtime.atualizar();
+    const id = caso === 'saldo' ? 'area-alertas-ia' : 'order-error';
+    expect(buscar(atual, (no) => no.props.testID === id)).toHaveLength(1);
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 0, animated: false });
+    (porTestID(atual, 'abas-pedido')!.props.onChange as (aba: string) => void)('venda');
+    const venda = runtime.atualizar();
+    expect(porTestID(venda, id)).toBeUndefined();
+    (porTestID(venda, 'abas-pedido')!.props.onChange as (aba: string) => void)('itens');
+    runtime.atualizar();
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['vendedor', 'gerente'])('%s: explica o motivo uma vez, sem uma segunda mensagem de lista vazia', async (perfil) => {
+    prepararSugestao(0).alertas.push('Sem saldo disponível.', ' Sem saldo disponível. ');
+    const itens = await abrirItens(perfil);
+    (porTestID(itens, 'itens-gerar-sugestao-ia')!.props.onPress as () => void)();
+    await Promise.resolve();
+    const atual = runtime.atualizar();
+    expect(mocks.mostrarAviso).not.toHaveBeenCalled();
+    expect(porTestID(atual, 'alerta-ia-sugestao-0')?.props.accessibilityLabel).toBe('Sem saldo disponível.');
+    expect(porTestID(atual, 'alerta-ia-sugestao-1')).toBeUndefined();
+  });
+
+  it.each([
+    ['vendedor', 0, 901, 10], ['gerente', 10, 991, 10], ['vendedor', -10, 811, 10], ['supervisor', 0, 901, 12],
+  ] as const)('RN-CAT-20: %s confere preço da CX com prazo de %i%%, preço de %i centavos e fator %i', async (perfil, prazo, preco, fator) => {
+    const resposta = prepararSugestao(1);
+    const item = resposta.itens[0]!;
+    Object.assign(item, {
+      unidade: 'CX', preco_unitario_cents: preco, subtotal_cents: preco, caixa_master_unidade: 'CX', caixa_master_quantidade: fator,
+    });
+    resposta.resumo.subtotal_sugerido_cents = preco;
+    resposta.resumo.total_projetado_cents = preco;
+    mocks.rascunhos['cli-1']!.prazo_percentual_ajuste = prazo;
+    mocks.vendedor.unidades.push({ produto_id: item.product_id, unidade: 'CX', fator: 10, padrao: false });
+    mocks.vendedor.dados.produtos['tab-1'].precos_embalagens[item.product_id] = { CX: 901 };
+    const itens = await abrirItens(perfil);
+    aplicarProximaAlteracao();
+    (porTestID(itens, 'itens-gerar-sugestao-ia')!.props.onPress as () => void)();
+    await Promise.resolve();
+    const tela = runtime.atualizar();
+    if (fator !== 10) {
+      expect(mocks.rascunhos['cli-1']!.lines).toEqual({});
+      expect(porTestID(tela, 'order-error')).toBeDefined();
+      return;
+    }
+    expect(mocks.rascunhos['cli-1']!.lines).toEqual({ [item.product_id + '@CX']: 1 });
+    (porTestID(tela, 'abas-pedido')!.props.onChange as (aba: string) => void)('resumo');
+    const resumo = buscar(runtime.atualizar(), (n) => n.tipo === 'AbaResumo')[0]!;
+    expect(resumo.props.calculo).toMatchObject({ total_cents: preco, linhas: [{ fator: 10, preco_tabela_cents: preco }] });
+  });
+
+  it.each(['subtotal', 'projeção', 'tabela'])('RN-VEN-15/23: divergência de %s preserva as linhas e não anuncia inclusão', async (origem) => {
+    const resposta = prepararSugestao(1);
+    if (origem === 'subtotal') resposta.resumo.subtotal_carrinho_atual_cents++;
+    if (origem === 'projeção') resposta.resumo.total_projetado_cents++;
+    if (origem === 'tabela') mocks.vendedor.dados.produtos['tab-1'].items[1]!.price_cents++;
+    const itens = await abrirItens('vendedor');
+    mocks.vendedor.atualizarRascunho.mockClear();
+    (porTestID(itens, 'itens-gerar-sugestao-ia')!.props.onPress as () => void)();
+    await Promise.resolve();
+    expect(mocks.vendedor.atualizarRascunho).not.toHaveBeenCalled();
+    expect(mocks.mostrarAviso).not.toHaveBeenCalled();
+    expect(porTestID(runtime.atualizar(), 'order-error')).toBeDefined();
   });
 
   it('Campo: erro ao preparar o catálogo mantém o pedido aberto e Gestão mantém a ação indisponível', async () => {
@@ -1348,7 +1546,9 @@ describe('APP-UI-02: integração nos pontos de entrada (OrdersScreen, OrderDeta
     expect(src).toContain('<FolhaNovoPedidoInicial');
     expect(src).toContain('onAbrirEditor={({ customerId, emNome }) =>');
     expect(src).toContain('<FolhaEditorPedido');
-    expect(src).toContain("setEditorModal({ customerId: o.customer_id, rascunhoId: o.id, origem: 'pedidos' })");
+    expect(src).toContain("setEditorModal({ customerId: o.customer_id, rascunhoId: o.id, emNomeLivre: gestao, origem: 'pedidos' })");
+    expect(src).toContain("setEditorModal({ customerId: r.customerId, rascunhoId: r.chave, emNomeLivre: gestao, origem: 'pedidos' })");
+    expect(src).toContain("setEditorModal({ customerId: salvo.customerId, rascunhoId: salvo.chave, emNomeLivre: gestao, origem: 'pedidos' })");
     expect(src).toContain("acao === 'editar' ? { customerId: r.customerId, editId: o.id, origem: 'pedidos' }");
     expect(src).toContain('void refreshOrders();');
     expect(src).not.toContain('irParaNovoPedido');
@@ -1372,8 +1572,8 @@ describe('APP-UI-02: integração nos pontos de entrada (OrdersScreen, OrderDeta
 
     const rascunhos = ler('rascunhos-screen.tsx');
     const retomada = ler('../components/retomada-do-pedido.tsx');
-    expect(rascunhos).toContain('irParaNovoPedido(');
-    expect(retomada).toContain('irParaNovoPedido(');
+    expect(rascunhos).toContain('rascunhoId: rascunhoIdNaRota(l.chave, l.customer_id), emNome: gestao');
+    expect(retomada).toContain('rascunhoId: rascunhoIdNaRota(o.chave, o.customerId), emNome: gestao');
   });
 
   it('preserva todas as sub-folhas/diálogos internos e teclado dentro do editor de pedidos', () => {

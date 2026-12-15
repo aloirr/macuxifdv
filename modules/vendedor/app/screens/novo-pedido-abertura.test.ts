@@ -32,4 +32,10 @@ describe('Novo pedido: abertura pela ficha do cliente', () => {
     expect(editor).toContain('mesclarItensSugeridosNoRascunho(draft.lines, res.itens)');
     expect(editor).toContain('testID="area-alertas-ia"');
   });
+  it('mostra o aviso inteiro quando a sugestão não tem outra tela para exibir os detalhes', () => {
+    const area = readFileSync(join(__dirname, '../components/area-alertas.tsx'), 'utf8');
+    expect(editor).toContain('<AreaAlertas alertas={alertasIa} testID="area-alertas-ia" />');
+    expect(area).toContain('const toca = a.vai_para !== undefined && aoTocar !== undefined');
+    expect(area).toContain('numberOfLines={toca ? 2 : undefined}');
+  });
 });

@@ -4,7 +4,7 @@
  * Lê só o rascunho do aparelho (SQLite); nada na tela enquanto o vendedor edita. "Agora não" guarda o rascunho: ele volta na
  * próxima abertura do app (um de cada vez, o mais recente primeiro).
  */
-import { useAmbiente, useMotorSync } from '@macuxi/platform-sdk/react';
+import { useAmbiente, useMotorSync, useVisaoShell } from '@macuxi/platform-sdk/react';
 import { apoioDaRetomada, FolhaRetomarRascunho, tituloDaRetomada } from '@macuxi/ui/mobile';
 import { useEffect, useState } from 'react';
 
@@ -26,6 +26,7 @@ interface Oferta {
 export function RetomadaDoPedido() {
   const { motor } = useMotorSync();
   const ambiente = useAmbiente();
+  const gestao = useVisaoShell().app === 'gestao';
   const usuario = ambiente.usuario();
   const [oferta, setOferta] = useState<Oferta | null>(null);
 
@@ -65,7 +66,7 @@ export function RetomadaDoPedido() {
       onAcao={(acao) => {
         const o = oferta;
         fechar();
-        if (acao === 'continuar') irParaNovoPedido({ customerId: o.customerId, rascunhoId: rascunhoIdNaRota(o.chave, o.customerId) });
+        if (acao === 'continuar') irParaNovoPedido({ customerId: o.customerId, rascunhoId: rascunhoIdNaRota(o.chave, o.customerId), emNome: gestao });
         else if (acao === 'descartar' && motor) void criarRepositorio(motor.armazenamentoDoModulo('vendedor')).limparRascunho(o.chave);
       }}
     />

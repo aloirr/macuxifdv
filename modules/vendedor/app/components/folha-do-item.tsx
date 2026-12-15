@@ -174,7 +174,7 @@ export function FolhaDoItem({ produto: p, medidas, lines, ajustes, previa, geral
             <Text style={s.rotulo}>QUANTIDADE</Text>
             <Passo editavel valor={qtd} {...propsDoPassoDaQuantidade(medida.unidade, ambiente.fracaoLiberada())} onChange={setQtd} rotulo={`Quantidade de ${nome}`} rotuloDiminuir={`Diminuir ${nome}`} rotuloAumentar={`Aumentar ${nome}`} desligadoAumentar={p.price_cents === null} testID="popup-item-qtd" />
           </View>
-          <View style={{ gap: 6, flexGrow: 1, flexBasis: 132 }}>
+          <View style={{ gap: 6, flexGrow: 1, flexBasis: Math.ceil(132 * Math.max(1, fontScale)), maxWidth: '100%' }}>
             <Text style={s.rotulo}>DESC./ACRÉSC.</Text>
             <View style={acima ? s.bordaDeAlerta : undefined}>
               <AjusteDoItem

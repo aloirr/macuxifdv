@@ -1,4 +1,5 @@
 import { colors, contraste, MINIMO_CONTRASTE } from '@macuxi/ui/mobile/puro';
+import type { RascunhoOrcamentoIaResposta } from '@macuxi/platform-sdk';
 import { createElement, Fragment, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,10 +17,24 @@ const cliente: PropsSeletorClientePagamento['clientes'][number] = {
   open_receivables_cents: 0, available_credit_cents: 0, overdue_count: 0, overdue_cents: 0, last_purchase_at: null,
   days_since_purchase: null, avg_monthly_cents: 0, positivated_this_month: false, price_table_id: 'tabela',
 };
+const previa: RascunhoOrcamentoIaResposta = {
+  telemetria_id: '11111111-1111-4111-8111-111111111111',
+  cliente: { id: cliente.id, codigo: 'C1', nome: cliente.trade_name, tabela_preco_nome: 'Atacado',
+    filial_id: '22222222-2222-4222-8222-222222222222', bloqueado_so_orcamento: false },
+  forma_pagamento_id: 'forma', forma_pagamento_nome: 'À vista', prazo_pagamento_id: 'prazo',
+  prazo_pagamento_nome: 'Hoje', frete_tipo: 'CIF', subtotal_tabela_cents: 3000, descontos_cents: 0, total_cents: 3000,
+  itens: [{
+    product_id: '33333333-3333-4333-8333-333333333333', sku: 'V01', nome: 'Vedação', aplicacao: null,
+    unidade: 'M', embalagem_rotulo: 'M', fator_embalagem: 1, quantidade: 1.2501, quantidade_base: 1.2501,
+    preco_unitario_cents: 2400, preco_embalagem_cents: 2400, subtotal_cents: 3000, estoque_disponivel_base: 12,
+    estoque_suficiente: true, justificativa_curta: 'Código confirmado · Aplicação 2015',
+  }],
+  alertas: [], nao_encontrados: ['Similar de V01 · V02'], cota_usuario: { usado_mes: 1, limite_mes: 300 },
+};
 const sim = vi.hoisted(() => ({
   indice: 0, estados: [] as unknown[], eventos: new Map<string, () => void>(),
   atalhos: new Map<string, Atalho>(), foco: vi.fn(), dispensar: vi.fn(), descricao: '',
-  acoes: new Map<string, () => void>(), fechar: vi.fn(),
+  acoes: new Map<string, () => void>(), fechar: vi.fn(), revisar: vi.fn(),
   seletor: null as PropsSeletorClientePagamento | null, digitar: (_texto: string) => {}, gerar: vi.fn(), desligado: true,
 }));
 
@@ -31,7 +46,17 @@ vi.mock('react', async (importar) => ({
     if (!(i in sim.estados)) sim.estados[i] = inicio;
     return [sim.estados[i], (valor: T) => { sim.estados[i] = valor; }];
   },
-  useEffect: (efeito: () => void) => efeito(),
+  useRef<T>(inicio: T) {
+    const i = sim.indice++;
+    if (!(i in sim.estados)) sim.estados[i] = { current: inicio };
+    return sim.estados[i];
+  },
+  useEffect: (efeito: () => void, deps: readonly unknown[]) => {
+    const i = sim.indice++;
+    const anteriores = sim.estados[i] as unknown[] | undefined;
+    if (!anteriores || deps.some((valor, k) => valor !== anteriores[k])) efeito();
+    sim.estados[i] = deps;
+  },
 }));
 vi.mock('react-native', () => {
   const bloco = ({ children }: Bloco) => children;
@@ -47,6 +72,7 @@ vi.mock('react-native', () => {
     ScrollView: () => { throw Error('Os atalhos devem rolar com a folha.'); },
     Pressable: (props: Atalho) => {
       if (props.testID.startsWith('ia-orcamento-mobile-atalho-')) sim.atalhos.set(props.testID, props);
+      if (props.testID === 'ia-orcamento-mobile-voz') sim.acoes.set(props.testID, props.onPress);
       return props.children;
     },
     TextInput: ({ value, ref, onChangeText }: { value: string; ref?: { current: unknown }; onChangeText: (s: string) => void }) => {
@@ -62,6 +88,13 @@ vi.mock('@macuxi/ui/mobile', async () => ({
   Folha: ({ children, rodapeFixo }: Bloco & { rodapeFixo: ReactNode }) =>
     createElement(Fragment, null, children, rodapeFixo),
   RotuloCampo: ({ children }: Bloco) => children,
+  Dialogo: ({ visivel, confirmar, cancelar }: { visivel: boolean; confirmar: { onPress: () => void }; cancelar: { onPress: () => void } }) => {
+    if (visivel) {
+      sim.acoes.set('confirmar', confirmar.onPress);
+      sim.acoes.set('cancelar', cancelar.onPress);
+    }
+    return null;
+  },
   Botao: ({ testID, onPress }: { testID: string; onPress: () => void }) => {
     sim.acoes.set(testID, onPress);
     return null;
@@ -87,7 +120,7 @@ function tela() {
     visivel: true, offline: false, usadoMes: 0, limiteMes: 300, clientes: [cliente],
     formas: [{ id: 'forma', codigo: '1', nome: 'À vista', ativo: true, ordem: 1 }],
     prazos: [{ id: 'prazo', forma_pagamento_id: 'forma', codigo: '1', descricao: 'Hoje', parcelas_dias: [0], prazo_medio_dias: 0, ativo: true, ordem: 1 }],
-    limitesDe: () => ({ formas_pagamento: null }), onFechar: sim.fechar, onGerar: sim.gerar, onAbrirRevisao: vi.fn(),
+    limitesDe: () => ({ formas_pagamento: null }), onFechar: sim.fechar, onGerar: sim.gerar, onAbrirRevisao: sim.revisar,
   }));
 }
 
@@ -105,7 +138,7 @@ describe('RN-IA-06 e RN-IA-12 · Atalhos do orçamento móvel', () => {
   beforeEach(() => {
     vi.stubGlobal('React', { createElement, Fragment });
     vi.clearAllMocks();
-    sim.gerar.mockResolvedValue({ cota_usuario: { usado_mes: 1, limite_mes: 300 } });
+    sim.gerar.mockResolvedValue(previa);
     sim.estados = [];
     sim.eventos.clear();
   });
@@ -148,6 +181,129 @@ describe('RN-IA-06 e RN-IA-12 · Atalhos do orçamento móvel', () => {
     }
   });
 
+  it('ao ditar, foca o campo e informa como acionar o microfone sem alegar que está gravando', () => {
+    tela();
+    sim.acoes.get('ia-orcamento-mobile-voz')!();
+    expect(sim.foco).toHaveBeenCalledOnce();
+    const html = tela();
+    expect(html).toContain('microfone do teclado');
+    expect(html).not.toContain('Ditado ativo');
+    sim.digitar('2 filtros');
+    expect(tela()).not.toContain('microfone do teclado');
+  });
+
+  it.each(['Campo', 'Gestão'])('%s · evita duplo toque na geração e na abertura da revisão', async () => {
+    escolherAtalho('cross_sell_ultima_compra');
+    acionarGerar();
+    acionarGerar();
+    await Promise.resolve();
+    expect(sim.gerar).toHaveBeenCalledOnce();
+    const html = tela();
+    expect(html).toContain('1,2501');
+    expect(html).toContain('Aplicação 2015');
+    expect(html).not.toContain('Código confirmado');
+    const revisar = sim.acoes.get('ia-orcamento-mobile-abrir-revisao')!;
+    revisar();
+    revisar();
+    await Promise.resolve();
+    expect(sim.revisar).toHaveBeenCalledExactlyOnceWith(previa);
+    expect(sim.fechar).toHaveBeenCalledOnce();
+  });
+
+  it('RN-IA-11: mantém a prévia e permite repetir a revisão quando falta a tabela, sem gastar nova cota', async () => {
+    escolherAtalho('cross_sell_ultima_compra');
+    acionarGerar();
+    await Promise.resolve();
+    tela();
+    sim.revisar.mockRejectedValueOnce(new Error('Sincronize a tabela do cliente.'));
+    sim.acoes.get('ia-orcamento-mobile-abrir-revisao')!();
+    await Promise.resolve();
+    const html = tela();
+    expect(html).toContain('Sincronize a tabela do cliente.');
+    expect(html).toContain('Aplicação 2015');
+    expect(sim.fechar).not.toHaveBeenCalled();
+    sim.acoes.get('ia-orcamento-mobile-abrir-revisao')!();
+    await Promise.resolve();
+    expect(sim.revisar).toHaveBeenLastCalledWith(previa);
+    expect(sim.gerar).toHaveBeenCalledOnce();
+    expect(sim.fechar).toHaveBeenCalledOnce();
+  });
+
+  it('ao usar a última geração ainda permite ajustar e voltar à prévia sem reenviar', async () => {
+    escolherAtalho('cross_sell_ultima_compra');
+    sim.gerar.mockResolvedValueOnce({ ...previa, cota_usuario: { usado_mes: 300, limite_mes: 300 } });
+    acionarGerar();
+    await Promise.resolve();
+    tela();
+    sim.acoes.get('ia-orcamento-mobile-refazer')!();
+    const html = tela();
+    expect(html).toContain('Similar de V01');
+    expect(html).toContain('Cota mensal esgotada');
+    expect(sim.acoes.has('ia-orcamento-mobile-gerar')).toBe(false);
+    sim.acoes.get('ia-orcamento-mobile-cancelar')!();
+    expect(tela()).toContain('Aplicação 2015');
+    expect(sim.gerar).toHaveBeenCalledOnce();
+  });
+
+  it('atualiza a cota embora a edição da descrição invalide a resposta em trânsito', async () => {
+    escolherAtalho('cross_sell_ultima_compra');
+    sim.gerar.mockResolvedValueOnce({ ...previa, cota_usuario: { usado_mes: 300, limite_mes: 300 } });
+    acionarGerar();
+    sim.digitar('2 filtros');
+    await Promise.resolve();
+    const html = tela();
+    expect(html).toContain('Cota mensal esgotada');
+    expect(html).not.toContain('Similar de V01');
+    expect(sim.descricao).toBe('2 filtros');
+    expect(sim.acoes.has('ia-orcamento-mobile-abrir-revisao')).toBe(false);
+    expect(sim.acoes.has('ia-orcamento-mobile-gerar')).toBe(false);
+  });
+
+  it('RN-VEN-24/25: impede o envio com forma vencida ou prazo de outra forma', () => {
+    escolherAtalho('cross_sell_ultima_compra');
+    sim.seletor!.onMudarForma('inativa', 'prazo');
+    tela();
+    expect(sim.desligado).toBe(true);
+    acionarGerar();
+    sim.seletor!.onMudarForma('forma', 'prazo-antigo');
+    tela();
+    expect(sim.desligado).toBe(true);
+    acionarGerar();
+    expect(sim.gerar).not.toHaveBeenCalled();
+  });
+
+  it('RN-VEN-48: o aviso de mínimo do prazo aparece uma vez na prévia e não vira alternativa', async () => {
+    escolherAtalho('cross_sell_ultima_compra');
+    sim.gerar.mockResolvedValueOnce({ ...previa, minimo_prazo_cents: 5000 });
+    acionarGerar();
+    await Promise.resolve();
+    expect(tela().match(/Mínimo do prazo/g)).toHaveLength(1);
+    sim.acoes.get('ia-orcamento-mobile-refazer')!();
+    const html = tela();
+    expect(html).not.toContain('Mínimo do prazo');
+    expect(html).toContain('Similar de V01');
+  });
+
+  it('remove as opções anteriores mesmo se a próxima geração falha e pede confirmação ao descartar a prévia', async () => {
+    escolherAtalho('cross_sell_ultima_compra');
+    acionarGerar();
+    await Promise.resolve();
+    tela();
+    sim.acoes.get('ia-orcamento-mobile-refazer')!();
+    expect(tela()).toContain('Similar de V01');
+    sim.gerar.mockRejectedValueOnce(new Error('Falhou'));
+    acionarGerar();
+    await Promise.resolve();
+    expect(tela()).not.toContain('Similar de V01');
+    sim.acoes.get('ia-orcamento-mobile-cancelar')!();
+    tela();
+    sim.acoes.get('ia-orcamento-mobile-fechar')!();
+    tela();
+    expect(sim.fechar).not.toHaveBeenCalled();
+    sim.acoes.get('confirmar')!();
+    expect(sim.fechar).toHaveBeenCalledOnce();
+  });
+
   it.each(['mix_valor_alvo', 'veiculo_peca'])('desliga Gerar até completar %s, inclusive após apagar a resposta', (codigo) => {
     escolherAtalho(codigo);
     const modelo = sim.descricao;
@@ -175,6 +331,7 @@ describe('RN-IA-06 e RN-IA-12 · Atalhos do orçamento móvel', () => {
 
   it.each([
     ['Campo', 'vendedor', 'mix_valor_alvo', '1.250,50'],
+    ['Gestão', 'supervisor', 'mix_valor_alvo', '1.234,56 para 3 filtros'],
     ['Gestão', 'supervisor', 'veiculo_peca', 'filtro de óleo'],
     ['Campo', 'vendedor', 'veiculo_peca', 'sedã 1.6'],
     ['Gestão', 'gerente', 'cross_sell_ultima_compra', ''],

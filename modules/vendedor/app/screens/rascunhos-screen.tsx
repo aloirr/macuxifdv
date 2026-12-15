@@ -5,6 +5,7 @@
  * T-0171 (RD-0214): duas linhas, cliente + total e um único fato + o selo "Some em".
  */
 import { formatBRL } from '@macuxi/comum';
+import { useVisaoShell } from '@macuxi/platform-sdk/react';
 import { colors, EstadoVazio, fonte, Icon, Pressionavel, radius, Screen, Selo } from '@macuxi/ui/mobile';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
@@ -24,6 +25,7 @@ function leituraDaLinha(l: LinhaDeRascunho): string {
 
 export default function RascunhosScreen() {
   const app = useVendedor();
+  const gestao = useVisaoShell().app === 'gestao';
   const [agora, setAgora] = useState(() => new Date());
   const [puxando, setPuxando] = useState(false);
   // ao focar, relê o aparelho e renova o relógio (o "Some em" depende dele)
@@ -92,7 +94,7 @@ export default function RascunhosScreen() {
               accessibilityHint={l.foraDaCarteira ? undefined : TEXTOS_RASCUNHOS.dica}
               accessibilityState={{ disabled: l.foraDaCarteira }}
               disabled={l.foraDaCarteira}
-              onPress={() => irParaNovoPedido(l.edicao_de ? { customerId: l.customer_id, editId: l.edicao_de } : { customerId: l.customer_id, rascunhoId: rascunhoIdNaRota(l.chave, l.customer_id) })}
+              onPress={() => irParaNovoPedido(l.edicao_de ? { customerId: l.customer_id, editId: l.edicao_de } : { customerId: l.customer_id, rascunhoId: rascunhoIdNaRota(l.chave, l.customer_id), emNome: gestao })}
               style={[s.linha, i > 0 && s.traco]}>
               <View style={s.l1}>
                 <Text style={[s.cliente, l.foraDaCarteira && s.apagado]} numberOfLines={2}>

@@ -18,13 +18,15 @@ export interface TabelaDePrecos {
   base_sync?: string | null;
   /** RN-VEN-23: faixas vigentes da tabela escalonada (produto → faixas), de faixas[] da consulta de preço; ausente = sem faixa */
   faixas?: Record<string, FaixaEscalonada[]>;
+  /** RN-CAT-20: ausente na tabela antiga, vazio quando a consulta não trouxe preços próprios. */
+  precos_embalagens?: Record<string, Record<string, number>>;
 }
 
 export interface DadosVendedor {
   me: Me | null;
   politica: DiscountPolicy | null;
   clientes: CustomerSummary[];
-  /** tabela de preços do cliente (`price_table_id` ou `default`) → produtos */
+  /** Na v1, tabela e filial do cliente. A demonstração mantém a chave antiga. */
   produtos: Record<string, TabelaDePrecos>;
   pedidos: Order[];
   detalhes: Record<string, OrderDetail>;
@@ -44,6 +46,10 @@ type Chave = keyof DadosVendedor;
 /** Fora de `DadosVendedor` de propósito: a limpeza da base recriada não a apaga. */
 export const MARCA_PODAR_EXIBICOES = 'podar_exibicoes';
 
+// Uma única chave física guarda todas as tabelas. Serialize somente a leitura/alteração/gravação,
+// para uma filial não substituir o resultado da outra quando duas consultas acabam juntas.
+let ultimaTabela = Promise.resolve();
+
 export function criarRepositorio(arm: ArmazenamentoSync) {
   const ler = async <K extends Chave>(k: K): Promise<DadosVendedor[K]> => (await arm.ler<DadosVendedor[K]>(k)) ?? DADOS_VAZIOS[k];
   const gravar = async <K extends Chave>(k: K, v: DadosVendedor[K]) => arm.gravar(k, v);
@@ -53,6 +59,11 @@ export function criarRepositorio(arm: ArmazenamentoSync) {
     ler,
     gravar,
     alterar,
+    guardarTabela(chave: string, tabela: TabelaDePrecos): Promise<void> {
+      const gravacao = ultimaTabela.then(() => alterar('produtos', (atuais) => ({ ...atuais, [chave]: tabela })));
+      ultimaTabela = gravacao.catch(() => undefined);
+      return gravacao;
+    },
     async carregar(): Promise<DadosVendedor> {
       const [me, politica, clientes, produtos, pedidos, detalhes, rascunhos, exibicoes, mix, ultimos, sincronizado_em] = await Promise.all([
         ler('me'),

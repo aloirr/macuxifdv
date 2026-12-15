@@ -1,21 +1,23 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { formatBRL } from '@macuxi/comum';
+import { useQueryClient } from '@tanstack/react-query';
+import type { RascunhoOrcamentoIaResposta, StatusIaUsuarioResposta, SugerirItensIaEntrada } from '@macuxi/platform-sdk';
 import { localIsoDate } from '@macuxi/comum/fuso';
 import { downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
 import { Button, CampoBusca, CLASSE_CAMPO_BASE, ErrorBlock, EstadoVazio, FilterBar, LoadingBlock, type NoticeTone, PageHeader, RodapeFixo, rotuloComContagem, SelectField, useToast } from '@macuxi/ui/web';
 import { ORDER_STATUS_LABEL, ORDER_STATUSES, type Order } from '../../../contracts';
-import { podeExibirBotaoOrcamentoIa, podeExibirNovoPedido } from '../../../domain/assistente-ia';
+import { correspondeASelecaoIa, opcoesDoRascunhoIa, podeExibirBotaoOrcamentoIa, podeExibirNovoPedido, prepararItensDeRevisaoIa } from '../../../domain/assistente-ia';
 import { ordersToCsv } from '../../lib/csv';
 import { type FiltrosPedidos, temFiltro } from '../../lib/filtros-url';
-import { gerarOrcamentoIa, marcarConversaoIa, sugerirItensIa, usePedidos, useSessaoDoBko, useStatusIa } from '../../lib/queries';
+import { gerarOrcamentoIa, qk, sugerirItensIa, usePedidos, useSessaoDoBko, useStatusIa } from '../../lib/queries';
 import { useFiltrosNaUrl } from '../../lib/use-filtros';
 import { CardsPedidosErp } from './cards-pedidos-erp';
 import { DecisoesAlcada } from './decisoes-alcada';
 import { AvisoDeDecisao, useAtualizarPedidos } from './decisao';
 import { IconeIaEstrelas } from './icone-ia-estrelas';
-import { ModalNovoPedidoWeb } from './modal-novo-pedido';
+import { ModalNovoPedidoWeb, totalDosItensWeb } from './modal-novo-pedido';
+import type { EstadoPagamentoWeb } from './seletor-cliente-pagamento-web';
 import { ModalOrcamentoIa } from './modal-orcamento-ia';
 import { OrderDrawer } from './order-drawer';
 import { PainelRepetirFase2 } from './painel-repetir-fase2';
@@ -40,7 +42,11 @@ export function OrdersPage() {
   const [aberto, setAberto] = useState<Order | null>(null);
   const [novoPedidoAberto, setNovoPedidoAberto] = useState(false);
   const [iaAberta, setIaAberta] = useState(false);
+  const [revisaoAberta, setRevisaoAberta] = useState(false);
+  const [pagamentoAlterado, setPagamentoAlterado] = useState(false);
+  const [revisao, setRevisao] = useState<{ rascunho: RascunhoOrcamentoIaResposta; pagamento: EstadoPagamentoWeb } | null>(null);
   const lista = usePedidos(filtros);
+  const cache = useQueryClient();
   const statusIa = useStatusIa();
   const [aviso, setAviso] = useState<{ tom: NoticeTone; texto: string } | null>(null);
   const atualizar = useAtualizarPedidos();
@@ -53,9 +59,24 @@ export function OrdersPage() {
   });
   const mostrarBotaoIa = podeExibirBotaoOrcamentoIa({
     perfil: sessao.perfil,
-    disponivel: Boolean(statusIa.data?.disponivel),
+    disponivel: Boolean(statusIa.data?.disponivel && statusIa.data.usado_mes < statusIa.data.limite_mes),
     podeCriar,
   });
+
+  // A chamada também consome cota quando o usuário altera a descrição ou sai durante a resposta.
+  const atualizarCota = async <T extends Pick<RascunhoOrcamentoIaResposta, 'cota_usuario'>>(chamada: Promise<T>) => {
+    try {
+      const resposta = await chamada;
+      const { usado_mes, limite_mes } = resposta.cota_usuario;
+      cache.setQueryData<StatusIaUsuarioResposta>(qk.iaStatus, (atual) => atual && ({
+        ...atual, usado_mes, limite_mes, disponivel: atual.disponivel && usado_mes < limite_mes,
+      }));
+      return resposta;
+    } finally {
+      void statusIa.refetch();
+    }
+  };
+  const sugerir = (entrada: SugerirItensIaEntrada) => atualizarCota(sugerirItensIa(entrada));
 
   const pedidos = useMemo(() => lista.data?.pages.flatMap((p) => p.itens) ?? [], [lista.data]);
   const totalDoFiltro = lista.data?.pages[0]?.total_filtro;
@@ -170,7 +191,11 @@ export function OrdersPage() {
             Novo pedido
           </Button>
         )}
-        {mostrarBotaoIa && (
+        {mostrarNovoPedido && revisao ? (
+          <Button variant="secondary" onClick={() => setRevisaoAberta(true)} data-testid="pedidos.retomar-ia">
+            Retomar rascunho
+          </Button>
+        ) : mostrarBotaoIa && (
           <Button variant="secondary" onClick={() => setIaAberta(true)} data-testid="pedidos.gerar-ia">
             <span className="inline-flex items-center gap-1.5">
               <IconeIaEstrelas size={15} />
@@ -186,28 +211,71 @@ export function OrdersPage() {
         </Button>
       </RodapeFixo>
 
-      {mostrarNovoPedido && (
+      {mostrarNovoPedido && novoPedidoAberto && (
         <ModalNovoPedidoWeb
-          aberto={novoPedidoAberto}
+          aberto
           iaDisponivel={mostrarBotaoIa}
           onFechar={() => setNovoPedidoAberto(false)}
-          onSugerirItens={(entrada) => sugerirItensIa(entrada)}
+          onSugerirItens={sugerir}
         />
       )}
 
-      {mostrarBotaoIa && (
+      {mostrarNovoPedido && revisao && (
+        <ModalNovoPedidoWeb
+          key={revisao.rascunho.telemetria_id}
+          aberto={revisaoAberta}
+          iaDisponivel={mostrarBotaoIa && !pagamentoAlterado}
+          pagamentoAlterado={pagamentoAlterado}
+          etapaInicial="itens"
+          itensIniciais={prepararItensDeRevisaoIa(revisao.rascunho.itens)}
+          pagamentoInicial={revisao.pagamento}
+          alertasIniciais={revisao.rascunho.alertas}
+          foraDoTotal={opcoesDoRascunhoIa(revisao.rascunho.nao_encontrados)}
+          onFechar={() => setRevisaoAberta(false)}
+          onDescartar={() => {
+            setRevisaoAberta(false);
+            setRevisao(null);
+          }}
+          onAjustar={() => {
+            setRevisaoAberta(false);
+            setIaAberta(true);
+          }}
+          onSugerirItens={sugerir}
+        />
+      )}
+
+      {mostrarNovoPedido && (mostrarBotaoIa || iaAberta || revisao) && (
         <ModalOrcamentoIa
           aberto={iaAberta}
+          iaDisponivel={mostrarBotaoIa}
+          emRevisao={Boolean(revisao)}
+          onPagamentoDaRevisao={(valido) => setPagamentoAlterado(!valido)}
           usadoMes={statusIa.data?.usado_mes ?? 0}
           limiteMes={statusIa.data?.limite_mes ?? 300}
-          onFechar={() => setIaAberta(false)}
-          onGerar={(entrada) => gerarOrcamentoIa({ ...entrada, origem_app: 'bko' })}
-          onAbrirRevisao={async (rascunho) => {
-            await marcarConversaoIa({ telemetria_id: rascunho.telemetria_id, tipo: 'orcamento' }).catch(() => undefined);
-            void statusIa.refetch();
-            const texto = `Rascunho de orçamento para ${rascunho.cliente.nome} pronto (${rascunho.itens.length} ${rascunho.itens.length === 1 ? 'item' : 'itens'} · ${formatBRL(rascunho.total_cents)}).`;
-            setAviso({ tom: 'success', texto });
-            toast('success', texto);
+          onFechar={() => {
+            setIaAberta(false);
+            if (revisao) setRevisaoAberta(true);
+          }}
+          onGerar={(entrada) => atualizarCota(gerarOrcamentoIa({ ...entrada, origem_app: 'bko' }))}
+          onAbrirRevisao={(rascunho, pagamento) => {
+            if (!pagamento.cliente || !pagamento.forma || !pagamento.prazo ||
+                !correspondeASelecaoIa(rascunho, pagamento.cliente.id, pagamento.forma.id, pagamento.prazo.id)) {
+              throw new Error('Confira o cliente e as condições de pagamento antes de revisar.');
+            }
+            const total = totalDosItensWeb(prepararItensDeRevisaoIa(rascunho.itens));
+            if (!Number.isSafeInteger(total) || total !== rascunho.total_cents) {
+              throw new Error('O total mudou. Confira os valores da prévia.');
+            }
+            setIaAberta(false);
+            setPagamentoAlterado(false);
+            const minimo = (rascunho as { minimo_prazo_cents?: number }).minimo_prazo_cents;
+            setRevisao({
+              rascunho,
+              pagamento: minimo === undefined ? pagamento : {
+                ...pagamento, prazo: { ...pagamento.prazo, valor_minimo_cents: minimo },
+              },
+            });
+            setRevisaoAberta(true);
           }}
         />
       )}

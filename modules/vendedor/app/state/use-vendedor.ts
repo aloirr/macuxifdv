@@ -37,7 +37,7 @@ import { orcamentosEmAberto, type OrcamentoParaEscolha } from '../../domain/orca
 import { avisoDoOrcamento, produtoNoOrcamento } from '../lib/produto-no-orcamento';
 import { toDomainPolicy } from '../lib/catalog';
 import { montarSugestoes, SUGESTOES_VAZIAS, type SugestoesDaTela } from '../lib/sugestoes-pedido';
-import { calcularPedido, faixasPorProduto, linhasParaPush, situacaoDoFrete } from '../lib/novo-pedido';
+import { calcularPedido, embalagensPorProduto, faixasPorProduto, linhasParaPush, situacaoDoFrete } from '../lib/novo-pedido';
 import { situacaoDoPagamento } from '../lib/pagamento-pedido';
 import { pendenciasDePreenchimento } from '../../domain/pendencias-preenchimento';
 import { linhasDosRascunhos, type LinhaDeRascunho } from '../lib/rascunhos-lista';
@@ -52,7 +52,7 @@ import { estoqueSoOrcamento, pedidoMinimoCents } from '../../domain/parametros-p
 import { motivoDeNaoEnviarOSalvo, precisaPerguntarAlcadaNoEnvioSalvo } from '../../domain/botoes-resumo';
 import { itensSemEstoque } from '../lib/alertas-novo-pedido';
 import { financeiroParaAprovacao, modeloDoCredito, type ModeloDoCredito } from '../lib/credito-cliente';
-import { tituloVencidoDias } from '../../domain/pagamento';
+import { tituloVencidoDias, validarPagamento } from '../../domain/pagamento';
 import { percentualDoPrazoNoDocumento, type PrazoGravado } from '../../domain/troca-prazo';
 import {
   aceitosComoPedidos,
@@ -134,7 +134,7 @@ export function useVendedor() {
   const gravacoesDeRascunho = useRef(0);
   const sincronizadoEmRef = useRef<string | null>(estado.sincronizado_em ?? null);
   sincronizadoEmRef.current = estado.sincronizado_em ?? null;
-  /** recálculo da tabela em andamento por tabela de preço (evita calcular duas vezes) */
+  /** recálculo em andamento por tabela e filial (evita calcular duas vezes) */
   const recalculosRef = useRef(new Map<string, Promise<Product[]>>());
   /** geração dos rascunhos: sobe a cada toque/descarte, antes de gravar (R1: a leitura iniciada antes não sobrescreve) */
   const versaoRascunhos = useRef(0);
@@ -220,6 +220,17 @@ export function useVendedor() {
     return v1 ? [...aceitosComoPedidos(aceitos, noServidor, eu), ...todos] : todos;
   }, [dados.pedidos, fila, aceitos, vendedor, v1]);
 
+  /** T-0149 (RN-VEN-20): filial do cliente no aparelho; sem filial conhecida, vale o estoque de antes */
+  const filialDoCliente = useCallback((clienteId: string, ls = linhasRef.current): string | null => ls.clientes.find((c) => c.id === clienteId)?.filial_id ?? null, []);
+  // RN-CAT-20 / RN-VEN-20: tabela compartilhada não implica o mesmo preço de caixa ou estoque.
+  // Sem filial no pull, isole pelo cliente. Somente a demonstração pode ler a chave antiga.
+  const chaveDaTabela = useCallback((cliente: CustomerSummary, ls = linhasRef.current) => {
+    const tabela = cliente.price_table_id ?? 'default';
+    if (!v1) return tabela;
+    const filial = filialDoCliente(cliente.id, ls);
+    return filial ? `v1:${tabela}:filial:${filial}` : `v1:${tabela}:cliente:${cliente.id}`;
+  }, [v1, filialDoCliente]);
+
   /**
    * T-0141 F: linhas da tela Rascunhos (e a contagem da aba Pedidos), do aparelho. O total do rascunho vem do catálogo do aparelho
    * (sem tabela ou sem política, fica sem total). `agora` entra por argumento: a regra das 24 h é do domain.
@@ -229,17 +240,17 @@ export function useVendedor() {
       const eu = vendedor?.id ?? '';
       const total = (r: Rascunho): number | null => {
         const cli = dados.clientes.find((c) => c.id === r.customer_id);
-        const tabela = dados.produtos[cli?.price_table_id ?? 'default'];
+        const tabela = cli && dados.produtos[chaveDaTabela(cli)];
         if (!cli || !tabela || !dados.politica) return null;
         try {
-          return calcularPedido({ percentual_ajuste_bp: percentualAjusteParaBp(r.prazo_percentual_ajuste), lines: r.lines, ajustes: r.ajustes ?? {}, desconto_pct: r.discount_pct, acrescimo_pct: r.acrescimo_pct ?? 0, desconto_valor_cents: r.desconto_valor_cents, acrescimo_valor_cents: r.acrescimo_valor_cents, ajuste_em: r.ajuste_em, catalogo: tabela.items, unidades: unidadesDaTela(linhasRef.current), faixas: tabela.faixas, ...congeladosDoRascunho(r), politica: politicaApi(parametrosRef.current), vendedor_id: eu }).total_cents;
+          return calcularPedido({ percentual_ajuste_bp: percentualAjusteParaBp(r.prazo_percentual_ajuste), lines: r.lines, ajustes: r.ajustes ?? {}, desconto_pct: r.discount_pct, acrescimo_pct: r.acrescimo_pct ?? 0, desconto_valor_cents: r.desconto_valor_cents, acrescimo_valor_cents: r.acrescimo_valor_cents, ajuste_em: r.ajuste_em, catalogo: tabela.items, unidades: unidadesDaTela(linhasRef.current), faixas: tabela.faixas, precos_embalagens: tabela.precos_embalagens, ...congeladosDoRascunho(r), politica: politicaApi(parametrosRef.current), vendedor_id: eu }).total_cents;
         } catch {
           return null;
         }
       };
       return linhasDosRascunhos({ rascunhos: dados.rascunhos, clientes: dados.clientes, pedidos: dados.pedidos, totalDoRascunho: total, agora, tz });
     },
-    [dados.rascunhos, dados.clientes, dados.pedidos, dados.produtos, dados.politica, vendedor, tz],
+    [dados.rascunhos, dados.clientes, dados.pedidos, dados.produtos, dados.politica, vendedor, tz, chaveDaTabela],
   );
 
   const offline = !ambiente.online();
@@ -356,22 +367,22 @@ export function useVendedor() {
     [v1, repo, recarregar, ambiente],
   );
 
-  /** T-0149 (RN-VEN-20): filial do cliente no aparelho; sem filial conhecida, vale o estoque de antes */
-  const filialDoCliente = useCallback((clienteId: string, ls = linhasRef.current): string | null => ls.clientes.find((c) => c.id === clienteId)?.filial_id ?? null, []);
   /** O estoque mostrado e validado offline é o disponível da filial do cliente (saldo da filial − reservas dela). */
   const tabelaDe = useCallback(
-    (cliente: CustomerSummary): Product[] => comEstoqueDaFilial(dadosRef.current.produtos[cliente.price_table_id ?? 'default']?.items ?? [], linhasRef.current, filialDoCliente(cliente.id)),
-    [filialDoCliente],
+    (cliente: CustomerSummary): Product[] => comEstoqueDaFilial(dadosRef.current.produtos[chaveDaTabela(cliente)]?.items ?? [], linhasRef.current, filialDoCliente(cliente.id)),
+    [filialDoCliente, chaveDaTabela],
   );
 
   /** Garante a tabela do cliente no aparelho: v1 calcula pela consulta do Catálogo (offline); demonstração baixa com sinal. */
   const garantirProdutos = useCallback(
     async (cliente: CustomerSummary, opcoes?: { aguardarVencida?: boolean }): Promise<Product[]> => {
       const atual = tabelaDe(cliente);
-      const chave = cliente.price_table_id ?? 'default';
+      const chave = chaveDaTabela(cliente);
       if (!repo) return atual;
       // RN-VEN-02: com tabela e sem sync novo, vale a do aparelho; vencida, recalcula e troca de uma vez (a antiga serve até lá)
-      if (atual.length > 0 && !(v1 && tabelaVencida(dadosRef.current.produtos[chave], sincronizadoEmRef.current))) return atual;
+      // Tabelas anteriores à RN-CAT-20 só guardavam o preço da unidade. Reconstrua também as caixas.
+      const tabela = dadosRef.current.produtos[chave];
+      if (atual.length > 0 && (!v1 || (tabela?.precos_embalagens && !tabelaVencida(tabela, sincronizadoEmRef.current)))) return atual;
       if (v1) {
         const emAndamento = recalculosRef.current.get(chave);
         if (emAndamento) return atual.length > 0 && !opcoes?.aguardarVencida ? atual : emAndamento;
@@ -380,6 +391,7 @@ export function useVendedor() {
             // o sync recém-concluído pode ainda não ter chegado ao estado da tela: lê as linhas do aparelho antes de calcular
             const baseSync = sincronizadoEmRef.current;
             const ls = motor ? await lerLinhas(motor) : linhasRef.current;
+            if (chave !== chaveDaTabela(cliente, ls)) return [];
             const ativos = ls.produtos.filter((p) => p.ativo);
             const precos = new Map<string, number | null>();
             const itensConsulta: Array<{ produto_id: string }> = [];
@@ -393,11 +405,15 @@ export function useVendedor() {
             }
             // T-0084 §12 (RN-VEN-19): a aplicação NÃO é carregada aqui (tabela inteira); a tela lê só dos itens visíveis (textosDeProdutos)
             const items = produtosComPrecos(ls, precos, undefined, filialDoCliente(cliente.id, ls));
-            await repo.alterar('produtos', (p) => ({ ...p, [chave]: { items, synced_at: agora, base_sync: baseSync, faixas: faixasPorProduto(itensConsulta) } }));
+            if (baseSync !== sincronizadoEmRef.current || chave !== chaveDaTabela(cliente)) return [];
+            await repo.guardarTabela(chave, {
+              items, synced_at: agora, base_sync: baseSync,
+              faixas: faixasPorProduto(itensConsulta), precos_embalagens: embalagensPorProduto(itensConsulta),
+            });
             await recarregar();
-            return items;
+            return chave === chaveDaTabela(cliente) ? tabelaDe(cliente) : [];
           } catch {
-            return atual;
+            return chave === chaveDaTabela(cliente) ? atual : [];
           } finally {
             recalculosRef.current.delete(chave);
           }
@@ -408,14 +424,14 @@ export function useVendedor() {
       if (!ambiente.online()) return atual;
       try {
         const r = await ambiente.http.requisitar<{ items: Product[] }>('GET', '/products', { query: { customer_id: cliente.price_table_id ? cliente.id : undefined, limit: 5000 } });
-        await repo.alterar('produtos', (p) => ({ ...p, [chave]: { items: r.items, synced_at: new Date().toISOString() } }));
+        await repo.guardarTabela(chave, { items: r.items, synced_at: new Date().toISOString() });
         await recarregar();
         return r.items;
       } catch {
         return atual;
       }
     },
-    [v1, repo, motor, recarregar, tabelaDe, filialDoCliente, ambiente],
+    [v1, repo, motor, recarregar, tabelaDe, filialDoCliente, chaveDaTabela, ambiente],
   );
 
   /** RN-VEN-13: situação do cliente na linha do sync (ativo, cadastro incompleto) */
@@ -553,9 +569,11 @@ export function useVendedor() {
       const eu = v1 && usuario?.perfil === 'vendedor' ? meDoAparelho({ id: usuario.id, nome: usuario.nome, perfil: usuario.perfil, fuso: usuario.fuso }, parametrosRef.current, new Date()).seller : dadosRef.current.me?.seller ?? null;
       // RN-VEN-35/10: pedido em nome valida pela alçada do gestor (supervisor/gerente) e dispensa o vendedor logado
       const emNome = !editId && rascunho.vendedor_em_nome_id && usuario ? { vendedor_id: rascunho.vendedor_em_nome_id, perfil_autor: usuario.perfil ?? '', ...(rascunho.vendedor_em_nome_nome ? { nome: rascunho.vendedor_em_nome_nome } : {}) } : null;
-      return prepararPedido({ rascunho, cliente, catalogo, politica: pol, limite: limiteDoUsuarioNasLinhas(linhasRef.current, usuario?.id), eu, emNome, filaDoClienteCents: custoDaFilaDoCliente(cliente.id, editId), pedidoEditado: editado, unidades: unidadesDaTela(linhasRef.current), faixas: dadosRef.current.produtos[cliente.price_table_id ?? 'default']?.faixas, aplicacao: { padrao: aplicacaoNoOrcamentoPadrao(parametrosRef.current), max: aplicacaoMaxOrcamento(parametrosRef.current) }, financeiro });
+      const tabela = dadosRef.current.produtos[chaveDaTabela(cliente)];
+      if (v1 && !tabela) throw new Error('Sincronize a tabela do cliente e confira os itens.');
+      return prepararPedido({ rascunho, cliente, catalogo, politica: pol, limite: limiteDoUsuarioNasLinhas(linhasRef.current, usuario?.id), eu, emNome, filaDoClienteCents: custoDaFilaDoCliente(cliente.id, editId), pedidoEditado: editado, unidades: unidadesDaTela(linhasRef.current), faixas: tabela?.faixas, precos_embalagens: tabela?.precos_embalagens, aplicacao: { padrao: aplicacaoNoOrcamentoPadrao(parametrosRef.current), max: aplicacaoMaxOrcamento(parametrosRef.current) }, financeiro });
     },
-    [v1, usuario],
+    [v1, usuario, chaveDaTabela],
   );
 
   /** Envio da fila em segundo plano (T-0130): aceito, traz a linha do servidor; recusado, o item fica `falhou` para o vendedor corrigir. */
@@ -732,22 +750,38 @@ export function useVendedor() {
   const salvarRascunhoIa = useCallback(
     async (rascunhoIa: import('@macuxi/platform-sdk').RascunhoOrcamentoIaResposta): Promise<{ customerId: string; chave: string }> => {
       if (!repo) throw new Error(MSG_APP_CARREGANDO);
-      const { converterRascunhoIaParaLinhasLocais } = await import('../../domain/assistente-ia');
+      const cliente = clientes.find((c) => c.id === rascunhoIa.cliente.id);
+      if (!cliente) throw new Error(MENSAGEM_CLIENTE_FORA_DA_CARTEIRA);
+      const { linhasConferidasDaPreviaIa, AVISO_TABELA_IA } = await import('../lib/revisao-orcamento-ia');
+      await garantirProdutos(cliente, { aguardarVencida: true });
+      const ls = linhasRef.current;
+      const cadastro = ls.clientes.find((c) => c.id === cliente.id && c.ativo);
+      if (!cadastro) throw new Error(MENSAGEM_CLIENTE_FORA_DA_CARTEIRA);
+      const tabela = dadosRef.current.produtos[chaveDaTabela(cliente)];
+      if (!tabela || tabelaVencida(tabela, sincronizadoEmRef.current) ||
+          (cadastro.filial_id && cadastro.filial_id !== rascunhoIa.cliente.filial_id)) throw new Error(AVISO_TABELA_IA);
+      const prazo = prazosDaTela(ls).find((p) => p.id === rascunhoIa.prazo_pagamento_id);
+      const forma = formasDaTela(ls).find((f) => f.id === rascunhoIa.forma_pagamento_id);
+      const limites = { formas_pagamento: cadastro.formas_pagamento, prazo_medio_max_dias: cadastro.prazo_medio_max_dias };
+      if (!prazo || !validarPagamento({ forma, prazo, cliente: limites }).ok) {
+        throw new Error('Em Ajustar, confira a forma de pagamento e o prazo do cliente.');
+      }
+      const lines = linhasConferidasDaPreviaIa(rascunhoIa, tabela, {
+        unidades: unidadesDaTela(ls), politica: politicaApi(parametrosRef.current), vendedor_id: vendedor?.id ?? '',
+        percentual_ajuste_bp: percentualAjusteParaBp(prazo.percentual_ajuste),
+      });
       const chave = `ia:${ambiente.novoId()}`;
-      const prazoEncontrado = rascunhoIa.prazo_pagamento_id
-        ? prazos.find((p) => p.id === rascunhoIa.prazo_pagamento_id)
-        : undefined;
       const paymentTerms = [rascunhoIa.forma_pagamento_nome, rascunhoIa.prazo_pagamento_nome]
         .filter((s): s is string => Boolean(s && s.trim()))
         .join(' · ');
       await repo.guardarRascunho(chave, {
         customer_id: rascunhoIa.cliente.id,
-        lines: converterRascunhoIaParaLinhasLocais(rascunhoIa),
+        lines,
         discount_pct: 0,
         payment_terms: paymentTerms,
         forma_pagamento_id: rascunhoIa.forma_pagamento_id,
         prazo_pagamento_id: rascunhoIa.prazo_pagamento_id,
-        prazo_percentual_ajuste: prazoEncontrado?.percentual_ajuste ?? 0,
+        prazo_percentual_ajuste: prazo.percentual_ajuste ?? 0,
         frete: { modalidade: rascunhoIa.frete_tipo },
         visit_id: null,
         route_stop_id: null,
@@ -758,7 +792,7 @@ export function useVendedor() {
       await recarregar();
       return { customerId: rascunhoIa.cliente.id, chave };
     },
-    [repo, ambiente, recarregar, prazos],
+    [repo, ambiente, recarregar, clientes, garantirProdutos, vendedor, chaveDaTabela],
   );
 
   /** Salva a edição. P-2: só o pedido que ainda está na fila do aparelho (funciona sem sinal); o servidor não edita pedido aceito. */
@@ -1047,7 +1081,7 @@ export function useVendedor() {
         detalhe: d,
         catalogo,
         unidades: unidadesDaTela(linhasRef.current),
-        faixas: dadosRef.current.produtos[cliente.price_table_id ?? 'default']?.faixas,
+        faixas: dadosRef.current.produtos[chaveDaTabela(cliente)]?.faixas,
         cliente: situacaoDoClienteLocal(cliente.id),
         policy: toDomainPolicy(politicaApi(parametrosRef.current)),
         // RN-VEN-20 (v1.0.39): com a ação `orcamento` do tenant, o Transformar não segue com item sem estoque
@@ -1068,7 +1102,7 @@ export function useVendedor() {
       };
       return { mudancas: total ? [...frases, total] : frases, mudancas_brutas: r.mudancas, bloqueio: r.bloqueio, pode_enviar: r.pode_enviar, nivel: r.calculo.nivel, total_cents: r.calculo.totais.total_cents, precos };
     },
-    [perfil, clientes, garantirProdutos, prazos],
+    [perfil, clientes, garantirProdutos, prazos, chaveDaTabela],
   );
   /**
    * T-0071 (RF-CAT-03): "Combina com o pedido" e "Leve mais" da aba Detalhes. A consulta `catalogo.sugestoes_pedido@1` roda no
@@ -1220,6 +1254,7 @@ export function useVendedor() {
     creditoDoCliente,
     sincronizadoEm: estado.sincronizado_em ?? dadosRepo.sincronizado_em ?? null,
     tabelaDe,
+    chaveDaTabela,
     rascunhoDe,
     rascunhosDaLista,
     atualizarRascunho,
