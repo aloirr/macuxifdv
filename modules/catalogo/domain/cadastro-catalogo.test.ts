@@ -8,28 +8,29 @@ const M1 = '00000000-0000-4000-8000-0000000000a1';
 const M2 = '00000000-0000-4000-8000-0000000000a2';
 const idp = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const base: SalvarCadastroCatalogo = { aplicacao: null, oferece_junto: [], referencias: [], etiquetas: [] };
-const validar = (c: Partial<SalvarCadastroCatalogo>) => validarCadastroCatalogo(P, { ...base, ...c }, { aplicacaoMax: 2000 });
+const validar = (c: Partial<SalvarCadastroCatalogo>) => validarCadastroCatalogo(P, { ...base, ...c }, { aplicacaoMax: 20_000 });
 const regras = (c: Partial<SalvarCadastroCatalogo>) => validar(c).map((e) => e.regra);
 
 describe('validarCadastroCatalogo', () => {
-  it('RN-CAT-09: limites exatos (3 referências, código de 30, 5 oferece junto, 4 etiquetas de 20) são aceitos', () => {
+  it('RN-CAT-09: limites exatos (32 referências, código de 30, 5 oferece junto, 4 etiquetas de 20) são aceitos', () => {
     expect(
       validar({
         referencias: [
           { marca_id: M1, codigo: 'A'.repeat(30) },
           { marca_id: M1, codigo: 'B1' },
           { marca_id: M2, codigo: 'B1' },
+          ...Array.from({ length: 29 }, (_, i) => ({ marca_id: M1, codigo: `C${i}` })),
         ],
         oferece_junto: [11, 12, 13, 14, 15].map(idp),
         etiquetas: ['a'.repeat(20), 'b', 'c', 'd'],
-        aplicacao: 'x'.repeat(2000),
+        aplicacao: 'x'.repeat(20_000),
       }),
     ).toEqual([]);
-    expect(LIMITES_CADASTRO_CATALOGO).toEqual({ referencias: 3, codigo: 30, ofereceJunto: 5, etiquetas: 4, etiqueta: 20 });
+    expect(LIMITES_CADASTRO_CATALOGO).toEqual({ referencias: 32, codigo: 30, ofereceJunto: 5, etiquetas: 4, etiqueta: 20 });
   });
 
-  it('RN-CAT-09: 4 referências é erro', () => {
-    const r = [1, 2, 3, 4].map((n) => ({ marca_id: M1, codigo: `COD${n}` }));
+  it('RN-CAT-09: 33 referências excedem o limite', () => {
+    const r = Array.from({ length: 33 }, (_, n) => ({ marca_id: M1, codigo: `COD${n}` }));
     expect(regras({ referencias: r })).toEqual(['RN-CAT-09']);
   });
 
@@ -47,6 +48,12 @@ describe('validarCadastroCatalogo', () => {
     expect(e[0]!.campo).toBe('referencias');
   });
 
+  it('RN-CAT-09: códigos sem marca deduplicam entre si e a mensagem aponta a linha repetida', () => {
+    expect(validar({ referencias: [{ marca_id: null, codigo: 'CB 3401' }, { marca_id: M2, codigo: 'cb-3401' }] })).toEqual([]);
+    expect(validar({ referencias: [{ marca_id: null, codigo: 'CB 3401' }, { marca_id: null, codigo: 'cb-3401' }] })).toMatchObject([
+      { regra: 'RN-CAT-09', indiceReferencia: 1 },
+    ]);
+  });
   it('RN-CAT-09: marcas diferentes podem ter o mesmo código', () => {
     expect(validar({ referencias: [{ marca_id: M1, codigo: 'CB 3401' }, { marca_id: M2, codigo: 'cb-3401' }] })).toEqual([]);
   });

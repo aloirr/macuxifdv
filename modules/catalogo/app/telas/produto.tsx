@@ -91,7 +91,7 @@ export default function TelaProduto() {
       // ADR 0054: catálogo ainda carregando = ficha e preço do cliente pela API; sem sinal, só o que já chegou ao aparelho
       const daApi = async (): Promise<Estado | null> => {
         try {
-          const ficha = await ambiente.http.get<FichaProduto>(caminhoCatalogo('produto', { id }), { customer_id: clienteId });
+          const ficha = await ambiente.http.get<FichaProduto>(caminhoCatalogo('produto', { id }), { customer_id: clienteId, catalogo_ampliado: 1 });
           return { fase: 'pronta', ficha, noAparelho: false };
         } catch {
           return null;
@@ -257,7 +257,7 @@ export default function TelaProduto() {
             <SectionHeader title="Equivale a" />
             {catalogo.referencias.map((r) => (
               <Text key={`${r.marca_id}:${r.codigo}`} style={t.body}>
-                {r.marca_nome} <Text style={t.bodyStrong}>{r.codigo}</Text>
+                {r.marca_nome ? r.marca_nome + ' ' : null}<Text style={t.bodyStrong}>{r.codigo}</Text>
               </Text>
             ))}
           </Card>

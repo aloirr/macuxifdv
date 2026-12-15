@@ -44,6 +44,82 @@ describe('Orçamento IA usa o catálogo do vendedor', () => {
     expect(b.pesquisar({ consulta: 'CB-34', codigo: 'CB-34' })).toEqual([]);
     expect(pesquisa([peca('7', { sku: '0012', ean: '0012' })]).pesquisar({ consulta: '0012' })).toHaveLength(1);
   });
+  it('RN-CAT-08: põe a grafia pedida primeiro e exige a escolha entre SKUs de mesmo código compacto', () => {
+    const skus = ['PAF.2208', 'PAF2208'];
+    const b = pesquisa(skus.map((sku) => peca(sku, { sku })));
+    for (const sku of skus) {
+      const r = b.pesquisar({ consulta: sku.toLowerCase(), codigo: sku, tipo_codigo: 'sku' });
+      expect(r[0]?.produto.sku).toBe(sku);
+      expect(r).toHaveLength(2);
+      expect(r.every((x) => x.conferir)).toBe(true);
+    }
+    expect(b.pesquisar({ consulta: 'PAF-2208' }).map((x) => x.conferir)).toEqual([true, true]);
+  });
+  it('RN-CAT-09: marca dentro de um código composto literal não substitui a marca da referência', () => {
+    const ref = { marca_id: 'm', marca_nome: 'Original', codigo: 'ABC123 | Outra 44000' };
+    const outra = { marca_id: 'n', marca_nome: 'Outra', codigo: '44000' };
+    const compacta = { ...ref, codigo: 'ABC123OUTRA44000' };
+    const b = pesquisa([peca('1', { referencias: [ref] }), peca('2', { referencias: [outra, compacta] })]);
+    const pedido = { consulta: ref.codigo, codigo: ref.codigo, tipo_codigo: 'referencia', marca_referencia: 'Original' } as const;
+    expect(b.pesquisar(pedido)).toMatchObject([{ produto: { id: '1' }, origem: 'referencia', conferir: false }]);
+    expect(b.pesquisar({ consulta: ref.codigo, codigo: ref.codigo, tipo_codigo: 'referencia' })).toMatchObject([{ produto: { id: '1' }, origem: 'referencia', conferir: false }]);
+    expect(b.pesquisar({ ...pedido, marca_referencia: 'Outra' })).toEqual([]);
+    expect(b.pesquisar({ ...pedido, codigo: outra.codigo })).toEqual([]);
+    expect(b.pesquisar({ ...pedido, consulta: 'amortecedor Outra 44000' })).toEqual([]);
+    expect(b.pesquisar({ ...pedido, consulta: 'Outra 44000', codigo: outra.codigo })).toEqual([]);
+  });
+  it('RN-CAT-09: o código sem marca é pesquisável por inteiro e não equivale à marca do produto', () => {
+    const ref = { marca_id: null, marca_nome: '', codigo: 'BC 1234' };
+    const b = pesquisa([peca('1', { referencias: [ref] })]);
+    const pedido = { consulta: 'BC1234', codigo: 'BC1234', tipo_codigo: 'referencia' } as const;
+    expect(b.pesquisar(pedido)).toMatchObject([{ produto: { id: '1' }, motivo: 'Referência cruzada BC 1234' }]);
+    expect(b.pesquisar({ ...pedido, marca_referencia: 'Cofap' })).toEqual([]);
+    expect(b.pesquisar({ ...pedido, codigo: 'BC123' })).toEqual([]);
+  });
+  it('RN-CAT-09: confere um código composto ou parecido com GTIN sem substituir um EAN real ou solicitado', () => {
+    const r = { marca_id: 'm', marca_nome: 'Original', codigo: '46450678' };
+    const composto = { ...r, codigo: 'GM 2221' };
+    const outra = { marca_id: 'n', marca_nome: 'GM', codigo: '0999' };
+    const lista = [peca('1', { referencias: [r, composto] }), peca('2', { referencias: [outra, { ...r, codigo: '2221' }] })];
+    const b = pesquisa(lista);
+    for (const consulta of [r.codigo, composto.codigo]) {
+      expect(b.pesquisar({ consulta })).toMatchObject([{ produto: { id: '1' }, origem: 'referencia', conferir: true }]);
+      expect(b.pesquisar({ consulta, codigo: consulta })).toMatchObject([{ produto: { id: '1' }, origem: 'referencia', conferir: true }]);
+      expect(b.pesquisar({ consulta, tipo_codigo: 'ean' })).toEqual([]);
+      expect(b.pesquisar({ consulta, tipo_codigo: 'sku' })).toEqual([]);
+    }
+    expect(b.pesquisar({ consulta: 'Original 46450678' })).toMatchObject([{ produto: { id: '1' }, origem: 'referencia' }]);
+    expect(b.pesquisar({ consulta: 'GM 46450678' })).toEqual([]);
+    expect(b.pesquisar({ consulta: 'GM 46450678', codigo: r.codigo, marca_referencia: 'Original', tipo_codigo: 'referencia' })).toEqual([]);
+    expect(b.pesquisar({ consulta: 'GM 2221', veiculo: { ...gol, ano: 1997 } })).toEqual([]);
+    const ean = pesquisa([...lista, peca('3', { ean: r.codigo })]);
+    expect(ean.pesquisar({ consulta: r.codigo })).toMatchObject([{ produto: { id: '3' }, origem: 'ean' }]);
+    expect(ean.pesquisar({ consulta: r.codigo, codigo: r.codigo })).toMatchObject([{ produto: { id: '3' }, origem: 'ean' }]);
+    expect(ean.pesquisar({ consulta: r.codigo, tipo_codigo: 'referencia' })).toMatchObject([{ produto: { id: '1' }, origem: 'referencia' }]);
+  });
+  it('RN-CAT-09: a marca literal distingue pontuação e preserva todo o código, ainda que outra marca esteja dentro dele', () => {
+    const codigo = 'AB 992 | GM 2001';
+    const ref = { marca_id: 'a', marca_nome: '3-RHO', codigo };
+    const segunda = { marca_id: 'b', marca_nome: '3RHO', codigo };
+    const b = pesquisa([peca('1', { referencias: [ref] }), peca('2', { referencias: [segunda] }), peca('3', { referencias: [{ marca_id: 'c', marca_nome: 'GM', codigo: '2001' }] })]);
+    for (const consulta of ['3-rho ' + codigo, codigo + ' 3-RHO']) {
+      expect(b.pesquisar({ consulta })).toMatchObject([{ produto: { id: '1' }, origem: 'referencia' }]);
+    }
+    expect(b.pesquisar({ consulta: codigo, codigo, tipo_codigo: 'referencia', marca_referencia: '3RHO' })).toMatchObject([{ produto: { id: '2' } }]);
+    expect(b.pesquisar({ consulta: '3RHO ' + codigo })).toMatchObject([{ produto: { id: '2' } }]);
+    expect(b.pesquisar({ consulta: '3-RHO ' + codigo, codigo, marca_referencia: '3RHO', tipo_codigo: 'referencia' })).toEqual([]);
+    expect(b.pesquisar({ consulta: 'GM ' + codigo })).toEqual([]);
+  });
+  it('RN-CAT-09: a descrição adicional não permite reinterpretar a marca da referência', () => {
+    const a = peca('1', { referencias: [{ marca_id: 'a', marca_nome: '3RHO', codigo: '44000' }] });
+    const b = peca('2', { referencias: [{ marca_id: 'b', marca_nome: '3-RHO', codigo: '44000' }] });
+    const consulta = 'Amortecedor 3-RHO 44000';
+    const p = pesquisa([a, b]);
+    expect(p.pesquisar({ consulta })).toMatchObject([{ produto: { id: '2' } }]);
+    expect(p.pesquisar({ consulta, codigo: '44000', tipo_codigo: 'referencia', marca_referencia: '3RHO' })).toEqual([]);
+    expect(pesquisa([a]).pesquisar({ consulta: '3-RHO 44000' })).toEqual([]);
+    expect(pesquisa([b]).pesquisar({ consulta: '3RHO 44000' })).toEqual([]);
+  });
   it('não mistura ano, motor e geração de trechos diferentes nem inclui o universal', () => {
     const b = pesquisa();
     const r = b.pesquisar({ consulta: 'amortecedores dianteiros', veiculo: gol });
@@ -134,6 +210,18 @@ describe('Orçamento IA usa o catálogo do vendedor', () => {
     const aplicacao = 'VW Gol, 2015 1,6';
     const b = pesquisa([peca('1', { aplicacao })]);
     expect(b.pesquisar({ consulta: 'amortecedor', veiculo: { ...gol, versao: null } })[0]?.motivo).toBe(aplicacao);
+  });
+  it('RN-CAT-22: localiza o Palio após a barra sem herdar o ano do Idea ou a versão de outro Palio', () => {
+    const aplicacao = 'Fiat Idea 1.4 2006> / Idea Adventure / Pálio 1.0 2000–2018 / Palio 1.3 2000–2005 / Palio Weekend 1.4 2008–2010';
+    const b = pesquisa([peca('1', { aplicacao })]);
+    const palio = { modelo: 'Palio', montadora: 'Fiat', motor: '1,3', ano: 2003, versao: null };
+    for (const consulta of ['AM-1', 'amortecedor']) {
+      expect(b.pesquisar({ consulta, veiculo: palio })[0]?.motivo).toContain('Palio 1.3 2000–2005');
+      expect(b.pesquisar({ consulta, veiculo: { ...palio, ano: 2006 } })).toEqual([]);
+      expect(b.pesquisar({ consulta, veiculo: { ...palio, motor: '1.4' } })).toEqual([]);
+      expect(b.pesquisar({ consulta, veiculo: { ...palio, montadora: 'Ford' } })).toEqual([]);
+      expect(b.pesquisar({ consulta, veiculo: { ...palio, modelo: 'Idea' } })).toEqual([]);
+    }
   });
   it('RN-CAT-09: marca de referência exige o par mesmo sem tipo explícito ou com SKU idêntico', () => {
     const ref = { marca_id: 'm', marca_nome: 'MAHLE', codigo: '33000' };

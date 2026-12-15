@@ -38,6 +38,8 @@ import {
 import {
   ConsultaBuscaQuery,
   ConsultaFichaQuery,
+  CatalogoAmpliadoQuery,
+  REFERENCIAS_FICHA_ANTIGA,
   ConsultaHierarquiaQuery,
   ConsultaTermosQuery,
   ConsultaVitrineQuery,
@@ -337,6 +339,10 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
             pagina = { ...pagina, items: vivos, total: Math.max(0, pagina.total - (pagina.items.length - vivos.length)) };
           }
         }
+        // Contrato anterior: devolva o produto e o SKU mesmo sem conseguir exibir a equivalência sem marca.
+        if (!q.catalogo_ampliado) {
+          pagina = { ...pagina, items: pagina.items.map((i) => i.equivale_a?.marca_id === null ? { ...i, equivale_a: null } : i) };
+        }
         const termo = termoDeBusca(q.q);
         if (termo && q.offset === 0) {
           // melhor esforço (T-0052 🟢7): falha no registro não derruba a busca; o log não leva o termo (dado do usuário)
@@ -460,7 +466,10 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
         const contexto = await contextoVitrine(ctx, repo, p, clienteId, [produto]);
         const { conteudo, midias } = await repo.conteudo(produto.id);
         const extras = await repo.extrasFicha(produto.id);
-        return montarFicha(produto, itemDaVitrine(produto, contexto), conteudo, midias, { ofereceJunto: extras.ofereceJunto, etiquetas: extras.etiquetas });
+        const ficha = montarFicha(produto, itemDaVitrine(produto, contexto), conteudo, midias, { ofereceJunto: extras.ofereceJunto, etiquetas: extras.etiquetas });
+        // A consulta online do APK anterior aceita a aplicação inteira e até três referências com marca.
+        if (!ctx.query.catalogo_ampliado && ficha.catalogo) ficha.catalogo.referencias = ficha.catalogo.referencias.filter((r) => r.marca_id !== null).slice(0, REFERENCIAS_FICHA_ANTIGA);
+        return ficha;
       });
     },
   };
@@ -578,7 +587,7 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
         const repo = dep.repositorio(ctx, db, tx);
         const produto = await produtoOu404(repo, ctx.params.id);
         const maxAplicacao = parametrosDoTenant(ctx.parametros()).aplicacao_max_cadastro;
-        if (ctx.corpo.aplicacao && ctx.corpo.aplicacao.length > maxAplicacao) {
+        if (ctx.corpo.aplicacao && Array.from(ctx.corpo.aplicacao).length > maxAplicacao) {
           throw new ErroRegraNegocio('RN-CAT-11', `A aplicação passa de ${maxAplicacao} caracteres. Encurte o texto e salve de novo.`, { campo: 'aplicacao' });
         }
         const { criado } = await repo.salvarConteudo(produto.id, ctx.corpo, ctx.agora().toISOString());
@@ -595,8 +604,9 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
     acao: 'produto.enriquecer',
     carteira: 'nao_se_aplica',
     params: ParamsProduto,
+    query: CatalogoAmpliadoQuery,
     corpo: SalvarCadastroCatalogo,
-    async executar(ctx: Ctx<SalvarCadastroCatalogo, unknown, ParamsProduto>): Promise<RespostaEscrita> {
+    async executar(ctx: Ctx<SalvarCadastroCatalogo, CatalogoAmpliadoQuery, ParamsProduto>): Promise<RespostaEscrita> {
       return comTenantGravando(ctx, async (db, tx) => {
         const repo = dep.repositorio(ctx, db, tx);
         const produto = await produtoOu404(repo, ctx.params.id);
@@ -624,15 +634,15 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
           if (!outro || !outro.ativo) throw new ErroRegraNegocio('RN-CAT-09', 'Um produto de "Oferece junto" não existe ou está inativo. Tire-o da lista e salve de novo.', { campo: 'oferece_junto' });
         }
         const extras = await repo.extrasFicha(produto.id);
-        const antes = { aplicacao_tamanho: (produto.aplicacao ?? '').length, referencias: (produto.referencias ?? []).map((r) => ({ marca_id: r.marca_id, codigo: r.codigo })), oferece_junto: extras.ofereceJunto.map((o) => o.produto_id), etiquetas: extras.etiquetas };
-        const { criado } = await repo.salvarCadastroCatalogo(produto.id, corpo, ctx.agora().toISOString());
+        const antes = { aplicacao_tamanho: Array.from(produto.aplicacao ?? '').length, referencias: (produto.referencias ?? []).map((r) => ({ marca_id: r.marca_id, codigo: r.codigo })), oferece_junto: extras.ofereceJunto.map((o) => o.produto_id), etiquetas: extras.etiquetas };
+        const { criado } = await repo.salvarCadastroCatalogo(produto.id, corpo, ctx.agora().toISOString(), ctx.query.catalogo_ampliado ? 'ampliada' : 'antiga');
         // auditoria sem dado pessoal: tamanhos, marcas e códigos de concorrente, ids de produto
         await tx.auditar({
           acao: 'produto.enriquecer',
           entidade: 'produto',
           entidade_id: produto.id,
           antes,
-          depois: { evento: 'catalogo.produto.cadastro_alterado', aplicacao_tamanho: (corpo.aplicacao ?? '').length, referencias: corpo.referencias ? corpo.referencias.map((r) => ({ marca_id: r.marca_id, codigo: r.codigo.trim() })) : antes.referencias, oferece_junto: corpo.oferece_junto, etiquetas: corpo.etiquetas },
+          depois: { evento: 'catalogo.produto.cadastro_alterado', aplicacao_tamanho: Array.from(corpo.aplicacao ?? '').length, referencias: corpo.referencias ? corpo.referencias.map((r) => ({ marca_id: r.marca_id, codigo: r.codigo.trim() })) : antes.referencias, oferece_junto: corpo.oferece_junto, etiquetas: corpo.etiquetas },
         });
         return { id: produto.id, criado };
       });

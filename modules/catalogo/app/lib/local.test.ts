@@ -220,6 +220,18 @@ describe('pré-seleção do FTS5 em catálogo grande (T-0052-B2/B4)', () => {
     expect(chamadas).toContain('[["CAF500"]]');
     expect(r.items.map((i) => sku(i.id))).toEqual(['CAF-500']);
   });
+  it('RN-CAT-09: usa a chave compacta inteira com barra e espaços na pré-seleção offline', async () => {
+    const chamadas: string[] = [];
+    const fts: LeitorLocal['buscar'] = async (_i, c) => {
+      chamadas.push(JSON.stringify(c.grupos));
+      return c.grupos[0]?.[0] === 'ABC001' ? [{ chave: idProdutoDemo('CAF-500'), pontuacao: -1 }] : [];
+    };
+    const dados = grande();
+    dados.produto_referencia = [base('ref', { produto_id: idProdutoDemo('CAF-500'), marca_id: 'm', marca_nome: 'Outra', codigo: 'AB C/001', ordem: 1 })];
+    const r = await buscarLocal(leitor(dados, fts), { ...entrada, q: 'Outra AB C/001', limit: 20, offset: 0, offline: true });
+    expect(chamadas).toContain('[["ABC001"]]');
+    expect(r.items[0]?.equivale_a).toMatchObject({ marca_nome: 'Outra', codigo: 'AB C/001' });
+  });
 });
 
 describe('consulta sem acerto em catálogo grande (T-0052, R-20261105-142853)', () => {
@@ -409,6 +421,46 @@ describe('leituras do motor com versão (T-0052-B4)', () => {
     return { l, lidas, porCampo, versoes };
   }
   const buscar = (l: LeitorLocal, q = 'café') => buscarLocal(l, { ...entrada, q, limit: 20, offset: 0, offline: true });
+
+  it('RN-CAT-11: abrir a ficha usa o índice do produto e não relê todas as aplicações', async () => {
+    esquecerMemoriaLocal();
+    const { l, lidas, porCampo } = leitorVersionado();
+    await produtosLocais(l);
+    lidas.length = 0;
+    const ficha = await fichaLocal(l, { ...entrada, produtoId: idProdutoDemo('CAF-500') });
+    expect(ficha?.content.description).toBe('Torra média.');
+    expect(porCampo).toContain('produto_conteudo.produto_id:1');
+    expect(lidas).not.toContain('produto_conteudo');
+  });
+
+  it('RN-CAT-11: catálogo grande lê o conteúdo da ficha uma vez por produto e preserva a aplicação inteira', async () => {
+    esquecerMemoriaLocal();
+    const dados = linhasDemo();
+    const produtoId = idProdutoDemo('CAF-500');
+    const aplicacao = 'Á'.repeat(19_996) + ' FIM';
+    dados.produto!.push(...Array.from({ length: LIMIAR_PRESELECAO_FTS }, (_, i) => ({ ...dados.produto![0]!, id: `extra-${i}` })));
+    Object.assign(dados.produto_conteudo![0]!, { aplicacao });
+    dados.produto_relacao = [base('rel', { produto_id: produtoId, relacionado_id: idProdutoDemo('AGU-500'), tipo: 'complementar', ativo: true, ordem: 1 })];
+    const { l, porCampo, lidas } = leitorVersionado(dados);
+    const produto = (await produtosLocais(l)).find((p) => p.id === produtoId);
+    expect(produto?.aplicacao).toBe('');
+    lidas.length = 0;
+    const ficha = await fichaLocal(l, { ...entrada, produtoId });
+    expect(ficha?.catalogo?.aplicacao).toBe(aplicacao);
+    expect(ficha?.content.description).toBe('Torra média.');
+    expect(ficha?.catalogo?.oferece_junto[0]?.erp_code).toBe('AGU-500');
+    expect(porCampo.filter((x) => x.startsWith('produto_conteudo.'))).toEqual(['produto_conteudo.produto_id:1']);
+    expect(lidas).not.toContain('produto_conteudo');
+    expect(produto?.aplicacao).toBe('');
+  });
+
+  it('RN-CAT-09: a ficha sem cache monta o conjunto de produtos só uma vez', async () => {
+    esquecerMemoriaLocal();
+    const { l, lidas } = leitorVersionado();
+    delete l.versaoLinhas;
+    await fichaLocal(l, { ...entrada, produtoId: idProdutoDemo('CAF-500') });
+    expect(lidas.filter((e) => e === 'produto')).toHaveLength(1);
+  });
 
   it('RN-CAT-09: a aba e o pedido reaproveitam a montagem sem marcas e separam a referência quando o cadastro muda', async () => {
     esquecerMemoriaLocal();

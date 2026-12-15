@@ -6,6 +6,7 @@
  */
 import { z } from 'zod';
 import { LIMITE_ARQUIVO_BYTES, LIMITES_ZIP_TETO } from '@macuxi/platform-sdk';
+import { AplicacaoCadastro, REFERENCIAS_MAX_PRODUTO } from './busca';
 import { FOTO_LOTE_ORDEM_MAX } from './fotos-lote';
 
 const Base = {
@@ -102,7 +103,7 @@ export const ProdutoConteudoSyncSchema = z.object({
   faq: z.array(z.object({ pergunta: z.string(), resposta: z.string() })).default([]),
   campanha: z.boolean().default(false),
   /** RN-CAT-11: Aplicação (descrição 2); o provedor mapeia `aplicacoes → aplicacao`. Ausente = sem aplicação. */
-  aplicacao: z.string().max(2000).nullable().optional(),
+  aplicacao: AplicacaoCadastro.nullable().optional(),
   /** Etiquetas curtas (posição, lado, "novo"): até 4 de até 20 caracteres (T-0085). */
   etiquetas: z.array(z.string().max(20)).max(4).optional(),
   /** Miniatura da foto principal (T-0097). Aditivo: ausente em APK/linha antiga; fora do teto vira null e não derruba a linha. */
@@ -118,15 +119,15 @@ export const ProdutoConteudoSyncSchema = z.object({
 export type ProdutoConteudoSync = z.infer<typeof ProdutoConteudoSyncSchema>;
 
 /**
- * Referência cruzada do produto (RN-CAT-09; T-0085 K4): até 3 por produto. `marca_id` é o id da marca em Marcas concorrentes
+ * Referência cruzada do produto (RN-CAT-09; T-0085 K4): até 32 por produto. `marca_id` é nulo ou o id em Marcas concorrentes
  * (`catalogo.marca_concorrente`). O `codigo_compacto` não vai ao aparelho: ele recalcula com `codigoCompacto`.
  */
 export const ProdutoReferenciaSyncSchema = z.object({
   ...Base,
   produto_id: z.string().uuid(),
-  marca_id: z.string().uuid(),
+  marca_id: z.string().uuid().nullable(),
   codigo: z.string().min(1).max(30),
-  ordem: z.number().int().min(1).max(3),
+  ordem: z.number().int().min(1).max(REFERENCIAS_MAX_PRODUTO),
   /** Retrato do nome da marca (0034). Aditivo: ausente/nulo em APK antigo e em linha anterior à 0034 (a marca some só daquela referência). */
   marca_nome: z.string().nullish(),
 });

@@ -23,7 +23,7 @@ export async function buscaProdutosOnline(p: PortaCargaOnline, e: BuscaProdutosE
   try {
     // com restrição por ids a API não filtra: busca o teto e recorta aqui
     const pedido = e.produto_ids ? TETO_RANKING_BUSCA : limite;
-    const r = await paginasDaApi<ItemVitrine>(p.get, caminhoCatalogo('busca'), { q: e.q, ...(e.cliente_id ? { customer_id: e.cliente_id } : {}) }, pedido);
+    const r = await paginasDaApi<ItemVitrine>(p.get, caminhoCatalogo('busca'), { q: e.q, catalogo_ampliado: 1, ...(e.cliente_id ? { customer_id: e.cliente_id } : {}) }, pedido);
     items = r.items;
     total = r.total;
   } catch {

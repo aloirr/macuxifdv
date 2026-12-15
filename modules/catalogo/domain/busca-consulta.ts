@@ -4,7 +4,7 @@
  * anos da aplicação, código do concorrente), mas sem preço: o preço segue em `precos_cliente@1`. Por isso os filtros de preço,
  * de estoque e de ordem por preço da frase são ignorados e o documento entra sem saldo (o boost de estoque não se aplica).
  */
-import { buscaPodeRodar, MINIMO_CARACTERES_BUSCA, type BuscaProdutosSaida, type TextosProdutoSaida, type VeiculoEscolhido } from '../contracts';
+import { buscaPodeRodar, MINIMO_CARACTERES_BUSCA, REFERENCIAS_MAX_PRODUTO, type BuscaProdutosSaida, type TextosProdutoSaida, type VeiculoEscolhido } from '../contracts';
 import { gtinValido, interpretarConsulta, referenciaPedida } from './consulta';
 import type { ParametrosCatalogo } from './parametros';
 import { codigoCompacto, dentroDaDistancia, origemDoCodigo, rankear, toleranciaDaPalavra } from './ranking';
@@ -149,7 +149,7 @@ export function buscarComTotal(e: EntradaBuscaConsulta): { itens: Array<BuscaPro
   return { itens: todos.slice(0, e.limite).map((i) => ({ ...i, aplicacao: aplicacaoDe.get(i.produto_id) || null })), total: todos.length };
 }
 
-/** C8: aplicação e referências (até 3, marca ativa) por produto, na ordem pedida e sem repetir. */
+/** C8: aplicação e referências (até 32, com marca ativa ou sem marca) por produto, na ordem pedida e sem repetir. */
 export function textosParaConsulta(produtos: readonly ProdutoCatalogo[], produtoIds: readonly string[]): TextosProdutoSaida['itens'] {
   const porId = new Map(produtos.map((p) => [p.id, p]));
   const vistos = new Set<string>();
@@ -158,7 +158,7 @@ export function textosParaConsulta(produtos: readonly ProdutoCatalogo[], produto
     const p = porId.get(id);
     if (!p || vistos.has(id)) continue;
     vistos.add(id);
-    saida.push({ produto_id: id, aplicacao: p.aplicacao ? p.aplicacao : null, referencias: [...(p.referencias ?? [])].slice(0, 3) });
+    saida.push({ produto_id: id, aplicacao: p.aplicacao ? p.aplicacao : null, referencias: (p.referencias ?? []).slice(0, REFERENCIAS_MAX_PRODUTO) });
   }
   return saida;
 }

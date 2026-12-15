@@ -11,7 +11,7 @@ import { anoForaDaAplicacao, ehAnoDaConsulta, expandirAplicacao } from './aplica
 import { codigoCompacto } from './codigo-busca';
 import { referenciaPedida } from './consulta';
 import type { ParametrosCatalogo } from './parametros';
-import { chaveDeTermo, expandirSinonimos, normalizarTexto, semAcento, tokensComInteiros, tokensDeBusca, tokensDeBuscaSemMemo, type SinonimoDoTenant } from './texto';
+import { chaveDeTermo, chaveSemAcento, expandirSinonimos, semAcento, tokensComInteiros, tokensDeBusca, tokensDeBuscaSemMemo, type SinonimoDoTenant } from './texto';
 import { separarAplicacoes, SEPARADOR_SEGMENTO } from './trechos-aplicacao';
 import { fonteDoProduto, nomesDeVeiculo, NomesDeVeiculo, soLetras } from './veiculos';
 
@@ -34,7 +34,7 @@ export interface DocBusca {
   ativo?: boolean | undefined;
   /** RN-CAT-11: Aplicação (descrição 2) do cadastro; '' = sem aplicação (o ranking fica igual ao de antes). */
   aplicacao: string;
-  /** RN-CAT-09: referências cruzadas ativas (até 3); marca inativa já fica de fora. */
+  /** RN-CAT-09: referências cruzadas ativas (até 32); marca inativa já fica de fora. */
   referencias: readonly Referencia[];
   /** Saldo visível ao usuário (filiais dele). Maior que zero = tem estoque. */
   estoque: number;
@@ -636,9 +636,9 @@ export { codigoCompacto };
 /** RN-CAT-09: marca e código inteiros precisam estar no mesmo registro, inclusive para exibir "Equivale a". */
 export function indiceReferenciaExata(referencias: readonly Referencia[] | undefined, compacto: string, marca?: string): number {
   if (!compacto || !referencias?.length) return -1;
-  const chave = marca === undefined ? null : normalizarTexto(marca);
+  const chave = marca === undefined ? null : chaveSemAcento(marca);
   if (chave === '') return -1;
-  return referencias.findIndex((r) => codigoCompacto(r.codigo) === compacto && (chave === null || normalizarTexto(r.marca_nome) === chave));
+  return referencias.findIndex((r) => codigoCompacto(r.codigo) === compacto && (chave === null || chaveSemAcento(r.marca_nome) === chave));
 }
 
 /** Mesma igualdade na vitrine, no seletor e no orçamento. Um trecho da referência nunca é prova. */
@@ -759,7 +759,8 @@ export function rankear(docs: readonly DocBusca[], entrada: EntradaRanking): Ite
     const exato = exatos.has(doc.id);
     const base = exato ? 1 : comTexto || comSemantica ? combinarNotas(textual, semantica, p.peso_semantico) : 1;
     const nota = notaFinal(base, { estoque: doc.estoque, vendas_norm: maxVendas > 0 ? doc.vendas / maxVendas : 0, campanha: doc.campanha }, p);
-    const ref = referencia ? paresExatos.get(doc.id) : null;
+    const exata = exato && filtros.code ? indiceReferenciaExata(doc.referencias, codigoCompacto(filtros.code.value)) : -1;
+    const ref = referencia ? paresExatos.get(doc.id) : exata < 0 ? null : exata;
     if (nota > 0) itens.push({ doc, nota, textual, semantica, exato, so_aplicacao: pt.so_aplicacao && !exato, referencia_casada: ref ?? pt.referencia_casada ?? (exato ? referenciaPorCodigo(doc, filtros, ngramas) : null), casados: exato ? grupos.length : pt.casados });
   }
   // R-20261120-194335 (substitui os "mais próximos" do R-20261120-103142): com texto, só aparece quem casa TODAS as palavras (o exato por código conta

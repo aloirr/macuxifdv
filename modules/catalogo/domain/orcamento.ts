@@ -1,11 +1,11 @@
 /** RN-CAT-08/09/22. Mesmos produtos, termos, referências e trechos da busca manual. */
 import type { Perfil } from '@macuxi/platform-sdk';
 import type { VeiculoEscolhido } from '../contracts';
-import { gtinValido, interpretarConsulta, referenciaPedida } from './consulta';
+import { gtinValido, interpretarTermos, parReferenciaLiteral, referenciaPedida } from './consulta';
 import { candidatosDaBusca, indiceDe } from './indice-busca';
 import type { ParametrosCatalogo } from './parametros';
 import { codigoCompacto, indiceReferenciaExata, origemDoCodigo, rankear } from './ranking';
-import { expandirSinonimos, normalizarTexto, tokensDeBusca, type SinonimoDoTenant } from './texto';
+import { chaveSemAcento, expandirSinonimos, normalizarTexto, tokensDeBusca, type SinonimoDoTenant } from './texto';
 import { compatibilidadeDoProduto, produtosCompativeis } from './veiculo-filtro';
 import type { IndiceVeiculos } from './veiculo-indice';
 import { docDeBusca, vocabularioDe, type ProdutoCatalogo } from './vitrine';
@@ -34,6 +34,7 @@ export interface CandidatoOrcamento {
   origem: NonNullable<ReturnType<typeof origemDoCodigo>> | 'texto' | 'similar';
   motivo: string;
   conferir: boolean;
+  skuLiteral?: boolean;
 }
 
 export interface BaseOrcamento {
@@ -84,37 +85,67 @@ export function criarPesquisaOrcamento(base: BaseOrcamento) {
   const vocabulario = vocabularioDe(produtos);
   const porId = new Map(produtos.map((p) => [p.id, p]));
 
+  // Uma referência com aparência de GTIN ou uma sigla interna só pode sugerir a grafia cadastrada.
+  // Um EAN, SKU ou código ERP do catálogo tem prioridade sobre essa interpretação.
+  function avulsaParaConferir(q: string, inteiro: string): boolean {
+    const posicoes = indice.porRefCodigo.get(inteiro);
+    if (!posicoes || indice.porCodigo.get(inteiro)?.some((i) => origemDoCodigo(produtos[i]!, inteiro) !== 'referencia')) return false;
+    const literal = q.toLowerCase();
+    return posicoes.some((i) => produtos[i]!.ativo && produtos[i]!.referencias?.some((r) => r.codigo.trim().toLowerCase() === literal));
+  }
+
   function pesquisar(item: PecaSolicitada): CandidatoOrcamento[] {
     const q = item.consulta.trim();
-    const filtros = interpretarConsulta(q, vocabulario);
-    const codigo = codigoCompacto(item.codigo ?? filtros.code?.value ?? q);
-    const referencia = referenciaPedida(filtros);
-    const marcaRef = item.marca_referencia ?? referencia?.marca;
-    if (referencia && (codigoCompacto(referencia.codigo) !== codigo ||
-      (item.marca_referencia && normalizarTexto(item.marca_referencia) !== normalizarTexto(referencia.marca)))) return [];
+    const filtros = interpretarTermos(q, vocabulario);
+    const inteiro = codigoCompacto(q);
+    // O intérprete da IA também preenche codigo quando a consulta contém só o próprio código.
+    const livre = (!item.codigo || item.codigo.trim().toLowerCase() === q.toLowerCase()) && !item.tipo_codigo && !item.marca_referencia;
+    const par = item.codigo && inteiro === codigoCompacto(item.codigo) ? undefined : parReferenciaLiteral(q, vocabulario);
+    if (par === null) return [];
+    const ambigua = gtinValido(inteiro) || Boolean(filtros.code && codigoCompacto(filtros.code.value) !== inteiro);
+    const avulsa = livre && !par && ambigua && avulsaParaConferir(q, inteiro);
+    const literal = (item.codigo ?? par?.codigo ?? (avulsa ? q : filtros.code?.value ?? q)).trim().toLowerCase();
+    const codigo = codigoCompacto(literal);
+    const referencia = avulsa ? null : par ?? referenciaPedida(filtros);
+    if (par && item.marca_referencia && chaveSemAcento(item.marca_referencia) !== chaveSemAcento(par.marca)) return [];
+    const conflitoRef = referencia && (codigoCompacto(referencia.codigo) !== codigo ||
+      (item.marca_referencia && chaveSemAcento(item.marca_referencia) !== chaveSemAcento(referencia.marca)));
+    // Uma marca dentro de um código composto só é parte do código se a consulta reproduz a referência cadastrada.
+    if (conflitoRef && !(item.tipo_codigo === 'referencia' && item.codigo && q.toLowerCase() === literal)) return [];
+    const marcaRef = item.marca_referencia ?? (conflitoRef ? undefined : referencia?.marca);
     if (marcaRef && item.tipo_codigo && item.tipo_codigo !== 'referencia') return [];
-    const tipo = marcaRef ? 'referencia' : item.tipo_codigo ?? (gtinValido(codigo) ? 'ean' : undefined);
-    const posicoes = (tipo === 'referencia' ? indice.porRefCodigo : indice.porCodigo).get(codigo) ?? [];
+    const tipo = marcaRef || avulsa ? 'referencia' : item.tipo_codigo ?? (gtinValido(codigo) ? 'ean' : undefined);
+    const posicoes = new Set((tipo === 'referencia' ? indice.porRefCodigo : indice.porCodigo).get(codigo));
     const saida: CandidatoOrcamento[] = [];
     // Se um código foi informado, nem o filtro de veículo nem a falta de preço autorizam
     // uma segunda tentativa mais ampla que troque a peça.
-    if (item.codigo || tipo || posicoes.length) {
+    if (item.codigo || tipo || posicoes.size) {
+      // A grafia desempata a exibição. Preço, estoque ou aplicação não autorizam trocar um SKU por outro.
+      const colisao = posicoes.size > 1 && (tipo === 'sku'
+        ? [...posicoes].filter((i) => codigoCompacto(produtos[i]!.sku) === codigo).length > 1
+        : !tipo && [...posicoes].some((i) => codigoCompacto(produtos[i]!.sku) === codigo || codigoCompacto(produtos[i]!.external_id) === codigo));
       const semCodigo = item.codigo ? q.split(/\s+/).filter((s) => codigoCompacto(s) !== codigo).join(' ') : q;
-      const descricao = codigoCompacto(q) === codigo ? '' : interpretarConsulta(semCodigo, vocabulario).text;
+      const descricao = inteiro === codigo ? '' : interpretarTermos(semCodigo, vocabulario).text;
       const grupos = expandirSinonimos(descricao, sinonimos);
-      for (const i of new Set(posicoes)) {
+      for (const i of posicoes) {
         const produto = produtos[i]!;
         const origem = tipo === 'referencia' ? tipo : origemDoCodigo(produto, codigo, tipo);
         if (!origem || !produto.ativo) continue;
         const trecho = evidencia(produto, item, base.indiceVeiculos);
         if (trecho === null) continue;
-        const ref = origem === 'referencia' ? produto.referencias?.[indiceReferenciaExata(produto.referencias, codigo, marcaRef)] : null;
+        const refs = conflitoRef || avulsa ? produto.referencias?.filter((r) => r.codigo.trim().toLowerCase() === literal) : produto.referencias;
+        const ref = origem === 'referencia' ? refs?.[indiceReferenciaExata(refs, codigo, marcaRef)] : null;
         if (origem === 'referencia' && !ref) continue;
-        const detalhe = ref ? ref.marca_nome + ' ' + ref.codigo : item.codigo ?? q;
-        const conferir = conflitoTecnico(produto, q, trecho) || Boolean(descricao && !textoComprovado(produto, grupos)) ||
+        const detalhe = ref ? [ref.marca_nome, ref.codigo].filter(Boolean).join(' ') : item.codigo ?? q;
+        const conferir = avulsa || colisao || Boolean(par && !/\d/.test(par.codigo)) || conflitoTecnico(produto, q, trecho) || Boolean(descricao && !textoComprovado(produto, grupos)) ||
           Boolean(filtros.line && normalizarTexto(filtros.line) !== normalizarTexto(produto.categoria)) ||
           Boolean(filtros.brand && normalizarTexto(filtros.brand) !== normalizarTexto(referencia?.marca ?? produto.marca));
-        saida.push({ produto, origem, motivo: [origem === 'sku' ? 'Código confirmado' : origens[origem] + ' ' + detalhe, trecho].filter(Boolean).join(' · '), conferir });
+        const motivo = origem === 'sku' ? (colisao ? 'Confira o código' : 'Código confirmado') : origens[origem] + ' ' + detalhe;
+        const candidato: CandidatoOrcamento = { produto, origem, motivo: [motivo, trecho].filter(Boolean).join(' · '), conferir };
+        if (colisao && produto.sku.trim().toLowerCase() === literal) {
+          candidato.skuLiteral = true;
+          saida.unshift(candidato);
+        } else saida.push(candidato);
       }
       return saida;
     }

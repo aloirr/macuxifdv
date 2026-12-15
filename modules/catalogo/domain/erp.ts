@@ -368,7 +368,7 @@ const ETIQUETA_MAX = 20;
 const OFERECE_JUNTO_MAX = 5;
 
 /**
- * RN-CAT-11 / RN-CAT-09: o que o Catálogo grava do produto do ERP além do nó da árvore. A aplicação já chega cortada em 2.000
+ * RN-CAT-11 / RN-CAT-09: o que o Catálogo grava do produto do ERP além do nó da árvore. A aplicação já chega limitada a 20.000
  * pelo Hub; se o tenant baixou `aplicacao_max_cadastro`, corta de novo (sem aviso). "Oferece junto" fica nos 5 primeiros e
  * etiquetas nas 4 primeiras (de até 20 caracteres), como o Hub (K11). Produto inativado do ERP não altera o cadastro.
  */
@@ -378,7 +378,7 @@ export function planejarCadastroCatalogoDoErp(e: EventoErpBase<RegistroCadastroC
   const plano: PlanoCadastroCatalogoErp = {};
   if (r.aplicacao !== undefined) {
     const t = r.aplicacao === null ? '' : r.aplicacao.trim();
-    plano.aplicacao = t === '' ? null : Array.from(t).slice(0, opcoes.aplicacaoMax).join('').trimEnd();
+    plano.aplicacao = !t ? null : t.length <= opcoes.aplicacaoMax ? t : Array.from(t).slice(0, opcoes.aplicacaoMax).join('').trimEnd();
   }
   if (r.oferece_junto !== undefined) {
     const ids = (r.oferece_junto ?? []).map((x) => x.trim()).filter((x) => x !== '' && x !== e.external_id);

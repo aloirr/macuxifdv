@@ -191,6 +191,8 @@ const runtime = vi.hoisted(() => {
 const sim = vi.hoisted(() => ({
   permissoes: new Set<string>(['produto.enriquecer', 'marca.gerenciar']),
   marcasServidor: [] as { id: string; nome: string }[],
+  estadoMarcas: 'ok' as 'ok' | 'carregando' | 'erro',
+  listaDeMarcasHabilitada: false,
   ficha: null as FichaProduto | null,
   apiCalls: [] as Array<{ caminho: string; init?: { method?: string; body?: unknown } }>,
   invalidacoes: [] as unknown[],
@@ -255,12 +257,13 @@ vi.mock('@tanstack/react-query', () => {
   return {
     useQueryClient: () => qc,
     useInfiniteQuery: () => ({ data: undefined, isPending: false, isError: false, isFetching: false, hasNextPage: false, isFetchingNextPage: false, fetchNextPage: vi.fn(), refetch: vi.fn() }),
-    useQuery: ({ queryKey }: { queryKey: unknown[] }) => {
+    useQuery: ({ queryKey, enabled }: { queryKey: unknown[]; enabled?: boolean }) => {
       if (queryKey[0] === 'catalogo' && queryKey[1] === 'ficha') {
         return { data: sim.ficha, isError: false, isPending: false, refetch: vi.fn() };
       }
       if (queryKey[0] === 'catalogo' && queryKey[1] === 'marcas-concorrentes') {
-        return { data: sim.marcasServidor, isError: false, isPending: false, refetch: vi.fn() };
+        sim.listaDeMarcasHabilitada = enabled !== false;
+        return { data: sim.estadoMarcas === 'ok' ? sim.marcasServidor : undefined, isError: sim.estadoMarcas === 'erro', isPending: sim.estadoMarcas === 'carregando', refetch: vi.fn() };
       }
       return { data: undefined, isError: false, isPending: false, refetch: vi.fn() };
     },
@@ -302,10 +305,10 @@ vi.mock('@macuxi/ui/web', () => ({
   EstadoVazio: () => null,
   FilterBar: () => null,
   formatDateTime: () => '',
-  JanelaCadastro: ({ abas, children, alterado }: { abas?: { itens: { id: string; rotulo: string }[]; valor: string; onChange: (id: string) => void }; children?: ReactNode; alterado?: boolean }) =>
+  JanelaCadastro: ({ abas, children, alterado, aoSalvar }: { aoSalvar: () => void; abas?: { itens: { id: string; rotulo: string }[]; valor: string; onChange: (id: string) => void }; children?: ReactNode; alterado?: boolean }) =>
     createElement(
       'div',
-      { 'data-testid': 'janela-produto', 'data-alterado': String(Boolean(alterado)) },
+      { 'data-testid': 'janela-produto', 'data-alterado': String(Boolean(alterado)), aoSalvar },
       abas
         ? createElement(
             'div',
@@ -403,6 +406,8 @@ describe('FDV-UI-07: criação rápida de marca concorrente em JanelaProduto', (
     runtime.resetar();
     sim.permissoes = new Set(['produto.enriquecer', 'marca.gerenciar']);
     sim.marcasServidor = [];
+    sim.estadoMarcas = 'ok';
+    sim.listaDeMarcasHabilitada = false;
     sim.ficha = fichaBase();
     sim.apiCalls = [];
     sim.invalidacoes = [];
@@ -416,11 +421,112 @@ describe('FDV-UI-07: criação rápida de marca concorrente em JanelaProduto', (
     );
   });
 
+  it('RN-CAT-09: exibe 23 referências mais uma linha livre e preserva a última ao acrescentar outra', () => {
+    const marca = { id: '11111111-1111-4111-8111-000000000001', nome: 'Marca A' };
+    sim.marcasServidor = [marca];
+    sim.ficha!.catalogo!.referencias = Array.from({ length: 23 }, (_, i) => ({ marca_id: marca.id, marca_nome: marca.nome, codigo: `R${i + 1}` }));
+    let arvore = runtime.montar(createElement(JanelaProduto, { id: PRODUTO_ID, todos: [ITEM], podeConteudo: true, fechar: vi.fn() }));
+    (buscarPorTestId(arvore, 'aba.referencias')!.props.onClick as () => void)();
+    arvore = runtime.atualizar();
+    expect(buscarPorTestId(arvore, 'catalogo.cadastro.codigo.22')?.props.value).toBe('R23');
+    expect(buscarPorTestId(arvore, 'catalogo.cadastro.marca.23')?.props.disabled).toBe(false);
+    expect(buscarPorTestId(arvore, 'catalogo.cadastro.codigo.23')?.props.value).toBe('');
+    expect(buscarPorTestId(arvore, 'catalogo.cadastro.codigo.24')).toBeNull();
+    (buscarPorTestId(arvore, 'catalogo.cadastro.codigo.23')!.props.onChange as (e: { target: { value: string } }) => void)({ target: { value: 'R24' } });
+    arvore = runtime.atualizar();
+    expect(buscarPorTestId(arvore, 'catalogo.cadastro.codigo.22')?.props.value).toBe('R23');
+    expect(buscarPorTestId(arvore, 'catalogo.cadastro.codigo.23')?.props.value).toBe('R24');
+    expect(buscarPorTestId(arvore, 'catalogo.cadastro.codigo.24')?.props.value).toBe('');
+  });
+
+  it.each(['carregando', 'erro'] as const)('RN-CAT-09: com marcas em estado %s, desabilita edição e só envia os demais campos', async (estado) => {
+    sim.estadoMarcas = estado;
+    sim.ficha!.catalogo!.referencias = [{ marca_id: null, marca_nome: '', codigo: 'R-1' }];
+    let arvore = runtime.montar(createElement(JanelaProduto, { id: PRODUTO_ID, todos: [ITEM], podeConteudo: true, fechar: vi.fn() }));
+    for (const campo of ['marca', 'codigo']) expect(buscarPorTestId(arvore, `catalogo.cadastro.${campo}.0`)?.props.disabled).toBe(true);
+    (buscarPorTestId(arvore, 'catalogo.cadastro.etiquetas')!.props.onChange as (e: { target: { value: string } }) => void)({ target: { value: 'Nova' } });
+    arvore = runtime.atualizar();
+    (buscarPorTestId(arvore, 'janela-produto')!.props.aoSalvar as () => void)();
+    await aguardarMicrotasks();
+    const envio = sim.apiCalls.find((c) => c.caminho.endsWith('/cadastro-catalogo'));
+    expect(envio?.init).toMatchObject({ method: 'PUT', query: { catalogo_ampliado: 1 }, body: { etiquetas: ['Nova'] } });
+    expect(JSON.stringify(envio?.init?.body)).not.toContain('referencias');
+  });
+
+  it('RN-CAT-09: sem opções, mantém só a marca já vinculada e todos os códigos editáveis', () => {
+    const marca = { marca_id: '11111111-1111-4111-8111-000000000001', marca_nome: 'Marca Alfa', codigo: 'R-1' };
+    sim.ficha!.catalogo!.referencias = [marca, { marca_id: null, marca_nome: '', codigo: 'R-2' }];
+    const arvore = runtime.montar(createElement(JanelaProduto, { id: PRODUTO_ID, todos: [ITEM], podeConteudo: true, fechar: vi.fn() }));
+    const seletor = buscarPorTestId(arvore, 'catalogo.cadastro.marca.0')!;
+    expect(seletor.props.value).toBe(marca.marca_id);
+    expect(textoDoNo(seletor)).toContain(marca.marca_nome);
+    expect(buscarPorTestId(arvore, 'catalogo.cadastro.marca.1')).toBeNull();
+    expect(buscarPorTestId(arvore, 'catalogo.cadastro.marca.2')).toBeNull();
+    expect(buscarPorTestId(arvore, 'catalogo.cadastro.codigo.1')?.props).toMatchObject({ value: 'R-2', disabled: false });
+  });
+
+  it('RN-CAT-09: sem marcas salva só o código, e uma falha após digitar mantém o formulário sem enviar alterações', async () => {
+    let arvore = runtime.montar(createElement(JanelaProduto, { id: PRODUTO_ID, todos: [ITEM], podeConteudo: true, fechar: vi.fn() }));
+    const codigo = buscarPorTestId(arvore, 'catalogo.cadastro.codigo.0')!;
+    expect(codigo.props.disabled).toBe(false);
+    (codigo.props.onChange as (e: { target: { value: string } }) => void)({ target: { value: 'R-202' } });
+    sim.estadoMarcas = 'erro';
+    arvore = runtime.atualizar();
+    (buscarPorTestId(arvore, 'janela-produto')!.props.aoSalvar as () => void)();
+    await aguardarMicrotasks();
+    expect(sim.apiCalls).toHaveLength(0);
+    sim.estadoMarcas = 'ok';
+    arvore = runtime.atualizar();
+    expect(buscarPorTestId(arvore, 'catalogo.cadastro.codigo.0')?.props.value).toBe('R-202');
+    (buscarPorTestId(arvore, 'janela-produto')!.props.aoSalvar as () => void)();
+    await aguardarMicrotasks();
+    const envio = sim.apiCalls.find((c) => c.caminho.endsWith('/cadastro-catalogo'));
+    expect(envio?.init?.body).toMatchObject({ referencias: [{ marca_id: null, codigo: 'R-202' }] });
+  });
+
+  it('RN-CAT-09: a leitura usa o retrato da ficha e dispensa o seletor restrito à edição', () => {
+    sim.permissoes = new Set();
+    sim.ficha!.catalogo!.referencias = [
+      { marca_id: '00000000-0000-4000-8000-000000000123', marca_nome: 'Marca Alfa', codigo: 'R-1' },
+      { marca_id: null, marca_nome: '', codigo: 'R-2' },
+    ];
+    const arvore = runtime.montar(createElement(JanelaProduto, { id: PRODUTO_ID, todos: [ITEM], podeConteudo: false, fechar: vi.fn() }));
+    expect(sim.listaDeMarcasHabilitada).toBe(false);
+    const nomes = textoDoNo(buscarPorTestId(arvore, 'catalogo.cadastro.referencias')!);
+    expect(nomes).toContain('Marca Alfa');
+    expect(nomes).toContain('R-2');
+  });
+
+  it('RN-CAT-09: abre a aba Referências no erro e mostra o aviso só na primeira linha inválida', () => {
+    let arvore = runtime.montar(createElement(JanelaProduto, { id: PRODUTO_ID, todos: [ITEM], podeConteudo: true, fechar: vi.fn() }));
+    const codigo = buscarPorTestId(arvore, 'catalogo.cadastro.codigo.2')!;
+    (codigo.props.onChange as (e: { target: { value: string } }) => void)({ target: { value: '---' } });
+    arvore = runtime.atualizar();
+    (buscarPorTestId(arvore, 'janela-produto')!.props.aoSalvar as () => void)();
+    arvore = runtime.atualizar();
+    expect(buscarPorTestId(arvore, 'aba.referencias')?.props['aria-selected']).toBe('true');
+    expect(buscarPorTestId(arvore, 'catalogo.cadastro.codigo.2')?.props['aria-invalid']).toBe(true);
+    expect(textoDoNo(arvore).match(/Informe o código do concorrente/g)).toHaveLength(1);
+    expect(sim.apiCalls).toHaveLength(0);
+  });
+
+  it('RN-CAT-09: exibe limite sem trocar a primeira marca ao preencher os 32 códigos', () => {
+    sim.ficha!.catalogo!.referencias = Array.from({ length: 32 }, (_, i) => ({ marca_id: null, marca_nome: '', codigo: `R-${i + 1}` }));
+    const arvore = runtime.montar(createElement(JanelaProduto, { id: PRODUTO_ID, todos: [ITEM], podeConteudo: true, fechar: vi.fn() }));
+    expect(textoDoNo(buscarPorTestId(arvore, 'catalogo.cadastro.referencias')!)).toContain('Limite de 32 referências atingido.');
+    expect(buscarPorTestId(arvore, 'catalogo.cadastrar-marca')).toBeNull();
+    expect(buscarTodosPorTipo(buscarPorTestId(arvore, 'catalogo.cadastro.referencias')!, 'select')).toHaveLength(0);
+    expect(buscarPorTestId(arvore, 'catalogo.cadastro.codigo.31')?.props.value).toBe('R-32');
+    expect(buscarPorTestId(arvore, 'catalogo.cadastro.codigo.32')).toBeNull();
+  });
+
   it('com zero marcas ativas exibe botão sem <a href="/catalogo/marcas"> e oculta sem permissão marca.gerenciar', () => {
     let arvore = runtime.montar(createElement(JanelaProduto, { id: PRODUTO_ID, todos: [ITEM], podeConteudo: true, fechar: vi.fn() }));
     const links = buscarTodosPorTipo(arvore, 'a');
     expect(links.some((a) => a.props.href === '/catalogo/marcas')).toBe(false);
 
+    expect(buscarPorTestId(arvore, 'catalogo.cadastro.marca.0')).toBeNull();
+    expect(buscarPorTestId(arvore, 'catalogo.sem-marcas')).not.toBeNull();
     const botao = buscarPorTestId(arvore, 'catalogo.cadastrar-marca');
     expect(botao).not.toBeNull();
     expect(botao?.tipo).toBe('button');

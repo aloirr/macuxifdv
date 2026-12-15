@@ -5,7 +5,7 @@
  */
 import { definirTenant, DOIS_TENANTS } from '@macuxi/db/teste';
 import { banco, semBanco } from '@macuxi/db/teste/estado';
-import type { ContextoRota, RotaModulo } from '@macuxi/platform-sdk';
+import type { ClienteBanco, ContextoBase, ContextoRota, RotaModulo, TransacaoTenant } from '@macuxi/platform-sdk';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { manifest } from '../manifest';
@@ -112,6 +112,37 @@ describe.skipIf(semBanco())('Catálogo T-0113 × Postgres: marcas concorrentes',
       await t.chamar('POST', 'marcas', { corpo: { id: M1, nome: 'Pneu Máximo T113' } });
       await expect(t.chamar('POST', 'marcas', { corpo: { id: M2, nome: 'pneu maximo t113' } })).rejects.toMatchObject({ status: 422, codigo: 'RN-CAT-13' });
       await expect(t.q(`insert into catalogo.marca_concorrente (id, tenant_id, nome) values ($1, plataforma.tenant_atual(), 'PNEU MÁXIMO T113')`, [M2])).rejects.toMatchObject({ code: '23505' });
+    });
+  });
+
+  it('RN-CAT-09: o BKO substitui 32 referências na ordem do formulário, mantém a lista omitida e limpa a lista vazia', async () => {
+    await emTransacao(A.tenantId, async (t) => {
+      await t.chamar('POST', 'marcas', { corpo: { id: M1, nome: 'Marca A' } });
+      await t.chamar('POST', 'marcas', { corpo: { id: M2, nome: 'Marca B' } });
+      const repo = criarRepositorioPostgres()({ usuario: { tenant_id: A.tenantId } } as ContextoBase, t.db as unknown as ClienteBanco, {} as TransacaoTenant);
+      const referencias = Array.from({ length: 32 }, (_, i) => ({ marca_id: i === 31 ? null : i % 2 ? M2 : M1, codigo: ` A-${i + 1} ` }));
+      const base = { aplicacao: 'Á'.repeat(20_000), etiquetas: [], oferece_junto: [] };
+      const ler = () => t.q('select ordem, codigo, codigo_compacto, marca_id, marca_nome from catalogo.produto_referencia where produto_id = $1 and deleted_at is null order by ordem', [PROD]);
+      await repo.salvarCadastroCatalogo(PROD, { ...base, referencias }, '2026-12-01T10:00:00Z');
+      const versoes = () => t.q(
+        `select ctid::text, id from catalogo.produto_referencia where produto_id = $1
+         union all select ctid::text, id from catalogo.produto_conteudo where produto_id = $1 order by id`,
+        [PROD],
+      );
+      const antes = await versoes();
+      expect(await repo.salvarCadastroCatalogo(PROD, { ...base, referencias }, '2026-12-01T10:00:30Z')).toEqual({ criado: false });
+      expect(await versoes()).toEqual(antes);
+      await expect(repo.salvarCadastroCatalogo(PROD, { ...base, aplicacao: 'Parcial', referencias: referencias.slice(0, 3) }, '2026-12-01T10:00:45Z', 'antiga')).rejects.toMatchObject({ status: 422, codigo: 'RN-CAT-09' });
+      expect((await t.q('select aplicacoes from catalogo.produto_conteudo where produto_id = $1 and deleted_at is null', [PROD]))[0]?.aplicacoes).toBe(base.aplicacao);
+      await repo.salvarCadastroCatalogo(PROD, { ...base, etiquetas: ['Nova'] }, '2026-12-01T10:01:00Z', 'antiga');
+      expect(await ler()).toEqual(referencias.map((r, i) => ({ ordem: i + 1, codigo: r.codigo.trim(), codigo_compacto: `a${i + 1}`, marca_id: r.marca_id, marca_nome: r.marca_id === null ? null : i % 2 ? 'Marca B' : 'Marca A' })));
+      const repetidas = [M1, M2, null].map((marca_id) => ({ marca_id, codigo: 'A-1' }));
+      await repo.salvarCadastroCatalogo(PROD, { ...base, referencias: repetidas }, '2026-12-01T10:02:00Z');
+      expect(await ler()).toMatchObject(repetidas);
+      await expect(repo.salvarCadastroCatalogo(PROD, { ...base, referencias: [] }, '2026-12-01T10:02:30Z', 'antiga')).rejects.toMatchObject({ status: 422, codigo: 'RN-CAT-09' });
+      expect(await ler()).toMatchObject(repetidas);
+      await repo.salvarCadastroCatalogo(PROD, { ...base, referencias: [] }, '2026-12-01T10:03:00Z');
+      expect(await ler()).toEqual([]);
     });
   });
 

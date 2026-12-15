@@ -88,6 +88,39 @@ describe('Orçamento IA na tabela do cliente', () => {
     expect(s!.produtos[0]!.product_id).toBe('1');
     expect(s!.situacao).toBe('conferir');
   });
+  it('RN-CAT-08: preferência, limite e preço não autorizam trocar o SKU literal por outra grafia', async () => {
+    const lista = [peca('1', { sku: 'PAF.2208' }), peca('2', { sku: 'PAF2208', marca: 'Outra' })];
+    const pedido = { consulta: 'PAF2208', limite: 1, preferidas: ['NGK'] };
+    const [r] = await base({ lista }).pedir([pedido], ['1']);
+    expect(r).toMatchObject({ situacao: 'conferir', produtos: [{ sku: 'PAF2208' }] });
+    const [s] = await base({ lista, semPreco: ['2'] }).pedir([pedido]);
+    expect(s).toMatchObject({ situacao: 'conferir', produtos: [{ sku: 'PAF.2208' }] });
+  });
+  it('RN-CAT-09: código de referência com dígito verificador de EAN exige conferência sem marca ou tipo', async () => {
+    const codigo = '46450678';
+    const lista = [peca('1', { referencias: [{ marca_id: 'm', marca_nome: 'Original', codigo }] })];
+    const [avulsa, ean, referencia, inferida] = await base({ lista }).pedir([
+      { consulta: codigo }, { consulta: codigo, codigo, tipo_codigo: 'ean' }, { consulta: codigo, codigo, tipo_codigo: 'referencia' }, { consulta: codigo, codigo },
+    ]);
+    expect(avulsa).toMatchObject({ situacao: 'conferir', produtos: [{ origem: 'referencia', product_id: '1' }] });
+    expect(inferida).toMatchObject({ situacao: 'conferir', produtos: [{ origem: 'referencia', product_id: '1' }] });
+    expect(ean).toMatchObject({ situacao: 'ausente', produtos: [] });
+    expect(referencia).toMatchObject({ situacao: 'confirmada', produtos: [{ origem: 'referencia', product_id: '1' }] });
+  });
+  it('RN-CAT-08/09: a falta de preço no SKU não confirma o produto que usa o mesmo código como referência', async () => {
+    const ref = { marca_id: 'm', marca_nome: 'Outra', codigo: 'PAF2208' };
+    const lista = [peca('1', { referencias: [ref] }), peca('2', { sku: 'PAF-2208' })];
+    const pedido = { consulta: 'PAF-2208', codigo: 'PAF-2208' };
+    const [todos] = await base({ lista }).pedir([pedido]);
+    expect(todos).toMatchObject({ situacao: 'conferir', produtos: [{ product_id: '2' }, { product_id: '1' }] });
+    const [unica, sku, explicita, par] = await base({ lista, semPreco: ['2'] }).pedir([
+      pedido, { ...pedido, tipo_codigo: 'sku' }, { ...pedido, tipo_codigo: 'referencia' }, { consulta: 'Outra PAF2208' },
+    ]);
+    expect(unica).toMatchObject({ situacao: 'conferir', produtos: [{ product_id: '1' }] });
+    expect(sku?.situacao).toBe('ausente');
+    expect(explicita).toMatchObject({ situacao: 'confirmada', produtos: [{ product_id: '1' }] });
+    expect(par).toMatchObject({ produtos: [{ product_id: '1' }] });
+  });
   it('não confirma produto conflitante ou inativo, nem tenta outro SKU', async () => {
     const b = base({ inativos: ['1'] });
     const r = await b.pedir([{ consulta: '00-1' }, { consulta: '00-3', veiculo: gol }]);

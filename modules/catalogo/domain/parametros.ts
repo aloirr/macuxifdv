@@ -75,5 +75,5 @@ export type ResultadoLimiteAplicacao = { ok: true; valor: number } | { ok: false
 export function validarLimiteAplicacao(valor: unknown): ResultadoLimiteAplicacao {
   const r = ParametrosAplicacaoSchema.shape.aplicacao_max_cadastro.safeParse(valor);
   if (r.success) return { ok: true, valor: r.data };
-  return { ok: false, mensagem: 'Informe um número inteiro de 100 a 2.000.' };
+  return { ok: false, mensagem: 'Informe um número inteiro de 100 a 20.000.' };
 }

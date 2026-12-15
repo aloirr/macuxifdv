@@ -4,7 +4,7 @@
  * tenant/versão). Banco falso por SQL; o ponta a ponta com Postgres é do agente testes.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
-import { aplicacaoEfetiva, consultaBuscaProdutos, consultaVeiculos, esquecerMemoriaConsultasTexto, idsFaltantesParaCore } from './consultas-texto';
+import { aplicacaoEfetiva, consultaBuscaProdutos, consultaTextosProduto, consultaVeiculos, esquecerMemoriaConsultasTexto, idsFaltantesParaCore } from './consultas-texto';
 import { fonteDoProduto, nomesDeVeiculo } from '../domain/veiculos';
 
 const PROD = '00000000-0000-4000-8000-000000000001';
@@ -49,6 +49,28 @@ describe('RN-CAT-09 e RN-CAT-19: busca_produtos na API (código do concorrente e
     const r = await impl.executar({ q: 'w71275', limite: 100 }, contexto().ctx);
     expect(r.itens.map((i) => i.produto_id)).toEqual([PROD]);
     expect(r.itens[0]!.equivale_a).toMatchObject({ marca_nome: 'Mann', codigo: 'W 712/75' });
+  });
+
+  it('RN-CAT-09: a consulta pelo código avulso mostra apenas o código destacado', async () => {
+    const { ctx } = contexto({ referencias: [{ produto_id: PROD, marca_id: null, marca_nome: null, codigo: 'W 712/75' }], marcas: [{ id: MARCA, nome: 'Mann', ativo: true }] });
+    const r = await impl.executar({ q: 'w71275', limite: 100, produto_ids: [PROD] }, ctx);
+    expect(r.itens).toMatchObject([{ produto_id: PROD, equivale_a: { marca_id: null, marca_nome: '', codigo: 'W 712/75', marcas: [[0, 8]] } }]);
+  });
+
+  it('RN-CAT-09: textos_produto lê apenas os IDs pedidos, com códigos avulsos e marcas ativas', async () => {
+    const { ctx, consultas } = contexto({
+      referencias: [
+        { produto_id: PROD, marca_id: null, marca_nome: null, codigo: 'A1' },
+        { produto_id: PROD, marca_id: MARCA, marca_nome: 'Antiga', codigo: 'A1' },
+        { produto_id: PROD, marca_id: PROD2, marca_nome: 'Inativa', codigo: 'B2' },
+      ],
+      marcas: [{ id: MARCA, nome: 'Mann', ativo: true }, { id: PROD2, nome: 'Inativa', ativo: false }],
+    });
+    const r = await consultaTextosProduto.executar({ produto_ids: [PROD] }, ctx as never);
+    expect(r.itens).toEqual([{ produto_id: PROD, aplicacao: null, referencias: [
+      { marca_id: null, marca_nome: '', codigo: 'A1' }, { marca_id: MARCA, marca_nome: 'Mann', codigo: 'A1' },
+    ] }]);
+    expect(consultas.some((s) => /from catalogo\.produto_referencia .*any\(\$1::uuid\[\]\)/.test(s))).toBe(true);
   });
 
   it('RN-CAT-09: o nome vem do cadastro de marcas concorrentes quando a marca existe; marca inativa esconde a referência', async () => {

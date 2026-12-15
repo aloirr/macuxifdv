@@ -67,7 +67,7 @@ const TABELAS = {
   // referência cruzada (RN-CAT-09, 0033): marca_id é o id de catalogo.marca_concorrente; o codigo_compacto não vai ao aparelho; marca_nome é o retrato
   // do nome (0034). ADR 0034 §6: a referência de marca inativa ou apagada vai como apagada (lápide) e volta ao reativar (o toque no updated_at é do cadastro).
   produto_referencia: {
-    tabela: `(select r.id, r.updated_at, case when m.id is not null and m.ativo and m.deleted_at is null then r.deleted_at else coalesce(r.deleted_at, r.updated_at) end as deleted_at,
+    tabela: `(select r.id, r.updated_at, case when r.marca_id is null or (m.id is not null and m.ativo and m.deleted_at is null) then r.deleted_at else coalesce(r.deleted_at, r.updated_at) end as deleted_at,
                      r.external_id, r.produto_id, r.marca_id, r.codigo, r.ordem, r.marca_nome
                 from catalogo.produto_referencia r
                 left join catalogo.marca_concorrente m on m.tenant_id = r.tenant_id and m.id = r.marca_id) as produto_referencia`,
@@ -167,6 +167,8 @@ export const provedoresSyncCatalogo: readonly ProvedorSync[] = [
   { entidade: entidadeSinonimo, escopo: 'tenant', puxar: (ctx, p) => puxar('sinonimo', ctx, p) },
   { entidade: entidadeProdutoAtributo, escopo: 'tenant', puxar: (ctx, p) => puxar('produto_atributo', ctx, p) },
   { entidade: entidadeProdutoConteudo, escopo: 'tenant', puxar: (ctx, p) => puxar('produto_conteudo', ctx, p) },
-  { entidade: entidadeProdutoReferencia, escopo: 'tenant', puxar: (ctx, p) => puxar('produto_referencia', ctx, p) },
+  // A API anterior enviava códigos sem marca como apagados, inclusive se atendesse logo após a 0148.
+  // ADR 0009 §4. A mudança de visibilidade força uma única releitura das referências por aparelho.
+  { entidade: entidadeProdutoReferencia, escopo: 'tenant', puxar: (ctx, p) => puxar('produto_referencia', ctx, p), variacaoEscopo: () => 'referencias-sem-marca=1' },
   { entidade: entidadeMarcaConcorrente, escopo: 'tenant', puxar: (ctx, p) => puxar('marca_concorrente', ctx, p) },
 ];
