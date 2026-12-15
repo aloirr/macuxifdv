@@ -1,0 +1,78 @@
+{
+  "etapas": [
+    [[1,"Set up job","success"],[2,"Run actions/checkout@v4","success"],[3,"Run actions/setup-node@v4","success"],[4,"economia — um rerun só","success"],[5,"escopo (base do push)","success"],[6,"testes do coord (verificar e recados no GitHub)","success"],[7,"testes dos guardiões (.claude/hooks)","success"],[8,"guardião ligado (CI e nuvem)","success"],[9,"guardas do CI (scripts/ci)","success"],[10,"verificar donos do PR","skipped"],[11,"agente do branch da nuvem × trailer","skipped"],[12,"economia — um commit por PR (aviso)","skipped"],[13,"verificar donos por commit (push ao main)","success"],[14,"governança no main só com \"Agente: alexandre\" (push ao main)","success"],[15,"PR sem recado de autorização de merge","skipped"],[29,"Post Run actions/setup-node@v4","success"],[30,"Post Run actions/checkout@v4","success"],[31,"Complete job","success"]],
+    [[1,"Set up job","success"],[2,"Run actions/checkout@v4","success"],[3,"Run actions/setup-node@v4","success"],[4,"economia — um rerun só","success"],[5,"escopo","success"],[9,"Post Run actions/setup-node@v4","success"],[10,"Post Run actions/checkout@v4","success"],[11,"Complete job","success"]],
+    [],
+    [[1,"Set up job","success"],[2,"todos os jobs como o escopo pediu","success"],[3,"registro da árvore verde","skipped"],[4,"Run actions/upload-artifact@v4","skipped"],[5,"Complete job","success"]],
+    [[1,"Set up job","success"],[2,"Run actions/checkout@v4","success"],[3,"Run actions/setup-node@v4","success"],[4,"versão vX.Y.Z nova e SHA completo","success"],[5,"commit no main e CI verde (antes de montar qualquer imagem)","success"],[9,"Post Run actions/setup-node@v4","success"],[10,"Post Run actions/checkout@v4","success"],[11,"Complete job","success"]],
+    [[1,"Set up job","success"],[2,"Run actions/checkout@v4","success"],[3,"Run actions/setup-node@v4","success"],[4,"credenciais AWS S3 (staging)","success"],[5,"Run docker/setup-buildx-action@v3","success"],[6,"Run actions/checkout@v4","success"],[7,"build imagem API/Worker (cache GHA)","success"],[8,"build imagem BKO obrigatória (cache GHA)","success"],[9,"empacotar .tar.zst com BKO obrigatório + SHA256SUMS interno/externo e subir para S3 staging","success"],[10,"conferir commit no main, CI verde e pacote imutável no S3 staging","success"],[14,"Post build imagem BKO obrigatória (cache GHA)","success"],[15,"Post build imagem API/Worker (cache GHA)","success"],[16,"Post Run actions/checkout@v4","success"],[17,"Post Run docker/setup-buildx-action@v3","success"],[18,"Post credenciais AWS S3 (staging)","success"],[19,"Post Run actions/setup-node@v4","success"],[20,"Post Run actions/checkout@v4","success"],[21,"Complete job","success"]],
+    [[1,"Set up job","success"],[2,"Run actions/checkout@v4","success"],[3,"Run actions/setup-node@v4","success"],[4,"economia — um rerun só","success"],[5,"escopo (base do push)","skipped"],[6,"testes do coord (verificar e recados no GitHub)","success"],[7,"testes dos guardiões (.claude/hooks)","success"],[8,"guardião ligado (CI e nuvem)","success"],[9,"guardas do CI (scripts/ci)","success"],[10,"verificar donos do PR","skipped"],[11,"agente do branch da nuvem × trailer","skipped"],[12,"economia — um commit por PR (aviso)","skipped"],[13,"verificar donos por commit (push ao main)","skipped"],[14,"governança no main só com \"Agente: alexandre\" (push ao main)","skipped"],[15,"PR sem recado de autorização de merge","skipped"],[29,"Post Run actions/setup-node@v4","success"],[30,"Post Run actions/checkout@v4","success"],[31,"Complete job","success"]],
+    [[1,"Set up job","success"],[2,"Run actions/checkout@v4","success"],[3,"Run ./.github/actions/preparar","success"],[4,"lint","skipped"],[5,"fronteiras","skipped"],[6,"timers de sincronização","skipped"],[7,"typecheck","success"],[8,"Run ./.github/actions/salvar-turbo","success"],[9,"Run actions/cache@v4","skipped"],[10,"build do Backoffice Web (next build)","skipped"],[11,"Run actions/cache@v4","skipped"],[12,"bundle do app (Metro) — variante campo","skipped"],[13,"bundle do app (Metro) — variante gestao","skipped"],[25,"Post Run ./.github/actions/preparar","success"],[26,"Post Run actions/checkout@v4","success"],[27,"Complete job","success"]],
+    [[1,"Set up job","success"],[2,"Initialize containers","success"],[3,"Run actions/checkout@v4","success"],[4,"Run ./.github/actions/preparar","success"],[5,"testes de tests/","success"],[8,"Post Run ./.github/actions/preparar","success"],[9,"Post Run actions/checkout@v4","success"],[10,"Stop containers","success"],[11,"Complete job","success"]],
+    [[1,"Set up job","success"],[2,"Run actions/checkout@v4","success"],[3,"Run ./.github/actions/preparar","success"],[4,"lint","success"],[5,"fronteiras","success"],[6,"timers de sincronização","success"],[7,"typecheck","skipped"],[8,"Run ./.github/actions/salvar-turbo","success"],[9,"Run actions/cache@v4","skipped"],[10,"build do Backoffice Web (next build)","skipped"],[11,"Run actions/cache@v4","skipped"],[12,"bundle do app (Metro) — variante campo","skipped"],[13,"bundle do app (Metro) — variante gestao","skipped"],[25,"Post Run ./.github/actions/preparar","success"],[26,"Post Run actions/checkout@v4","success"],[27,"Complete job","success"]],
+    [[1,"Set up job","success"],[2,"Run actions/checkout@v4","success"],[3,"Run ./.github/actions/preparar","success"],[4,"lint","skipped"],[5,"fronteiras","skipped"],[6,"timers de sincronização","skipped"],[7,"typecheck","skipped"],[8,"Run ./.github/actions/salvar-turbo","skipped"],[9,"Run actions/cache@v4","success"],[10,"build do Backoffice Web (next build)","success"],[11,"Run actions/cache@v4","success"],[12,"bundle do app (Metro) — variante campo","success"],[13,"bundle do app (Metro) — variante gestao","success"],[23,"Post Run actions/cache@v4","success"],[24,"Post Run actions/cache@v4","success"],[25,"Post Run ./.github/actions/preparar","success"],[26,"Post Run actions/checkout@v4","success"],[27,"Complete job","success"]],
+    [[1,"Set up job","success"],[2,"Initialize containers","success"],[3,"Run actions/checkout@v4","success"],[4,"shards","success"],[5,"Run ./.github/actions/preparar","success"],[6,"testes","failure"],[7,"admin sem superusuário (como o do DBaaS)","skipped"],[8,"testes do @macuxi/db sem superusuário","skipped"],[9,"Run ./.github/actions/salvar-turbo","success"],[16,"Post Run ./.github/actions/preparar","success"],[17,"Post Run actions/checkout@v4","success"],[18,"Stop containers","success"],[19,"Complete job","success"]],
+    [[1,"Set up job","success"],[2,"Initialize containers","success"],[3,"Run actions/checkout@v4","success"],[4,"shards","success"],[5,"Run ./.github/actions/preparar","success"],[6,"testes","success"],[7,"admin sem superusuário (como o do DBaaS)","skipped"],[8,"testes do @macuxi/db sem superusuário","skipped"],[9,"Run ./.github/actions/salvar-turbo","success"],[16,"Post Run ./.github/actions/preparar","success"],[17,"Post Run actions/checkout@v4","success"],[18,"Stop containers","success"],[19,"Complete job","success"]],
+    [[1,"Set up job","success"],[2,"Initialize containers","success"],[3,"Run actions/checkout@v4","success"],[4,"shards","success"],[5,"Run ./.github/actions/preparar","success"],[6,"testes","skipped"],[7,"admin sem superusuário (como o do DBaaS)","success"],[8,"testes do @macuxi/db sem superusuário","success"],[9,"Run ./.github/actions/salvar-turbo","skipped"],[16,"Post Run ./.github/actions/preparar","success"],[17,"Post Run actions/checkout@v4","success"],[18,"Stop containers","success"],[19,"Complete job","success"]],
+    [[1,"Set up job","success"],[2,"todos os jobs como o escopo pediu","failure"],[3,"registro da árvore verde","skipped"],[4,"Run actions/upload-artifact@v4","skipped"],[5,"Complete job","success"]],
+    [[1,"Set up job","success"],[2,"Run actions/checkout@v4","success"],[3,"Run actions/setup-node@v4","success"],[4,"economia — um rerun só","success"],[5,"escopo (base do push)","skipped"],[6,"testes do coord (verificar e recados no GitHub)","success"],[7,"testes dos guardiões (.claude/hooks)","success"],[8,"guardião ligado (CI e nuvem)","success"],[9,"guardas do CI (scripts/ci)","success"],[10,"verificar donos do PR","success"],[11,"agente do branch da nuvem × trailer","success"],[12,"economia — um commit por PR (aviso)","success"],[13,"verificar donos por commit (push ao main)","skipped"],[14,"governança no main só com \"Agente: alexandre\" (push ao main)","skipped"],[15,"PR sem recado de autorização de merge","success"],[29,"Post Run actions/setup-node@v4","success"],[30,"Post Run actions/checkout@v4","success"],[31,"Complete job","success"]],
+    [[1,"Set up job","success"],[2,"todos os jobs como o escopo pediu","success"],[3,"registro da árvore verde","success"],[4,"Run actions/upload-artifact@v4","success"],[5,"Complete job","success"]]
+  ],
+  "execucoes": {
+    "49467504269": [
+      [152279397848,"governança (coord, guardiões, cache do turbo, donos)","success",0],
+      [152279398084,"escopo (economia e pacotes afetados)","success",1],
+      [152279573450,"testes de integração (tests/, ${{ matrix.shard }}/3)","skipped",2],
+      [152279574118,"estático (${{ matrix.parte }})","skipped",2],
+      [152279574816,"testes dos pacotes (${{ matrix.shard }}/6)","skipped",2],
+      [152279906954,"ci-ok","success",3]
+    ],
+    "49470012618": [
+      [152287720036,"versão nova, commit no main e CI verde","success",4],
+      [152287860897,"pacote offline .tar.zst no S3 staging (em paralelo à suíte)","success",5],
+      [152287861383,"suíte completa no SHA da versão / governança (coord, guardiões, cache do turbo, donos)","success",6],
+      [152287861384,"suíte completa no SHA da versão / escopo (economia e pacotes afetados)","success",1],
+      [152288009550,"suíte completa no SHA da versão / estático (typecheck)","success",7],
+      [152288009590,"suíte completa no SHA da versão / testes de integração (tests/, 1/3)","success",8],
+      [152288009592,"suíte completa no SHA da versão / testes de integração (tests/, 2/3)","success",8],
+      [152288009599,"suíte completa no SHA da versão / estático (verificar)","success",9],
+      [152288009648,"suíte completa no SHA da versão / estático (build)","success",10],
+      [152288009653,"suíte completa no SHA da versão / testes de integração (tests/, 3/3)","success",8],
+      [152288009662,"suíte completa no SHA da versão / testes dos pacotes (4/6)","failure",11],
+      [152288009668,"suíte completa no SHA da versão / testes dos pacotes (3/6)","success",12],
+      [152288009734,"suíte completa no SHA da versão / testes dos pacotes (6/6)","success",12],
+      [152288009775,"suíte completa no SHA da versão / testes dos pacotes (1/6)","success",13],
+      [152288009776,"suíte completa no SHA da versão / testes dos pacotes (5/6)","success",12],
+      [152288010294,"suíte completa no SHA da versão / testes dos pacotes (2/6)","success",12],
+      [152291137270,"suíte completa no SHA da versão / ci-ok","failure",14],
+      [152291193788,"abre a issue \"Aprovar deploy\" somente após suite E pacote_staging verdes","skipped",2]
+    ],
+    "49473446894": [
+      [152299223544,"escopo (economia e pacotes afetados)","success",1],
+      [152299223871,"governança (coord, guardiões, cache do turbo, donos)","success",15],
+      [152299452456,"estático (verificar)","success",9],
+      [152299452473,"estático (build)","success",10],
+      [152299452483,"estático (typecheck)","success",7],
+      [152299454158,"testes dos pacotes (${{ matrix.shard }}/6)","skipped",2],
+      [152299454461,"testes de integração (tests/, ${{ matrix.shard }}/3)","skipped",2],
+      [152300680036,"ci-ok","success",3]
+    ],
+    "49473476274": [
+      [152299326714,"governança (coord, guardiões, cache do turbo, donos)","success",6],
+      [152299327439,"escopo (economia e pacotes afetados)","success",1],
+      [152299467224,"testes de integração (tests/, 2/3)","success",8],
+      [152299467252,"testes de integração (tests/, 1/3)","success",8],
+      [152299467275,"estático (verificar)","success",9],
+      [152299467290,"testes dos pacotes (5/6)","success",12],
+      [152299467315,"estático (typecheck)","success",7],
+      [152299467367,"testes de integração (tests/, 3/3)","success",8],
+      [152299467373,"testes dos pacotes (2/6)","success",12],
+      [152299467376,"testes dos pacotes (1/6)","success",13],
+      [152299467394,"estático (build)","success",10],
+      [152299467399,"testes dos pacotes (6/6)","success",12],
+      [152299467404,"testes dos pacotes (4/6)","success",12],
+      [152299467460,"testes dos pacotes (3/6)","success",12],
+      [152302519092,"ci-ok","success",16]
+    ]
+  }
+}
