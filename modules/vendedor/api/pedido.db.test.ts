@@ -26,7 +26,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import manifest from '../manifest';
 import { ClienteCondicaoSyncSchema, CondicaoPagamentoSyncSchema, OrderDetail, PedidoEventoSyncSchema, PedidoItemSyncSchema, PedidoSyncSchema } from '../contracts';
 import { entidadePedido } from '../contracts/entidades';
-import { STATUS_QUE_PESAM_NO_CREDITO } from '../contracts/credito-disponivel';
 import { responderFiliais } from './filial-simulada';
 import { rotaAlcadas, rotaAprovarPedido, rotaCancelarPedido, rotaListarPedidos, rotaRecusarPedido, rotaRejeitarPedido, rotaVerPedido } from './pedidos';
 import { provedoresSyncVendedor } from './sync';
@@ -36,10 +35,14 @@ const B = DOIS_TENANTS.B;
 /** Relógio único do arquivo (T-0042): lido do banco no beforeAll, o mesmo que grava created_at/updated_at. */
 let AGORA!: Date;
 const id = (n: number) => `0f290000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+// Os outros arquivos também criam e encerram pedidos de c1 no mesmo banco do Vitest.
+const CLIENTE_CREDITO = id(101);
 /** Cadastro do Core da fixture, em memória (a consulta real é do Core): o teste não faz SQL em schema de outro módulo. */
 const CADASTRO = (() => {
   const d = dadosDoisTenants('hash-de-teste');
-  return { cliente: d['core.cliente']!, produto: d['core.produto']!, usuario: d['core.usuario']! };
+  const clientes = d['core.cliente']!;
+  const clienteCredito: (typeof clientes)[number] = { ...clientes.find((c) => c.id === A.clientes.c1)!, id: CLIENTE_CREDITO };
+  return { cliente: [...clientes, clienteCredito], produto: d['core.produto']!, usuario: d['core.usuario']! };
 })();
 /** Financeiro do cliente que a consulta simulada devolve (T-0184); os testes de aprovação por motivo trocam e voltam ao folgado. */
 const FINANCEIRO_FOLGADO = { limite_cents: 100_000_000, saldo_aberto_cents: 0, credito_disponivel_erp_cents: null as number | null, bloqueado: false, motivo_bloqueio: null, vencidos_qtd: 0, vencidos_cents: 0, maior_atraso_dias: 0, atualizado_erp_em: null };
@@ -65,11 +68,15 @@ describe.skipIf(semBanco())('Vendedor × Postgres: receber, aprovação, leitura
   let prod1 = '';
   let prod2 = '';
   /** preço por cliente (a consulta do Catálogo é simulada); c3 sem tabela */
-  const PRECOS = (): Record<string, Record<string, number>> => ({
-    [A.clientes.c1]: { [prod1]: 100_000, [prod2]: 50_000 },
-    [A.clientes.c2]: { [prod1]: 90_000, [prod2]: 45_000 },
-    [A.clientes.c3]: {},
-  });
+  const PRECOS = (): Record<string, Record<string, number>> => {
+    const tabela = { [prod1]: 100_000, [prod2]: 50_000 };
+    return {
+      [A.clientes.c1]: tabela,
+      [CLIENTE_CREDITO]: tabela,
+      [A.clientes.c2]: { [prod1]: 90_000, [prod2]: 45_000 },
+      [A.clientes.c3]: {},
+    };
+  };
 
   function contexto(u: UsuarioAutenticado, o: { visiveis?: ReadonlySet<string> | 'tenant'; carteira?: ReadonlySet<string> | 'tenant'; parametros?: Record<string, unknown>; registro?: Registro; fuso?: string } = {}) {
     const registro: Registro = o.registro ?? { eventos: [], auditoria: [] };
@@ -606,19 +613,26 @@ describe.skipIf(semBanco())('Vendedor × Postgres: receber, aprovação, leitura
       const enviar = async (n: number, disponivel: number) => {
         financeiroDoTeste = { ...FINANCEIRO_FOLGADO, limite_cents: 1_000_000, credito_disponivel_erp_cents: disponivel };
         try {
-          const { ctx } = contexto(vendedor1, { carteira: new Set([A.clientes.c1]) });
-          await receber(ctx, push(id(n), { customer_id: A.clientes.c1, discount_pct: 0, items: itens() }));
+          const { ctx } = contexto(vendedor1, { carteira: new Set([CLIENTE_CREDITO]) });
+          const [resposta] = await receber(ctx, push(id(n), { customer_id: CLIENTE_CREDITO, discount_pct: 0, items: itens() }));
+          expect(resposta).toMatchObject({ status: 'aceito' });
         } finally {
           financeiroDoTeste = FINANCEIRO_FOLGADO;
         }
-        return (await lerPedido(id(n))).p.status;
+        const { p } = await lerPedido(id(n));
+        expect(Number(p.total_cents)).toBe(total);
+        return p.status;
       };
-      // o disponível do ERP ainda desconta os pedidos do cliente que pesam no crédito (mesma lista da regra, inclusive 'integrated'),
-      // vindos de outros testes ou arquivos: o peso é lido na hora de cada envio, nunca presumido
-      const pesando = async () =>
-        Number((await comTenant(pool, A.tenantId, async (c) => (await c.query("select coalesce(sum(total_cents), 0)::text as s from vendedor.pedido where cliente_id = $1 and deleted_at is null and status = any($2::text[])", [A.clientes.c1, [...STATUS_QUE_PESAM_NO_CREDITO]])).rows[0])).s);
-      expect(await enviar(61, (await pesando()) + total - 1)).toBe('pending_approval');
-      expect(await enviar(62, (await pesando()) + total)).toBe('approved');
+
+      // O ERP já considerou o integrado no disponível. Só o aprovado local ainda deve consumir crédito.
+      expect(await enviar(69, total)).toBe('approved');
+      const integrado = await comTenant(pool, A.tenantId, (c) => c.query("update vendedor.pedido set status = 'integrated' where id = $1", [id(69)]));
+      expect(integrado.rowCount).toBe(1);
+
+      expect(await enviar(61, total - 1)).toBe('pending_approval');
+      expect((await aprovacoesDe(id(61))).map((a) => a.motivo)).toEqual(['credito']);
+      expect(await enviar(62, total)).toBe('approved');
+      expect(await enviar(70, 2 * total - 1)).toBe('pending_approval');
     });
 
     it('RN-VEN-12: consulta financeira ausente (cliente sem linha) é sem limite informado: sem restrição de crédito, nenhuma aprovação', async () => {
