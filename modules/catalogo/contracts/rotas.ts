@@ -7,7 +7,7 @@
 import { z } from 'zod';
 import { Cents, Id } from '@macuxi/core/contracts';
 import { FOTOS_PRODUTO_MAX } from './sync-conteudo';
-import { ConsultaBusca, InstanteUtc, ItemVitrine, Referencia, ResultadoBusca, Sinonimo } from './busca';
+import { AplicacaoCadastro, ConsultaBusca, InstanteUtc, ItemVitrine, Referencia, REFERENCIAS_MAX_PRODUTO, ResultadoBusca, Sinonimo } from './busca';
 
 /** Booleano vindo da query (`true`/`false`/`1`/`0`); qualquer outro texto é inválido. */
 export const BooleanoQuery = z.preprocess((v) => {
@@ -22,6 +22,7 @@ export const OFFSET_MAXIMO = 450;
 // ---------- busca (GET /v1/catalogo/busca) ----------
 /** Query de `GET /v1/catalogo/busca`: `ConsultaBusca` + paginação por deslocamento. */
 export const ConsultaBuscaQuery = ConsultaBusca.extend({
+  catalogo_ampliado: BooleanoQuery.optional(),
   /**
    * Sem `customer_id`: filial dos preços e do estoque (RN-VEN-01, RN-CORE-39); ausente = a filial padrão do tenant para o preço e a(s)
    * filial(is) do usuário para o estoque. `todas` = "Suas filiais" (`filiaisDoEstoque`, `domain/estoque-campo.ts`).
@@ -104,7 +105,11 @@ export type FiltrosCatalogo = z.infer<typeof FiltrosCatalogo>;
 export const ParamsProduto = z.object({ id: Id });
 export type ParamsProduto = z.infer<typeof ParamsProduto>;
 
-export const ConsultaFichaQuery = z.object({ customer_id: Id.optional() });
+// O APK anterior valida a consulta de textos durante a carga online com no máximo três referências.
+export const REFERENCIAS_FICHA_ANTIGA = 3;
+export const CatalogoAmpliadoQuery = z.object({ catalogo_ampliado: BooleanoQuery.optional() });
+export type CatalogoAmpliadoQuery = z.infer<typeof CatalogoAmpliadoQuery>;
+export const ConsultaFichaQuery = CatalogoAmpliadoQuery.extend({ customer_id: Id.optional() });
 export type ConsultaFichaQuery = z.infer<typeof ConsultaFichaQuery>;
 
 /** Atributo técnico da ficha (ex.: "Volume" = "5 L"). */
@@ -132,10 +137,10 @@ export const ConteudoProduto = z.object({
   selling_points: z.array(z.string().trim().min(1).max(200).regex(/^[^\r\n]+$/, 'Cada argumento de venda deve ficar em uma linha só.')).max(10).default([]),
   faq: z.array(PerguntaFrequente).max(20).default([]),
   /**
-   * RN-CAT-11: Aplicação (descrição 2), até 2.000 (a API recusa acima de `aplicacao_max_cadastro`: 422 `RN-CAT-11`).
+   * RN-CAT-11: Aplicação (descrição 2), até 20.000 (a API recusa acima de `aplicacao_max_cadastro`: 422 `RN-CAT-11`).
    * Ausente no corpo do `PUT conteudo` = não altera; `null` = limpa.
    */
-  aplicacao: z.string().trim().max(2000).nullable().optional(),
+  aplicacao: z.string().trim().pipe(AplicacaoCadastro).nullable().optional(),
 });
 export type ConteudoProduto = z.infer<typeof ConteudoProduto>;
 
@@ -146,7 +151,7 @@ export type OfereceJunto = z.infer<typeof OfereceJunto>;
 /** Seção Catálogo da ficha (T-0085 K8): promotor vê tudo, só leitura (RN-CAT-05 só esconde preço e estoque). */
 export const CatalogoDaFicha = z.object({
   aplicacao: z.string().nullable(),
-  referencias: z.array(Referencia).max(3),
+  referencias: z.array(Referencia).max(REFERENCIAS_MAX_PRODUTO),
   oferece_junto: z.array(OfereceJunto).max(5),
   etiquetas: z.array(z.string().max(20)).max(4),
 });
@@ -250,7 +255,7 @@ export type SalvarConteudo = z.infer<typeof SalvarConteudo>;
 
 /**
  * Corpo do `PUT /v1/catalogo/produtos/:id/cadastro-catalogo` (T-0085 K9; ação `produto.enriquecer`): substitui o conjunto
- * inteiro. Limites (RN-CAT-09: 3 referências, código até 30, oferece junto até 5) conferidos por `validarCadastroCatalogo`;
+ * inteiro. Limites (RN-CAT-09: 32 referências, código até 30, oferece junto até 5) conferidos por `validarCadastroCatalogo`;
  * a forma aqui é larga de propósito para a API devolver 422 com a regra, não 400.
  */
 export const SalvarCadastroCatalogo = z.object({
@@ -258,8 +263,8 @@ export const SalvarCadastroCatalogo = z.object({
   oferece_junto: z.array(Id).max(50),
   /** Códigos ERP de "Oferece junto" que o BKO não tem na página carregada: o servidor resolve (sem diferenciar maiúsculas) e soma aos ids (RN-CAT-09). */
   oferece_junto_codigos: z.array(z.string()).max(50).optional(),
-  /** Ausente = não mexe nas referências (o BKO omite quando não carregou as marcas); lista vazia explícita = apaga todas. */
-  referencias: z.array(z.object({ marca_id: Id, codigo: z.string() })).max(20).optional(),
+  /** Ausente mantém o conjunto e lista vazia explícita apaga todas. Marca nula ou ausente cadastra apenas o código. */
+  referencias: z.array(z.object({ marca_id: Id.nullable().default(null), codigo: z.string() })).max(50).optional(),
   etiquetas: z.array(z.string()).max(20),
 });
 export type SalvarCadastroCatalogo = z.infer<typeof SalvarCadastroCatalogo>;
@@ -299,7 +304,7 @@ export const ProdutoExportacao = z.object({
   aplicacao: z.string().nullable(),
   hierarquia: z.object({ sistema: z.string().nullable(), grupo: z.string().nullable(), linha: z.string().nullable() }),
   /** `marca_nome` é aditivo (RN-CAT-09): nulo quando não há cadastro de marcas do Catálogo nem retrato gravado. */
-  referencias: z.array(z.object({ marca_id: Id, marca_nome: z.string().nullable(), codigo: z.string().min(1).max(30) })).max(3),
+  referencias: z.array(z.object({ marca_id: Id.nullable(), marca_nome: z.string().nullable(), codigo: z.string().min(1).max(30) })).max(REFERENCIAS_MAX_PRODUTO),
   oferece_junto: z.array(Id).max(5),
 });
 export type ProdutoExportacao = z.infer<typeof ProdutoExportacao>;

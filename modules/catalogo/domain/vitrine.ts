@@ -13,7 +13,7 @@ import { MENSAGEM_SEM_PRECO_CLIENTE, precoVisivel } from './preco';
 import { codigoCompacto, rankear, TOKENS_DO_PRODUTO, type DocBusca } from './ranking';
 import { veiculosDe } from './veiculos';
 import { trechoServeEm } from './serve-em';
-import { chaveDeTermo, expandirSinonimos, type SinonimoDoTenant } from './texto';
+import { chaveDeTermo, chaveSemAcento, expandirSinonimos, type SinonimoDoTenant } from './texto';
 import { filtrosParaPerfil, itemVitrineParaPerfil, podeVerPrecoEstoque } from './visibilidade';
 import { compararPtBr } from '@macuxi/comum/ordem';
 
@@ -293,7 +293,7 @@ export function paginaDaOrdem<T>(ordem: readonly T[], limit: number, offset: num
 /** RN-CAT-09: 'Equivale a: <marca> <código>' com o código marcado. */
 export function equivaleA(ref: Referencia | undefined): EquivaleA | null {
   if (!ref) return null;
-  const ini = ref.marca_nome.length + 1;
+  const ini = ref.marca_nome ? ref.marca_nome.length + 1 : 0;
   return { ...ref, marcas: [[ini, ini + ref.codigo.length]] };
 }
 
@@ -317,15 +317,18 @@ export function vocabularioDe(produtos: readonly ProdutoCatalogo[]): Vocabulario
     return [...porChave.values()].sort((a, b) => compararPtBr(a, b));
   };
   const ativos = produtos.filter((p) => p.ativo);
-  const nomes: string[] = [];
+  const marcasReferenciaExatas = new Map<string, string>();
   const codigosReferencia = new Set<string>();
+  const codigosComEspaco = new Set<string>();
   for (const p of ativos) for (const r of p.referencias ?? []) {
-    nomes.push(r.marca_nome);
+    if (r.marca_nome) marcasReferenciaExatas.set(chaveSemAcento(r.marca_nome), r.marca_nome);
     codigosReferencia.add(codigoCompacto(r.codigo));
+    if (/\s/.test(r.codigo)) codigosComEspaco.add(chaveSemAcento(r.codigo));
   }
-  const marcasReferencia = unicos(nomes);
+  const marcasReferencia = unicos([...marcasReferenciaExatas.values()]);
   return {
     marcas: unicos(ativos.map((p) => p.marca)), linhas: unicos(ativos.map((p) => p.categoria)),
-    ...(marcasReferencia.length ? { marcasReferencia, codigosReferencia } : {}),
+    ...(codigosReferencia.size ? { marcasReferencia, marcasReferenciaExatas, codigosReferencia, codigosComEspaco,
+      eans: new Set(ativos.flatMap((p) => p.ean ? [codigoCompacto(p.ean)] : [])) } : {}),
   };
 }

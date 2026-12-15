@@ -6,8 +6,9 @@
  * Toda leitura/escrita acontece dentro de `ctx.comTenant` (RLS do tenant do token); a fábrica recebe o cliente e a
  * transação da requisição.
  */
-import type { ClienteBanco, ContextoBase, TransacaoTenant } from '@macuxi/platform-sdk';
-import type { ItemTabelaPreco, MidiaProduto, OfereceJunto, Promocao, SalvarCadastroCatalogo, SalvarConteudo, SalvarFaixa, SalvarSinonimo, Sinonimo, StockByBranch, TermoSemResultado } from '../contracts';
+import { ErroRegraNegocio, type ClienteBanco, type ContextoBase, type TransacaoTenant } from '@macuxi/platform-sdk';
+import { REFERENCIAS_FICHA_ANTIGA } from '../contracts';
+import type { ItemTabelaPreco, MidiaProduto, OfereceJunto, Promocao, Referencia, SalvarCadastroCatalogo, SalvarConteudo, SalvarFaixa, SalvarSinonimo, Sinonimo, StockByBranch, TermoSemResultado } from '../contracts';
 import type { NoCatalogo, VinculoProdutoNo } from '../domain/arvore';
 import { agruparTermosSemResultado, type ConteudoGuardado, type RegistroBusca } from '../domain/conteudo';
 import type { LinhaEscalonada } from '../domain/escalonada';
@@ -26,6 +27,15 @@ export interface PrecosDoCliente {
 
 export interface RegistroBuscaNovo extends RegistroBusca {
   interpretado_por: 'llm' | 'regras' | 'nenhum';
+}
+
+export type VersaoFicha = 'antiga' | 'ampliada';
+
+/** O BKO antigo recebe até três referências com marca. Verifique o conjunto atual dentro da substituição. */
+export function validarFichaParaSubstituir(versao: VersaoFicha, quantidade: number, atuais: readonly Pick<Referencia, 'marca_id'>[]): void {
+  if (versao === 'antiga' && quantidade <= REFERENCIAS_FICHA_ANTIGA && (atuais.length > REFERENCIAS_FICHA_ANTIGA || atuais.some((r) => r.marca_id === null))) {
+    throw new ErroRegraNegocio('RN-CAT-09', 'Esta ficha não carregou todas as referências. Atualize a página e abra o produto de novo.', { campo: 'referencias' });
+  }
 }
 
 export interface RepositorioCatalogo {
@@ -97,7 +107,7 @@ export interface RepositorioCatalogo {
    * T-0085 K9: substitui aplicação, referências, "oferece junto" e etiquetas do produto de uma vez (a rota já validou com
    * `validarCadastroCatalogo`). Grava `codigo_compacto` com `codigoCompacto` do domain.
    */
-  salvarCadastroCatalogo(produtoId: string, c: SalvarCadastroCatalogo, em: string): Promise<{ criado: boolean }>;
+  salvarCadastroCatalogo(produtoId: string, c: SalvarCadastroCatalogo, em: string, versao?: VersaoFicha): Promise<{ criado: boolean }>;
   /** T-0089 / Frente B: tabelas vivas com a contagem de itens por unidade. */
   tabelasPreco(filialId: string): Promise<TabelaPrecoBko[]>;
   /** Preços cadastrados (unidade base e Caixa Master) da tabela na filial pedida (RN-CAT-20 / RN-VEN-15, RN-CORE-39). */
@@ -387,14 +397,16 @@ export function criarRepositorioMemoria(porTenant: Record<string, DadosTenantMem
         if (i >= 0) lista.splice(i, 1);
         return i >= 0;
       },
-      async salvarCadastroCatalogo(produtoId, c) {
+      async salvarCadastroCatalogo(produtoId, c, _em, versao = 'ampliada') {
         const p = d.produtos.find((x) => x.id === produtoId);
         const criado = !!p && !p.aplicacao && (p.referencias ?? []).length === 0;
         const marcas = d.marcas ?? new Map();
         if (p) {
+          if (c.referencias !== undefined) validarFichaParaSubstituir(versao, c.referencias.length, p.referencias ?? []);
           p.aplicacao = c.aplicacao?.trim() ?? '';
           if (c.referencias !== undefined) {
-            p.referencias = c.referencias.flatMap((r) => {
+            p.referencias = c.referencias.flatMap<Referencia>((r) => {
+              if (r.marca_id === null) return [{ marca_id: null, marca_nome: '', codigo: r.codigo.trim() }];
               const m = marcas.get(r.marca_id);
               return m ? [{ marca_id: r.marca_id, marca_nome: m.nome, codigo: r.codigo.trim() }] : [];
             });

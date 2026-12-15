@@ -142,7 +142,7 @@ async function produtosForaDeBusca(
   });
 }
 
-/** RN-CAT-09: referências cruzadas por produto, na ordem do cadastro; marca ausente ou inativa no cadastro esconde a referência. */
+/** RN-CAT-09: código avulso é válido. Se há vínculo com uma marca, ela deve estar ativa no cadastro. */
 async function referenciasDosProdutos(db: Db, produtoIds: readonly string[] | undefined): Promise<Map<string, Referencia[]>> {
   const filtro = produtoIds ? 'and produto_id = any($1::uuid[])' : '';
   const r = await db.query(
@@ -152,10 +152,12 @@ async function referenciasDosProdutos(db: Db, produtoIds: readonly string[] | un
   const m = await db.query('select id, nome, ativo from catalogo.marca_concorrente where deleted_at is null');
   const marcas = new Map((m.rows as Array<{ id: string; nome: string; ativo: boolean }>).map((x) => [x.id, { nome: x.nome, ativo: x.ativo }]));
   const saida = new Map<string, Referencia[]>();
-  for (const x of r.rows as Array<{ produto_id: string; marca_id: string; codigo: string; marca_nome: string | null }>) {
+  for (const x of r.rows as Array<{ produto_id: string; marca_id: string | null; codigo: string; marca_nome: string | null }>) {
     const nome = nomeMarcaDaReferencia(x.marca_id, x.marca_nome, marcas);
     if (nome === null) continue;
-    saida.set(x.produto_id, [...(saida.get(x.produto_id) ?? []), { marca_id: x.marca_id, marca_nome: nome, codigo: x.codigo }]);
+    const lista = saida.get(x.produto_id) ?? [];
+    lista.push({ marca_id: x.marca_id, marca_nome: nome, codigo: x.codigo });
+    saida.set(x.produto_id, lista);
   }
   return saida;
 }
@@ -163,7 +165,8 @@ async function referenciasDosProdutos(db: Db, produtoIds: readonly string[] | un
 export const consultaTextosProduto = implementarConsulta(CONSULTA_TEXTOS_PRODUTO, async (entrada, ctx) => {
   const r = await ctx.db.query(`select produto_id, aplicacoes as aplicacao from catalogo.produto_conteudo where produto_id = any($1::uuid[]) and deleted_at is null`, [entrada.produto_ids]);
   const aplicacao = new Map((r.rows as Array<{ produto_id: string; aplicacao: string | null }>).map((x) => [x.produto_id, x.aplicacao ?? '']));
-  const produtos = entrada.produto_ids.map((id): ProdutoCatalogo => ({ id, sku: '', ean: null, nome: '', marca: '', categoria: '', unidade: '', ativo: true, atributos: [], aplicacao: aplicacao.get(id) ?? '', referencias: [], thumbnail_url: null, campanha: false, vendas: 0 }));
+  const referencias = await referenciasDosProdutos(ctx.db, entrada.produto_ids);
+  const produtos = entrada.produto_ids.map((id): ProdutoCatalogo => ({ id, sku: '', ean: null, nome: '', marca: '', categoria: '', unidade: '', ativo: true, atributos: [], aplicacao: aplicacao.get(id) ?? '', referencias: referencias.get(id) ?? [], thumbnail_url: null, campanha: false, vendas: 0 }));
   return { itens: textosParaConsulta(produtos, entrada.produto_ids) };
 });
 

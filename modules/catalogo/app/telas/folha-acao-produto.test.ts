@@ -353,11 +353,10 @@ vi.mock('../lib/local', () => ({
   vitrineLocal: vi.fn(async () => ({ items: [ITEM_1], total: 1 })),
 }));
 
-vi.mock('../lib/carga-online', () => ({
+vi.mock('../lib/carga-online', async (importar) => ({
+  ...await importar<typeof import('../lib/carga-online')>(),
   buscaComSinal: vi.fn(async () => ({ origem: 'aparelho', aviso: null })),
-  modoDaCarga: () => 'local',
-  paginasDaApi: vi.fn(),
-  soVendaveisNaCarga: <T,>(xs: T[]) => xs,
+  modoDaCarga: vi.fn(() => 'local'),
 }));
 
 vi.mock('../lib/prazo-padrao', () => ({
@@ -436,6 +435,24 @@ describe('APP-UI-03: folha modal em produto.acoes no Catálogo App (grade e fich
       await aguardar();
       return runtime.atualizar();
     };
+
+    it.each(['busca', 'produtos'])('RN-CAT-09: a grade pede equivalência sem marca apenas na busca, rota %s', async (rota) => {
+      const { modoDaCarga } = await import('../lib/carga-online');
+      vi.mocked(modoDaCarga).mockReturnValue('api');
+      const busca = rota === 'busca';
+      sim.params = { cliente: 'cli-42', ...(busca ? { q: 'Pastilha' } : {}) };
+      sim.ambiente.http.get.mockResolvedValue({ items: [ITEM_1], total: 1, next_offset: null });
+      try {
+        await montarGrade();
+        expect(sim.ambiente.http.get).toHaveBeenCalledWith(`/v1/catalogo/${rota}`, {
+          customer_id: 'cli-42', limit: busca ? 20 : 50, offset: 0,
+          ...(busca ? { q: 'Pastilha', catalogo_ampliado: 1 } : {}),
+        });
+      } finally {
+        vi.mocked(modoDaCarga).mockReturnValue('local');
+        sim.ambiente.http.get.mockReset();
+      }
+    });
 
     it.each(perfis)('RN-CORE-39 e RN-CAT-22: %s com uma filial de venda e um sistema não recebe um filtro vazio', async (perfil) => {
       const { filiaisLocais, arvoreLocal } = await import('../lib/local');

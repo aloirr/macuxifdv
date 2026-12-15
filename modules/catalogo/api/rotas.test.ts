@@ -623,6 +623,62 @@ describe('PUT produtos/:id/cadastro-catalogo e a ficha (T-0084/T-0085; RN-CAT-09
     });
   });
 
+  it('RN-CAT-09 e RN-CAT-11: ficha nova completa, ficha antiga compatível e gravação sem perda silenciosa', async () => {
+    const { rota } = montar();
+    const params = { id: FEI };
+    const query = { catalogo_ampliado: '1' };
+    const aplicacao = 'Á'.repeat(19_996) + ' FIM';
+    const referencias = Array.from({ length: 32 }, (_, i) => ({ marca_id: MARCA_A, codigo: `REF${i}` }));
+    const put = (lista: Array<{ marca_id: string | null; codigo: string }>, ampliado: boolean) =>
+      chamar(rota('PUT', 'produtos/:id/cadastro-catalogo'), usuario('analista'), { params, query: ampliado ? query : {}, corpo: corpo({ aplicacao, referencias: lista }) });
+    const get = async (ampliado: boolean) => (await chamar<FichaProduto>(rota('GET', 'produtos/:id'), usuario('vendedor'), { params, query: ampliado ? query : {} })).corpo.catalogo!;
+    expect((await put(referencias, true)).status).toBe(200);
+    const anterior = await get(false);
+    expect(anterior.aplicacao).toBe(aplicacao);
+    expect(anterior.referencias.map((r) => r.codigo)).toEqual(['REF0', 'REF1', 'REF2']);
+    expect(await put(anterior.referencias, false)).toMatchObject({ status: 422, codigo: 'RN-CAT-09' });
+    const nova = await get(true);
+    expect(nova.aplicacao).toBe(aplicacao);
+    expect(nova.referencias.map((r) => r.codigo)).toEqual(referencias.map((r) => r.codigo));
+    expect((await put([], true)).status).toBe(200);
+    expect((await get(true)).referencias).toEqual([]);
+  });
+
+  it('RN-CAT-09: o PUT aceita marca nula ou ausente e impede que a ficha antiga apague códigos sem marca', async () => {
+    const { rota } = montar();
+    const params = { id: FEI };
+    const query = { catalogo_ampliado: '1' };
+    const referencias = [{ codigo: 'A-1' }, { marca_id: MARCA_A, codigo: 'B-2' }, { marca_id: null, codigo: 'C-3' }];
+    const put = rota('PUT', 'produtos/:id/cadastro-catalogo');
+    const get = rota('GET', 'produtos/:id');
+    expect((await chamar(put, usuario('analista'), { params, query, corpo: corpo({ referencias }) })).status).toBe(200);
+    const antiga = (await chamar<FichaProduto>(get, usuario('vendedor'), { params })).corpo.catalogo!;
+    expect(antiga.referencias).toEqual([{ marca_id: MARCA_A, marca_nome: 'Freiomax', codigo: 'B-2' }]);
+    expect(await chamar(put, usuario('analista'), { params, corpo: corpo({ referencias: antiga.referencias }) })).toMatchObject({ status: 422, codigo: 'RN-CAT-09' });
+    const nova = (await chamar<FichaProduto>(get, usuario('vendedor'), { params, query })).corpo.catalogo!;
+    expect(nova.referencias).toEqual([
+      { marca_id: null, marca_nome: '', codigo: 'A-1' },
+      { marca_id: MARCA_A, marca_nome: 'Freiomax', codigo: 'B-2' },
+      { marca_id: null, marca_nome: '', codigo: 'C-3' },
+    ]);
+  });
+
+  it('RN-CAT-09: o mesmo código cabe com marcas distintas ou sem marca, mas repetir o par é 422 e mantém o conjunto', async () => {
+    const { rota } = montar();
+    const params = { id: FEI };
+    const query = { catalogo_ampliado: '1' };
+    const put = (referencias: Array<{ marca_id: string | null; codigo: string }>) =>
+      chamar(rota('PUT', 'produtos/:id/cadastro-catalogo'), usuario('analista'), { params, query, corpo: corpo({ referencias }) });
+    const referencias = [MARCA_A, MARCA_B, null].map((marca_id) => ({ marca_id, codigo: 'A-1' }));
+    expect((await put(referencias)).status).toBe(200);
+    for (const marca_id of [MARCA_A, null]) {
+      expect(await put([...referencias, { marca_id, codigo: 'a 1' }])).toMatchObject({ status: 422, codigo: 'RN-CAT-09' });
+    }
+    const ficha = await chamar<FichaProduto>(rota('GET', 'produtos/:id'), usuario('promotor'), { params, query });
+    expect(ficha.corpo.catalogo?.referencias.map((r) => r.marca_id)).toEqual([MARCA_A, MARCA_B, null]);
+    expect(auditoria).toHaveLength(1);
+  });
+
   it('RN-CAT-09: salvar aplicação e oferece junto sem `referencias` mantém as referências; lista vazia explícita apaga', async () => {
     const { rota } = montar();
     const put = (c: unknown) => chamar(rota('PUT', 'produtos/:id/cadastro-catalogo'), usuario('analista'), { params: { id: FEI }, corpo: c });
@@ -653,11 +709,11 @@ describe('PUT produtos/:id/cadastro-catalogo e a ficha (T-0084/T-0085; RN-CAT-09
     expect((await chamar(rota('PUT', 'produtos/:id/cadastro-catalogo'), usuario('analista', { modulos: ['core'] }), { params: { id: FEI }, corpo: corpo() })).status).toBe(403);
   });
 
-  it('RN-CAT-09: 4 referências, o próprio produto, marca inativa ou desconhecida e produto inexistente = 422 com a regra', async () => {
+  it('RN-CAT-09: 33 referências, o próprio produto, marca inativa ou desconhecida e produto inexistente = 422 com a regra', async () => {
     const { rota } = montar();
     const put = (c: unknown) => chamar(rota('PUT', 'produtos/:id/cadastro-catalogo'), usuario('analista'), { params: { id: FEI }, corpo: c });
-    const quatro = ['A1', 'B2', 'C3', 'D4'].map((codigo) => ({ marca_id: MARCA_A, codigo }));
-    expect(await put(corpo({ referencias: quatro }))).toMatchObject({ status: 422, codigo: 'RN-CAT-09' });
+    const excedente = Array.from({ length: 33 }, (_, i) => ({ marca_id: MARCA_A, codigo: `REF${i}` }));
+    expect(await put(corpo({ referencias: excedente }))).toMatchObject({ status: 422, codigo: 'RN-CAT-09' });
     expect(await put(corpo({ oferece_junto: [FEI] }))).toMatchObject({ status: 422, codigo: 'RN-CAT-09' });
     expect(await put(corpo({ referencias: [{ marca_id: MARCA_INATIVA, codigo: 'X1' }] }))).toMatchObject({ status: 422, codigo: 'RN-CAT-09' });
     expect(await put(corpo({ referencias: [{ marca_id: idDemo('marca:nao-existe'), codigo: 'X1' }] }))).toMatchObject({ status: 422, codigo: 'RN-CAT-09' });
@@ -726,6 +782,15 @@ describe('PUT produtos/:id/cadastro-catalogo e a ficha (T-0084/T-0085; RN-CAT-09
     const r = await chamar<RespostaBusca>(rota('GET', 'busca'), usuario('vendedor'), { query: { q: 'cb3401', mode: 'basica' } });
     expect(r.corpo.items[0]?.id).toBe(FEI);
     expect(r.corpo.items[0]?.equivale_a).toMatchObject({ marca_nome: 'Freiomax', codigo: 'CB 3401' });
+  });
+  it('RN-CAT-09: a busca por código sem marca conserva o SKU para clientes antigos e o destaque completo para os atuais', async () => {
+    const { rota } = montar();
+    const query = { catalogo_ampliado: '1' };
+    const salvar = await chamar(rota('PUT', 'produtos/:id/cadastro-catalogo'), usuario('analista'), { params: { id: FEI }, query, corpo: corpo({ referencias: [{ marca_id: null, codigo: 'CB 3401' }] }) });
+    expect(salvar.status).toBe(200);
+    const buscar = async (ampliado: boolean) => (await chamar<RespostaBusca>(rota('GET', 'busca'), usuario('vendedor'), { query: { q: 'CB3401', mode: 'basica', ...(ampliado ? query : {}) } })).corpo.items[0];
+    expect(await buscar(false)).toMatchObject({ id: FEI, erp_code: 'FEI-1K', equivale_a: null });
+    expect(await buscar(true)).toMatchObject({ id: FEI, erp_code: 'FEI-1K', equivale_a: { marca_id: null, marca_nome: '', codigo: 'CB 3401', marcas: [[0, 7]] } });
   });
 
   it('RF-CAT-09: GET hierarquia abre pelo nível mais alto, conta só produtos ativos e leva "Sem classificação"; produtos?no= filtra pelo nível', async () => {
@@ -1078,9 +1143,9 @@ describe('Marcas concorrentes do Catálogo (RN-CAT-13, T-0113, ADR 0034)', () =>
 });
 
 describe('GET|PUT /v1/catalogo/parametros — limite da Aplicação (RN-CAT-11)', () => {
-  it('RN-CAT-11: o GET devolve o limite do tenant, ou 2.000 sem o parâmetro', async () => {
+  it('RN-CAT-11: o GET devolve o limite do tenant, ou 20.000 sem o parâmetro', async () => {
     const { rota } = montar();
-    expect((await chamar(rota('GET', 'parametros'), usuario('admin'))).corpo).toEqual({ aplicacao_max_cadastro: 2000 });
+    expect((await chamar(rota('GET', 'parametros'), usuario('admin'))).corpo).toEqual({ aplicacao_max_cadastro: 20_000 });
     expect((await chamar(rota('GET', 'parametros'), usuario('analista'), {}, { parametros: { aplicacao_max_cadastro: 300 } })).corpo).toEqual({ aplicacao_max_cadastro: 300 });
   });
 
@@ -1105,9 +1170,9 @@ describe('GET|PUT /v1/catalogo/parametros — limite da Aplicação (RN-CAT-11)'
     expect(parametrosGravados).toEqual([{ tenant: TENANT_A, valores: { aplicacao_max_cadastro: 800 }, acao: 'parametro.catalogo' }]);
   });
 
-  it('RN-CAT-11: valor fora de 100 a 2.000, decimal ou campo a mais = 400 (nada é gravado)', async () => {
+  it('RN-CAT-11: valor fora de 100 a 20.000, decimal ou campo a mais = 400 (nada é gravado)', async () => {
     const { rota } = montar();
-    for (const corpo of [{ aplicacao_max_cadastro: 99 }, { aplicacao_max_cadastro: 2001 }, { aplicacao_max_cadastro: 100.5 }, { aplicacao_max_cadastro: '500' }, {}, { aplicacao_max_cadastro: 500, peso_estoque: 1 }]) {
+    for (const corpo of [{ aplicacao_max_cadastro: 99 }, { aplicacao_max_cadastro: 20_001 }, { aplicacao_max_cadastro: 100.5 }, { aplicacao_max_cadastro: '500' }, {}, { aplicacao_max_cadastro: 500, peso_estoque: 1 }]) {
       expect((await chamar(rota('PUT', 'parametros'), usuario('admin'), { corpo })).status, JSON.stringify(corpo)).toBe(400);
     }
     expect(parametrosGravados).toEqual([]);

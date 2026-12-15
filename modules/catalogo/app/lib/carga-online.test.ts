@@ -76,12 +76,12 @@ describe('fichas da API (preço do cliente e textos)', () => {
   it('RN-CAT-06: pede a ficha com o customer_id; falha de uma ficha derruba a consulta (não finge "sem preço")', async () => {
     const get = vi.fn().mockResolvedValueOnce({ product: { id: 'a' } }).mockRejectedValueOnce(new Error('x'));
     await expect(fichasDaApi(get, ['a', 'b'], 'c1')).rejects.toBeInstanceOf(ConsultaIndisponivel);
-    expect(get).toHaveBeenCalledWith('/v1/catalogo/produtos/a', { customer_id: 'c1' });
+    expect(get).toHaveBeenCalledWith('/v1/catalogo/produtos/a', { customer_id: 'c1', catalogo_ampliado: 1 });
   });
   it('RN-CAT-05: sem cliente não manda customer_id', async () => {
     const get = vi.fn().mockResolvedValue({ product: { id: 'a' } });
     await fichasDaApi(get, ['a'], null);
-    expect(get).toHaveBeenCalledWith('/v1/catalogo/produtos/a', {});
+    expect(get).toHaveBeenCalledWith('/v1/catalogo/produtos/a', { catalogo_ampliado: 1 });
   });
   it('definirCargaOnline guarda a porta do shell', () => {
     expect(() => definirCargaOnline(porta())).not.toThrow();

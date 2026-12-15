@@ -52,7 +52,7 @@ export function mensagemDoCadastro(i: Problema): string {
   return i.message;
 }
 
-export type ResultadoForm<T> = { ok: true; valor: T } | { ok: false; erro: string };
+export type ResultadoForm<T> = { ok: true; valor: T } | { ok: false; erro: string; indiceReferencia?: number };
 
 /** Formulário → corpo do `PUT produtos/:id/conteudo`. */
 export function conteudoDoForm(f: FormConteudo): ResultadoForm<SalvarConteudo> {
@@ -89,18 +89,31 @@ export interface FormCadastroCatalogo {
   aplicacao: string;
   /** Códigos ERP dos produtos de "Oferece junto", um por linha (até 5). */
   ofereceJunto: string;
-  /** Uma linha por referência (até 3): marca escolhida da lista + código. */
+  /** Uma linha por referência (até 32): código e marca opcional escolhida da lista. */
   referencias: { marca_id: string; codigo: string }[];
   /** Separadas por vírgula (até 4, de até 20 caracteres). */
   etiquetas: string;
 }
 
-/** As 3 linhas de referência sempre aparecem; as sem marca e sem código ficam de fora ao salvar. */
+type LinhaReferencia = FormCadastroCatalogo['referencias'][number];
+
+/** Preserva as três linhas iniciais. Quando todas têm dados, abre mais uma até o teto do cadastro. */
+function linhasDeReferencia(linhas: LinhaReferencia[]): LinhaReferencia[] {
+  const vazia = (r: LinhaReferencia) => !r.marca_id && !r.codigo.trim();
+  while (linhas.length > 3 && vazia(linhas[linhas.length - 1]!) && vazia(linhas[linhas.length - 2]!)) linhas.pop();
+  if (linhas.length < LIMITES_CADASTRO_CATALOGO.referencias && !linhas.some(vazia)) linhas.push({ marca_id: '', codigo: '' });
+  return linhas;
+}
+
+export function atualizarReferencia(linhas: readonly LinhaReferencia[], indice: number, mudanca: Partial<LinhaReferencia>): LinhaReferencia[] {
+  return linhasDeReferencia(linhas.map((r, i) => i === indice ? { ...r, ...mudanca } : r));
+}
+
 export function formCadastroDaFicha(f: Pick<FichaProduto, 'catalogo'>): FormCadastroCatalogo {
   const c = f.catalogo;
-  const refs = (c?.referencias ?? []).map((r) => ({ marca_id: r.marca_id, codigo: r.codigo }));
-  while (refs.length < LIMITES_CADASTRO_CATALOGO.referencias) refs.push({ marca_id: '', codigo: '' });
-  return { aplicacao: c?.aplicacao ?? '', ofereceJunto: (c?.oferece_junto ?? []).map((o) => o.erp_code).join('\n'), referencias: refs, etiquetas: (c?.etiquetas ?? []).join(', ') };
+  const refs = (c?.referencias ?? []).map((r) => ({ marca_id: r.marca_id ?? '', codigo: r.codigo }));
+  while (refs.length < 3) refs.push({ marca_id: '', codigo: '' });
+  return { aplicacao: c?.aplicacao ?? '', ofereceJunto: (c?.oferece_junto ?? []).map((o) => o.erp_code).join('\n'), referencias: linhasDeReferencia(refs), etiquetas: (c?.etiquetas ?? []).join(', ') };
 }
 
 /**
@@ -122,22 +135,25 @@ export function cadastroCatalogoDoForm(
     if (id) oferece.push(id);
     else codigosNoServidor.push(codigo);
   }
-  // sem marcas carregadas o servidor não conhece as referências: não manda a lista (ausente = não mexe)
-  const referencias = opcoes.semReferencias ? [] : f.referencias.filter((r) => r.marca_id !== '' || r.codigo.trim() !== '');
+  // O índice original localiza a linha inválida mesmo quando há linhas vazias antes dela.
+  const referencias = opcoes.semReferencias ? [] : f.referencias.map((r, indice) => ({ ...r, indice })).filter((r) => r.marca_id || r.codigo.trim());
   for (const r of referencias) {
-    if (r.marca_id === '') return { ok: false, erro: `Referência "${r.codigo.trim()}": escolha a marca concorrente da lista.` };
-    if (r.codigo.trim() === '') return { ok: false, erro: 'Há uma marca sem código. Informe o código do concorrente ou tire a marca.' };
+    if (!r.codigo.trim()) return { ok: false, erro: 'Informe o código do concorrente ou tire a marca.', indiceReferencia: r.indice };
   }
   const corpo = SalvarCadastroCatalogo.safeParse({
     aplicacao: f.aplicacao.trim() === '' ? null : f.aplicacao.trim(),
     oferece_junto: oferece,
     ...(codigosNoServidor.length > 0 ? { oferece_junto_codigos: codigosNoServidor } : {}),
-    referencias: opcoes.semReferencias ? undefined : referencias.map((r) => ({ marca_id: r.marca_id, codigo: r.codigo.trim() })),
+    referencias: opcoes.semReferencias ? undefined : referencias.map((r) => ({ marca_id: r.marca_id || null, codigo: r.codigo.trim() })),
     etiquetas: f.etiquetas.split(',').map((e) => e.trim()).filter(Boolean),
   });
   if (!corpo.success) return { ok: false, erro: mensagemDoCadastro(corpo.error.issues[0]!) };
   const erros = validarCadastroCatalogo(produtoId, corpo.data, { aplicacaoMax: opcoes.aplicacaoMax });
-  if (erros.length > 0) return { ok: false, erro: erros[0]!.mensagem };
+  const primeiro = erros[0];
+  if (primeiro) {
+    const linha = primeiro.indiceReferencia === undefined ? undefined : referencias[primeiro.indiceReferencia];
+    return { ok: false, erro: primeiro.mensagem, ...(linha ? { indiceReferencia: linha.indice } : {}) };
+  }
   return { ok: true, valor: corpo.data };
 }
 
@@ -328,18 +344,21 @@ export function combinarMarcasConcorrentes(
 
 /**
  * FDV-UI-07: seleciona automaticamente a nova marca criada na aba Referências sem perder códigos nem marcas já digitados.
- * Prioridade: 1ª linha que já tem código sem marca; senão 1ª linha sem marca; senão substitui a 1ª linha (se ainda não selecionada).
+ * Só completa códigos recém-digitados. Um código salvo sem marca já é uma referência válida (RN-CAT-09).
  */
 export function selecionarMarcaEmReferencia(
   referencias: readonly { marca_id: string; codigo: string }[],
   marcaId: string,
+  iniciais: readonly LinhaReferencia[] = [],
 ): { marca_id: string; codigo: string }[] {
   if (referencias.length === 0 || referencias.some((r) => r.marca_id === marcaId)) {
     return referencias.map((r) => ({ ...r }));
   }
-  const comCodigoSemMarca = referencias.findIndex((r) => r.marca_id === '' && r.codigo.trim() !== '');
-  const semMarca = referencias.findIndex((r) => r.marca_id === '');
-  const alvo = comCodigoSemMarca >= 0 ? comCodigoSemMarca : semMarca >= 0 ? semMarca : 0;
-  return referencias.map((r, i) => (i === alvo ? { ...r, marca_id: marcaId } : { ...r }));
+  const semMarca = referencias.findIndex((r) => !r.marca_id && !r.codigo.trim());
+  if (semMarca < 0 && referencias.length >= LIMITES_CADASTRO_CATALOGO.referencias) return [...referencias];
+  const comCodigoSemMarca = referencias.findIndex((r, i) => !r.marca_id && r.codigo.trim() && !iniciais[i]?.codigo.trim());
+  const alvo = comCodigoSemMarca >= 0 ? comCodigoSemMarca : semMarca;
+  if (alvo >= 0) return atualizarReferencia(referencias, alvo, { marca_id: marcaId });
+  return [...referencias, { marca_id: marcaId, codigo: '' }];
 }
 

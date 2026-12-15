@@ -13,8 +13,8 @@ import { definirConsumidor, eventoTolerante, type ClienteBanco, type ConsumidorE
 import { z } from 'zod';
 import { EVENTO_REFERENCIA_MARCA_DESCONHECIDA } from '../contracts';
 import { CatalogoNoPayload, ClientePayload, EVENTO_ERP_CLIENTE_ATUALIZADO, EstoquePayload, EVENTO_ERP_CATALOGO_NO_ATUALIZADO, EVENTO_ERP_ESTOQUE_ATUALIZADO, EVENTO_ERP_PRECO_ATUALIZADO, EVENTO_ERP_PRODUTO_ATUALIZADO, EVENTO_ERP_TABELA_ESCALONADA_ATUALIZADO, PrecoPayload, TabelaEscalonadaPayload } from '../../integracao/contracts';
-import { codigoCompacto, codigoDesambiguadoNo, decidirColisaoEscalonada, parametrosDoTenant, planejarCadastroCatalogoDoErp, marcasDesconhecidasDaLinha, resolverReferenciasDoErp, planejarEscalonadaDoErp, planejarEstoqueDoErp, planejarNoDoErp, planejarPrecoDoErp, planejarProdutoNoDoErp, planejarVinculoTabelaDoErp, type EventoErpBase, type MarcaDoCadastro, type SegmentoArvoreCatalogo } from '../domain';
-import { esquecerRetratoCatalogo } from './repositorio-postgres';
+import { codigoDesambiguadoNo, decidirColisaoEscalonada, parametrosDoTenant, planejarCadastroCatalogoDoErp, marcasDesconhecidasDaLinha, resolverReferenciasDoErp, planejarEscalonadaDoErp, planejarEstoqueDoErp, planejarNoDoErp, planejarPrecoDoErp, planejarProdutoNoDoErp, planejarVinculoTabelaDoErp, type EventoErpBase, type MarcaDoCadastro, type SegmentoArvoreCatalogo } from '../domain';
+import { esquecerRetratoCatalogo, substituirReferencias } from './repositorio-postgres';
 
 /** A-2C-05: invalida o retrato do catálogo em memória do tenant quando chegam mutações do ERP no mesmo processo (agora e após commit). */
 function invalidarRetratoDoTenant(ctx: ContextoConsumo): void {
@@ -324,13 +324,14 @@ export function criarConsumidorCatalogoNoDoErp(): ConsumidorEvento {
   });
 }
 
-/** RN-CAT-09: referências cruzadas do ERP (substituem o conjunto atual; ordem 1..3). `marca_nome` é o retrato do nome da marca do cadastro do Catálogo (0034). */
+/** RN-CAT-09: referências cruzadas do ERP (substituem o conjunto atual; ordem 1..32). `marca_nome` é o retrato do nome da marca do cadastro do Catálogo (0034). */
 async function aplicarReferenciasDoErp(ctx: ContextoConsumo, produto: string, externalId: string, entrada: NonNullable<z.infer<typeof CadastroCatalogoErp>['referencias']>, origem: { lote_id: string | undefined; sku: string | null }): Promise<void> {
-  const marcas = entrada.length > 0 ? (await ctx.db.query<MarcaDoCadastro>(`select id, nome, ativo, external_id from catalogo.marca_concorrente where deleted_at is null`)).rows : [];
-  const r = resolverReferenciasDoErp(entrada.map((x) => ({ marca_external_id: x.marca_external_id, marca_nome: x.marca_nome, codigo: x.codigo })), marcas);
-  if (r.descartadas.length > 0) ctx.log.warn({ external_id: externalId, descartadas: r.descartadas.map((d) => d.motivo) }, 'referências do produto do ERP descartadas (marca desconhecida ou inativa, código inválido, repetida ou acima de 3)');
+  const temMarca = entrada.some((x) => x.marca_external_id?.trim() || x.marca_nome?.trim());
+  const marcas = temMarca ? (await ctx.db.query<MarcaDoCadastro>(`select id, nome, ativo, external_id from catalogo.marca_concorrente where deleted_at is null`)).rows : [];
+  const r = resolverReferenciasDoErp(entrada, marcas);
+  if (r.descartadas.length > 0) ctx.log.warn({ external_id: externalId, descartadas: r.descartadas.map((d) => d.motivo) }, 'referências do produto do ERP descartadas (marca desconhecida ou inativa, código inválido, repetida ou acima do limite)');
   // T-0103: um aviso por (lote, produto) para o monitor do Hub; sem lote no evento não há a quem avisar
-  const desconhecidas = marcasDesconhecidasDaLinha(entrada.map((x) => ({ marca_external_id: x.marca_external_id, marca_nome: x.marca_nome, codigo: x.codigo })), r.descartadas);
+  const desconhecidas = marcasDesconhecidasDaLinha(entrada, r.descartadas);
   if (desconhecidas && origem.lote_id) {
     await ctx.publicar(
       EVENTO_REFERENCIA_MARCA_DESCONHECIDA,
@@ -338,15 +339,7 @@ async function aplicarReferenciasDoErp(ctx: ContextoConsumo, produto: string, ex
       produto,
     );
   }
-  await ctx.db.query(`update catalogo.produto_referencia set deleted_at = now() where produto_id = $1::uuid and deleted_at is null`, [produto]);
-  let ordem = 1;
-  for (const ref of r.referencias) {
-    await ctx.db.query(
-      `insert into catalogo.produto_referencia (tenant_id, produto_id, marca_id, codigo, codigo_compacto, ordem, marca_nome)
-       values (plataforma.tenant_atual(), $1::uuid, $2::uuid, $3, $4, $5::int, $6)`,
-      [produto, ref.marca_id, ref.codigo, codigoCompacto(ref.codigo), ordem++, ref.marca_nome.trim().slice(0, 120) || null],
-    );
-  }
+  await substituirReferencias(ctx.db, produto, r.referencias);
 }
 
 /**
@@ -363,6 +356,7 @@ async function aplicarCadastroCatalogoDoErp(p: { external_id: string; acao: 'cri
   const similaresDoErp = p.acao === 'inativado' ? undefined : lido.data.similares;
   if (plano.aplicacao === undefined && plano.etiquetas === undefined && plano.ofereceJunto === undefined && referenciasDoErp === undefined && similaresDoErp === undefined) return;
   const produto = await produtoId(ctx, resolver, p.external_id);
+  // Mesma ordem de bloqueios do BKO: referências antes do conteúdo.
   if (referenciasDoErp !== undefined) await aplicarReferenciasDoErp(ctx, produto, p.external_id, referenciasDoErp ?? [], { lote_id: p.lote_id, sku: typeof (p.registro as { sku?: unknown } | undefined)?.sku === 'string' ? ((p.registro as { sku: string }).sku).slice(0, 60) : null });
   if (plano.aplicacao !== undefined || plano.etiquetas !== undefined) {
     await ctx.db.query(
@@ -370,7 +364,9 @@ async function aplicarCadastroCatalogoDoErp(p: { external_id: string; acao: 'cri
        values (plataforma.tenant_atual(), $1::uuid, $2, coalesce($3::text[], '{}'::text[]))
        on conflict (tenant_id, produto_id) where deleted_at is null
        do update set aplicacoes = case when $4::boolean then excluded.aplicacoes else catalogo.produto_conteudo.aplicacoes end,
-                     etiquetas = case when $5::boolean then excluded.etiquetas else catalogo.produto_conteudo.etiquetas end`,
+                     etiquetas = case when $5::boolean then excluded.etiquetas else catalogo.produto_conteudo.etiquetas end
+       where ($4::boolean and catalogo.produto_conteudo.aplicacoes is distinct from excluded.aplicacoes)
+          or ($5::boolean and catalogo.produto_conteudo.etiquetas is distinct from excluded.etiquetas)`,
       [produto, plano.aplicacao ?? null, plano.etiquetas ?? null, plano.aplicacao !== undefined, plano.etiquetas !== undefined],
     );
   }

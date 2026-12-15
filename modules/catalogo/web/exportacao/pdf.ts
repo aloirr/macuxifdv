@@ -32,7 +32,7 @@ export function nomeArquivoCatalogo(opc: { escopo?: string; tz: string; gerado_e
   return `catalogo-${s}-${partesData(opc.gerado_em, opc.tz).dia}`;
 }
 
-const CSS = `@page{size:A4;margin:14mm}body{font-family:${PILHA_SISTEMA};font-size:12px;font-weight:400;color:#16202A}h1{font-size:20px;font-weight:700;margin:0}h2{font-size:17px;font-weight:700;margin:14px 0 4px}table{width:100%;border-collapse:collapse;margin-bottom:8px}th,td{border:1px solid #C9CED5;padding:4px 6px;text-align:left;vertical-align:top}th{background:#ECEEF1;font-size:12px;font-weight:600}.apl{white-space:pre-wrap}section{break-inside:auto}tr{break-inside:avoid}.sec{break-before:auto}`;
+const CSS = `@page{size:A4;margin:14mm}body{font-family:${PILHA_SISTEMA};font-size:12px;font-weight:400;color:#16202A;overflow-wrap:anywhere}h1{font-size:20px;font-weight:700;margin:0}h2{font-size:17px;font-weight:700;margin:14px 0 4px}table{width:100%;border-collapse:collapse;margin-bottom:8px}th,td{border:1px solid #C9CED5;padding:4px 6px;text-align:left;vertical-align:top}th{background:#ECEEF1;font-size:12px;font-weight:600}.apl{white-space:pre-wrap}section{break-inside:auto}tr{break-inside:avoid}.sec{break-before:auto}.sec table{table-layout:fixed}.sec th:nth-child(1){width:13%}.sec th:nth-child(2){width:39%}.sec th:nth-child(3){width:17%}`;
 
 export function htmlDoCatalogo(catalogo: Catalogo, opc: OpcoesPdf): string {
   const e = escapeHtml;
@@ -41,7 +41,7 @@ export function htmlDoCatalogo(catalogo: Catalogo, opc: OpcoesPdf): string {
   const secoes = catalogo
     .map((s) => {
       const corpo = s.itens
-        .map((i) => `<tr><td>${e(i.codigo)}</td><td class="apl">${e(i.aplicacao)}</td><td>${e(i.oferece_junto.join(', '))}</td><td>${e(i.equivale_a.join(', '))}</td></tr>`)
+        .map((i) => `<tr><td>${e(i.codigo)}</td><td class="apl">${e(i.aplicacao)}</td><td>${e(i.oferece_junto.join(', '))}</td><td>${i.equivale_a.map(e).join('<br>')}</td></tr>`)
         .join('');
       return `<section class="sec"><h2>${e(s.sistema)} › ${e(s.grupo)} › ${e(s.linha)}</h2><table><thead><tr>${COLUNAS.map((c) => `<th>${e(c)}</th>`).join('')}</tr></thead><tbody>${corpo}</tbody></table></section>`;
     })

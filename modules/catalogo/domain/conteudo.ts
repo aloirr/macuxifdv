@@ -3,6 +3,7 @@
  * sem resultado e a montagem da ficha. Funções puras; a API revalida tudo antes de gravar.
  */
 import type { AtributoProduto, CatalogoDaFicha, ConteudoProduto, FichaProduto, ItemVitrine, MidiaProduto, OfereceJunto, SalvarSinonimo, Sinonimo, TermoSemResultado } from '../contracts';
+import { REFERENCIAS_MAX_PRODUTO } from '../contracts';
 import { chaveDeTermo } from './texto';
 import type { ProdutoCatalogo } from './vitrine';
 import { compararPtBr } from '@macuxi/comum/ordem';
@@ -104,7 +105,7 @@ export function montarFicha(p: ProdutoCatalogo, item: ItemVitrine, conteudo: Con
   const content: ConteudoProduto = conteudo ? { description: conteudo.description, selling_points: [...conteudo.selling_points], faq: [...conteudo.faq] } : { ...CONTEUDO_VAZIO };
   const catalogo: CatalogoDaFicha = {
     aplicacao: p.aplicacao ? p.aplicacao : null,
-    referencias: [...(p.referencias ?? [])].slice(0, 3),
+    referencias: (p.referencias ?? []).slice(0, REFERENCIAS_MAX_PRODUTO),
     oferece_junto: [...(extras.ofereceJunto ?? [])].slice(0, 5),
     etiquetas: [...(extras.etiquetas ?? [])].slice(0, 4),
   };

@@ -302,7 +302,7 @@ describe('RF-CAT-04: vínculo produto → nó (arvore_catalogo embutida e catalo
 
 describe('RN-CAT-11 / RN-CAT-09: cadastro do Catálogo vindo do ERP (aplicação, oferece junto, etiquetas)', () => {
   const evento = (registro: Record<string, unknown> | undefined, acao: 'criado' | 'atualizado' | 'inativado' = 'atualizado') => ({ external_id: 'P1', acao, ...(registro ? { registro } : {}) });
-  const plano = (registro: Record<string, unknown> | undefined, max = 2000, acao: 'criado' | 'atualizado' | 'inativado' = 'atualizado') => planejarCadastroCatalogoDoErp(evento(registro, acao), { aplicacaoMax: max });
+  const plano = (registro: Record<string, unknown> | undefined, max = 20_000, acao: 'criado' | 'atualizado' | 'inativado' = 'atualizado') => planejarCadastroCatalogoDoErp(evento(registro, acao), { aplicacaoMax: max });
 
   it('RN-CAT-11: campo ausente não altera nada; null ou vazio limpa a aplicação', () => {
     expect(plano({})).toEqual({});
@@ -312,6 +312,9 @@ describe('RN-CAT-11 / RN-CAT-09: cadastro do Catálogo vindo do ERP (aplicação
 
   it('RN-CAT-11: corta de novo no aplicacao_max_cadastro do tenant, sem aviso', () => {
     expect(plano({ aplicacao: 'x'.repeat(300) }, 100).aplicacao).toHaveLength(100);
+    const longa = 'Á'.repeat(9700) + ' Gol 2012';
+    expect(plano({ aplicacao: longa }).aplicacao).toBe(longa);
+    expect(plano({ aplicacao: 'x'.repeat(20_001) }).aplicacao).toHaveLength(20_000);
     expect(plano({ aplicacao: ' Fiat Uno 2010–2014 ' }).aplicacao).toBe('Fiat Uno 2010–2014');
   });
 

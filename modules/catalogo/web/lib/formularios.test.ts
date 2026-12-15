@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acaoTecladoOfereceJunto, adicionarOfereceJunto, anuncioOfereceJunto, combinarMarcasConcorrentes, listaOfereceJunto, moverOfereceJunto, removerOfereceJunto, selecionarMarcaEmReferencia, sugestoesOfereceJunto, buscaDosFiltros, cadastroCatalogoDoForm, contadorAplicacao, mensagemDoCadastro, mensagemDoConteudo, nomesDoOfereceJunto, textoRemoverFaixa, conteudoDoForm, formCadastroDaFicha, formDaFicha, lerFiltrosBko, mapaIdsPorCodigo, abrirEditores, abrirParaLeitura, fecharEditor, EDITORES_FECHADOS, produtosParaCsv, sinonimoDoForm } from './formularios';
+import { acaoTecladoOfereceJunto, adicionarOfereceJunto, atualizarReferencia, anuncioOfereceJunto, combinarMarcasConcorrentes, listaOfereceJunto, moverOfereceJunto, removerOfereceJunto, selecionarMarcaEmReferencia, sugestoesOfereceJunto, buscaDosFiltros, cadastroCatalogoDoForm, contadorAplicacao, mensagemDoCadastro, mensagemDoConteudo, nomesDoOfereceJunto, textoRemoverFaixa, conteudoDoForm, formCadastroDaFicha, formDaFicha, lerFiltrosBko, mapaIdsPorCodigo, abrirEditores, abrirParaLeitura, fecharEditor, EDITORES_FECHADOS, produtosParaCsv, sinonimoDoForm } from './formularios';
 
 describe('formulários do BKO de conteúdo (RF-CAT-07)', () => {
   it('conteúdo: ida e volta entre a ficha e o formulário', () => {
@@ -57,17 +57,42 @@ describe('seção Catálogo do cadastro do produto (T-0085 K9; RN-CAT-09, RN-CAT
     expect(formCadastroDaFicha({})).toMatchObject({ aplicacao: '', ofereceJunto: '' });
   });
 
+  it('RN-CAT-09: abre três linhas e só acrescenta outra ao preencher a última, até 32', () => {
+    let refs = formCadastroDaFicha({}).referencias;
+    expect(refs).toHaveLength(3);
+    for (let i = 0; i < 32; i++) {
+      refs = atualizarReferencia(refs, i, { marca_id: MARCA, codigo: `REF${i}` });
+      expect(refs).toHaveLength(Math.min(32, Math.max(3, i + 2)));
+    }
+    expect(selecionarMarcaEmReferencia(refs, 'nova')).toEqual(refs);
+    expect(refs[0]).toEqual({ marca_id: MARCA, codigo: 'REF0' });
+  });
+
+  it('RN-CAT-09 e RN-CAT-11: editar só as etiquetas conserva todas as referências e a aplicação', () => {
+    const aplicacao = 'Á'.repeat(19_995) + '🛠 FIM';
+    for (const total of [23, 32]) {
+      const referencias = Array.from({ length: total }, (_, i) => ({ marca_id: MARCA, codigo: `REF${i}` }));
+      const f = formCadastroDaFicha({ catalogo: { aplicacao, referencias: referencias.map((r) => ({ ...r, marca_nome: 'Marca' })), oferece_junto: [], etiquetas: [] } });
+      expect(f.referencias).toHaveLength(Math.min(32, total + 1));
+      expect(cadastroCatalogoDoForm(P, { ...f, etiquetas: 'Nova' }, { idsPorCodigo: ids, aplicacaoMax: 20_000 })).toEqual({
+        ok: true, valor: { aplicacao, oferece_junto: [], referencias, etiquetas: ['Nova'] },
+      });
+    }
+  });
+
   it('RN-CAT-09: sem marcas carregadas o corpo não leva `referencias` (o servidor mantém as existentes)', () => {
     const f = { ...vazio, aplicacao: 'Uno', referencias: [{ marca_id: MARCA, codigo: 'CB 3401' }, ...vazio.referencias.slice(1)] };
     const r = cadastroCatalogoDoForm(P, f, { idsPorCodigo: ids, aplicacaoMax: 2000, semReferencias: true });
     expect(r.ok && 'referencias' in r.valor && r.valor.referencias !== undefined).toBe(false);
   });
 
-  it('RN-CAT-09: linhas vazias ficam de fora; marca sem código, código sem marca dão erro com a ação seguinte', () => {
+  it('RN-CAT-09: linhas vazias ficam de fora e só o código é obrigatório', () => {
     const op = { idsPorCodigo: ids, aplicacaoMax: 2000 };
     expect(cadastroCatalogoDoForm(P, vazio, op)).toEqual({ ok: true, valor: { aplicacao: null, oferece_junto: [], referencias: [], etiquetas: [] } });
     expect(cadastroCatalogoDoForm(P, { ...vazio, referencias: [{ marca_id: MARCA, codigo: '' }, ...vazio.referencias.slice(1)] }, op)).toMatchObject({ ok: false, erro: expect.stringMatching(/Informe o código/) });
-    expect(cadastroCatalogoDoForm(P, { ...vazio, referencias: [{ marca_id: '', codigo: 'CB 3401' }, ...vazio.referencias.slice(1)] }, op)).toMatchObject({ ok: false, erro: expect.stringMatching(/escolha a marca/) });
+    const codigo = { marca_id: '', codigo: 'CB 3401' };
+    expect(cadastroCatalogoDoForm(P, { ...vazio, referencias: [codigo] }, op)).toMatchObject({ ok: true, valor: { referencias: [{ marca_id: null, codigo: 'CB 3401' }] } });
+    expect(cadastroCatalogoDoForm(P, { ...vazio, referencias: [codigo, ...vazio.referencias, codigo] }, op)).toMatchObject({ ok: false, indiceReferencia: 4 });
   });
 
   it('RN-CAT-09: código fora da página carregada vai ao servidor em oferece_junto_codigos; o que está na lista casa sem diferenciar maiúsculas', () => {
@@ -203,6 +228,12 @@ describe('FDV-UI-07: combinação de marcas e seleção automática na aba Refer
     expect(combinadas.map((m) => m.id)).toEqual(['m3', 'm1', 'm2']);
   });
 
+  it('preserva códigos já salvos sem marca na criação rápida, inclusive no limite de 32', () => {
+    const salvas = Array.from({ length: 32 }, (_, i) => ({ marca_id: '', codigo: `R-${i}` }));
+    expect(selecionarMarcaEmReferencia(salvas, 'nova', salvas)).toEqual(salvas);
+    expect(selecionarMarcaEmReferencia(salvas.slice(0, 2), 'nova', salvas)).toEqual([...salvas.slice(0, 2), { marca_id: 'nova', codigo: '' }]);
+  });
+
   it('seleciona na 1ª linha que já tem código sem marca; senão na 1ª vazia; preserva códigos e demais marcas', () => {
     const comCodigo = selecionarMarcaEmReferencia(
       [
@@ -238,8 +269,9 @@ describe('FDV-UI-07: combinação de marcas e seleção automática na aba Refer
       'm-nova',
     );
     expect(todasCheias).toEqual([
-      { marca_id: 'm-nova', codigo: 'A-1' },
+      { marca_id: 'm1', codigo: 'A-1' },
       { marca_id: 'm2', codigo: 'B-2' },
+      { marca_id: 'm-nova', codigo: '' },
     ]);
   });
 });

@@ -26,9 +26,10 @@ import { buscaComJanela, chaveDaJanela, JANELA_FECHADA, lerJanelaDaUrl } from '.
 import { abasDoProduto, acoesDoProduto, acoesDoSinonimo, formAlterado, janelaProdutoAlterada, retratoDoForm, ROTULO_DO_PRODUTO, type AbaProduto, type AcaoDoProduto } from '../lib/janela-produto';
 import { LimparFiltros, useBuscaComEspera } from '../lib/lista';
 import { useJanelaUrl } from '../lib/use-janela-url';
-import { acaoTecladoOfereceJunto, adicionarOfereceJunto, anuncioOfereceJunto, combinarMarcasConcorrentes, listaOfereceJunto, moverOfereceJunto, removerOfereceJunto, selecionarMarcaEmReferencia, sugestoesOfereceJunto, buscaDosFiltros, cadastroCatalogoDoForm, conteudoDoForm, contadorAplicacao, formCadastroDaFicha, formDaFicha, formDoSinonimo, lerFiltrosBko, mapaIdsPorCodigo, nomesDoOfereceJunto, produtosParaCsv, sinonimoDoForm, type AbaBko, type FiltrosBko, type FormCadastroCatalogo, type FormConteudo, type FormSinonimo } from '../lib/formularios';
+import { acaoTecladoOfereceJunto, adicionarOfereceJunto, atualizarReferencia, anuncioOfereceJunto, combinarMarcasConcorrentes, listaOfereceJunto, moverOfereceJunto, removerOfereceJunto, selecionarMarcaEmReferencia, sugestoesOfereceJunto, buscaDosFiltros, cadastroCatalogoDoForm, conteudoDoForm, contadorAplicacao, formCadastroDaFicha, formDaFicha, formDoSinonimo, lerFiltrosBko, mapaIdsPorCodigo, nomesDoOfereceJunto, produtosParaCsv, sinonimoDoForm, type AbaBko, type FiltrosBko, type FormCadastroCatalogo, type FormConteudo, type FormSinonimo } from '../lib/formularios';
 
 const POR_PAGINA = 100;
+const CATALOGO_AMPLIADO = { catalogo_ampliado: 1 } as const;
 const BASE = '/catalogo';
 const CAMPO_TEXTO = `${CLASSE_CAMPO_BASE} w-full p-2.5 aria-[invalid=true]:border-danger`;
 const ID_ABAS_PRODUTO = 'catalogo-produto';
@@ -241,7 +242,7 @@ function Produtos({ filtros, mudar, podeConteudo, abas }: { filtros: FiltrosBko;
       <PageHeader title="Catálogo" />
       <AbasDaPagina aba="produtos" abas={abas} mudar={mudar} total={total} haMais={haMais} />
       <FilterBar>
-        <CampoBusca rotulo="Buscar produto, código ou EAN" {...busca} data-testid="catalogo.busca" />
+        <CampoBusca rotulo="Buscar produto, código ou EAN" value={busca.value} onChange={busca.onChange} onKeyDown={busca.onKeyDown} data-testid="catalogo.busca" />
         <LimparFiltros ligado={filtros.q !== ''} onLimpar={() => mudar({ q: '' })} testId="catalogo.limpar" />
       </FilterBar>
       {hier.isError && filtros.q === '' && <ErrorBlock message={errorMessage(hier.error)} onRetry={() => void hier.refetch()} />}
@@ -283,6 +284,13 @@ function Produtos({ filtros, mudar, podeConteudo, abas }: { filtros: FiltrosBko;
   );
 }
 
+function useFichaProduto(id: string) {
+  return useQuery({
+    queryKey: ['catalogo', 'ficha', id],
+    queryFn: async () => FichaProduto.parse(await api<unknown>(`${BASE}/produtos/${id}`, { query: CATALOGO_AMPLIADO })),
+  });
+}
+
 /**
  * Janela grande do produto: abas Ficha (conteúdo), Aplicação (com etiquetas), Referências e Oferece junto. Conteúdo da ficha e
  * cadastro do catálogo gravam juntos: um Salvar e um Cancelar só. O produto vem da ficha (`GET produtos/:id`), então a janela abre
@@ -291,7 +299,7 @@ function Produtos({ filtros, mudar, podeConteudo, abas }: { filtros: FiltrosBko;
 export function JanelaProduto({ id, todos, podeConteudo, fechar }: { id: string; todos: readonly ItemVitrine[]; podeConteudo: boolean; fechar: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const ficha = useQuery({ queryKey: ['catalogo', 'ficha', id], queryFn: async () => FichaProduto.parse(await api<unknown>(`${BASE}/produtos/${id}`)) });
+  const ficha = useFichaProduto(id);
   const item = ficha.data?.product;
   const conteudo = useRef<SecaoEditor>(null);
   const cadastro = useRef<SecaoEditor>(null);
@@ -341,7 +349,7 @@ export function JanelaProduto({ id, todos, podeConteudo, fechar }: { id: string;
             <SecaoFotos ref={fotos} key={`f${item.id}`} produtoId={item.id} podeEditar={podeConteudo} aoAlterar={aoAlterarFotos} />
           </div>
           {podeConteudo && <EditorConteudo ref={conteudo} key={`c${item.id}`} item={item} aba={aba} aoAlterar={aoAlterarFicha} />}
-          <EditorCadastroCatalogo ref={cadastro} key={`k${item.id}`} item={item} aba={aba} produtos={todos} somenteLeitura={!podeConteudo} aoAlterar={aoAlterarCadastro} />
+          <EditorCadastroCatalogo ref={cadastro} key={`k${item.id}`} item={item} aba={aba} produtos={todos} abrirReferencias={() => setAba('referencias')} somenteLeitura={!podeConteudo} aoAlterar={aoAlterarCadastro} />
         </>
       )}
     </JanelaCadastro>
@@ -378,7 +386,7 @@ function EstoquePorFilial({ estoque }: { estoque: ItemVitrine['availability'] })
 }
 
 function EditorConteudo({ item, aba, aoAlterar, ref }: { item: ItemVitrine; aba: AbaProduto; aoAlterar: (alterado: boolean) => void; ref: Ref<SecaoEditor> }) {
-  const ficha = useQuery({ queryKey: ['catalogo', 'ficha', item.id], queryFn: async () => FichaProduto.parse(await api<unknown>(`${BASE}/produtos/${item.id}`)) });
+  const ficha = useFichaProduto(item.id);
   const [form, setForm] = useState<FormConteudo | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   useEffect(() => {
@@ -433,13 +441,24 @@ function EditorConteudo({ item, aba, aoAlterar, ref }: { item: ItemVitrine; aba:
  * Oferece junto. Só quem tem `produto.enriquecer` (analista e admin) edita; os demais veem só leitura (B6 de UX); a proteção real é
  * na API, que audita cada alteração. Os painéis ficam todos montados (só a aba ativa aparece), então nada se perde ao trocar de aba.
  */
-function EditorCadastroCatalogo({ item, aba, produtos, somenteLeitura = false, aoAlterar, ref }: { item: ItemVitrine; aba: AbaProduto; produtos: readonly ItemVitrine[]; somenteLeitura?: boolean; aoAlterar: (alterado: boolean) => void; ref: Ref<SecaoEditor> }) {
+function EditorCadastroCatalogo({ item, aba, produtos, abrirReferencias, somenteLeitura = false, aoAlterar, ref }: { item: ItemVitrine; aba: AbaProduto; produtos: readonly ItemVitrine[]; abrirReferencias: () => void; somenteLeitura?: boolean; aoAlterar: (alterado: boolean) => void; ref: Ref<SecaoEditor> }) {
   const qc = useQueryClient();
   const toast = useToast();
   const podeGerenciarMarca = usePode('marca.gerenciar');
-  const ficha = useQuery({ queryKey: ['catalogo', 'ficha', item.id], queryFn: async () => FichaProduto.parse(await api<unknown>(`${BASE}/produtos/${item.id}`)) });
-  const marcas = useQuery({ queryKey: ['catalogo', 'marcas-concorrentes'], queryFn: async () => ListaMarcasConcorrentes.parse(await api<unknown>(`${BASE}/marcas-concorrentes`)).items });
+  const ficha = useFichaProduto(item.id);
+  const marcas = useQuery({
+    queryKey: ['catalogo', 'marcas-concorrentes'],
+    queryFn: async () => ListaMarcasConcorrentes.parse(await api<unknown>(`${BASE}/marcas-concorrentes`)).items,
+    // A lista do seletor exige produto.enriquecer. A ficha já traz o nome para leitura.
+    enabled: !somenteLeitura,
+  });
   const [form, setForm] = useState<FormCadastroCatalogo | null>(null);
+  const referenciasIniciais = useRef<FormCadastroCatalogo['referencias'] | null>(null);
+  const [indiceErro, setIndiceErro] = useState<number | undefined>(undefined);
+  const codigoInvalido = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (aba === 'referencias' && indiceErro !== undefined) codigoInvalido.current?.focus();
+  }, [aba, indiceErro]);
   const [erro, setErro] = useState<string | null>(null);
   const [buscaOferece, setBuscaOferece] = useState('');
   const [erroOferece, setErroOferece] = useState<string | null>(null);
@@ -454,10 +473,14 @@ function EditorCadastroCatalogo({ item, aba, produtos, somenteLeitura = false, a
   useAvisoDeAlteracao(form, aoAlterar);
   const sugestoes = useMemo(() => sugestoesOfereceJunto(produtos, buscaOferece, listaOfereceJunto(form?.ofereceJunto ?? ''), item.erp_code), [produtos, buscaOferece, form?.ofereceJunto, item.erp_code]);
   useEffect(() => {
-    if (ficha.data && form === null) setForm(formCadastroDaFicha(ficha.data));
+    if (ficha.data && form === null) {
+      const inicial = formCadastroDaFicha(ficha.data);
+      referenciasIniciais.current = inicial.referencias;
+      setForm(inicial);
+    }
   }, [ficha.data, form]);
   const idsPorCodigo = useMemo(() => mapaIdsPorCodigo(produtos, ficha.data?.catalogo?.oferece_junto), [produtos, ficha.data]);
-  const salvar = useMutation({ mutationFn: (corpo: unknown) => api(`${BASE}/produtos/${item.id}/cadastro-catalogo`, { method: 'PUT', body: corpo }) });
+  const salvar = useMutation({ mutationFn: (corpo: unknown) => api(`${BASE}/produtos/${item.id}/cadastro-catalogo`, { method: 'PUT', query: CATALOGO_AMPLIADO, body: corpo }) });
   const criarMarca = useMutation({
     mutationFn: async (entrada: { id: string; nome: string; external_id: string | null }) => {
       await api(`${BASE}/marcas`, {
@@ -471,7 +494,7 @@ function EditorCadastroCatalogo({ item, aba, produtos, somenteLeitura = false, a
       qc.setQueryData<{ id: string; nome: string }[]>(['catalogo', 'marcas-concorrentes'], (atual) => combinarMarcasConcorrentes(atual, [criada]));
       void qc.invalidateQueries({ queryKey: ['catalogo', 'marcas-concorrentes'] });
       void qc.invalidateQueries({ queryKey: ['catalogo', 'marcas'] });
-      setForm((atual) => (atual ? { ...atual, referencias: selecionarMarcaEmReferencia(atual.referencias, criada.id) } : atual));
+      setForm((atual) => (atual ? { ...atual, referencias: selecionarMarcaEmReferencia(atual.referencias, criada.id, referenciasIniciais.current ?? []) } : atual));
       setCriandoMarca(false);
       setNovaMarca({ nome: '', external_id: '' });
       setTentouMarca(false);
@@ -511,13 +534,36 @@ function EditorCadastroCatalogo({ item, aba, produtos, somenteLeitura = false, a
   };
   const parametros = useParametros('catalogo');
   const limite = parametrosDoTenant(parametros).aplicacao_max_cadastro;
-  const contador = contadorAplicacao(form?.aplicacao.length ?? 0, limite);
-  const converter = (f: FormCadastroCatalogo) => cadastroCatalogoDoForm(item.id, f, { idsPorCodigo, aplicacaoMax: limite, semReferencias: listaMarcas.length === 0 });
+  const contador = contadorAplicacao(Array.from(form?.aplicacao.trim() ?? '').length, limite);
+  const marcasIndisponiveis = marcas.isError || marcas.isPending;
+  const semOpcoesDeMarca = !marcasIndisponiveis && marcas.data !== undefined && listaMarcas.length === 0;
+  const converter = (f: FormCadastroCatalogo) => {
+    // Sem mudança nas linhas, o servidor preserva inclusive referências ocultas. Uma falha durante a edição não descarta o que foi digitado.
+    const semReferencias = f.referencias === referenciasIniciais.current;
+    if (!semReferencias && marcasIndisponiveis) {
+      const mensagem = marcas.isError ? 'Na aba Referências, use “Tentar de novo” e salve após carregar a lista.' : 'Aguarde a lista de marcas e tente salvar de novo.';
+      return { ok: false, erro: mensagem, indiceReferencia: undefined } as const;
+    }
+    return cadastroCatalogoDoForm(item.id, f, { idsPorCodigo, aplicacaoMax: limite, semReferencias });
+  };
+  const editarReferencia = (indice: number, campo: 'marca_id' | 'codigo', valor: string) => {
+    if (marcasIndisponiveis) return;
+    if (indiceErro === indice) {
+      setErro(null);
+      setIndiceErro(undefined);
+    }
+    setForm((atual) => atual && { ...atual, referencias: atualizarReferencia(atual.referencias, indice, { [campo]: valor }) });
+  };
   useImperativeHandle(ref, () => ({
     validar: () => {
       if (somenteLeitura) return true;
       if (!form) return false;
       const r = converter(form);
+      if (!r.ok && r.indiceReferencia !== undefined) {
+        abrirReferencias();
+        codigoInvalido.current?.focus();
+      }
+      setIndiceErro(r.ok ? undefined : r.indiceReferencia);
       setErro(r.ok ? null : r.erro);
       return r.ok;
     },
@@ -536,15 +582,15 @@ function EditorCadastroCatalogo({ item, aba, produtos, somenteLeitura = false, a
   }));
   return (
     <>
-      {!somenteLeitura && form && (erro || salvar.isError) && <Notice tone="danger">{erro ?? errorMessage(salvar.error)}</Notice>}
+      {!somenteLeitura && form && indiceErro === undefined && (erro || salvar.isError) && <Notice tone="danger">{erro ?? errorMessage(salvar.error)}</Notice>}
       {form && (
         <>
           <PainelAba idBase={ID_ABAS_PRODUTO} id="aplicacao" ativo={aba === 'aplicacao'} testid="catalogo.cadastro">
             {somenteLeitura ? (
               <dl className="m-0 grid grid-cols-1 gap-4 rounded-lg border border-line bg-neutral-soft p-3.5 text-[13px]">
-                <div>
+                <div className="min-w-0">
                   <dt className="text-[12px] font-semibold text-ink-2">Aplicação</dt>
-                  <dd className="m-0 mt-1 whitespace-pre-wrap text-ink" data-testid="catalogo.cadastro.aplicacao">
+                  <dd className="m-0 mt-1 min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-ink" data-testid="catalogo.cadastro.aplicacao">
                     {form.aplicacao.trim() || '—'}
                   </dd>
                 </div>
@@ -558,7 +604,7 @@ function EditorCadastroCatalogo({ item, aba, produtos, somenteLeitura = false, a
             ) : (
               <div className="grid grid-cols-1 gap-4">
                 <CampoFormulario rotulo="Aplicação" opcional>
-                  <textarea rows={4} className={CAMPO_TEXTO} placeholder="Fiat Uno 1.0/1.4 2010–2014" value={form.aplicacao} onChange={(e) => setForm({ ...form, aplicacao: e.target.value })} data-testid="catalogo.cadastro.aplicacao" />
+                  <textarea rows={4} className={CAMPO_TEXTO} placeholder="Hatch 1.0/1.4 de 2010 a 2014" value={form.aplicacao} onChange={(e) => setForm({ ...form, aplicacao: e.target.value })} data-testid="catalogo.cadastro.aplicacao" />
                   <span className={`self-end font-normal ${contador.excede ? 'text-danger' : 'text-ink-2'}`} data-testid="catalogo.cadastro.contador">
                     {contador.texto}
                   </span>
@@ -572,19 +618,15 @@ function EditorCadastroCatalogo({ item, aba, produtos, somenteLeitura = false, a
           <PainelAba idBase={ID_ABAS_PRODUTO} id="referencias" ativo={aba === 'referencias'}>
             {somenteLeitura ? (
               <dl className="m-0 grid grid-cols-1 gap-3 rounded-lg border border-line bg-neutral-soft p-3.5 text-[13px] sm:grid-cols-2" data-testid="catalogo.cadastro.referencias">
-                {form.referencias.some((r) => r.marca_id || r.codigo.trim()) ? (
-                  form.referencias
-                    .filter((r) => r.marca_id || r.codigo.trim())
-                    .map((r, i) => (
-                      <div key={i}>
-                        <dt className="text-[12px] font-semibold text-ink-2">
-                          {listaMarcas.find((m) => m.id === r.marca_id)?.nome ?? `Marca ${i + 1}`}
-                        </dt>
-                        <dd className="m-0 mt-0.5 font-mono text-ink" data-testid={`catalogo.cadastro.codigo.${i}`}>
-                          {r.codigo.trim() || '—'}
-                        </dd>
-                      </div>
-                    ))
+                {ficha.data?.catalogo?.referencias.length ? (
+                  ficha.data.catalogo.referencias.map((r, i) => (
+                    <div key={i} className="min-w-0 [overflow-wrap:anywhere]">
+                      <dt className={r.marca_nome ? 'text-[12px] font-semibold text-ink-2' : 'sr-only'}>{r.marca_nome || 'Referência sem marca'}</dt>
+                      <dd className="m-0 mt-0.5 font-mono tabular-nums text-ink" data-testid={`catalogo.cadastro.codigo.${i}`}>
+                        {r.codigo}
+                      </dd>
+                    </div>
+                  ))
                 ) : (
                   <div className="sm:col-span-2">
                     <dt className="text-[12px] font-semibold text-ink-2">Referência cruzada</dt>
@@ -628,33 +670,50 @@ function EditorCadastroCatalogo({ item, aba, produtos, somenteLeitura = false, a
               </section>
             ) : (
               <fieldset className="flex flex-col gap-3" aria-label="Referência cruzada" data-testid="catalogo.cadastro.referencias">
-                <legend className="text-[13px] font-semibold text-ink">Até {LIMITES_CADASTRO_CATALOGO.referencias} marcas</legend>
-                {marcas.isError && <Notice tone="warning">A lista de marcas concorrentes não carregou. Atualize a página e tente de novo.</Notice>}
-                {marcas.data && listaMarcas.length === 0 && (
+                <legend className="text-[13px] font-semibold text-ink">Até {LIMITES_CADASTRO_CATALOGO.referencias} referências</legend>
+                {marcas.isPending && <LoadingBlock label="Carregando as marcas concorrentes…" />}
+                {marcas.isError && <ErrorBlock message="A lista de marcas concorrentes não carregou." onRetry={() => void marcas.refetch()} />}
+                {semOpcoesDeMarca && (
                   <p className="m-0 text-[13px] text-ink-2" data-testid="catalogo.sem-marcas">
-                    Nenhuma marca concorrente cadastrada.
+                    Nenhuma marca concorrente cadastrada. Você pode informar só o código.
                   </p>
                 )}
                 {form.referencias.map((r, i) => (
                   <div key={i} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <CampoFormulario rotulo={`Marca ${i + 1}`}>
-                      <select className={CLASSE_CAMPO} value={r.marca_id} onChange={(e) => setForm({ ...form, referencias: form.referencias.map((x, k) => (k === i ? { ...x, marca_id: e.target.value } : x)) })} data-testid={`catalogo.cadastro.marca.${i}`}>
-                        <option value="">Sem marca</option>
-                        {listaMarcas.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.nome}
-                          </option>
-                        ))}
-                      </select>
-                    </CampoFormulario>
-                    <CampoFormulario rotulo={`Código ${i + 1}`}>
-                      <input className={CLASSE_CAMPO} maxLength={LIMITES_CADASTRO_CATALOGO.codigo} value={r.codigo} onChange={(e) => setForm({ ...form, referencias: form.referencias.map((x, k) => (k === i ? { ...x, codigo: e.target.value } : x)) })} data-testid={`catalogo.cadastro.codigo.${i}`} />
+                    {(!semOpcoesDeMarca || r.marca_id) && (
+                      <CampoFormulario rotulo={`Marca ${i + 1}`} opcional>
+                        <select className={CLASSE_CAMPO} value={r.marca_id} disabled={marcasIndisponiveis || listaMarcas.length === 0} onChange={(e) => editarReferencia(i, 'marca_id', e.target.value)} data-testid={`catalogo.cadastro.marca.${i}`}>
+                          <option value="">Sem marca</option>
+                          {r.marca_id && !listaMarcas.some((m) => m.id === r.marca_id) && (
+                            <option value={r.marca_id} disabled>{ficha.data?.catalogo?.referencias[i]?.marca_nome ?? 'Marca indisponível'}</option>
+                          )}
+                          {listaMarcas.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.nome}
+                            </option>
+                          ))}
+                        </select>
+                      </CampoFormulario>
+                    )}
+                    <CampoFormulario rotulo={`Código ${i + 1}`} className="sm:only:col-span-2" opcional={!r.marca_id && !r.codigo.trim()} erro={indiceErro === i ? erro ?? undefined : undefined}>
+                      <input
+                        className={`${CLASSE_CAMPO} font-mono tabular-nums`}
+                        maxLength={LIMITES_CADASTRO_CATALOGO.codigo}
+                        value={r.codigo}
+                        disabled={marcasIndisponiveis}
+                        ref={indiceErro === i ? codigoInvalido : undefined}
+                        aria-invalid={indiceErro === i || undefined}
+                        onChange={(e) => editarReferencia(i, 'codigo', e.target.value)}
+                        data-testid={`catalogo.cadastro.codigo.${i}`}
+                      />
                     </CampoFormulario>
                   </div>
                 ))}
-                {podeGerenciarMarca && (
+                {form.referencias.length === LIMITES_CADASTRO_CATALOGO.referencias && form.referencias.every((r) => r.codigo.trim()) ? (
+                  <p className="m-0 text-[13px] text-ink-2" role="status">Limite de {LIMITES_CADASTRO_CATALOGO.referencias} referências atingido.</p>
+                ) : podeGerenciarMarca && (
                   <div className="flex flex-wrap items-center gap-2 pt-1" data-testid="catalogo.referencias.acoes">
-                    <Button variant="secondary" size="sm" onClick={abrirCriacaoMarca} data-testid="catalogo.cadastrar-marca">
+                    <Button variant="secondary" size="sm" disabled={marcasIndisponiveis} onClick={abrirCriacaoMarca} data-testid="catalogo.cadastrar-marca">
                       {listaMarcas.length === 0 ? 'Cadastrar marcas concorrentes' : 'Nova marca concorrente'}
                     </Button>
                   </div>
