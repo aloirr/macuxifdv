@@ -2,6 +2,10 @@
 
 O roteiro de instalação para a empresa é o `ROTEIRO.md`. Este arquivo explica os scripts do kit para o time (não vai no zip).
 
+## Compatibilidade com o simulador
+
+O modelo SQL e os CSVs deste kit têm três pares de marca e código. Para produtos com mais de três referências, use o envio do simulador pela API REST do ERP atualizado. Esse envio inclui as referências adicionais no mesmo produto. Não converta o arquivo ampliado para as três colunas do kit.
+
 ## Conversor dos CSVs 1.0.5 para o modelo atual
 
 O kit 1.0.6 acrescentou ao `produto.csv` o código da marca de cada referência cruzada (`marca_referencia_codigo_1` a `_3`; R-20261115-094000-alexandre). O conversor leva os CSVs que a empresa preparou no modelo 1.0.5 para o modelo atual:

@@ -8,11 +8,16 @@ describe('T-0103: aviso de marca concorrente desconhecida no monitor', () => {
     const a = avisoMarcaDesconhecida(ev);
     expect(a.codigo).toBe('marca_concorrente_desconhecida');
     expect(a.external_id).toBe('P-1');
-    expect(a.mensagem).toBe('Produto ABC-10: marca "Marca X", "Marca Y" não cadastrada; a referência foi carregada sem marca resolvida. Cadastre a marca em Catálogo > Marcas.');
+    expect(a.mensagem).toBe('Produto ABC-10. As referências com marcas não reconhecidas ("Marca X", "Marca Y") ficaram de fora. Confira Catálogo > Marcas. Corrija a marca no ERP e reenvie o produto ou inclua a referência na ficha do produto.');
   });
 
   it('sem código do produto, usa o external_id do ERP', () => {
-    expect(avisoMarcaDesconhecida({ ...ev, produto_codigo: null, marcas: ['Z'] }).mensagem).toContain('Produto P-1: marca "Z" não cadastrada');
+    expect(avisoMarcaDesconhecida({ ...ev, produto_codigo: null, marcas: ['Z'] }).mensagem).toContain('Produto P-1. As referências com marcas não reconhecidas ("Z") ficaram de fora.');
+  });
+
+  it('informa o limite da amostra quando o evento inclui três marcas', () => {
+    expect(avisoMarcaDesconhecida({ ...ev, marcas: ['X', 'Y', 'Z'] }).mensagem).toContain('até três marcas');
+    expect(avisoMarcaDesconhecida(ev).mensagem).not.toContain('até três marcas');
   });
 
   it('acrescenta ao fim dos avisos do lote sem repetir o mesmo produto e marca (evento reentregue)', () => {
