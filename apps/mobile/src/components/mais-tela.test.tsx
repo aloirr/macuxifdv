@@ -83,3 +83,11 @@ describe.each(['campo', 'gestao'] as const)('Mais — Perfil e extensões (%s)',
     expect(html.indexOf('mais-catalogo')).toBeLessThan(html.indexOf('mais-perfil'));
   });
 });
+
+it('Issue #1478: Mais não cria vão artificial acima de Licenciado para', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const fonte = readFileSync(join(__dirname, '..', 'app', '(tabs)', 'mais.tsx'), 'utf8');
+  expect(fonte).not.toContain("marginTop: 'auto'");
+  expect(fonte).not.toContain('flexGrow: 1');
+});

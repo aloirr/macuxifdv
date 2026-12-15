@@ -4,7 +4,7 @@
  * nunca mostra tela sem licença ou perfil. Funciona offline (a visão vem dos módulos guardados no aparelho).
  * Cada item é uma aba: volta ao topo da pilha guardada dela (lib/historico-telas.ts, T-0071).
  * T-0182 (spec docs/design/telas/logo-cliente.md §5): no pé, "Licenciado para <nome fantasia>" (vazio = razão social) e, com a
- * logo guardada no aparelho, a placa 52/36 (decorativa: a frase já diz o nome). Sobe ao pé da tela quando sobra espaço.
+ * logo guardada no aparelho, a placa 52/36 (decorativa: a frase já diz o nome). Acompanha a seção Conta sem vão artificial.
  * Item 16 do teste de campo do Campo v1.0.16: a seção "Conta" com "Perfil", que abre o Perfil (rota `/profile` do
  * shell). O Perfil também abre pelo nome no Início.
  */
@@ -25,7 +25,7 @@ export default function Mais() {
   const { mais } = abas;
   const { empresa } = usePlataforma();
   return (
-    <Screen testID="tela-mais" cabecalho={{ titulo: 'Mais' }} contentStyle={{ flexGrow: 1 }}>
+    <Screen testID="tela-mais" cabecalho={{ titulo: 'Mais' }}>
       <SectionHeader title="Outras telas" />
       {mais.length === 0 ? (
         <Empty text="Todas as suas telas já estão na barra de baixo." />
@@ -44,7 +44,7 @@ export default function Mais() {
       <SectionHeader title="Conta" />
       <LinhaDoMais testID="mais-perfil" icone="user" rotulo="Perfil" onPress={() => router.push('/profile?origem=mais')} />
       {empresa.nome ? (
-        <View testID="mais-licenciado" style={{ marginTop: 'auto', paddingTop: 10, alignItems: 'center', gap: 10 }}>
+        <View testID="mais-licenciado" style={{ paddingTop: 16, alignItems: 'center', gap: 10 }}>
           <Text style={[t.sub, { lineHeight: 18, textAlign: 'center' }]}>Licenciado para {empresa.nome}</Text>
           {empresa.logo ? <PlacaLogoCliente testID="mais-logo-cliente" fonte={empresa.logo.uri} tamanho="mais" proporcao={empresa.logo.proporcao} /> : null}
         </View>
