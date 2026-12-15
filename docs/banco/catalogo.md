@@ -477,3 +477,11 @@ diferentes com 23505).
 - **Volta:** o down recria o índice da 0013 e **falha com 23505** se já houver código vivo repetido em ramos diferentes; a consulta
   que lista os repetidos está no cabeçalho do `0092_catalogo_no_codigo_por_pai.down.sql`.
 - Teste: `db/testes/catalogo-no-codigo-por-pai.db.test.ts`.
+
+## 0148 — aplicações e referências cruzadas
+
+A aplicação em `catalogo.produto_conteudo` comporta até 20.000 caracteres. A configuração de cada empresa continua valendo quando for menor. O limite do texto gravado no pedido permanece independente.
+
+Cada produto admite até 32 referências ativas. A chave de unicidade inclui empresa, produto, marca e código compacto. Duas referências sem marca e com o mesmo código compacto continuam sendo duplicatas. Para corrigir a sincronização anterior, as referências vivas sem marca recebem uma nova data uma única vez. A migração preserva os identificadores.
+
+A reversão falha e mantém os dados se a ordem, o tamanho da aplicação ou a unicidade anterior forem incompatíveis. Nunca reduza a lista ou corte um texto para forçar a reversão.

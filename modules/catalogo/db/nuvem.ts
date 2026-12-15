@@ -116,7 +116,7 @@ export const produtoConteudo = catalogo.table('produto_conteudo', {
   produto_id: uuid('produto_id').notNull(),
   descricao: text('descricao'),
   /**
-   * A "Aplicação" (descrição 2, RN-CAT-11): até 2.000 caracteres (CHECK produto_conteudo_aplicacoes_tamanho, 0033). Nos
+   * A "Aplicação" (descrição 2, RN-CAT-11): até 20.000 caracteres (CHECK produto_conteudo_aplicacoes_tamanho). Nos
    * contratos novos (pull, /integracao/v1, rotas) o campo se chama `aplicacao`; o provedor mapeia.
    */
   aplicacoes: text('aplicacoes'),
@@ -280,14 +280,14 @@ export const marcaConcorrente = catalogo.table('marca_concorrente', {
 
 // --- 0033 (T-0085, RN-CAT-09; desenho T-0085 §2 e §7): referência cruzada do produto ---
 /**
- * Referência cruzada ("Equivale a: <marca> <código>"): até 3 vivas por produto (ordem 1..3, único vivo por (tenant, produto,
+ * Referência cruzada ("Equivale a: <marca> <código>"): até 32 vivas por produto (ordem 1..32, único vivo por (tenant, produto,
  * ordem)). marca_id = id de catalogo.marca_concorrente, desde a 0045 com FK produto_referencia_marca_fk (tenant_id, marca_id)
  * e índice produto_referencia_marca_ix (antes, o cadastro `concorrente` do Promotor, sem FK); desde a 0075 (R-20261115-073000,
  * item 3) a marca é OPCIONAL: nulo = referência só com o código (a FK não confere o nulo). produto_id sem FK (core.produto).
  * codigo = como foi escrito (1..30, não vazio). codigo_compacto = forma
  * normalizada para a busca, GRAVADA PELA API com `codigoCompacto` do domain (o banco só confere `^[a-z0-9]{1,30}$`);
- * (tenant, produto, compacto) único vivo desde a 0075 (antes, com a marca). Pull escopo tenant (o aparelho recalcula o
- * compacto; ele não vai no pull).
+ * desde a 0148, único vivo por (tenant, produto, marca, compacto), inclusive se a marca for nula. A ordem permanece
+ * única por produto entre as vivas. Pull escopo tenant (o aparelho recalcula o compacto; ele não vai no pull).
  */
 export const produtoReferencia = catalogo.table('produto_referencia', {
   ...comuns(),

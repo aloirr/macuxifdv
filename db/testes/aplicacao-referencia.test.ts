@@ -2,7 +2,7 @@
  * 0033 — aplicação do produto (T-0084: RN-CAT-11, RN-CAT-12, RN-VEN-19) e referência cruzada (T-0085: RN-CAT-09). Desenhos
  * docs/desenho/T-0084.md §6/§7 e T-0085.md §7, com a correção do gerente (05/11 21h, ordem do Alexandre): as marcas
  * concorrentes ficam no cadastro `concorrente` do PROMOTOR, lidas pelo contrato dele — nada em core.* nem em promotor.*.
- * O que o BANCO garante:
+ * Regras originais da 0033 (a 0148 amplia os limites nos casos contra o banco atual):
  * - produto_conteudo: aplicação até 2.000 caracteres; etiquetas até 4, cada uma não vazia e com até 20 caracteres;
  * - produto_busca: aplicação no peso C e referências no peso A do documento (gatilho), backfill da aplicação;
  * - produto_referencia: RLS forçado por tenant, ordem 1..3 (até 3 vivas por produto), código 1..30 não vazio, compacto
@@ -162,10 +162,10 @@ describe.skipIf(semBanco())('0033 aplicação e referência cruzada (banco, pape
   const erroEmA = async (fn: () => Promise<unknown>) => erroDe(emTransacao(app, A.tenantId, fn));
   const conteudoA = idFixo('aaaaaaaa', 0x46, 1);
 
-  it('RN-CAT-11: aplicação com 2.000 passa e com 2.001 é recusada; nula passa', async () => {
-    expect(await erroEmA(() => q('update catalogo.produto_conteudo set aplicacoes = $2 where id = $1', [conteudoA, 'á'.repeat(2000)]))).toBeNull();
+  it('RN-CAT-11 (0148): aplicação com 20.000 passa, com 20.001 é recusada e nula passa', async () => {
+    expect(await erroEmA(() => q('update catalogo.produto_conteudo set aplicacoes = $2 where id = $1', [conteudoA, 'á'.repeat(20000)]))).toBeNull();
     expect(await erroEmA(() => q('update catalogo.produto_conteudo set aplicacoes = null where id = $1', [conteudoA]))).toBeNull();
-    expect(await erroEmA(() => q('update catalogo.produto_conteudo set aplicacoes = $2 where id = $1', [conteudoA, 'x'.repeat(2001)])))
+    expect(await erroEmA(() => q('update catalogo.produto_conteudo set aplicacoes = $2 where id = $1', [conteudoA, 'x'.repeat(20001)])))
       .toMatchObject({ code: '23514', message: expect.stringContaining('produto_conteudo_aplicacoes_tamanho') });
   });
 
@@ -232,7 +232,7 @@ describe.skipIf(semBanco())('0033 aplicação e referência cruzada (banco, pape
     expect((await achar(A.tenantId, 'cb3401')).rows).toEqual([{ produto_id: A.produtos.p1 }]);
   });
 
-  it('produto_referencia — checks (ordem 1..3, código 1..30 não vazio, compacto), até 3 vivas, sem repetir o compacto no produto (0075), FK só da marca (0045), updated_at', async () => {
+  it('produto_referencia — checks (ordem 1..32, código 1..30 não vazio, compacto), sem repetir o compacto na mesma marca e produto (0148), FK só da marca (0045), updated_at', async () => {
     const inserir = (o: { produto?: string; marca?: string; codigo?: string; compacto?: string; ordem?: number | null; external?: string | null }) =>
       q('insert into catalogo.produto_referencia (tenant_id, produto_id, marca_id, codigo, codigo_compacto, ordem, external_id) values ($1, $2, $3, $4, $5, $6, $7)', [
         A.tenantId,
@@ -246,7 +246,7 @@ describe.skipIf(semBanco())('0033 aplicação e referência cruzada (banco, pape
     const checa = async (o: Parameters<typeof inserir>[0], restricao: string) =>
       expect(await erroEmA(() => inserir(o)), restricao).toMatchObject({ code: '23514', message: expect.stringContaining(restricao) });
     await checa({ ordem: 0 }, 'produto_referencia_ordem_faixa');
-    await checa({ ordem: 4 }, 'produto_referencia_ordem_faixa');
+    await checa({ ordem: 33 }, 'produto_referencia_ordem_faixa');
     await checa({ codigo: 'x'.repeat(31), compacto: 'x'.repeat(30) }, 'produto_referencia_codigo_preenchido');
     await checa({ codigo: '   ' }, 'produto_referencia_codigo_preenchido');
     await checa({ compacto: 'FB0207' }, 'produto_referencia_codigo_compacto_formato');
@@ -255,7 +255,8 @@ describe.skipIf(semBanco())('0033 aplicação e referência cruzada (banco, pape
     expect((await erroEmA(() => inserir({ ordem: null })))?.code).toBe('23502');
     // limite exato: código de 30 caracteres passa
     expect(await erroEmA(() => inserir({ codigo: 'x'.repeat(30), compacto: 'x'.repeat(30) }))).toBeNull();
-    // p1 de A já tem as ordens 1 e 2 vivas: a 3 passa, de novo a 1 não (a apagada na ordem 1 não conta); 4ª impossível
+    // A ordem 32 está livre. Repetir a 1 viva continua proibido.
+    expect(await erroEmA(() => inserir({ produto: A.produtos.p1, codigo: 'ZZ 32', compacto: 'zz32', ordem: 32 }))).toBeNull();
     expect(await erroEmA(() => inserir({ produto: A.produtos.p1, codigo: 'ZZ 1', compacto: 'zz1', ordem: 3 }))).toBeNull();
     expect((await erroEmA(() => inserir({ produto: A.produtos.p1, codigo: 'ZZ 2', compacto: 'zz2', ordem: 1 })))?.code).toBe('23505');
     // mesma marca e mesmo compacto com outra grafia ("cb-3401" x "CB 3401") no mesmo produto: recusado
@@ -284,11 +285,11 @@ describe.skipIf(semBanco())('0033 aplicação e referência cruzada (banco, pape
         return (await q<{ 'QUERY PLAN': string }>(`explain ${sql}`, params)).rows.map((x) => x['QUERY PLAN']).join('\n');
       });
     const filtro = 'from catalogo.produto_referencia where tenant_id = $1 and deleted_at is null';
-    // 0075: o único (tenant_id, produto_id, codigo_compacto) também atende a igualdade (Index Only Scan, já traz o produto_id)
+    // O índice de unicidade por produto e marca (0148) também contém o compacto e o produto_id.
     const igual = await plano(`select produto_id ${filtro} and codigo_compacto = $2`, [A.tenantId, 'cb3401']);
     expect(igual).toMatch(/produto_referencia_(codigo_compacto_ix|produto_codigo_uk)/);
     expect(igual).not.toContain('Seq Scan');
-    // com tabela pequena o planejador também prefere o único da 0075 para o prefixo (filtro dentro do Index Only Scan)
+    // Com tabela pequena o planejador também pode escolher o único para o prefixo.
     const prefixo = await plano(`select produto_id ${filtro} and codigo_compacto like $2`, [A.tenantId, 'cb34%']);
     expect(prefixo).toMatch(/produto_referencia_(codigo_compacto_ix|produto_codigo_uk)/);
     expect(prefixo).not.toContain('Seq Scan');
