@@ -598,10 +598,10 @@ describe('T-0077 critério 4 — filtro por vendedor no Gestão (RN-CORE-04, RN-
     );
     expect((TELA.match(/filtrarPorVendedor\(/g) ?? []).length).toBe(1);
     expect((TELA.match(/opcoesDeVendedor\(/g) ?? []).length).toBe(1);
-    // T-0090: o seletor de vendedor saiu do botão próprio e virou a lista suspensa dentro da folha Período (`extra`), só no
-    // ramo do Gestão, embaixo da busca (R-20261120-062210); no Campo a folha só tem a busca e a etiqueta de vendedor nunca aparece
-    // (vendedorAtivo fica em TODOS_OS_VENDEDORES sem `gestao`, conferido acima)
-    expect(TELA).toMatch(/extra=\{\s*<View[^>]*>\s*<CampoBusca\s+testID="orders-busca"[\s\S]*?\/>\s*\{gestao \? \(\s*<ListaSuspensa\s+testID="orders-vendedor"/);
+    // T-0090 / Issue #1478: o seletor de vendedor fica na lista suspensa dentro da folha Período (`extra`), só no ramo do
+    // Gestão; a busca `orders-busca` aparece uma única vez (na linha clara do cabeçalho pela Issue #1478).
+    expect((TELA.match(/testID="orders-busca"/g) ?? []).length).toBe(1);
+    expect(TELA).toMatch(/extra=\{[\s\S]*?gestao \? \(\s*<ListaSuspensa\s+testID="orders-vendedor"/);
     expect(TELA).not.toMatch(/testID="orders-vendedor-folha"/);
     expect(TELA).toMatch(/\{vendedorAtivo !== TODOS_OS_VENDEDORES \? \(\s*<EtiquetaFiltro testID="orders-etiqueta-vendedor"/);
     // o filtro vale antes da busca, do período, dos chips e do resumo: os itens nascem de `doVendedor`
@@ -632,15 +632,21 @@ describe('T-0090 UX1 — com busca, a etiqueta diz qual vendedor está filtrando
     expect(resumoDaBusca(filtrarPorVendedor(pedidos, TODOS_OS_VENDEDORES).length)).toBe('3 resultados · últimos 90 dias');
   });
 
-  it('a tela: no ramo da busca o resumo vem de resumoDaBusca(visiveis.length), a etiqueta da busca aparece sempre e a do vendedor só com vendedor escolhido', () => {
+  it('a tela: no ramo da busca o resumo vem de resumoDaBusca(visiveis.length) e a etiqueta do vendedor aparece só com vendedor escolhido', () => {
     // nomeDoVendedor nasce de vendedorAtivo, que no Campo é sempre Todos (critério 4): no Campo a etiqueta de vendedor nunca aparece
     expect(TELA).toMatch(/const nomeDoVendedor = vendedorAtivo !== TODOS_OS_VENDEDORES \? \(opcoes\.find\(\(o\) => o\.id === vendedorAtivo\)\?\.nome \?\? 'Vendedor'\) : null/);
     const ramoBusca = /\{buscando \? \(([\s\S]*?)\) : \(/.exec(TELA)?.[1] ?? '';
     expect(ramoBusca, 'orders-screen.tsx: ramo `buscando ? (...) : (...)` não encontrado').not.toBe('');
     expect(ramoBusca).toMatch(/testID="orders-busca-resumo"[\s\S]*?\{resumoDaBusca\(visiveis\.length\)\}/);
-    // R-20261120-062210: a busca fica na folha do filtro; na lista, a etiqueta removível com o texto buscado
-    expect(ramoBusca).toMatch(/<View[^>]*testID="orders-etiquetas"[^>]*>\s*<EtiquetaFiltro testID="orders-etiqueta-busca" texto=\{busca\.trim\(\)\}[^\n]*onRemover=\{\(\) => setBusca\(''\)\}/);
-    expect(ramoBusca).toMatch(/\{nomeDoVendedor \? \(\s*<EtiquetaFiltro testID="orders-etiqueta-vendedor" texto=\{nomeDoVendedor\}/);
+    // Issue #1478: com a busca fixa na linha clara do cabeçalho, a etiqueta duplicada da busca não existe; só a do vendedor aparece quando escolhido
+    const buscaNoTopo = TELA.indexOf('testID="orders-busca"') < TELA.indexOf('<FlatList');
+    if (buscaNoTopo) {
+      expect(ramoBusca).not.toMatch(/orders-etiqueta-busca/);
+      expect(ramoBusca).toMatch(/\{nomeDoVendedor \? \(\s*<View[^>]*testID="orders-etiquetas"[^>]*>\s*<EtiquetaFiltro testID="orders-etiqueta-vendedor" texto=\{nomeDoVendedor\}/);
+    } else {
+      expect(ramoBusca).toMatch(/<View[^>]*testID="orders-etiquetas"[^>]*>\s*<EtiquetaFiltro testID="orders-etiqueta-busca" texto=\{busca\.trim\(\)\}[^\n]*onRemover=\{\(\) => setBusca\(''\)\}/);
+      expect(ramoBusca).toMatch(/\{nomeDoVendedor \? \(\s*<EtiquetaFiltro testID="orders-etiqueta-vendedor" texto=\{nomeDoVendedor\}/);
+    }
     // com busca a etiqueta de período não aparece (a busca ignora o período, R1 da T-0077)
     expect(ramoBusca).not.toMatch(/orders-etiqueta-periodo/);
     // o ✕ da etiqueta do vendedor, no ramo da busca, volta a Todos
