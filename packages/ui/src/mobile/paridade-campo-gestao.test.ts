@@ -207,6 +207,19 @@ describe('estrutura compartilhada do Campo e Gestão', () => {
     expect(acoes).toContain(colors.surface);
     expect(acoes).toMatch(/^[^>]*><div id="grupo" data-flex="1"><button>Filtro.*Novo.*Orçamento com IA<\/button><\/div><button>Sino/);
   });
+  it('mantém a segunda linha (abaixo) na superfície clara sem colocar botões na faixa azul', () => {
+    const busca = h(View, { style: { flex: 1 }, testID: 'busca-filtro' }, h('button', null, 'Filtro'));
+    const criacao = h(View, { testID: 'barra-criacao' }, h('button', null, 'Novo pedido'), h('button', null, 'Gerar orçamento com IA'));
+    const html = cabecalho({ titulo: 'Pedidos', direita: busca, abaixo: criacao });
+    const [faixa, resto] = html.split('id="cabecalho-tela-acoes"');
+    const [acoes, abaixo] = resto!.split('id="cabecalho-tela-abaixo"');
+    expect(faixa).toContain('Pedidos');
+    expect(faixa).not.toContain('<button');
+    expect(acoes).toContain(colors.surface);
+    expect(acoes).toMatch(/Filtro.*Sino/);
+    expect(abaixo).toContain(colors.surface);
+    expect(abaixo).toMatch(/Novo pedido.*Gerar orçamento com IA/);
+  });
   it.each([
     [140, 122, 77, 1, true], [224, 122, 77, 1, true], [224, 150, 77, 2, true],
     [248, 150, 77, 2, true], [418, 150, 77, 2, true], [419, 150, 77, 2, false],
