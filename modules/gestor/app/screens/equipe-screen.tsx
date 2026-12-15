@@ -26,12 +26,17 @@ export default function EquipeScreen() {
   return (
     <Screen
       testID="gestor-equipe"
-      cabecalho={{ titulo: 'Equipe', direita: <SeloFaixa g={g} /> }}
+      cabecalho={{
+        titulo: 'Equipe',
+        direita: (
+          <View style={styles.topoAcoes}>
+            <Botao testID="gestor-abrir-ranking" rotulo="Ranking" icone="target" nivel="neutro" onPress={irParaRanking} />
+            <SeloFaixa g={g} />
+          </View>
+        ),
+      }}
       refreshing={g.auto.puxando}
       onRefresh={g.auto.puxar}>
-      <View style={styles.cabecalho}>
-        <Botao testID="gestor-abrir-ranking" rotulo="Ranking" icone="target" onPress={irParaRanking} />
-      </View>
       {g.erro ? <Banner tone="danger">{g.erro}</Banner> : null}
       {!v ? (
         <EstadoVazio
@@ -126,7 +131,7 @@ function LinhaMembro({ l, ultimo }: { l: LinhaAgora; ultimo: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  cabecalho: { flexDirection: 'row', justifyContent: 'flex-end' },
+  topoAcoes: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, paddingVertical: 4 },
   linha: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   membro: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, paddingVertical: 10, paddingHorizontal: 14 },
   divisor: { borderBottomWidth: 1, borderBottomColor: colors.lineSoft },
