@@ -109,4 +109,21 @@ describe('tela e folha Novo cliente (APP-UI-01; pré-cadastro RN-CORE-78 e RN-CO
     expect(tela).toMatch(/'cidade', \{[^}]*returnKeyType: 'done'/);
     expect(tela).toMatch(/'inscricao_estadual', \{ returnKeyType: 'done' \}/);
   });
+
+  it('Issue #1478: Clientes unifica busca e filtro em direita, + Novo cliente em abaixo e contagem acima da lista', () => {
+    const lista = ler('./clientes.tsx');
+    const cab = lista.indexOf('<CabecalhoTela');
+    const idxDireita = lista.indexOf('direita={', cab);
+    const idxAbaixo = lista.indexOf('abaixo={', idxDireita);
+    const idxBusca = lista.indexOf('testID="customer-search"');
+    const idxFiltro = lista.indexOf('testID="clientes-filtro"');
+    const idxNovo = lista.indexOf('testID="clientes-novo"');
+    const idxSub = lista.indexOf('testID="clientes-subtitulo"');
+    expect(idxDireita).toBeGreaterThan(cab);
+    expect(idxBusca).toBeGreaterThan(idxDireita);
+    expect(idxFiltro).toBeGreaterThan(idxBusca);
+    expect(idxAbaixo).toBeGreaterThan(idxFiltro);
+    expect(idxNovo).toBeGreaterThan(idxAbaixo);
+    expect(idxSub).toBeGreaterThan(idxNovo);
+  });
 });

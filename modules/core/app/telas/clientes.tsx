@@ -200,29 +200,34 @@ function Carteira<F extends string, T>({
   const garantidas = situacoes.flatMap((s) => (s.garante && filtros.includes(s.id) ? [s.garante] : []));
   const alternar = (id: F) => setRascunho((fs) => (fs.includes(id) ? fs.filter((x) => x !== id) : [...fs, id]));
   const vazia = total === 0;
+  const subtitulo = subtituloDaCarteira(itens.length, total);
   return (
     <View style={{ flex: 1, backgroundColor: colors.ground }} testID={testID}>
       <CabecalhoTela
         titulo="Clientes"
-        subtitulo={subtituloDaCarteira(itens.length, total)}
-        direita={aoNovoCliente ? <Botao testID="clientes-novo" rotulo="Novo cliente" nivel="principal" icone="plus" onPress={aoNovoCliente} /> : undefined}
-      />
-      {vazia ? null : (
-        <View style={styles.top}>
-          <View style={styles.linhaBusca}>
-            <View style={{ flex: 1 }}>
-              <CampoBusca testID="customer-search" valor={query} onChange={setQuery} onLimpar={() => setQuery('')} rotuloLimpar="Limpar a busca" rotuloAcessivel="Buscar cliente" placeholder={ROTULO_BUSCA_CLIENTE} />
+        direita={
+          !vazia ? (
+            <View style={styles.linhaBusca}>
+              <View style={styles.campoBusca}>
+                <CampoBusca testID="customer-search" valor={query} onChange={setQuery} onLimpar={() => setQuery('')} rotuloLimpar="Limpar a busca" rotuloAcessivel="Buscar cliente" placeholder={ROTULO_BUSCA_CLIENTE} />
+              </View>
+              <BotaoFiltro
+                testID="clientes-filtro"
+                contagem={filtros.length}
+                rotulo="Filtrar"
+                onPress={() => {
+                  setRascunho(filtros);
+                  setFolhaAberta(true);
+                }}
+              />
             </View>
-            <BotaoFiltro
-              testID="clientes-filtro"
-              contagem={filtros.length}
-              rotulo="Filtrar"
-              onPress={() => {
-                setRascunho(filtros);
-                setFolhaAberta(true);
-              }}
-            />
-          </View>
+          ) : undefined
+        }
+        abaixo={aoNovoCliente ? <Botao testID="clientes-novo" rotulo="Novo cliente" nivel="principal" icone="plus" onPress={aoNovoCliente} /> : undefined}
+      />
+      {!vazia && (subtitulo || filtros.length > 0) ? (
+        <View style={styles.top}>
+          {subtitulo ? <Text style={t.small} testID="clientes-subtitulo">{subtitulo}</Text> : null}
           {filtros.length > 0 ? (
             <View style={styles.etiquetas} testID="clientes-etiquetas">
               {situacoes
@@ -233,14 +238,14 @@ function Carteira<F extends string, T>({
             </View>
           ) : null}
         </View>
-      )}
+      ) : null}
       <FlatList
         data={itens}
         keyExtractor={chave}
         refreshing={core.sincronizando}
         onRefresh={core.sincronizar}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[{ paddingHorizontal: 20, paddingBottom: 20 }, vazia && { paddingTop: 12 }]}
+        contentContainerStyle={[{ paddingHorizontal: 20, paddingBottom: 20 }, (vazia || (!subtitulo && filtros.length === 0)) && { paddingTop: 12 }]}
         ListEmptyComponent={
           vazia ? (
             <EstadoVazio testID="clientes-carteira-vazia" icone="users" titulo="Sua carteira está vazia." />
@@ -343,8 +348,9 @@ function CustomerRow({ c, first, last, garantidas }: { c: CustomerSummary; first
 }
 
 const styles = StyleSheet.create({
-  top: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, gap: 4 },
-  linhaBusca: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  top: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 8, gap: 6 },
+  linhaBusca: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
+  campoBusca: { flex: 1, minWidth: 0 },
   etiquetas: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, paddingHorizontal: 14, backgroundColor: colors.surface, borderLeftWidth: 1, borderRightWidth: 1, borderColor: colors.line },
