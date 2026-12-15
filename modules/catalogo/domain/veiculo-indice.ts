@@ -6,15 +6,13 @@
  */
 import { expandirAplicacao } from './aplicacao';
 import { MONTADORAS } from './montadoras';
-import { apelidosDeMontadora, modeloMisto, nomeDeModelo, PALAVRA_RE, separarAplicacoes, SEPARADOR_SEGMENTO } from './trechos-aplicacao';
+import { apelidosDeMontadora, modeloMisto, nomeDeModelo, PALAVRA_RE, separarAplicacoes, SEGMENTO_RE } from './trechos-aplicacao';
 import { normalizarTexto, palavrasInteiras } from './texto';
 import type { NomesDeVeiculo } from './veiculos';
 
 export { apelidosDeMontadora };
 
 const MOTOR_RE = /(?<![\p{L}\p{N}.,])(\d)[.,](\d)(?![\p{N}])/gu;
-/** Um trecho = o que fica entre dois separadores do "Serve em" (a mesma definição, em `trechos-aplicacao.ts`). */
-const SEGMENTO_RE = new RegExp(`${SEPARADOR_SEGMENTO.source.replace(/^\[/, '[^')}+`, 'g');
 
 /** Um trecho da aplicação que cita um modelo. Chaves = texto normalizado (`normalizarTexto`); a exibição fica em `IndiceVeiculos.nomes`. */
 export interface SegmentoVeiculo {
@@ -82,7 +80,8 @@ export function segmentosDeVeiculo(aplicacao: string | null | undefined, opcoes:
   for (const parte of texto.matchAll(SEGMENTO_RE)) {
     const bruto = parte[0];
     const ini0 = parte.index!;
-    if (aplicacao?.[ini0 - 1] !== ',') anterior = null;
+    const separador = aplicacao?.[ini0 - 1];
+    if (separador !== ',' && separador !== '/') anterior = null;
     const seg = bruto.trim();
     if (seg === '') continue;
     const inicio = ini0 + (bruto.length - bruto.trimStart().length);
@@ -114,7 +113,7 @@ export function segmentosDeVeiculo(aplicacao: string | null | undefined, opcoes:
       const palavra = ws[i]!.chave;
       // A geração escrita junto ao modelo (Gol G6) é uma versão, mesmo sem três ocorrências.
       if (modelo >= 0 && /^g\d{1,2}$/.test(palavra)) versoes.push(i);
-      // Em bases pequenas a montadora (escrita ou herdada após vírgula) ancora até o modelo que aparece uma vez.
+      // Em bases pequenas a montadora escrita ou herdada ancora até o modelo que aparece uma vez.
       else if (ehVeiculo(opcoes.veiculos, palavra) || (modelo < 0 &&
         ((posMontadora && i > 0 && ws[i - 1]!.fim === posMontadora[1]) || (i === 0 && herdada)) &&
         (modeloMisto(palavra) || (nomeDeModelo(palavra) && /\b(?:19|20)\d\d\b/.test(seg))))) {

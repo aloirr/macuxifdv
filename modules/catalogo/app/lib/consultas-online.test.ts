@@ -19,7 +19,7 @@ describe('consultas do Catálogo durante a carga (ADR 0054)', () => {
   it('RN-CAT-06: busca_produtos manda customer_id e descarta o que o cliente não pode comprar', async () => {
     const get = vi.fn().mockResolvedValue({ items: [{ id: A, score: 1, price: preco(A, 100) }, { id: B, price: preco(B, null) }], total: 2, next_offset: null });
     const r = await buscaProdutosOnline(porta(get), { q: 'tinta', cliente_id: CLI, limite: 100 });
-    expect(get).toHaveBeenCalledWith('/v1/catalogo/busca', { q: 'tinta', customer_id: CLI, limit: 50, offset: 0 });
+    expect(get).toHaveBeenCalledWith('/v1/catalogo/busca', { q: 'tinta', catalogo_ampliado: 1, customer_id: CLI, limit: 50, offset: 0 });
     expect(r.itens.map((i) => i.produto_id)).toEqual([A]);
     expect(r.total).toBe(1);
   });

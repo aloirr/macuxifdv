@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { ConsultaFotosHashRespostaSchema, definirConsulta } from '@macuxi/platform-sdk';
 import { Cents, Id } from '@macuxi/core/contracts';
-import { EquivaleA, Referencia, TrechoBusca } from './busca';
+import { EquivaleA, Referencia, REFERENCIAS_MAX_PRODUTO, TrechoBusca } from './busca';
 import { VeiculoEscolhido } from './veiculo';
 
 export const PrecosClienteEntradaSchema = z.object({
@@ -120,7 +120,7 @@ export const TextosProdutoEntradaSchema = z.object({ produto_ids: z.array(Id).mi
 export type TextosProdutoEntrada = z.infer<typeof TextosProdutoEntradaSchema>;
 
 export const TextosProdutoSaidaSchema = z.object({
-  itens: z.array(z.object({ produto_id: Id, aplicacao: z.string().nullable(), referencias: z.array(Referencia).max(3) })),
+  itens: z.array(z.object({ produto_id: Id, aplicacao: z.string().nullable(), referencias: z.array(Referencia).max(REFERENCIAS_MAX_PRODUTO) })),
 });
 export type TextosProdutoSaida = z.infer<typeof TextosProdutoSaidaSchema>;
 

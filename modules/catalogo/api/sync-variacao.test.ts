@@ -31,11 +31,21 @@ describe('RN-CAT-05: variacaoEscopo dos provedores de preço e estoque (T-0121 N
     }
   });
 
-  it('RN-CAT-05: vendedor não muda com o parâmetro do promotor; entidades de conteúdo não declaram variação', async () => {
+  it('RN-CAT-05: vendedor não muda com o parâmetro do promotor; conteúdo não varia com acesso a preço', async () => {
     for (const p of provedores) {
       expect(await p.variacaoEscopo!(ctxDe('vendedor', { promotor_ve_preco_estoque: true }))).toBe(await p.variacaoEscopo!(ctxDe('vendedor', { promotor_ve_preco_estoque: false })));
     }
-    for (const p of provedoresSyncCatalogo.filter((x) => !PRECO_ESTOQUE.includes(nome(x)))) expect(p.variacaoEscopo, nome(p)).toBeUndefined();
+    for (const p of provedoresSyncCatalogo.filter((x) => !PRECO_ESTOQUE.includes(nome(x)) && nome(x) !== 'produto_referencia')) {
+      expect(p.variacaoEscopo, nome(p)).toBeUndefined();
+    }
+  });
+
+  it('ADR 0009 §4: somente referências ganham uma revisão fixa para recuperar códigos sem marca', async () => {
+    const ref = provedoresSyncCatalogo.find((p) => nome(p) === 'produto_referencia')!;
+    expect(ref.escopo).toBe('tenant');
+    const vendedor = await ref.variacaoEscopo!(ctxDe('vendedor', {}));
+    expect(vendedor).toBe('referencias-sem-marca=1');
+    expect(await ref.variacaoEscopo!(ctxDe('promotor', { promotor_ve_preco_estoque: false }))).toBe(vendedor);
   });
 });
 

@@ -16,7 +16,7 @@ export const entidadeSinonimo = definirEntidadeSync({ nome: 'sinonimo', modulo: 
 export const entidadeDeposito = definirEntidadeSync({ nome: 'deposito', modulo: 'catalogo', direcao: 'pull', conflito: 'servidor_vence', schema: DepositoSyncSchema });
 export const entidadeEstoqueSaldo = definirEntidadeSync({ nome: 'estoque_saldo', modulo: 'catalogo', direcao: 'pull', conflito: 'servidor_vence', schema: EstoqueSaldoSyncSchema });
 export const entidadeProdutoConteudo = definirEntidadeSync({ nome: 'produto_conteudo', modulo: 'catalogo', direcao: 'pull', conflito: 'servidor_vence', schema: ProdutoConteudoSyncSchema });
-// T-0085 / RN-CAT-09: referência cruzada (marca do concorrente + código), até 3 por produto
+// T-0085 / RN-CAT-09: referência cruzada (código e marca opcional), até 32 por produto
 export const entidadeProdutoReferencia = definirEntidadeSync({ nome: 'produto_referencia', modulo: 'catalogo', direcao: 'pull', conflito: 'servidor_vence', schema: ProdutoReferenciaSyncSchema });
 // T-0245 (0131): produtos similares para substituição imediata em ruptura (offline-first)
 export const entidadeProdutoSimilar = definirEntidadeSync({ nome: 'produto_similar', modulo: 'catalogo', direcao: 'pull', conflito: 'servidor_vence', schema: ProdutoSimilarSyncSchema });

@@ -61,17 +61,22 @@ export async function aplicacoesDosProdutos(ctx: ContextoConsultaAparelho, ids: 
  */
 export async function referenciasDoRetrato(ctx: ContextoConsultaAparelho, ids?: ReadonlySet<string>): Promise<Map<string, Referencia[]>> {
   const saida = new Map<string, Referencia[]>();
-  let linhas: (ProdutoReferenciaSync & { deleted_at: string | null })[];
+  let linhas: ProdutoReferenciaSync[];
   try {
-    linhas = vivas(await ctx.linhas<ProdutoReferenciaSync & { deleted_at: string | null }>('produto_referencia'));
+    linhas = vivas(ids && typeof ctx.linhasPorCampo === 'function'
+      ? await ctx.linhasPorCampo<ProdutoReferenciaSync>('produto_referencia', 'produto_id', [...ids])
+      : await ctx.linhas<ProdutoReferenciaSync>('produto_referencia'));
   } catch {
     return saida;
   }
+  const semCadastro = new Map();
   for (const x of linhas.sort((a, b) => a.ordem - b.ordem)) {
     if (ids && !ids.has(x.produto_id)) continue;
-    const nome = nomeMarcaDaReferencia(x.marca_id, x.marca_nome, new Map());
+    const nome = nomeMarcaDaReferencia(x.marca_id, x.marca_nome, semCadastro);
     if (nome === null) continue;
-    saida.set(x.produto_id, [...(saida.get(x.produto_id) ?? []), { marca_id: x.marca_id, marca_nome: nome, codigo: x.codigo }]);
+    const lista = saida.get(x.produto_id) ?? [];
+    lista.push({ marca_id: x.marca_id, marca_nome: nome, codigo: x.codigo });
+    saida.set(x.produto_id, lista);
   }
   return saida;
 }

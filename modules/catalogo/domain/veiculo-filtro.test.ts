@@ -23,6 +23,42 @@ const indice = () => construirIndiceVeiculos(Object.entries(APLICACOES).map(([id
 const GOL_2018: VeiculoEscolhido = { montadora: 'Volkswagen', modelo: 'Gol', ano: 2018, motor: null, versao: null };
 
 describe('RN-CAT-22: índice de veículos', () => {
+  it('RN-CAT-22: a barra entre modelos preserva a montadora, as versões, as datas e as cilindradas de cada trecho', () => {
+    const trecho = 'VW Gol G5 / G6 1,0 / 1.6 01 / 2013–06/2015';
+    const polo = 'Polo Highline / Trendline 1.4 2017';
+    const texto = trecho + ' / ' + polo + ' / Honda Fit 1.5 2019';
+    const itens = segmentosDeVeiculo(texto, OPC);
+    expect(itens.map((s) => texto.slice(s.inicio, s.fim))).toEqual([trecho, polo, 'Honda Fit 1.5 2019']);
+    expect(itens).toMatchObject([
+      { montadora: 'volkswagen', modelo: 'gol', versoes: ['g5', 'g6'], motores: ['1.0', '1.6'], anos: [2013, 2014, 2015] },
+      { montadora: 'volkswagen', modelo: 'polo', versoes: ['highline', 'trendline'], motores: ['1.4'], anos: [2017] },
+      { montadora: 'honda', modelo: 'fit', motores: ['1.5'], anos: [2019] },
+    ]);
+  });
+  it('RN-CAT-22: preserva a faixa única no fim de uma lista e os dados antes de uma medida', () => {
+    const trecho = 'VW Gol 1.6 / Polo 1.6 2007–2013';
+    const medida = 'Honda Fit 1.5 2018 / 15 mm';
+    const texto = trecho + ' · ' + medida;
+    const itens = segmentosDeVeiculo(texto, OPC);
+    expect(itens.map((s) => texto.slice(s.inicio, s.fim))).toEqual([trecho, medida]);
+    expect(itens[0]?.anos).toContain(2011);
+  });
+  it('RN-CAT-22: não transfere as cilindradas do Ka ao EcoSport nem os anos do EcoSport ao Ka', () => {
+    const texto = 'Ford EcoSport 4x2 2003–2012 / Ka 1.0/1.6 08/2013';
+    expect(segmentosDeVeiculo(texto, OPC)).toMatchObject([
+      { modelo: 'ecosport', motores: [], anos: expect.arrayContaining([2003, 2012]) },
+      { montadora: 'ford', modelo: 'ka', motores: ['1.0', '1.6'], anos: [2013] },
+    ]);
+  });
+  it('RN-CAT-22: separa modelos com motor sem inventar veículos na lista de motores', () => {
+    expect(segmentosDeVeiculo('Gol 1.0 / Polo 1.6', OPC)).toMatchObject([
+      { modelo: 'gol', motores: ['1.0'] },
+      { modelo: 'polo', motores: ['1.6'] },
+    ]);
+    const motores = '1.0 Firefly / Fire, 1.3 Firefly / Fire, 1.4 Fire Evo';
+    const itens = segmentosDeVeiculo(motores, { ...OPC, veiculos: new Set(['firefly', 'fire']) });
+    expect(itens.map((s) => motores.slice(s.inicio, s.fim))).toEqual([motores]);
+  });
   it('RN-CAT-22: o segmento tem montadora, modelo, anos, motores e versões, e o "·" separa trechos (RN-CAT-16)', () => {
     const [s] = segmentosDeVeiculo('VW Gol 2017–2019 1.0/1.6 Highline', OPC);
     expect(s).toMatchObject({ montadora: 'volkswagen', modelo: 'gol', anos: [2017, 2018, 2019], motores: ['1.0', '1.6'], versoes: ['highline'] });

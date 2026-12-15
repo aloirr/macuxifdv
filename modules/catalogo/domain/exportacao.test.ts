@@ -17,8 +17,8 @@ describe('RF-CAT-09: dados da exportação', () => {
     expect(r.produtos.map((p) => p.codigo)).toEqual(['P00001', 'P00002']);
     expect(r.produtos[0]!.hierarquia).toEqual({ sistema: null, grupo: null, linha: null });
   });
-  it('RN-CAT-09: no máximo 3 referências e 5 oferece junto, sem o próprio produto nem inativo', () => {
-    const refs = Array.from({ length: 4 }, (_, i) => ({ marca_id: U(900 + i), marca_nome: 'M', codigo: `R${i}` }));
+  it('RN-CAT-09: no máximo 32 referências e 5 oferece junto, sem o próprio produto nem inativo', () => {
+    const refs = Array.from({ length: 33 }, (_, i) => ({ marca_id: U(900 + i), marca_nome: 'M', codigo: `R${i}` }));
     const outros = [2, 3, 4, 5, 6, 7, 8];
     const r = montarExportacao({
       produtos: [prod(1, { referencias: refs }), ...outros.map((n) => prod(n, n === 3 ? { ativo: false } : {}))],
@@ -27,8 +27,13 @@ describe('RF-CAT-09: dados da exportação', () => {
       ofereceJunto: new Map([[U(1), [U(1), ...outros.map(U)]]]),
     });
     const p = r.produtos.find((x) => x.id === U(1))!;
-    expect(p.referencias).toHaveLength(3);
+    expect(p.referencias).toEqual(refs.slice(0, 32));
     expect(p.oferece_junto).toEqual([U(2), U(4), U(5), U(6), U(7)]);
+  });
+  it('RN-CAT-09: referência sem marca sai com o código inteiro e os dois campos de marca nulos', () => {
+    const referencias = [{ marca_id: null, marca_nome: '', codigo: 'R-100' }];
+    const r = montarExportacao({ produtos: [prod(1, { referencias })], nos, vinculos: [], ofereceJunto: new Map() });
+    expect(r.produtos[0]?.referencias).toEqual([{ marca_id: null, marca_nome: null, codigo: 'R-100' }]);
   });
   it('RN-CAT-11: aplicação vazia vira nula', () => {
     expect(montarExportacao({ produtos: [prod(1, { aplicacao: '  ' }), prod(2, { aplicacao: 'Motor 1.0' })], nos: [], vinculos: [], ofereceJunto: new Map() }).produtos.map((p) => p.aplicacao)).toEqual([null, 'Motor 1.0']);

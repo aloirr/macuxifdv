@@ -37,7 +37,7 @@ import { nomeDaFilialOuCodigo } from '../../domain/estoque';
 import { filiaisDaFolha, filiaisDoEstoque, lerFiliaisDoUsuario, type FiliaisDoUsuario, type FiltroFilial } from '../../domain/estoque-campo';
 import { podeVerPrecoEstoque } from '../../domain/visibilidade';
 import { buscarProdutos, itemDaVitrine, listarVitrine, paginaDaOrdem, vocabularioDe, type ChipsVitrine, type ContextoVitrine, type PaginaProdutos, type ProdutoCatalogo } from '../../domain/vitrine';
-import { paresColados } from '../../domain/ranking';
+import { codigoCompacto, paresColados } from '../../domain/ranking';
 import { ordemDaVitrine } from '../../domain/vitrine-pagina';
 import { definirVeiculos, fonteDoProduto, NomesDeVeiculo, nomesDeVeiculo, veiculosDe } from '../../domain/veiculos';
 
@@ -225,7 +225,7 @@ function baseProdutosLocais(leitor: LeitorLocal): Promise<BaseProdutosLocais> {
       if (c.aplicacao) aplicacoes.set(c.produto_id, c.aplicacao);
       if (c.descricao) descricoes.set(c.produto_id, c.descricao);
     }
-    // catálogo grande com leitura por campo: a aplicação (até 2.000 caracteres × 20 mil) não fica na memória; entra só dos candidatos (`comAplicacao`)
+    // catálogo grande com leitura por campo: a aplicação (até 20.000 caracteres por produto) não fica na memória; entra só dos candidatos (`comAplicacao`)
     const sobDemanda = !!leitor.linhasPorCampo && produtos.length > LIMIAR_PRESELECAO_FTS;
     const itens: ProdutoCatalogo[] = produtos.map((p) => {
       const attrs = porProduto.get(p.id);
@@ -318,7 +318,7 @@ const semAplicacaoCarregada = new WeakSet<ProdutoCatalogo>();
 
 /**
  * Aplicações já lidas dos candidatos (`produto_id` -> texto), válidas enquanto a versão de `produto_conteudo` não muda.
- * Teto de 800 com LRU (~2.000 caracteres cada, ~1,6 MB): a busca seguinte, que repete boa parte dos candidatos, não relê o SQLite.
+ * Teto de 800 entradas com LRU: a busca seguinte, que repete boa parte dos candidatos, não relê o SQLite.
  */
 export const LIMITE_MEMO_APLICACOES_LIDAS = 800;
 const aplicacoesLidas = new Map<string, string>();
@@ -568,7 +568,8 @@ export async function preselecionar(
   if (nv) for (const g of grupos) for (const alt of [...g]) for (const d of (nv.derivadas.get(alt) ?? []).slice(0, MAXIMO_DERIVADAS_FTS)) if (!g.includes(d)) g.push(d);
   // só a palavra junta que existe na base (a carga guarda as palavras longas): sem ela não há o que achar e a consulta ao FTS5 seria à toa
   const juntas = nv ? paresColados(grupos).map((x) => x.palavra).filter((w) => (nv.palavrasLongas.has(w.q) || (w.modo === 'p' && comecaAlguma(nv.palavrasLongas, w.q)))) : [];
-  if (codigo) grupos.push([codigo]);
+  // A coluna codigos do FTS5 guarda o código inteiro sem pontuação, inclusive barras e espaços.
+  if (codigo) grupos.push([codigoCompacto(codigo).toUpperCase() || codigo]);
   if (grupos.length === 0) return null;
   const extras = new Set<string>();
   let juntasCertas = true;
@@ -663,18 +664,21 @@ export async function filtrosLocais(leitor: LeitorLocal): Promise<{ marcas: stri
 
 /** Ficha no aparelho (RF-CAT-03): o produto inativo ou que não está no aparelho = `null` ("produto não encontrado"). */
 export async function fichaLocal(leitor: LeitorLocal, e: EntradaLocal & { produtoId: string }): Promise<FichaProduto | null> {
-  const achado = (await produtosLocais(leitor)).find((p) => p.id === e.produtoId && p.ativo);
+  const todos = await produtosLocais(leitor);
+  const achado = todos.find((p) => p.id === e.produtoId && p.ativo);
   if (!achado) return null;
-  const [produto] = await comAplicacao(leitor, [achado]);
-  if (!produto) return null;
+  const conteudos = leitor.linhasPorCampo
+    ? await leitor.linhasPorCampo<ProdutoConteudoSync & LinhaSync>('produto_conteudo', 'produto_id', [achado.id])
+    : await leitor.linhas<ProdutoConteudoSync & LinhaSync>('produto_conteudo');
+  const c = conteudos.find((x) => !x.deleted_at && x.produto_id === achado.id);
+  // O conteúdo da ficha já traz a aplicação sob demanda. A cópia mantém o catálogo em memória leve.
+  const produto = semAplicacaoCarregada.has(achado) ? { ...achado, aplicacao: c?.aplicacao ?? '' } : achado;
   const contexto = await contextoLocal(leitor, e, [produto]);
-  const c = vivas(await leitor.linhas<ProdutoConteudoSync & LinhaSync>('produto_conteudo')).find((x) => x.produto_id === produto.id);
   const conteudo: ConteudoGuardado | null = c ? { description: c.descricao, selling_points: c.argumentos, faq: c.faq.map((f) => ({ question: f.pergunta, answer: f.resposta })), updated_at: c.updated_at } : null;
   // T-0085: "oferece junto" = relação complementar viva e ativa (até 5); etiquetas do conteúdo
   const relacoes = vivas(await leitor.linhas<ProdutoRelacaoSync & LinhaSync>('produto_relacao'))
     .filter((r) => r.produto_id === produto.id && r.tipo === 'complementar' && r.ativo)
     .sort((a, b) => a.ordem - b.ordem || a.id.localeCompare(b.id));
-  const todos = await produtosLocais(leitor);
   const ofereceJunto = relacoes.flatMap((r) => {
     const o = todos.find((p) => p.id === r.relacionado_id && p.ativo);
     return o ? [{ produto_id: o.id, erp_code: o.sku, description: o.nome }] : [];

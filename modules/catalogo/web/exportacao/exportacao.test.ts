@@ -29,20 +29,36 @@ describe('RF-CAT-09: layout do catálogo', () => {
     const i = montarCatalogo(com({ referencias: [{ marca_id: 'inativa', marca_nome: 'Marca Gama', codigo: 'G-1' }, { marca_id: 'm2', marca_nome: 'Nome antigo', codigo: 'B-2' }] }))[0]!.itens[0]!;
     expect(i.equivale_a).toEqual(['Marca Gama G-1', 'Marca Beta B-2']);
   });
-  it('RN-CAT-11: aplicação nula vira vazio e texto acima de 2.000 é cortado', () => {
-    expect(montarCatalogo(com({ aplicacao: null }))[0]!.itens[0]!.aplicacao).toBe('');
-    expect(montarCatalogo(com({ aplicacao: 'a'.repeat(2500) }))[0]!.itens[0]!.aplicacao).toHaveLength(2000);
+  it('RN-CAT-09: o código sem marca aparece sozinho na planilha e no PDF', () => {
+    const dados = DadosExportacao.parse(com({ referencias: [{ marca_id: null, marca_nome: null, codigo: 'R-100' }] }));
+    const catalogo = montarCatalogo(dados);
+    expect(catalogo[0]?.itens[0]?.equivale_a).toEqual(['R-100']);
+    expect(csvDoCatalogo(catalogo)).toContain('R-100');
+    expect(htmlDoCatalogo(catalogo, { empresa: 'Teste', tz: 'UTC', gerado_em: '2026-12-01T12:00:00Z' })).toContain('<td>R-100</td>');
   });
-  it('RN-CAT-09: no máximo 3 referências e 5 oferece junto na saída', () => {
+  it('RN-CAT-11: aplicação nula vira vazio e texto acima de 20.000 é cortado', () => {
+    expect(montarCatalogo(com({ aplicacao: null }))[0]!.itens[0]!.aplicacao).toBe('');
+    expect(montarCatalogo(com({ aplicacao: 'a'.repeat(20_001) }))[0]!.itens[0]!.aplicacao).toHaveLength(20_000);
+  });
+  it('RN-CAT-09: no máximo 32 referências e 5 oferece junto na saída', () => {
     const ids = Array.from({ length: 8 }, (_, n) => ({ ...base, id: `c${n}`, codigo: `C${n}` }));
     const dados: Dados = {
       marcas: DADOS_EXEMPLO.marcas,
       truncado: false,
-      produtos: [{ ...base, id: 'x', codigo: 'X', oferece_junto: ids.map((p) => p.id), referencias: Array.from({ length: 5 }, (_, n) => ({ marca_id: 'm1', marca_nome: null, codigo: `R${n}` })) }, ...ids],
+      produtos: [{ ...base, id: 'x', codigo: 'X', oferece_junto: ids.map((p) => p.id), referencias: Array.from({ length: 33 }, (_, n) => ({ marca_id: 'm1', marca_nome: null, codigo: `R${n}` })) }, ...ids],
     };
     const i = montarCatalogo(dados)[0]!.itens.find((it) => it.codigo === 'X')!;
     expect(i.oferece_junto).toHaveLength(5);
-    expect(i.equivale_a).toHaveLength(3);
+    expect(i.equivale_a).toHaveLength(32);
+  });
+  it('RN-CAT-09 e RN-CAT-11: o CSV e o HTML de impressão preservam o fim da aplicação e a última referência', () => {
+    const aplicacao = 'Á'.repeat(19_995) + '🛠 FIM';
+    const referencias = Array.from({ length: 32 }, (_, i) => ({ marca_id: 'm1', marca_nome: null, codigo: `REF-${i + 1}` }));
+    const secoes = montarCatalogo(com({ aplicacao, referencias }));
+    for (const texto of [csvDoCatalogo(secoes), htmlDoCatalogo(secoes, { empresa: 'Teste', tz: 'UTC', gerado_em: '2026-11-07T02:30:00Z' })]) {
+      expect(texto).toContain(aplicacao);
+      expect(texto).toContain('REF-32');
+    }
   });
   it('T-0223: sistemas em ordem alfabética pt-BR (acento e maiúscula não mudam a ordem) com "Sem sistema" no fim', () => {
     const nomes = ['Suspensão', 'água', 'Arrefecimento', 'Zênite', null];
@@ -78,6 +94,8 @@ describe('RF-CAT-09: PDF', () => {
   it('RF-CAT-09: aplicação inteira, com quebras de linha preservadas', () => {
     expect(html).toContain('Dianteiro\nLado esquerdo');
     expect(html).toContain('white-space:pre-wrap');
+    expect(html).toContain('overflow-wrap:anywhere');
+    expect(html).toContain('Marca Alfa A-100<br>Z-9');
   });
   it('RF-CAT-09: escapa HTML do cadastro', () => {
     expect(html).not.toContain('<script>');
@@ -130,8 +148,8 @@ describe('RN-CAT-09: contrato da rota (RespostaExportacao)', () => {
     expect(DadosExportacao.parse({ ...DADOS_EXEMPLO, truncado: true }).truncado).toBe(true);
   });
   it('aceita os dados de exemplo', () => expect(DadosExportacao.safeParse(DADOS_EXEMPLO).success).toBe(true));
-  it('rejeita 4 referências', () => {
-    const r = Array.from({ length: 4 }, (_, n) => ({ marca_id: 'm1', marca_nome: null, codigo: `R${n}` }));
+  it('rejeita 33 referências', () => {
+    const r = Array.from({ length: 33 }, (_, n) => ({ marca_id: 'm1', marca_nome: null, codigo: `R${n}` }));
     expect(ProdutoExportacao.safeParse({ ...base, referencias: r }).success).toBe(false);
   });
   it('rejeita 6 oferece junto', () => {

@@ -119,7 +119,7 @@ function classificar(
   const marcas = new Set((peca.preferidas ?? []).map(normalizarTexto));
   let comUnidade = false;
   let comValor = false;
-  const opcoes = tecnicos.flatMap(({ produto, origem, motivo, conferir }) => {
+  const opcoes = tecnicos.flatMap(({ produto, origem, motivo, conferir, skuLiteral = false }) => {
     const oferta = ofertas.get(produto.id);
     if (!oferta) return [];
     const { item, saldo } = oferta;
@@ -133,7 +133,7 @@ function classificar(
     const disponivel = saldo !== null && saldo >= valores.quantidadeBase;
     if (peca.somente_com_estoque && !disponivel) return [];
     const opcao: OpcaoOrcamento = comSaldo({ ...item, origem, motivo: motivo.slice(0, 160), medida, preco_medida_cents: preco }, saldo);
-    return [{ opcao, conferir, disponivel, preferida: marcas.has(normalizarTexto(produto.marca)),
+    return [{ opcao, conferir, skuLiteral, disponivel, preferida: marcas.has(normalizarTexto(produto.marca)),
       habitual: historico.has(produto.id), preco }];
   });
   if (!opcoes.length) {
@@ -143,7 +143,7 @@ function classificar(
     if (tecnicos.length) return ausente(consulta, 'Sem preço vigente na tabela do cliente.');
     return ausente(consulta, veiculo ? 'Confira o código e a aplicação no veículo informado.' : 'Confira o código, a descrição ou a marca.');
   }
-  opcoes.sort((a, b) => Number(a.conferir) - Number(b.conferir) ||
+  opcoes.sort((a, b) => Number(a.conferir) - Number(b.conferir) || Number(b.skuLiteral) - Number(a.skuLiteral) ||
     Number(b.disponivel) - Number(a.disponivel) || Number(b.preferida) - Number(a.preferida) ||
     Number(b.habitual) - Number(a.habitual));
   const comprovadas = opcoes.filter((o) => !o.conferir);
