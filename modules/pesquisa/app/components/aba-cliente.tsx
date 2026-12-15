@@ -6,27 +6,31 @@
 import type { ContextoCliente } from '@macuxi/core/contracts';
 import { Botao, ChipEstado, type as t } from '@macuxi/ui/mobile';
 import { useMemo } from 'react';
-import { Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { dataBr } from '../lib/entrada';
 import { irParaResponder } from '../rotas';
 import { usePesquisa } from '../state/use-pesquisa';
 
 export function AbaPesquisasCliente({ contexto }: { contexto: ContextoCliente }) {
   const { carregado, oferta } = usePesquisa();
+  const { width, fontScale } = useWindowDimensions();
+  const empilharAcao = fontScale > 1.2 || width / Math.max(1, fontScale) < 340;
   const { disponiveis, indisponiveis } = useMemo(() => oferta({ cliente_id: contexto.clienteId, visita_id: contexto.visitaId }), [oferta, contexto.clienteId, contexto.visitaId]);
   if (!carregado) return <Text style={t.small}>Carregando…</Text>;
   if (disponiveis.length === 0 && indisponiveis.length === 0) return <Text style={t.small}>Nenhuma pesquisa agora</Text>;
   return (
-    <View style={{ gap: 10 }} testID="pesquisa.ficha">
+    <View style={styles.lista} testID="pesquisa.ficha">
       {disponiveis.map((d, i) => (
-        <View key={d.questionario_id} style={{ gap: 6 }}>
-          <Text style={t.bodyStrong}>{d.titulo}</Text>
-          <Botao testID={`pesquisa.ficha-responder-${i + 1}`} rotulo="Responder" icone="edit" onPress={() => irParaResponder({ questionario: d.questionario_id, cliente: contexto.clienteId, visita: contexto.visitaId })} />
+        <View key={d.questionario_id} style={[styles.item, !empilharAcao && styles.itemInline]}>
+          <Text style={[t.bodyStrong, !empilharAcao && styles.tituloInline]}>{d.titulo}</Text>
+          <View style={empilharAcao ? styles.acaoEmpilhada : styles.acaoInline}>
+            <Botao testID={`pesquisa.ficha-responder-${i + 1}`} rotulo="Responder" rotuloAcessivel={`Responder ${d.titulo}`} seta onPress={() => irParaResponder({ questionario: d.questionario_id, cliente: contexto.clienteId, visita: contexto.visitaId })} />
+          </View>
         </View>
       ))}
       {indisponiveis.map((d) => (
-        <View key={d.questionario_id} style={{ gap: 2 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View key={d.questionario_id} style={styles.indisponivel}>
+          <View style={styles.linhaIndisponivel}>
             <Text style={[t.body, { flex: 1 }]}>{d.titulo}</Text>
             {d.motivo === 'FREQUENCIA' ? (
               <ChipEstado pequeno tom="sucesso" icone="check" texto="Respondida" />
@@ -44,3 +48,14 @@ export function AbaPesquisasCliente({ contexto }: { contexto: ContextoCliente })
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  lista: { gap: 10 },
+  item: { gap: 6 },
+  itemInline: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  tituloInline: { flex: 1, minWidth: 0 },
+  acaoInline: { flexShrink: 0 },
+  acaoEmpilhada: { alignSelf: 'stretch' },
+  indisponivel: { gap: 2 },
+  linhaIndisponivel: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+});

@@ -27,4 +27,13 @@ describe('T-0171 RD-0212 (RF-PES-03, RN-PES-02): uma informação por linha na a
     expect(naFicha).not.toContain('ChipEstado');
     expect(tela).not.toContain('Por cliente');
   });
+
+  it('Issue #1478: na ficha do cliente, Responder fica alinhado ao título com empilhamento em fonte ampliada', () => {
+    const aba = readFileSync(join(__dirname, '..', 'components', 'aba-cliente.tsx'), 'utf8');
+    expect(aba).toContain('styles.itemInline');
+    expect(aba).toContain('empilharAcao');
+    expect(aba).toContain('rotulo="Responder"');
+    expect(aba).toContain('rotuloAcessivel={`Responder ${d.titulo}`}');
+    expect(aba).toContain('seta');
+  });
 });
