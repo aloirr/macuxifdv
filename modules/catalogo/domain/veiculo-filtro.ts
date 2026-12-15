@@ -22,14 +22,23 @@ interface Filtro {
   versao: string | null;
 }
 
-const filtroDe = (v: VeiculoParcial): Filtro => ({ montadora: chave(v.montadora), modelo: chave(v.modelo), ano: v.ano ?? null, motor: chave(v.motor), versao: chave(v.versao) });
+function filtroDe(v: VeiculoParcial): Filtro {
+  const montadora = chave(v.montadora);
+  return {
+    montadora: montadora ? chave(apelidosDeMontadora().get(montadora) ?? montadora) : null,
+    modelo: chave(v.modelo), ano: v.ano ?? null, motor: chave(v.motor), versao: chave(v.versao),
+  };
+}
 
 const nomeDe = (i: IndiceVeiculos, c: string): string => i.nomes.get(c) ?? c;
 
+function correspondeAoModelo(e: EntradaVeiculo, f: Filtro): boolean {
+  return e.modelo === f.modelo && (f.montadora === null || e.montadora === null || e.montadora === f.montadora);
+}
+
 /** Entradas do modelo escolhido (montadora igual ou não escrita). */
 function entradasDoModelo(i: IndiceVeiculos, f: Filtro): readonly EntradaVeiculo[] {
-  if (f.modelo === null) return [];
-  return (i.doModelo.get(f.modelo) ?? []).filter((e) => f.montadora === null || e.montadora === null || e.montadora === f.montadora);
+  return f.modelo === null ? [] : (i.doModelo.get(f.modelo) ?? []).filter((e) => correspondeAoModelo(e, f));
 }
 
 /** RN-CAT-22: nível escolhido, o trecho tem de trazer o valor (sem o dado, não passa); nível não escolhido não filtra. */
@@ -188,8 +197,8 @@ export interface Compatibilidade {
 function compatibilidadeCom(indice: IndiceVeiculos, f: Filtro, produtoId: string): Compatibilidade {
   const entradas = indice.doProduto.get(produtoId);
   if (!entradas || entradas.length === 0) return { situacao: 'universal', segmento: null };
-  const doModelo = new Set(entradasDoModelo(indice, f));
-  const e = entradas.find((x) => doModelo.has(x) && passaNosEscolhidos(f, x));
+  // Testa apenas os trechos do produto. Recriar o conjunto do modelo a cada linha era quadrático.
+  const e = entradas.find((x) => correspondeAoModelo(x, f) && passaNosEscolhidos(f, x));
   return e ? { situacao: 'compativel', segmento: e } : { situacao: 'nao_serve', segmento: null };
 }
 
@@ -209,6 +218,16 @@ export function compatibilidadeDoProduto(indice: IndiceVeiculos, produtoId: stri
 export function filtrarPorVeiculo<T extends { produto_id: string }>(itens: readonly T[], indice: IndiceVeiculos, veiculo: VeiculoEscolhido): T[] {
   const f = filtroDe(veiculo);
   return itens.filter((item) => compatibilidadeCom(indice, f, item.produto_id).situacao === 'compativel');
+}
+
+/** Mesmo trecho da ficha, restrito à lista invertida do modelo escolhido. */
+export function produtosCompativeis(indice: IndiceVeiculos, veiculo: VeiculoEscolhido): Set<string> {
+  const f = filtroDe(veiculo);
+  const ids = new Set<string>();
+  for (const entrada of entradasDoModelo(indice, f)) {
+    if (passaNosEscolhidos(f, entrada)) ids.add(entrada.produto);
+  }
+  return ids;
 }
 
 /** Ids dos produtos que citam o modelo (o conjunto de partida da lista sem texto); o `filtrarPorVeiculo` decide o resto. */

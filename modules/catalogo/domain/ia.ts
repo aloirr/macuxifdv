@@ -5,7 +5,7 @@
  * As implementações reais das portas ficam em `modules/catalogo/api/ia/`; nos testes entram fakes.
  */
 import { FiltrosInterpretados } from '../contracts';
-import { gtinValido, interpretarConsulta, type VocabularioTenant } from './consulta';
+import { gtinValido, interpretarConsulta, referenciaPedida, type VocabularioTenant } from './consulta';
 import { consomeCotaIa, type DesfechoIa } from './limite-ia';
 import { chaveDeTermo, tokensDeBusca } from './texto';
 
@@ -92,6 +92,8 @@ export function validarFiltrosLlm(bruto: unknown, vocabulario: VocabularioTenant
 
 /** Regras locais vencem no que a frase diz de forma explícita; o LLM completa o que faltou. */
 export function mesclarFiltros(regras: FiltrosInterpretados, llm: FiltrosInterpretados): FiltrosInterpretados {
+  // RN-CAT-09/12: a referência explícita vale com todas as restrições da frase, inclusive modelo, ano e motor.
+  if (referenciaPedida(regras)) return regras;
   const min = regras.min_price_cents ?? llm.min_price_cents;
   const max = regras.max_price_cents ?? llm.max_price_cents;
   const faixaOk = min === null || max === null || min <= max;

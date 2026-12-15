@@ -5,13 +5,15 @@
  * modelo = a primeira palavra de veículo do segmento (P-a); motor = só a cilindrada `1.0` (P-b); montadora = a lista `MONTADORAS` (P-c).
  */
 import { expandirAplicacao } from './aplicacao';
-import { APELIDOS_MONTADORA, MONTADORAS } from './montadoras';
-import { PALAVRA_RE, SEPARADOR_SEGMENTO } from './serve-em';
+import { MONTADORAS } from './montadoras';
+import { apelidosDeMontadora, modeloMisto, nomeDeModelo, PALAVRA_RE, separarAplicacoes, SEPARADOR_SEGMENTO } from './trechos-aplicacao';
 import { normalizarTexto, palavrasInteiras } from './texto';
 import type { NomesDeVeiculo } from './veiculos';
 
+export { apelidosDeMontadora };
+
 const MOTOR_RE = /(?<![\p{L}\p{N}.,])(\d)[.,](\d)(?![\p{N}])/gu;
-/** Um trecho = o que fica entre dois separadores do "Serve em" (a mesma definição, em `serve-em.ts`). */
+/** Um trecho = o que fica entre dois separadores do "Serve em" (a mesma definição, em `trechos-aplicacao.ts`). */
 const SEGMENTO_RE = new RegExp(`${SEPARADOR_SEGMENTO.source.replace(/^\[/, '[^')}+`, 'g');
 
 /** Um trecho da aplicação que cita um modelo. Chaves = texto normalizado (`normalizarTexto`); a exibição fica em `IndiceVeiculos.nomes`. */
@@ -45,22 +47,6 @@ interface MontadoraAchada {
   nome: string;
 }
 
-let montadorasPorChave: Map<string, string> | null = null;
-/** chave normalizada (nome ou apelido, RN-CAT-15) → nome de exibição da montadora; a busca da folha e o índice usam. */
-export function apelidosDeMontadora(): ReadonlyMap<string, string> {
-  if (montadorasPorChave) return montadorasPorChave;
-  const m = new Map<string, string>();
-  const porNome = new Map(MONTADORAS.map((n) => [normalizarTexto(n), n]));
-  for (const [chave, nome] of porNome) m.set(chave, nome);
-  for (const a of APELIDOS_MONTADORA) {
-    const nome = porNome.get(normalizarTexto(a.term));
-    if (!nome) continue;
-    for (const s of a.synonyms) m.set(normalizarTexto(s), nome);
-  }
-  montadorasPorChave = m;
-  return m;
-}
-
 /** Palavras que são nome de veículo: o conjunto da base e as derivadas inteiras (RN-CAT-20: CrossFox). */
 const derivadasDe = new WeakMap<ReadonlySet<string>, ReadonlySet<string>>();
 function ehVeiculo(veiculos: ReadonlySet<string>, palavra: string): boolean {
@@ -89,19 +75,21 @@ function montadoraEm(ws: readonly { chave: string }[], i: number): { achada: Mon
 
 /** Os segmentos da aplicação que citam um modelo (vazio = aplicação universal ou sem veículo). */
 export function segmentosDeVeiculo(aplicacao: string | null | undefined, opcoes: OpcoesSegmentos): SegmentoVeiculo[] {
-  const texto = aplicacao ?? '';
+  const texto = separarAplicacoes(aplicacao ?? '', (nome) => ehVeiculo(opcoes.veiculos, nome));
   if (texto.trim() === '') return [];
   const saida: SegmentoVeiculo[] = [];
+  let anterior: MontadoraAchada | null = null;
   for (const parte of texto.matchAll(SEGMENTO_RE)) {
     const bruto = parte[0];
     const ini0 = parte.index!;
+    if (aplicacao?.[ini0 - 1] !== ',') anterior = null;
     const seg = bruto.trim();
     if (seg === '') continue;
     const inicio = ini0 + (bruto.length - bruto.trimStart().length);
     const fim = inicio + seg.length;
     const ws: { chave: string; ini: number; fim: number; raw: string }[] = [];
     for (const m of seg.matchAll(PALAVRA_RE)) {
-      const chave = palavrasInteiras(m[0], false)[0]; // com memória: as mesmas palavras se repetem em milhares de aplicações
+      const chave = /^[a-z]{1,3}\d{1,3}[a-z]$/i.test(m[0]) ? normalizarTexto(m[0]) : palavrasInteiras(m[0], false)[0];
       if (chave) ws.push({ chave, ini: inicio + m.index!, fim: inicio + m.index! + m[0].length, raw: m[0] });
     }
     let montadora: MontadoraAchada | null = null;
@@ -117,19 +105,29 @@ export function segmentosDeVeiculo(aplicacao: string | null | undefined, opcoes:
       for (let k = 0; k < mo.palavras; k++) usadas.add(i + k);
       i += mo.palavras - 1;
     }
+    const herdada = anterior;
+    anterior = montadora ?? anterior;
     let modelo = -1;
     const versoes: number[] = [];
     for (let i = 0; i < ws.length; i++) {
-      if (usadas.has(i) || !ehVeiculo(opcoes.veiculos, ws[i]!.chave)) continue;
-      if (modelo < 0) modelo = i;
-      else versoes.push(i);
+      if (usadas.has(i)) continue;
+      const palavra = ws[i]!.chave;
+      // A geração escrita junto ao modelo (Gol G6) é uma versão, mesmo sem três ocorrências.
+      if (modelo >= 0 && /^g\d{1,2}$/.test(palavra)) versoes.push(i);
+      // Em bases pequenas a montadora (escrita ou herdada após vírgula) ancora até o modelo que aparece uma vez.
+      else if (ehVeiculo(opcoes.veiculos, palavra) || (modelo < 0 &&
+        ((posMontadora && i > 0 && ws[i - 1]!.fim === posMontadora[1]) || (i === 0 && herdada)) &&
+        (modeloMisto(palavra) || (nomeDeModelo(palavra) && /\b(?:19|20)\d\d\b/.test(seg))))) {
+        if (modelo < 0) modelo = i;
+        else versoes.push(i);
+      }
     }
     if (modelo < 0) continue;
     const motores = new Set<string>();
     for (const m of seg.matchAll(MOTOR_RE)) motores.add(`${m[1]}.${m[2]}`);
     const m0 = ws[modelo]!;
     saida.push({
-      montadora: montadora?.chave ?? null,
+      montadora: montadora?.chave ?? herdada?.chave ?? null,
       modelo: m0.chave,
       anos: expandirAplicacao(seg, { anoAtual: opcoes.anoAtual }).anos,
       motores: [...motores],

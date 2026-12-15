@@ -5,13 +5,13 @@
  * de estoque e de ordem por preço da frase são ignorados e o documento entra sem saldo (o boost de estoque não se aplica).
  */
 import { buscaPodeRodar, MINIMO_CARACTERES_BUSCA, type BuscaProdutosSaida, type TextosProdutoSaida, type VeiculoEscolhido } from '../contracts';
-import { interpretarConsulta } from './consulta';
+import { gtinValido, interpretarConsulta, referenciaPedida } from './consulta';
 import type { ParametrosCatalogo } from './parametros';
-import { codigoCompacto, dentroDaDistancia, rankear, toleranciaDaPalavra } from './ranking';
+import { codigoCompacto, dentroDaDistancia, origemDoCodigo, rankear, toleranciaDaPalavra } from './ranking';
 import { trechoServeEm } from './serve-em';
 import { expandirSinonimos, normalizarTexto, type SinonimoDoTenant } from './texto';
 import { veiculosDe } from './veiculos';
-import { filtrarPorVeiculo, produtosDoModelo } from './veiculo-filtro';
+import { filtrarPorVeiculo } from './veiculo-filtro';
 import type { IndiceVeiculos } from './veiculo-indice';
 import { docDeBusca, equivaleA, vocabularioDe, type ProdutoCatalogo } from './vitrine';
 import { compararPtBr } from '@macuxi/comum/ordem';
@@ -65,7 +65,8 @@ type ItemBusca = BuscaProdutosSaida['itens'][number];
 export function codigoExatoNoTopo(itens: readonly ItemBusca[], produtos: readonly ProdutoCatalogo[], q: string): ItemBusca[] {
   const alvo = codigoCompacto(q);
   if (alvo === '') return [...itens];
-  const exatos = produtos.filter((p) => p.ativo && (codigoCompacto(p.sku) === alvo || (p.ean !== null && p.ean === q.trim()) || (p.referencias ?? []).some((r) => codigoCompacto(r.codigo) === alvo)));
+  const tipo = gtinValido(alvo) ? 'ean' : undefined;
+  const exatos = produtos.filter((p) => p.ativo && origemDoCodigo(p, alvo, tipo) !== null);
   if (exatos.length === 0) return [...itens];
   const topo = new Set(exatos.map((p) => p.id));
   const doRanking = new Map(itens.map((i) => [i.produto_id, i]));
@@ -113,21 +114,25 @@ export function buscarParaConsulta(e: EntradaBuscaConsulta): BuscaProdutosSaida[
 export function buscarComTotal(e: EntradaBuscaConsulta): { itens: Array<BuscaProdutosSaida['itens'][number] & { aplicacao: string | null }>; total: number } {
   const ids = e.produtoIds ? new Set(e.produtoIds) : null;
   const universo = e.produtos.filter((p) => p.ativo && (!ids || ids.has(p.id)));
-  const aplicacaoDe = new Map(universo.map((p) => [p.id, p.aplicacao ?? '']));
-  // sem texto, a lista é a das peças que citam o modelo, por nome; o filtro de veículo corre no fim, sobre a lista já ordenada
+  const vocabulario = e.vocabulario ?? vocabularioDe(universo);
+  // A lista de 400 é de peças compatíveis. Nenhuma etapa posterior pode ressuscitar um código incompatível.
+  const elegiveis = e.veiculo && e.indiceVeiculos
+    ? filtrarPorVeiculo(universo.map((p) => ({ produto_id: p.id, p })), e.indiceVeiculos, e.veiculo).map((i) => i.p)
+    : universo;
+  const aplicacaoDe = new Map(elegiveis.map((p) => [p.id, p.aplicacao ?? '']));
   if (e.veiculo && e.indiceVeiculos && e.q.trim() === '') {
-    const doModelo = produtosDoModelo(e.indiceVeiculos, e.veiculo);
-    const lista = universo
-      .filter((p) => doModelo.has(p.id))
-      .sort((a, b) => compararPtBr(a.nome, b.nome) || a.id.localeCompare(b.id))
-      .map((p) => ({ produto_id: p.id, nota: 0, so_aplicacao: false, serve_em: null, equivale_a: null }));
-    const filtrada = filtrarPorVeiculo(lista, e.indiceVeiculos, e.veiculo).slice(0, TETO_RANKING_BUSCA);
-    return { itens: filtrada.slice(0, e.limite).map((i) => ({ ...i, aplicacao: aplicacaoDe.get(i.produto_id) || null })), total: filtrada.length };
+    const lista = elegiveis.sort((a, b) => compararPtBr(a.nome, b.nome) || a.id.localeCompare(b.id)).slice(0, TETO_RANKING_BUSCA);
+    return {
+      itens: lista.slice(0, e.limite).map((p) => ({
+        produto_id: p.id, nota: 0, so_aplicacao: false, serve_em: null, equivale_a: null, aplicacao: p.aplicacao || null,
+      })),
+      total: lista.length,
+    };
   }
-  const interpretado = interpretarConsulta(e.q, e.vocabulario ?? vocabularioDe(universo));
+  const interpretado = interpretarConsulta(e.q, vocabulario);
   // sem preço nem estoque nesta consulta: só o que é texto, marca, linha e código
   const filtros = { ...interpretado, min_price_cents: null, max_price_cents: null, stock: null, sort: null };
-  const docs = universo.map((p) => docDeBusca(p, null));
+  const docs = elegiveis.map((p) => docDeBusca(p, null));
   const grupos = expandirSinonimos(filtros.text, e.sinonimos);
   const veiculos = e.veiculos ?? veiculosDe(e.produtos);
   const ranqueados = rankear(docs, { filtros, sinonimos: e.sinonimos, parametros: e.parametros, anoAtual: e.anoAtual, veiculos })
@@ -139,8 +144,8 @@ export function buscarComTotal(e: EntradaBuscaConsulta): { itens: Array<BuscaPro
       serve_em: r.doc.aplicacao === '' ? null : trechoServeEm(r.doc.aplicacao, grupos, { anoAtual: e.anoAtual, veiculos }),
       equivale_a: r.referencia_casada === null ? null : equivaleA(r.doc.referencias[r.referencia_casada]),
     }));
-  const doRanking = codigoExatoNoTopo(ranqueados, universo, e.q).slice(0, TETO_RANKING_BUSCA);
-  const todos = e.veiculo && e.indiceVeiculos ? filtrarPorVeiculo(doRanking, e.indiceVeiculos, e.veiculo) : doRanking;
+  // Com a referência completa, promover um SKU homônimo desfaria o vínculo de marca e código.
+  const todos = referenciaPedida(filtros) ? ranqueados : codigoExatoNoTopo(ranqueados, elegiveis, e.q).slice(0, TETO_RANKING_BUSCA);
   return { itens: todos.slice(0, e.limite).map((i) => ({ ...i, aplicacao: aplicacaoDe.get(i.produto_id) || null })), total: todos.length };
 }
 

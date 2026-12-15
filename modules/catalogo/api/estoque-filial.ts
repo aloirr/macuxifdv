@@ -8,7 +8,7 @@ import { depositosDaFilial, previsaoPorProdutoDaFilial, saldoPorProdutoDaFilial,
 
 export const consultaEstoqueFilial = implementarConsulta(CONSULTA_ESTOQUE_FILIAL, async (entrada, ctx) => {
   const filialId = entrada.filial_id ?? null;
-  const d = await ctx.db.query(`select id, filial_id from catalogo.deposito where deleted_at is null`);
+  const d = await ctx.db.query(`select id, filial_id from catalogo.deposito where ativo and deleted_at is null`);
   const validos = depositosDaFilial(d.rows as unknown as DepositoFilial[], filialId);
   // Todos os saldos do tenant para os produtos: "sem controle" depende de não haver linha em depósito nenhum (RN-VEN-20).
   const s = await ctx.db.query(

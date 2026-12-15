@@ -22,6 +22,11 @@ import { provedoresSyncCatalogo } from './sync';
 import { trabalhoProcessarFotoLote } from './trabalho-fotos-lote';
 
 export { criarRotasCatalogo, type DependenciasRotas } from './rotas';
+export { buscarPecasOrcamento, confirmarSugestoesOrcamento, type OpcaoOrcamento, type PecaSolicitada, type ResultadoPeca } from './orcamento';
+export { codigoCompacto } from '../domain/ranking';
+export { interpretarConsulta } from '../domain/consulta';
+export { tokensDeBuscaSemMemo } from '../domain/texto';
+export { apelidosDeMontadora } from '../domain/veiculo-indice';
 export { criarRepositorioMemoria, type DadosTenantMemoria, type FabricaRepositorio, type RepositorioCatalogo } from './repositorio';
 
 /** Porta do LLM a partir do ambiente (segredo só do `.env`; nunca no código nem no log). */

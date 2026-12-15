@@ -422,6 +422,9 @@ export function criarRepositorioPostgres(opcoes: { marcas?: ResolvedorMarcas } =
       RETRATOS.set(tenant, { em: 0, carregadoEm: 0, produtos: null, versao: null, assinatura: null, carregando, renovando: false });
       return carregando;
     },
+    async produtosAtuais(ids) {
+      return enriquecer(db, await cadastroDoCore(tx, ids), await resolverMarcas(tx, db));
+    },
     async produto(id) {
       const [p] = await enriquecer(db, await cadastroDoCore(tx, [id]), await resolverMarcas(tx, db));
       return p ?? null;
