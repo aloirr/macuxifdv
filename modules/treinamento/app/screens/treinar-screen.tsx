@@ -30,7 +30,8 @@ export default function TreinarScreen() {
   const tr = useTreinamento();
   const { jornada } = tr;
   const { dias, maior, em_risco, ativa_hoje } = jornada.streak;
-  const { fontScale } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
+  const empilharAcao = fontScale > 1.2 || width / Math.max(1, fontScale) < 340;
   // Reserve seis ems para o rótulo “Sequência” antes de distribuir a largura entre os cartões.
   const indicador = {
     flexBasis: 6 * ESCALA_FONTE.minimo * fontScale + 2 * layout.cartao,
@@ -154,6 +155,7 @@ export default function TreinarScreen() {
               t={tl}
               ultima={i === tr.listaDeTrilhas.length - 1}
               principal={tl.trilha_id === destaque}
+              empilharAcao={empilharAcao}
             />
           ))}
         </Cartao>
@@ -169,22 +171,25 @@ function LinhaTrilha({
   t: tl,
   ultima,
   principal,
+  empilharAcao,
 }: {
   t: TrilhaDaLista;
   ultima: boolean;
   principal: boolean;
+  empilharAcao: boolean;
 }) {
   const prazo = rotuloDoPrazo(tl);
+  const inline = Boolean(tl.proxima_licao_id) && !empilharAcao;
   return (
-    <View style={[styles.trilha, !ultima && styles.divisor]}>
+    <View style={[styles.trilha, inline && styles.trilhaInline, !ultima && styles.divisor]}>
       <Pressable
         testID={`treinar-trilha-${tl.trilha_id}`}
         accessibilityRole="button"
         accessibilityLabel={`Abrir a trilha ${tl.titulo}`}
         onPress={() => irParaTrilha(tl.trilha_id)}
-        style={({ pressed }) => [{ gap: 6, minHeight: 48 }, pressed && { opacity: 0.7 }]}
+        style={({ pressed }) => [styles.trilhaConteudo, inline && styles.trilhaConteudoInline, pressed && { opacity: 0.7 }]}
       >
-        <View style={styles.linha}>
+        <View style={styles.linhaTrilhaTopo}>
           <Text style={[t.bodyStrong, { flex: 1 }]} numberOfLines={2}>
             {tl.titulo}
           </Text>
@@ -206,13 +211,15 @@ function LinhaTrilha({
         </Text>
       </Pressable>
       {tl.proxima_licao_id ? (
-        <Botao
-          testID={`treinar-continuar-${tl.trilha_id}`}
-          rotulo={tl.licoes_concluidas === 0 ? 'Começar' : 'Continuar'}
-          seta
-          nivel={principal ? 'principal' : 'secundario'}
-          onPress={() => irParaLicao(tl.proxima_licao_id!, CAMINHO_TREINAR)}
-        />
+        <View style={inline ? styles.acaoInline : styles.acaoEmpilhada}>
+          <Botao
+            testID={`treinar-continuar-${tl.trilha_id}`}
+            rotulo={tl.licoes_concluidas === 0 ? 'Começar' : 'Continuar'}
+            seta
+            nivel={principal ? 'principal' : 'secundario'}
+            onPress={() => irParaLicao(tl.proxima_licao_id!, CAMINHO_TREINAR)}
+          />
+        </View>
       ) : null}
     </View>
   );
@@ -220,8 +227,14 @@ function LinhaTrilha({
 
 const styles = StyleSheet.create({
   linha: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  linhaTrilhaTopo: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 6 },
   kpis: { flexDirection: 'row', flexWrap: 'wrap', gap: layout.entreCartoes },
   medalhas: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   trilha: { padding: space.md + 2, gap: 10 },
+  trilhaInline: { flexDirection: 'row', alignItems: 'center' },
+  trilhaConteudo: { gap: 6, minHeight: 48 },
+  trilhaConteudoInline: { flex: 1, minWidth: 0 },
+  acaoInline: { flexShrink: 0, alignSelf: 'center' },
+  acaoEmpilhada: { alignSelf: 'stretch' },
   divisor: { borderBottomWidth: 1, borderBottomColor: colors.lineSoft },
 });
