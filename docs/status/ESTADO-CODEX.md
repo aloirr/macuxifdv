@@ -1,6 +1,15 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **13/12/2026 22h21 (Manaus, UTC−4)**.
+Atualizado em **14/12/2026 20h46 (Manaus, UTC−4)**.
+
+## Macuxi FDV `v1.0.88` + APKs Campo e Gestão `v1.0.88` — EM PRODUÇÃO na VM `macuxi`
+
+- **Publicação concluída em 14/12/2026 às 20h45 (Manaus)** sob a autorização nominal do Alexandre (`R-20261214-160502-gerente-projetos`), após conclusão integral do Macuxi ERP `v0.3.88` (ADR 0003).
+- **Auditoria física Android (100%):** `43/43` lotes Device Farm (`86` sessões físicas, `1.499` capturas, `71/71` rotas comprovadas = `100%`, `0` defeitos reais, saldo gratuito restante `349,57 min`).
+- **Rastreabilidade:** `main@49c7381840e22cc710be5cde0bf3f4963ef5a392` · Issue `#1507` (`CLOSED`) · `producao-liberar` `#49427424871` (18/18) → `producao-aprovar` `#49428646865` → `producao-publicar` `#49428830833` (5/5, incluindo `Campo-Oficial-v1.0.88.apk` e `Gestao-Oficial-v1.0.88.apk` no S3 privado).
+- **Saúde ao vivo confirmada:** `https://fdv.macuxifdv.com.br/v1/saude` (`versao: "v1.0.88"`, `modo: "operacao"`, `banco: "ok"`, `outbox: 0`).
+- **Recado oficial:** `R-20261215-004609-gerente-projetos` (`aloirr/macuxifdv-recados@0e6d4d0`). PRs históricos `#1486`–`#1488` e `#1492` preservados.
+- **Próxima frente autorizada:** Issue `#1478` (Compactação de ações Campo e Gestão — simulação aprovada em `R-20261215-001421-gerente-projetos`, execução local por dono).
 
 ## Auditoria 12/12/2026 — 100% concluída no `main` (Onda 1 + Governança `#1461` + Onda 2 `V1–V3` + testes pós-Onda 1)
 
