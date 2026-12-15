@@ -9,6 +9,8 @@ import type { ConsumidorEvento, ContextoConsumo } from '@macuxi/platform-sdk';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { manifest } from '../manifest';
+import { ProdutoConteudoSyncSchema, ProdutoReferenciaSyncSchema } from '../contracts';
+import { sqlPullPreco } from './sync';
 import { criarConsumidorTabelaEscalonadaDoErp, criarConsumidorCatalogoNoDoErp, criarConsumidorEstoqueDoErp, criarConsumidorPrecoDoErp, criarConsumidorProdutoNoDoErp, ReferenciaAusenteErp, type ResolverFilial, type ResolverProdutos } from './consumidores-erp';
 import { moduloApi } from './index';
 import { criarRepositorioPostgres, esquecerRetratoCatalogo, SEM_MARCAS } from './repositorio-postgres';
@@ -756,7 +758,73 @@ describe.skipIf(semBanco())('Catálogo T-0066 × Postgres: consumidores de preç
   const concB = [{ id: MARCA_B, nome: 'Marca do B', ativo: true, external_id: 'MC-B' }];
   const evRefs = (referencias: unknown[]) => env('produto', 'P-1', 'atualizado', { sku: 'SKU-1', nome: 'Produto 1', unidade: 'UN', referencias });
   const refsVivas = (t: Teste) =>
-    t.q<{ marca_id: string; marca_nome: string | null; codigo: string; ordem: number }>('select marca_id, marca_nome, codigo, ordem from catalogo.produto_referencia where produto_id = $1 and deleted_at is null order by ordem', [PROD]);
+    t.q<{ marca_id: string | null; marca_nome: string | null; codigo: string; ordem: number }>('select marca_id, marca_nome, codigo, ordem from catalogo.produto_referencia where produto_id = $1 and deleted_at is null order by ordem', [PROD]);
+
+  const estadoRefs = (t: Teste) =>
+    t.q<{ id: string; ordem: number; codigo: string; updated_at: Date; deleted_at: Date | null }>('select id, ordem, codigo, ctid::text, updated_at, deleted_at from catalogo.produto_referencia where produto_id = $1 order by ordem, id', [PROD]);
+
+  it('RN-CAT-09: serializa a troca do conjunto, mesmo vazio, apenas no mesmo produto e tenant', async () => {
+    await emTransacao(A.tenantId, async (primeira) => {
+      await primeira.entregar(produtoNo, evRefs([]));
+      await emTransacao(B.tenantId, async (livre) => {
+        await livre.q("set local lock_timeout = '500ms'");
+        await livre.entregar(produtoNo, evRefs([{ codigo: 'C-3' }]));
+        expect(await refsVivas(livre)).toHaveLength(1);
+      });
+      await emTransacao(A.tenantId, async (segunda) => {
+        await segunda.q("set local lock_timeout = '200ms'");
+        await segunda.entregar(produtoNo, env('produto', 'P-2', 'atualizado', { sku: 'SKU-2', nome: 'Produto 2', unidade: 'UN', referencias: [{ codigo: 'B-2' }] }));
+        await expect(segunda.entregar(produtoNo, evRefs([{ codigo: 'A-1' }]))).rejects.toMatchObject({ code: '55P03' });
+      });
+    });
+    await emTransacao(A.tenantId, async (t) => {
+      await t.entregar(produtoNo, evRefs([{ codigo: 'A-1' }]));
+      expect(await refsVivas(t)).toHaveLength(1);
+    });
+  });
+
+  it('RN-CAT-09: reordena e remove referências sem regravar a posição idêntica', async () => {
+    await emTransacao(A.tenantId, async (t) => {
+      const salvar = (...codigos: string[]) => t.entregar(produtoNo, evRefs(codigos.map((codigo) => ({ codigo }))));
+      await salvar('A-1', 'B-2', 'C-3', 'D-4');
+      const antes = await estadoRefs(t);
+      await salvar('C-3', ' B-2 ', 'A-1');
+      const depois = await estadoRefs(t);
+      const vivas = depois.filter((x) => !x.deleted_at);
+      expect(vivas.map((x) => [x.ordem, x.codigo])).toEqual([[1, 'C-3'], [2, 'B-2'], [3, 'A-1']]);
+      expect(vivas[1]).toEqual(antes[1]);
+      expect(depois.filter((x) => x.deleted_at).map((x) => x.id)).toEqual([antes[0]!.id, antes[2]!.id, antes[3]!.id]);
+    });
+  });
+
+  it('RN-CAT-09: preserva o código sem marca do ERP até o pull e envia a remoção real como lápide', async () => {
+    await emTransacao(A.tenantId, async (t) => {
+      await t.entregar(produtoNo, evRefs([{ codigo: 'CB-3401' }, { marca_nome: 'Ausente', codigo: 'X-1' }]));
+      expect(await refsVivas(t)).toEqual([{ marca_id: null, marca_nome: null, codigo: 'CB-3401', ordem: 1 }]);
+      const { sql, valores } = sqlPullPreco('produto_referencia', { desde: null, ate: '2100-01-01T00:00:00Z', limite: 1000 }, null);
+      const pull = async () => (await t.q(sql, valores)).filter((x) => x.produto_id === PROD).map((x) => ProdutoReferenciaSyncSchema.parse(x));
+      expect(await pull()).toMatchObject([{ marca_id: null, marca_nome: null, codigo: 'CB-3401', deleted_at: null }]);
+      await t.entregar(produtoNo, evRefs([]));
+      expect(await refsVivas(t)).toEqual([]);
+      expect(await pull()).toMatchObject([{ codigo: 'CB-3401', deleted_at: expect.any(String) }]);
+    });
+  });
+
+  it('RN-CAT-09: reaplica a mesma referência com marcas distintas e sem marca sem duplicar nenhum vínculo', async () => {
+    const terceira = { id: '0ca00000-0000-4000-8000-0000000000e4', nome: 'Terceira', ativo: true, external_id: 'MC-C' };
+    const ev = evRefs([
+      { marca_external_id: 'MC-A', codigo: 'CB 3401' }, { codigo: 'CB-3401' }, { marca_nome: 'Terceira', codigo: 'CB.3401' },
+      { codigo: 'cb3401' }, { marca_nome: 'Freiomax', codigo: 'CB3401' },
+    ]);
+    await emTransacao(A.tenantId, async (t) => {
+      for (let i = 0; i < 2; i++) {
+        await t.entregar(produtoNo, ev);
+        expect((await refsVivas(t)).map((r) => [r.marca_id, r.codigo, r.ordem])).toEqual([
+          [MARCA_A, 'CB 3401', 1], [null, 'CB-3401', 2], [terceira.id, 'CB.3401', 3],
+        ]);
+      }
+    }, [...concA, terceira]);
+  });
 
   it('RN-CAT-09: referência do ERP com marca conhecida grava o retrato marca_nome; marca desconhecida ou inativa é descartada com aviso', async () => {
     await emTransacao(
@@ -771,6 +839,49 @@ describe.skipIf(semBanco())('Catálogo T-0066 × Postgres: consumidores de preç
       },
       concA,
     );
+  });
+
+  it.each([[23, 9710], [32, 20_000]])('RN-CAT-09 e RN-CAT-11: do ERP ao pull, %i referências e aplicação de %i caracteres', async (total, tamanho) => {
+    await emTransacao(A.tenantId, async (t) => {
+      const referencias = Array.from({ length: total }, (_, i) => ({ marca_external_id: 'MC-A', codigo: `PECA-${i + 1}` }));
+      const aplicacao = 'Á'.repeat(tamanho - 4) + ' FIM';
+      const ev = env('produto', 'P-1', 'atualizado', { sku: 'SKU-1', nome: 'Peça', unidade: 'UN', aplicacao, referencias });
+      await t.entregar(produtoNo, ev);
+      const versaoConteudo = () => t.q('select ctid::text, updated_at from catalogo.produto_conteudo where produto_id = $1 and deleted_at is null', [PROD]);
+      const antes = await estadoRefs(t);
+      const versao = await versaoConteudo();
+      await t.entregar(produtoNo, ev);
+      expect(await estadoRefs(t)).toEqual(antes);
+      expect(await versaoConteudo()).toEqual(versao);
+      const pull = async (nome: 'produto_conteudo' | 'produto_referencia') => {
+        const { sql, valores } = sqlPullPreco(nome, { desde: null, ate: '2100-01-01T00:00:00Z', limite: 1000 }, null);
+        return (await t.q(sql, valores)).filter((linha) => linha.produto_id === PROD);
+      };
+      const conteudos = (await pull('produto_conteudo')).map((x) => ProdutoConteudoSyncSchema.parse(x));
+      expect(conteudos).toHaveLength(1);
+      expect(conteudos[0]!.aplicacao).toBe(aplicacao);
+      const linhas = (await pull('produto_referencia')).map((x) => ProdutoReferenciaSyncSchema.parse(x));
+      const vivas = linhas.filter((x) => !x.deleted_at).sort((a, b) => a.ordem - b.ordem);
+      expect(vivas.map((r) => [r.ordem, r.codigo])).toEqual(referencias.map((r, i) => [i + 1, r.codigo]));
+      expect(linhas.filter((x) => x.deleted_at)).toHaveLength(0);
+    }, concA);
+  });
+
+  it('RN-CAT-11: atualiza somente os campos de conteúdo enviados e preserva a versão na reentrega', async () => {
+    await emTransacao(A.tenantId, async (t) => {
+      const salvar = (campos: Record<string, unknown>) => t.entregar(produtoNo, env('produto', 'P-1', 'atualizado', { sku: 'SKU-1', nome: 'Peça', unidade: 'UN', ...campos }));
+      const ler = () => t.q('select ctid::text, aplicacoes, etiquetas from catalogo.produto_conteudo where produto_id = $1 and deleted_at is null', [PROD]);
+      await salvar({ aplicacao: 'Modelo A', etiquetas: ['A'] });
+      await salvar({ etiquetas: ['B'] });
+      const antes = await ler();
+      expect(antes).toMatchObject([{ aplicacoes: 'Modelo A', etiquetas: ['B'] }]);
+      await salvar({ etiquetas: ['B'] });
+      expect(await ler()).toEqual(antes);
+      await salvar({ aplicacao: 'Modelo B' });
+      expect(await ler()).toMatchObject([{ aplicacoes: 'Modelo B', etiquetas: ['B'] }]);
+      await salvar({ aplicacao: null, etiquetas: [] });
+      expect(await ler()).toMatchObject([{ aplicacoes: null, etiquetas: [] }]);
+    });
   });
 
   it('RN-CAT-09: reaplicar o mesmo evento mantém o mesmo conjunto vivo, na ordem 1..N (idempotência)', async () => {

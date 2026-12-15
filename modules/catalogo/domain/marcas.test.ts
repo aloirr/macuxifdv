@@ -11,6 +11,10 @@ const marcas = new Map([
 ]);
 
 describe('validarMarcasDaReferencia', () => {
+  it('RN-CAT-09: o código sem marca vale mesmo com cadastro vazio, sem liberar marcas inválidas', () => {
+    expect(validarMarcasDaReferencia([{ marca_id: null }], new Map())).toEqual([]);
+    expect(validarMarcasDaReferencia([{ marca_id: null }, { marca_id: M2 }], marcas)).toMatchObject([{ regra: 'RN-CAT-09' }]);
+  });
   it('RN-CAT-09: marca ativa do cadastro do Catálogo passa', () => {
     expect(validarMarcasDaReferencia([{ marca_id: M1 }], marcas)).toEqual([]);
   });
@@ -50,7 +54,17 @@ describe('resolverReferenciasDoErp', () => {
     expect(r.referencias).toEqual([]);
     expect(r.descartadas.map((d) => d.motivo)).toEqual(['marca_desconhecida', 'marca_inativa']);
   });
-  it('RN-CAT-09: código vazio ou acima de 30, repetido e o excedente de 3 são descartados', () => {
+  it('RN-CAT-09: o mesmo compacto pode ter marcas distintas ou nenhuma e o aviso aponta somente a desconhecida', () => {
+    const entrada = [
+      { codigo: 'A1', marca_nome: 'Freiomax' }, { codigo: 'a-1' }, { codigo: 'A.1', marca_external_id: 'MC' },
+      { codigo: 'A1', marca_nome: 'Não cadastrada' }, { codigo: 'A 1' }, { codigo: 'A.1', marca_external_id: 'FM' },
+    ];
+    const r = resolverReferenciasDoErp(entrada, [...lista, { id: M3, nome: 'Marca C', external_id: 'MC', ativo: true }]);
+    expect(r.referencias.map((x) => x.marca_id)).toEqual([M1, null, M3]);
+    expect(r.descartadas.map((x) => x.motivo)).toEqual(['marca_desconhecida', 'repetida', 'repetida']);
+    expect(marcasDesconhecidasDaLinha(entrada, r.descartadas)).toEqual({ marcas: ['Não cadastrada'] });
+  });
+  it('RN-CAT-09: código vazio ou acima de 30, repetido e o excedente de 32 são descartados', () => {
     const r = resolverReferenciasDoErp(
       [
         { marca_external_id: 'FM', codigo: '' },
@@ -59,15 +73,21 @@ describe('resolverReferenciasDoErp', () => {
         { marca_external_id: 'FM', codigo: 'a 1' },
         { marca_external_id: 'FM', codigo: 'B' },
         { marca_external_id: 'FM', codigo: 'C' },
-        { marca_external_id: 'FM', codigo: 'D' },
+        ...Array.from({ length: 30 }, (_, i) => ({ marca_external_id: 'FM', codigo: `D${i}` })),
       ],
       lista,
     );
-    expect(r.referencias.map((x) => x.codigo)).toEqual(['A-1', 'B', 'C']);
+    expect(r.referencias.map((x) => x.codigo)).toEqual(['A-1', 'B', 'C', ...Array.from({ length: 29 }, (_, i) => `D${i}`)]);
     expect(r.descartadas.map((d) => d.motivo)).toEqual(['codigo_invalido', 'codigo_invalido', 'repetida', 'excede_limite']);
   });
-  it('RN-CAT-09: consulta indisponível (lista vazia) descarta tudo como marca desconhecida', () => {
-    expect(resolverReferenciasDoErp([{ marca_nome: 'Freiomax', codigo: 'A' }], []).descartadas).toHaveLength(1);
+  it('RN-CAT-09: aceita o código sozinho mesmo sem cadastro, sem converter marca desconhecida em ausente', () => {
+    const entrada = [{ codigo: ' A-1 ' }, { codigo: 'A1' }, { codigo: '2', marca_nome: ' ', marca_external_id: null }, { codigo: '3', marca_nome: 'Outra' }, { codigo: '4', marca_external_id: 'xyz' }];
+    for (const cadastro of [lista, []]) {
+      const r = resolverReferenciasDoErp(entrada, cadastro);
+      expect(r.referencias).toEqual([{ marca_id: null, marca_nome: null, codigo: 'A-1' }, { marca_id: null, marca_nome: null, codigo: '2' }]);
+      expect(r.descartadas.map((d) => d.motivo)).toEqual(['repetida', 'marca_desconhecida', 'marca_desconhecida']);
+      expect(marcasDesconhecidasDaLinha(entrada, r.descartadas)?.marcas).toEqual(['Outra', 'xyz']);
+    }
   });
 });
 
@@ -86,6 +106,10 @@ describe('resolverCodigosOfereceJunto', () => {
 });
 
 describe('RN-CAT-09: nome da marca da referência (retrato marca_nome da 0034)', () => {
+  it('mantém o código sem vínculo e não atribui a ele um nome de marca', () => {
+    expect(nomeMarcaDaReferencia(null, null, marcas)).toBe('');
+    expect(nomeMarcaDaReferencia(null, 'Freiomax', new Map())).toBe('');
+  });
   it('RN-CAT-09: com o cadastro de marcas do Catálogo disponível, vale o nome atual da marca ativa (renomeou, mostra o novo)', () => {
     expect(nomeMarcaDaReferencia(M1, 'Nome antigo', marcas)).toBe('Freiomax');
   });

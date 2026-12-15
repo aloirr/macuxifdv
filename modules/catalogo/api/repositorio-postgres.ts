@@ -22,7 +22,7 @@ import { codigoCompacto } from '../domain/ranking';
 import { produtoDoCadastroCore } from './cadastro-core';
 import { definirFotoPrincipal } from './miniatura';
 import type { ProdutoCatalogo } from '../domain/vitrine';
-import type { FabricaRepositorio, MarcaGuardada, RepositorioCatalogo } from './repositorio';
+import { validarFichaParaSubstituir, type FabricaRepositorio, type MarcaGuardada, type RepositorioCatalogo, type VersaoFicha } from './repositorio';
 
 const UTC = `'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'`;
 const LOTE_CONSULTA = 500;
@@ -53,6 +53,52 @@ async function cadastroDoCore(tx: TransacaoTenant, ids: readonly string[]): Prom
     }
   }
   return saida;
+}
+
+/**
+ * RN-CAT-09: ERP e BKO substituem o conjunto dentro da transação. Cada posição idêntica mantém id e updated_at,
+ * para não enviar ao aparelho uma exclusão e uma inclusão em toda reentrega do ERP.
+ */
+export async function substituirReferencias(
+  db: ClienteBanco,
+  produtoId: string,
+  referencias: readonly { marca_id: string | null; codigo: string; marca_nome: string | null }[],
+  versao: VersaoFicha = 'ampliada',
+): Promise<void> {
+  // A trava cobre também o conjunto vazio. A leitura em outro comando já enxerga o commit de quem estava gravando.
+  await db.query(`select pg_advisory_xact_lock(hashtextextended('catalogo.produto_referencia:' || plataforma.tenant_atual()::text || ':' || $1::uuid::text, 0))`, [produtoId]);
+  const desejadas = referencias.map((r, i) => ({
+    marca_id: r.marca_id,
+    marca_nome: r.marca_nome?.trim().slice(0, 120) || null,
+    codigo: r.codigo.trim(),
+    codigo_compacto: codigoCompacto(r.codigo),
+    ordem: i + 1,
+  }));
+  const atuais = await db.query<(typeof desejadas)[number]>(
+    `select marca_id, marca_nome, codigo, codigo_compacto, ordem from catalogo.produto_referencia where produto_id = $1::uuid and deleted_at is null`,
+    [produtoId],
+  );
+  validarFichaParaSubstituir(versao, referencias.length, atuais.rows);
+  const manter = new Set<number>();
+  for (const atual of atuais.rows) {
+    const nova = desejadas[atual.ordem - 1];
+    if (nova && nova.marca_id === atual.marca_id && nova.marca_nome === atual.marca_nome && nova.codigo === atual.codigo && nova.codigo_compacto === atual.codigo_compacto) manter.add(atual.ordem);
+  }
+  // Libera primeiro as posições e os pares de marca/código que mudaram, inclusive em trocas de ordem.
+  if (manter.size < atuais.rows.length) {
+    await db.query(
+      `update catalogo.produto_referencia set deleted_at = now() where produto_id = $1::uuid and deleted_at is null and ordem <> all($2::smallint[])`,
+      [produtoId, [...manter]],
+    );
+  }
+  const novas = desejadas.filter((r) => !manter.has(r.ordem));
+  if (novas.length === 0) return;
+  await db.query(
+    `insert into catalogo.produto_referencia (tenant_id, produto_id, marca_id, codigo, codigo_compacto, ordem, marca_nome)
+     select plataforma.tenant_atual(), $1::uuid, r.marca_id, r.codigo, r.codigo_compacto, r.ordem, r.marca_nome
+       from unnest($2::uuid[], $3::text[], $4::text[], $5::smallint[], $6::text[]) as r(marca_id, codigo, codigo_compacto, ordem, marca_nome)`,
+    [produtoId, novas.map((r) => r.marca_id), novas.map((r) => r.codigo), novas.map((r) => r.codigo_compacto), novas.map((r) => r.ordem), novas.map((r) => r.marca_nome)],
+  );
 }
 
 /** Marcas concorrentes (id → nome e ativo), do cadastro do próprio Catálogo (RN-CAT-13, ADR 0034). */
@@ -88,10 +134,10 @@ async function enriquecer(db: ClienteBanco, produtos: ProdutoCatalogo[], marcas:
         [ids],
       );
   const rf = todosDoTenant
-    ? await db.query<{ produto_id: string; marca_id: string; codigo: string; marca_nome: string | null }>(
+    ? await db.query<{ produto_id: string; marca_id: string | null; codigo: string; marca_nome: string | null }>(
         `select produto_id, marca_id, codigo, marca_nome from catalogo.produto_referencia where deleted_at is null order by ordem`,
       )
-    : await db.query<{ produto_id: string; marca_id: string; codigo: string; marca_nome: string | null }>(
+    : await db.query<{ produto_id: string; marca_id: string | null; codigo: string; marca_nome: string | null }>(
         `select produto_id, marca_id, codigo, marca_nome from catalogo.produto_referencia where produto_id = any($1::uuid[]) and deleted_at is null order by ordem`,
         [ids],
       );
@@ -602,29 +648,23 @@ export function criarRepositorioPostgres(opcoes: { marcas?: ResolvedorMarcas } =
       const r = await db.query(`update catalogo.tabela_escalonada set deleted_at = now() where id = $1::uuid and deleted_at is null`, [id]);
       return (r.rowCount ?? 0) > 0;
     },
-    async salvarCadastroCatalogo(produtoId, c, em) {
+    async salvarCadastroCatalogo(produtoId, c, em, versao) {
       esquecerRetratoCatalogo(ctx.usuario.tenant_id);
+      // Ausente mantém o conjunto. Lista vazia explícita apaga todas as referências.
+      if (c.referencias !== undefined) {
+        const marcas = c.referencias.some((ref) => ref.marca_id !== null) ? await resolverMarcas(tx, db) : null;
+        await substituirReferencias(db, produtoId, c.referencias.map((ref) => ({ ...ref, marca_nome: ref.marca_id ? marcas?.get(ref.marca_id)?.nome ?? null : null })), versao);
+      }
       const r = await db.query<{ criado: boolean }>(
         `insert into catalogo.produto_conteudo (tenant_id, produto_id, aplicacoes, etiquetas, updated_at)
          values (plataforma.tenant_atual(), $1::uuid, $2, $3::text[], $4::timestamptz)
          on conflict (tenant_id, produto_id) where deleted_at is null
          do update set aplicacoes = excluded.aplicacoes, etiquetas = excluded.etiquetas
+         where catalogo.produto_conteudo.aplicacoes is distinct from excluded.aplicacoes
+            or catalogo.produto_conteudo.etiquetas is distinct from excluded.etiquetas
          returning (xmax = 0) as criado`,
         [produtoId, c.aplicacao?.trim() ? c.aplicacao.trim() : null, c.etiquetas.map((e) => e.trim()), em],
       );
-      // referências: o conjunto enviado substitui o anterior (ordem 1..3 na ordem recebida)
-      // `referencias` ausente = não mexe (B1); lista vazia explícita = apaga todas
-      if (c.referencias !== undefined) await db.query(`update catalogo.produto_referencia set deleted_at = now() where produto_id = $1::uuid and deleted_at is null`, [produtoId]);
-      let ordem = 1;
-      // retrato do nome da marca (0034): a rota já validou o marca_id contra o cadastro de marcas
-      const marcasDoCadastro = (c.referencias ?? []).length > 0 ? await resolverMarcas(tx, db) : new Map<string, { nome: string; ativo: boolean }>();
-      for (const ref of c.referencias ?? []) {
-        await db.query(
-          `insert into catalogo.produto_referencia (tenant_id, produto_id, marca_id, codigo, codigo_compacto, ordem, marca_nome)
-           values (plataforma.tenant_atual(), $1::uuid, $2::uuid, $3, $4, $5::int, $6)`,
-          [produtoId, ref.marca_id, ref.codigo.trim(), codigoCompacto(ref.codigo), ordem++, marcasDoCadastro.get(ref.marca_id)?.nome.trim().slice(0, 120) || null],
-        );
-      }
       // oferece junto: relação complementar, até 5, na ordem recebida
       await db.query(`update catalogo.produto_relacao set deleted_at = now() where produto_id = $1::uuid and tipo = 'complementar' and deleted_at is null and relacionado_id <> all($2::uuid[])`, [
         produtoId,

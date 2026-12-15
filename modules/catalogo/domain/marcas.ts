@@ -10,14 +10,15 @@ import { codigoCompacto } from './ranking';
 export type MapaMarcas = ReadonlyMap<string, { nome: string; ativo: boolean }>;
 
 const MSG_SEM_MARCAS =
-  'Não há marcas concorrentes ativas. Cadastre a marca em Catálogo → Marcas concorrentes ou salve o produto sem referência cruzada.';
+  'Não há marcas concorrentes ativas. Cadastre a marca em Catálogo → Marcas concorrentes ou salve a referência sem marca.';
 
-/** Cada referência precisa apontar para uma marca ativa de Marcas concorrentes. Mapa vazio = consulta indisponível ou sem marcas. */
-export function validarMarcasDaReferencia(referencias: readonly { marca_id: string }[], marcas: MapaMarcas): ErroCadastro[] {
-  if (referencias.length === 0) return [];
+/** RN-CAT-09: o código vale sozinho. Se vier uma marca, precisa estar ativa no cadastro da empresa. */
+export function validarMarcasDaReferencia(referencias: readonly { marca_id: string | null }[], marcas: MapaMarcas): ErroCadastro[] {
+  if (!referencias.some((r) => r.marca_id !== null)) return [];
   if (marcas.size === 0) return [{ regra: 'RN-CAT-09', campo: 'referencias', mensagem: MSG_SEM_MARCAS }];
   const erros: ErroCadastro[] = [];
   for (const r of referencias) {
+    if (r.marca_id === null) continue;
     const m = marcas.get(r.marca_id);
     if (!m) erros.push({ regra: 'RN-CAT-09', campo: 'referencias', mensagem: 'Uma marca da referência não existe mais em Marcas concorrentes. Escolha outra marca da lista e salve de novo.' });
     else if (!m.ativo) erros.push({ regra: 'RN-CAT-09', campo: 'referencias', mensagem: `A marca ${m.nome} está inativa em Marcas concorrentes. Ative a marca ou escolha outra e salve de novo.` });
@@ -39,34 +40,36 @@ export interface ReferenciaDoErp {
 }
 
 export type MotivoDescarte = 'marca_desconhecida' | 'marca_inativa' | 'codigo_invalido' | 'repetida' | 'excede_limite';
+interface ReferenciaDescartada { codigo: string; motivo: MotivoDescarte; indice?: number }
 
 export interface ResolucaoReferenciasErp {
-  referencias: { marca_id: string; marca_nome: string; codigo: string }[];
-  descartadas: { codigo: string; motivo: MotivoDescarte }[];
+  referencias: { marca_id: string | null; marca_nome: string | null; codigo: string }[];
+  descartadas: ReferenciaDescartada[];
 }
 
 /**
- * Doc 06: a marca vem do ERP pelo `external_id` ou pelo nome da marca cadastrada em Marcas concorrentes. Marca desconhecida
- * (ou inativa) descarta a referência, que o consumidor avisa no log; até 3 por produto, código de 1 a 30, sem repetir.
+ * RN-CAT-09 e doc 06: o código pode vir sozinho. Se o ERP indicar uma marca, procura pelo id externo ou nome. Marca desconhecida
+ * (ou inativa) descarta a referência, que o consumidor avisa no log; até 32 por produto, código de 1 a 30, sem repetir.
  */
 export function resolverReferenciasDoErp(entrada: readonly ReferenciaDoErp[], marcas: readonly MarcaDoCadastro[]): ResolucaoReferenciasErp {
   const L = LIMITES_CADASTRO_CATALOGO;
   const saida: ResolucaoReferenciasErp = { referencias: [], descartadas: [] };
   const vistas = new Set<string>();
-  for (const e of entrada) {
+  for (const [indice, e] of entrada.entries()) {
     const codigo = e.codigo.trim();
     const ext = e.marca_external_id?.trim();
     const nome = e.marca_nome?.trim() ?? '';
     const marca = (ext ? marcas.find((m) => m.external_id === ext) : undefined) ?? (nome ? marcas.find((m) => nomeMarcaIgual(m.nome, nome)) : undefined);
     const compacto = codigoCompacto(codigo);
+    const chave = `${marca?.id ?? ''}:${compacto}`;
     if (codigo === '' || codigo.length > L.codigo || compacto === '') saida.descartadas.push({ codigo, motivo: 'codigo_invalido' });
-    else if (!marca) saida.descartadas.push({ codigo, motivo: 'marca_desconhecida' });
-    else if (!marca.ativo) saida.descartadas.push({ codigo, motivo: 'marca_inativa' });
-    else if (vistas.has(`${marca.id}:${compacto}`)) saida.descartadas.push({ codigo, motivo: 'repetida' });
+    else if (!marca && (ext || nome)) saida.descartadas.push({ codigo, motivo: 'marca_desconhecida', indice });
+    else if (marca && !marca.ativo) saida.descartadas.push({ codigo, motivo: 'marca_inativa' });
+    else if (vistas.has(chave)) saida.descartadas.push({ codigo, motivo: 'repetida' });
     else if (saida.referencias.length >= L.referencias) saida.descartadas.push({ codigo, motivo: 'excede_limite' });
     else {
-      vistas.add(`${marca.id}:${compacto}`);
-      saida.referencias.push({ marca_id: marca.id, marca_nome: marca.nome, codigo });
+      vistas.add(chave);
+      saida.referencias.push({ marca_id: marca?.id ?? null, marca_nome: marca?.nome ?? null, codigo });
     }
   }
   return saida;
@@ -89,7 +92,9 @@ export function resolverCodigosOfereceJunto(codigos: readonly string[], produtos
  * Nome da marca de uma referência cruzada (RN-CAT-09). Com o cadastro de marcas disponível (mapa não vazio) ele manda:
  * marca inativa ou ausente esconde a referência (nulo). Sem o cadastro (ex.: aparelho que ainda não baixou as marcas) usa o retrato `marca_nome` gravado na referência; sem retrato (linha anterior à 0034), nulo — não mostra a marca.
  */
-export function nomeMarcaDaReferencia(marcaId: string, retrato: string | null | undefined, marcas: MapaMarcas): string | null {
+export function nomeMarcaDaReferencia(marcaId: string | null, retrato: string | null | undefined, marcas: MapaMarcas): string | null {
+  // Sem vínculo há só o código. O retorno nulo é reservado às referências ocultas.
+  if (marcaId === null) return '';
   if (marcas.size > 0) {
     const m = marcas.get(marcaId);
     return m && m.ativo ? m.nome : null;
@@ -104,14 +109,15 @@ export function nomeMarcaDaReferencia(marcaId: string, retrato: string | null | 
  */
 export function marcasDesconhecidasDaLinha(
   entrada: readonly ReferenciaDoErp[],
-  descartadas: readonly { codigo: string; motivo: MotivoDescarte }[],
+  descartadas: readonly ReferenciaDescartada[],
 ): { marcas: string[]; marca_external_id?: string } | null {
   const marcas: string[] = [];
   const vistas = new Set<string>();
   let externalId: string | undefined;
   for (const d of descartadas) {
     if (d.motivo !== 'marca_desconhecida') continue;
-    const e = entrada.find((x) => x.codigo.trim() === d.codigo);
+    // O mesmo código pode pertencer a mais de uma marca. Avise só a marca que foi descartada.
+    const e = d.indice === undefined ? entrada.find((x) => x.codigo.trim() === d.codigo) : entrada[d.indice];
     const bruta = (e?.marca_nome?.trim() || e?.marca_external_id?.trim() || '').slice(0, 120);
     if (bruta === '' || vistas.has(chaveDoNomeMarca(bruta)) || marcas.length >= 3) continue;
     vistas.add(chaveDoNomeMarca(bruta));

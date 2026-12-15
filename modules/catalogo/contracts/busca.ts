@@ -11,6 +11,15 @@ import { Cents, Id, ProductBase } from '@macuxi/core/contracts';
 /** Instante ISO 8601 em UTC (termina em `Z`). */
 export const InstanteUtc = z.string().datetime({ message: 'Informe a data e hora em ISO 8601 UTC (ex.: 2026-10-31T12:00:00Z).' });
 
+// RN-CAT-09 e RN-CAT-11: limites comuns da ficha, do cadastro, das consultas e do pull.
+export const REFERENCIAS_MAX_PRODUTO = 32;
+export const APLICACAO_MAX_CADASTRO = 20_000;
+/** PostgreSQL e o Hub contam caracteres Unicode, não unidades UTF-16. */
+export const AplicacaoCadastro = z.string().refine(
+  (s) => s.length <= APLICACAO_MAX_CADASTRO || (s.length <= 2 * APLICACAO_MAX_CADASTRO && Array.from(s).length <= APLICACAO_MAX_CADASTRO),
+  'Use até 20.000 caracteres na aplicação.',
+);
+
 // ---------- parâmetros do tenant (doc 03, tabela de parâmetros; docs/modulos/catalogo/regras.md) ----------
 export const ParametrosCatalogo = z
   .object({
@@ -42,8 +51,8 @@ export const ParametrosCatalogo = z
     pergunte_max_caracteres: z.number().int().min(200).default(6000),
     /** RN-CAT-12: peso do campo Aplicação no ranking (0..1, [0,5]); os atributos seguem com 0,3 (constante). */
     peso_aplicacao: z.number().min(0).max(1).default(0.5),
-    /** RN-CAT-11: máximo de caracteres da Aplicação no cadastro (100..2.000, [2.000]). */
-    aplicacao_max_cadastro: z.number().int().min(100).max(2000).default(2000),
+    /** RN-CAT-11: máximo de caracteres da Aplicação no cadastro (100..20.000, [20.000]). */
+    aplicacao_max_cadastro: z.number().int().min(100).max(APLICACAO_MAX_CADASTRO).default(APLICACAO_MAX_CADASTRO),
   })
   .strict();
 export type ParametrosCatalogo = z.infer<typeof ParametrosCatalogo>;
@@ -128,12 +137,14 @@ export const TrechoBusca = z
   .strict();
 export type TrechoBusca = z.infer<typeof TrechoBusca>;
 
-/** Referência cruzada do produto: marca concorrente (id do cadastro de marcas do Catálogo, `catalogo.marca_concorrente`, sem FK) + código (até 30). */
-export const Referencia = z.object({ marca_id: Id, marca_nome: z.string().min(1), codigo: z.string().min(1).max(30) }).strict();
+/** RN-CAT-09: um código sem marca não recebe nome de concorrente na leitura. */
+const DadosReferencia = z.object({ marca_id: Id.nullable(), marca_nome: z.string(), codigo: z.string().min(1).max(30) }).strict();
+const marcaCoerente = (r: z.infer<typeof DadosReferencia>) => r.marca_id === null ? r.marca_nome === '' : r.marca_nome.trim() !== '';
+export const Referencia = DadosReferencia.refine(marcaCoerente);
 export type Referencia = z.infer<typeof Referencia>;
 
 /** "Equivale a: <marca> <código>"; `marcas` em posições de `<marca_nome> <codigo>`. */
-export const EquivaleA = Referencia.extend({ marcas: z.array(Marca).max(20) }).strict();
+export const EquivaleA = DadosReferencia.extend({ marcas: z.array(Marca).max(20) }).refine(marcaCoerente);
 export type EquivaleA = z.infer<typeof EquivaleA>;
 
 // ---------- vitrine ----------

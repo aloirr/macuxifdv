@@ -102,7 +102,7 @@ export async function fichasDaApi(get: HttpOnline, ids: readonly string[], clien
   const trabalhador = async () => {
     while (proximo < ids.length) {
       const i = proximo++;
-      saida[i] = await get<FichaProduto>(caminhoCatalogo('produto', { id: ids[i]! }), clienteId ? { customer_id: clienteId } : {});
+      saida[i] = await get<FichaProduto>(caminhoCatalogo('produto', { id: ids[i]! }), { catalogo_ampliado: 1, ...(clienteId ? { customer_id: clienteId } : {}) });
     }
   };
   try {

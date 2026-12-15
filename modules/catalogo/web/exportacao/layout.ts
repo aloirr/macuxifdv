@@ -71,7 +71,7 @@ export function montarCatalogo(dados: DadosExportacao, opcoes: EscopoExportacao 
     if (!sec) secoes.set(chave, (sec = { sistema, grupo, linha, itens: [] }));
     sec.itens.push({
       codigo: p.codigo,
-      aplicacao: (p.aplicacao ?? '').slice(0, MAX_APLICACAO),
+      aplicacao: p.aplicacao && p.aplicacao.length > MAX_APLICACAO ? Array.from(p.aplicacao).slice(0, MAX_APLICACAO).join('') : p.aplicacao ?? '',
       oferece_junto: p.oferece_junto
         .filter((id) => id !== p.id)
         .map((id) => porId.get(id)?.codigo)
@@ -79,7 +79,7 @@ export function montarCatalogo(dados: DadosExportacao, opcoes: EscopoExportacao 
         .slice(0, MAX_OFERECE_JUNTO),
       equivale_a: p.referencias.slice(0, MAX_REFERENCIAS).map((r) => {
         // marca ativa do cadastro de marcas do Catálogo; senão o retrato gravado na referência; senão só o código (RN-CAT-09)
-        const m = marcas.get(r.marca_id) ?? r.marca_nome?.trim();
+        const m = r.marca_id ? marcas.get(r.marca_id) ?? r.marca_nome?.trim() : null;
         return m ? `${m} ${r.codigo}` : r.codigo;
       }),
     });

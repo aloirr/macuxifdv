@@ -96,8 +96,8 @@ describe('RN-CAT-09 / R-20261120-101755: paridade da referência na vitrine, no 
     const seletor = buscarComTotal({ produtos, parametros: PARAMETROS_PADRAO, anoAtual: 2026, sinonimos: [], q: 'MAHLE 33000', limite: 20 });
     expect(seletor.itens.map((i) => i.produto_id)).toEqual([correta.id]);
   });
-  it('isola a versão entre o segundo modelo e o motor na busca e em Serve em', () => {
-    const produtos = [{ ...correta, aplicacao: 'VW Gol G5 1,0 2014, Polo Highline 1,6 2015' }];
+  it.each([', ', ' / '])('isola a versão e o motor na busca e em Serve em com o separador "%s"', (separador) => {
+    const produtos = [{ ...correta, aplicacao: 'VW Gol G5 1,0 2014' + separador + 'Polo Highline 1,6 2015' }];
     const itens = (q: string) => buscarComTotal({ produtos, parametros: PARAMETROS_PADRAO, anoAtual: 2026, sinonimos: [], q, limite: 20 }).itens;
     expect(itens('gol g5 1.6 2015')).toEqual([]);
     expect(itens('gol g5 2015')).toEqual([]);

@@ -6,7 +6,7 @@
 import { FiltrosInterpretados } from '../contracts';
 import { ehAnoDaConsulta } from './aplicacao';
 import { codigoCompacto } from './codigo-busca';
-import { chaveDeTermo, normalizarTexto, tokensDeBusca } from './texto';
+import { chaveDeTermo, chaveSemAcento, normalizarTexto, tokensDeBusca } from './texto';
 import { compararPtBr } from '@macuxi/comum/ordem';
 
 /** Vocabulário do tenant: só marcas e categorias cadastradas viram filtro (RN-CAT-01). */
@@ -14,8 +14,14 @@ export interface VocabularioTenant {
   marcas: readonly string[];
   /** RN-CAT-09: marcas das referências ativas. Só a dupla com código vira filtro de referência. */
   marcasReferencia?: readonly string[];
+  /** RN-CAT-13: mantém a pontuação da marca, que distingue "3RHO" de "3-RHO". */
+  marcasReferenciaExatas?: ReadonlyMap<string, string>;
   /** Códigos inteiros das referências ativas, para distinguir a referência de um modelo ou SKU avulso. */
   codigosReferencia?: ReadonlySet<string>;
+  /** Grafias compostas que já são um código inteiro, mesmo quando começam com outra marca. */
+  codigosComEspaco?: ReadonlySet<string>;
+  /** O dígito verificador sozinho não distingue uma referência de um EAN cadastrado. */
+  eans?: ReadonlySet<string>;
   /** Categorias/linhas de produto (`ProductBase.line`). */
   linhas: readonly string[];
 }
@@ -213,6 +219,18 @@ function codigosDaReferencia(brutas: string[], conhecidos?: ReadonlySet<string>)
   return { inteiros, avulsos };
 }
 
+/** A busca por termos tira a pontuação. Recupere a grafia pedida antes de conferir a referência. */
+function marcaNaFrase(brutas: string[], marca: string, vocabulario: VocabularioTenant) {
+  const alvo = normalizarTexto(marca);
+  for (let i = 0; i < brutas.length; i++) {
+    let nome = brutas[i]!;
+    for (let j = i + 1; j < brutas.length && alvo.startsWith(normalizarTexto(nome) + ' '); j++) nome += ' ' + brutas[j]!;
+    // Uma marca não cadastrada com a mesma forma normalizada não pode tomar o lugar da outra.
+    if (normalizarTexto(nome) === alvo) return vocabulario.marcasReferenciaExatas?.get(chaveSemAcento(nome)) ?? nome;
+  }
+  return marca;
+}
+
 /** R-20261120-101755: marca e código cadastrados podem aparecer em qualquer ordem na frase. */
 function extrairReferencia(brutas: string[], partes: string[], usados: boolean[], vocabulario: VocabularioTenant) {
   if (!vocabulario.marcasReferencia?.length) return null;
@@ -229,15 +247,37 @@ function extrairReferencia(brutas: string[], partes: string[], usados: boolean[]
     const vizinha = (k: number) => ocupados[k] && !usados[k];
     if (avulsos.includes(codigo) && !vizinha(i - 1) && !vizinha(i + frase.length)) continue;
     ocupados.fill(true, i, i + frase.length);
-    return { marca, codigo: codigo.replace(/ /g, ''), ocupados };
+    return { marca: marcaNaFrase(brutas, marca, vocabulario), codigo: codigo.replace(/ /g, ''), ocupados };
   }
   return null;
 }
 
+/**
+ * A marca e o código podem ter várias palavras. Considere a frase inteira, em qualquer ordem.
+ * Duas divisões possíveis são ambíguas. Quem ranqueia ainda confere o par na mesma referência.
+ */
+export function parReferenciaLiteral(q: string, vocabulario: VocabularioTenant) {
+  const marcas = vocabulario.marcasReferenciaExatas;
+  if (!marcas?.size || !vocabulario.codigosReferencia?.size) return undefined;
+  if (vocabulario.codigosComEspaco?.has(chaveSemAcento(q))) return undefined;
+  let par: { marca: string; codigo: string } | undefined;
+  for (const espaco of q.matchAll(/\s+/g)) {
+    const a = q.slice(0, espaco.index);
+    const b = q.slice(espaco.index + espaco[0].length);
+    for (const [nome, codigo] of [[a, b], [b, a]] as const) {
+      const marca = marcas.get(chaveSemAcento(nome));
+      if (!marca || !vocabulario.codigosReferencia.has(codigoCompacto(codigo))) continue;
+      if (par && (par.marca !== marca || par.codigo !== codigo)) return null;
+      par = { marca, codigo };
+    }
+  }
+  return par;
+}
+
 /** No código avulso o texto conserva o próprio SKU, inclusive ao aplicar um chip de marca. */
 export function referenciaPedida(f: FiltrosInterpretados) {
-  if (!f.brand || f.code?.type !== 'sku' || f.text === tokensDeBusca(f.code.value).join(' ')) return null;
-  if (codigoCompacto(f.brand + f.text) === codigoCompacto(f.code.value)) return null;
+  if (!f.brand || f.code?.type !== 'sku') return null;
+  if (f.text && (f.text === tokensDeBusca(f.code.value).join(' ') || codigoCompacto(f.brand + f.text) === codigoCompacto(f.code.value))) return null;
   return { marca: f.brand, codigo: f.code.value };
 }
 
@@ -247,6 +287,23 @@ export function referenciaPedida(f: FiltrosInterpretados) {
  */
 export function interpretarConsulta(texto: string, vocabulario: VocabularioTenant): FiltrosInterpretados {
   const bruto = String(texto ?? '').trim();
+  const par = parReferenciaLiteral(bruto, vocabulario);
+  // Não escolha uma das duas marcas por ordem de cadastro. Só o código inteiro ainda pode ser comprovado.
+  if (par === null) return FiltrosInterpretados.parse({ code: { type: 'sku', value: bruto } });
+  if (par) return FiltrosInterpretados.parse({ brand: par.marca, code: { type: 'sku', value: par.codigo } });
+  const compacto = codigoCompacto(bruto);
+  if (vocabulario.codigosReferencia?.has(compacto)) {
+    const ean = gtinValido(compacto) && vocabulario.eans?.has(compacto);
+    return FiltrosInterpretados.parse({
+      code: ean ? { type: 'ean', value: compacto } : { type: 'sku', value: bruto },
+      text: ean ? '' : tokensDeBusca(bruto).join(' '),
+    });
+  }
+  return interpretarTermos(bruto, vocabulario);
+}
+
+/** O orçamento confere separadamente a grafia completa e os termos inferidos para não substituir um código explícito. */
+export function interpretarTermos(bruto: string, vocabulario: VocabularioTenant): FiltrosInterpretados {
   let code: FiltrosInterpretados['code'] = null;
 
   // 1. código exato (sobre o texto bruto: hífen e ponto fazem parte do SKU)

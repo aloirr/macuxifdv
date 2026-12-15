@@ -264,7 +264,7 @@ function GradeCatalogo({ caminho, escopo, motor, sync, ambiente, usuarioId, perf
       return { itens: r.items, total: r.total, aviso: consulta ? avisoDaBusca(aviso, organizando) : null };
     };
     const daApi = (rota: 'busca' | 'produtos') =>
-      paginasDaApi<ItemVitrine>((c, q) => ambiente.http.get(c, q), caminhoCatalogo(rota), { ...(rota === 'busca' ? { q: consulta } : {}), ...(clienteId ? { customer_id: clienteId } : {}) }, limite, rota === 'busca' ? PAGINA_DA_BUSCA : undefined);
+      paginasDaApi<ItemVitrine>((c, q) => ambiente.http.get(c, q), caminhoCatalogo(rota), { ...(rota === 'busca' ? { q: consulta, catalogo_ampliado: 1 } : {}), ...(clienteId ? { customer_id: clienteId } : {}) }, limite, rota === 'busca' ? PAGINA_DA_BUSCA : undefined);
     const online = async (): Promise<Omit<EstadoLista, 'carregando'>> => {
       const pag = await daApi(consulta ? 'busca' : 'produtos');
       const itens = dentroDoPedido ? soVendaveisNaCarga(pag.items) : pag.items; // RN-CAT-06

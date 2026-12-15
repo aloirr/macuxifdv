@@ -1,9 +1,9 @@
 /**
  * Exportação do catálogo (RF-CAT-09, T-0085 fatia C): monta os dados que o BKO transforma em PDF e Excel.
  * Função pura. Sistema › grupo › linha = níveis 1, 2 e 3 da árvore do produto (o vínculo de trilha mais funda);
- * referências saem como o cadastro as guarda (máx. 3, marca ativa, RN-CAT-09) e "oferece junto" com até 5 ids.
+ * referências saem como o cadastro as guarda (máx. 32, marca opcional, RN-CAT-09) e "oferece junto" com até 5 ids.
  */
-import type { Referencia } from '../contracts';
+import { REFERENCIAS_MAX_PRODUTO, type Referencia } from '../contracts';
 import { nomeMarcaDaReferencia, type MapaMarcas } from './marcas';
 import { montarArvore, trilhaDe, type NoCatalogo, type VinculoProdutoNo } from './arvore';
 import type { ProdutoCatalogo } from './vitrine';
@@ -11,7 +11,7 @@ import { compararPtBr } from '@macuxi/comum/ordem';
 
 /** Teto de produtos numa resposta (página única, sem paginação): acima disso a resposta marca `truncado`. */
 export const LIMITE_EXPORTACAO = 20_000;
-export const MAX_REFERENCIAS_EXPORTACAO = 3;
+export const MAX_REFERENCIAS_EXPORTACAO = REFERENCIAS_MAX_PRODUTO;
 export const MAX_OFERECE_JUNTO_EXPORTACAO = 5;
 
 export interface ProdutoDaExportacao {
@@ -20,7 +20,7 @@ export interface ProdutoDaExportacao {
   descricao: string;
   aplicacao: string | null;
   hierarquia: { sistema: string | null; grupo: string | null; linha: string | null };
-  referencias: { marca_id: string; marca_nome: string | null; codigo: string }[];
+  referencias: { marca_id: string | null; marca_nome: string | null; codigo: string }[];
   oferece_junto: string[];
 }
 
@@ -57,7 +57,7 @@ export function montarExportacao(e: EntradaExportacao): { produtos: ProdutoDaExp
         descricao: p.nome,
         aplicacao: p.aplicacao?.trim() ? p.aplicacao : null,
         hierarquia: { sistema: t[0]?.nome ?? null, grupo: t[1]?.nome ?? null, linha: t[2]?.nome ?? null },
-        referencias: referencias.slice(0, MAX_REFERENCIAS_EXPORTACAO).map((r) => ({ marca_id: r.marca_id, marca_nome: nomeMarcaDaReferencia(r.marca_id, r.marca_nome, e.marcas ?? new Map()), codigo: r.codigo })),
+        referencias: referencias.slice(0, MAX_REFERENCIAS_EXPORTACAO).map((r) => ({ marca_id: r.marca_id, marca_nome: r.marca_id ? nomeMarcaDaReferencia(r.marca_id, r.marca_nome, e.marcas ?? new Map()) : null, codigo: r.codigo })),
         oferece_junto: (e.ofereceJunto.get(p.id) ?? []).filter((id) => id !== p.id && ativos.has(id)).slice(0, MAX_OFERECE_JUNTO_EXPORTACAO),
       };
     })
