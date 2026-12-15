@@ -123,10 +123,12 @@ afterEach(() => {
  */
 function telaDaBusca(q: string) {
   const app = useVendedor();
-  // como a tela: o cliente vem de `dados.clientes` (linhas do aparelho) e a tabela é a do `price_table_id` dele
+  // Leia pela mesma API do editor. A tabela pode variar conforme a filial, mesmo com price_table_id igual.
   const customer: CustomerSummary | null = app.dados.clientes.find((c) => c.id === CLIENTE_ID) ?? null;
-  const tableKey = customer?.price_table_id ?? 'default';
-  const catalogBase = hooks.useMemo(() => app.dados.produtos[tableKey]?.items ?? [], [app.dados.produtos, tableKey]);
+  const catalogBase = hooks.useMemo(
+    () => customer ? app.tabelaDe(customer) : [],
+    [customer, app.tabelaDe, app.dados.produtos, app.sincronizadoEm],
+  );
   const byId = hooks.useMemo(() => new Map<string, Product>(catalogBase.map((p) => [p.id, p])), [catalogBase]);
   const idsDoCatalogo = hooks.useMemo(() => (catalogBase.length <= 5000 ? catalogBase.map((p) => p.id) : null), [catalogBase]);
   const [buscaCatalogo, setBuscaCatalogo] = hooks.useState<{ q: string; itens: Array<{ produto_id: string; serve_em: null }> } | null>(null);

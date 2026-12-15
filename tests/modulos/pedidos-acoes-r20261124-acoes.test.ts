@@ -517,10 +517,15 @@ describe('C8 RN-VEN-39/48 (decisão B): vários pedidos salvos por cliente, Dupl
 
   it('RN-VEN-48 (tela): Duplicar da lista e do detalhe abrem a cópia por `rascunhoId: r.chave`; Editar do servidor por `editId`', () => {
     const lista = ler('modules/vendedor/app/screens/orders-screen.tsx');
-    expect(lista).toMatch(/const r = await app\.duplicarPedidoSalvo\(o\.id\);\s*setEditorModal\(\{ customerId: r\.customerId, rascunhoId: r\.chave, origem: 'pedidos' \}\)/);
-    expect(lista).toContain("setEditorModal(acao === 'editar' ? { customerId: r.customerId, editId: o.id, origem: 'pedidos' } : { customerId: r.customerId, rascunhoId: r.chave, origem: 'pedidos' })");
-    // Editar do salvo abre a própria chave
-    expect(lista).toContain("setEditorModal({ customerId: o.customer_id, rascunhoId: o.id, origem: 'pedidos' })");
+    // A seleção do representante é independente da chave do pedido. Só o Gestão pode recebê-la
+    // e a abertura de um pedido já enviado continua a exigir editId, sem troca de representante.
+    expect(lista).toContain("const gestao = useVisaoShell().app === 'gestao';");
+    const abrirCopia = /const r = await app\.duplicarPedidoSalvo\(o\.id\);\s*setEditorModal\(\{ customerId: r\.customerId, rascunhoId: r\.chave, (emNomeLivre: gestao, )?origem: 'pedidos' \}\)/.exec(lista);
+    expect(abrirCopia).not.toBeNull();
+    const representante = abrirCopia?.[1] ?? '';
+    expect(lista).toContain(`setEditorModal(acao === 'editar' ? { customerId: r.customerId, editId: o.id, origem: 'pedidos' } : { customerId: r.customerId, rascunhoId: r.chave, ${representante}origem: 'pedidos' })`);
+    // Editar o salvo abre a própria chave, com a mesma regra de representante das cópias.
+    expect(lista).toContain(`setEditorModal({ customerId: o.customer_id, rascunhoId: o.id, ${representante}origem: 'pedidos' })`);
     const det = ler('modules/vendedor/app/screens/order-detail-screen.tsx');
     expect(det).toContain("setEditorModal(mode === 'edit' ? { customerId: r.customerId, editId: id ?? null, origem: 'detalhe' } : { customerId: r.customerId, rascunhoId: r.chave, origem: 'detalhe' })");
     // o estado grava a cópia na chave de chaveDaCopiaDoPedido (UUID novo), nunca em draftKeyFor(cliente)
