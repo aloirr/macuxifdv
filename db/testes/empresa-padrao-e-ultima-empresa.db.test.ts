@@ -7,13 +7,13 @@
  *   via ON DELETE SET NULL, sem erro de FK (23503);
  * - macuxi_leitura ganha SELECT por coluna em core.usuario.empresa_padrao_id (0078); plataforma.super_admin segue só por função.
  */
-import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DOIS_TENANTS } from '../seeds/fixtures/dois-tenants';
 import { comAdmin, criarBancoDeTeste, type BancoDeTeste } from '../src/banco-teste';
 import { lerMigracoes, migrarDown, migrarUp } from '../src/migrador';
-import { banco, semBanco } from './estado';
-import { comoPapel, emTransacao, erroDe, erroNoSavepoint, HASH_TESTE, retratoDoCatalogo, travarCriarSuperAdmin } from './util';
+import { comEmpresaIsolada } from './empresa-isolada';
+import { semBanco } from './estado';
+import { comoPapel, erroDe, erroNoSavepoint, HASH_TESTE, retratoDoCatalogo, travarCriarSuperAdmin } from './util';
 
 const A = DOIS_TENANTS.A;
 const B = DOIS_TENANTS.B;
@@ -110,17 +110,8 @@ describe.skipIf(semBanco())('0120 up/down idempotentes (banco efêmero)', () => 
 });
 
 describe.skipIf(semBanco())('0120 FKs, leitura e excluir_tenant (fixture dois-tenants)', () => {
-  let admin: pg.Client;
-  beforeAll(async () => {
-    admin = new pg.Client({ connectionString: banco().urlAdmin });
-    await admin.connect();
-  });
-  afterAll(async () => {
-    await admin?.end();
-  });
-
   it('valida FKs, preserva RLS/macuxi_leitura e limpa referências em plataforma.excluir_tenant sem erro de FK', async () => {
-    await emTransacao(admin, null, async () => {
+    await comEmpresaIsolada(async (admin) => {
       await travarCriarSuperAdmin(admin);
       const sa = await admin.query<{ id: string }>(
         `insert into plataforma.super_admin (email, nome, senha_hash, ultima_empresa_id)

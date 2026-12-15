@@ -11,6 +11,7 @@
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DOIS_TENANTS } from '../seeds/fixtures/dois-tenants';
+import { comEmpresaIsolada } from './empresa-isolada';
 import { banco, semBanco } from './estado';
 import { leitura } from './perfis-sem-base-apoio';
 import { emTransacao } from './util';
@@ -50,15 +51,16 @@ describe.skipIf(semBanco())('0105 a 0107 transição (fixture, ROLLBACK)', () =>
   });
 
   it('excluir_tenant apaga um tenant migrado (concessões, achados e catalogo_aplicado inclusive)', async () => {
-    await emTransacao(admin, null, async () => {
-      await q("update plataforma.tenant set status = 'encerrado' where id = $1", [B.tenantId]);
-      const r = await q<{ tabela: string; quantidade: string }>('select * from plataforma.excluir_tenant($1, $2)', [B.tenantId, B.codigo]);
-      const apagadas = Object.fromEntries(r.map((x) => [x.tabela, Number(x.quantidade)]));
+    await comEmpresaIsolada(async (isolado) => {
+      await isolado.query("update plataforma.tenant set status = 'encerrado' where id = $1", [B.tenantId]);
+      const { rows } = await isolado.query<{ tabela: string; quantidade: string }>('select * from plataforma.excluir_tenant($1, $2)', [B.tenantId, B.codigo]);
+      const apagadas = Object.fromEntries(rows.map((x) => [x.tabela, Number(x.quantidade)]));
       expect(apagadas['plataforma.perfil_concessao']).toBeGreaterThan(400);
       expect(apagadas['plataforma.catalogo_aplicado']).toBe(1);
       expect(apagadas['plataforma.perfil_migracao_conflito']).toBe(1);
       for (const t of ['perfil_concessao', 'catalogo_aplicado', 'perfil_migracao_conflito', 'perfil']) {
-        expect(await q(`select count(*)::int as n from plataforma.${t} where tenant_id = $1`, [B.tenantId]), t).toEqual([{ n: 0 }]);
+        const contagem = await isolado.query(`select count(*)::int as n from plataforma.${t} where tenant_id = $1`, [B.tenantId]);
+        expect(contagem.rows, t).toEqual([{ n: 0 }]);
       }
     });
   });
