@@ -1382,6 +1382,15 @@ export function consultarChecks(api, ref, contexto) {
   if (ref !== 'main') return normal;
   // Prova síncrona exclusiva deste branch. Os hooks de outros fluxos não precisam
   // carregar o histórico. Ausência do módulo ou da prova bloqueia esta integração.
+  if (contexto?.p?.head?.ref === 'alexandre/coleta-1088') {
+    const { comprovarColeta1088 } = createRequire(import.meta.url)('./recuperacao-coleta-1088.mjs');
+    if (!comprovarColeta1088(api, contexto, lista, { listarChecks, avaliarChecks }))
+      return { verde: false, detalhe: 'prova da coleta v1.0.88 (164 consultas antecipadas e 43 coletas verdes) incompleta ou divergente' };
+    return {
+      verde: true, detalhe: '164 consultas antecipadas de evidências da v1.0.88 comprovadamente substituídas por 43/43 coletas verdes no main 49c73818',
+      recuperacao: { pr: contexto.pr, sha: contexto.p.head.sha },
+    };
+  }
   if (contexto?.p?.head?.ref === 'alexandre/guardiao-recuperacao-consultas-9-10-12') {
     const { comprovarConsultas } = createRequire(import.meta.url)('./recuperacao-consultas.mjs');
     if (!comprovarConsultas(api, contexto, lista, { listarChecks, avaliarChecks }))

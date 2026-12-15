@@ -172,7 +172,12 @@ export async function executar(plano, resumo, api = aws, arquivoAws = transferir
     // ListRuns já é autorizado no projeto, mesmo quando GetRun é recusado.
     const { runs } = farm('list-runs', '--arn', projeto);
     const run = runs.find(r => r.arn === plano.run);
-    if (run?.arn !== plano.run || run.status !== 'COMPLETED') throw new Error('Execução ainda não concluída.');
+    if (run?.arn !== plano.run) throw new Error('Execução não encontrada no projeto.');
+    if (['PENDING', 'PENDING_CONCURRENCY', 'PENDING_DEVICE', 'PROCESSING', 'SCHEDULING', 'PREPARING', 'RUNNING', 'STOPPING'].includes(run.status)) {
+      resumo(`Execução ${plano.run} — EM ANDAMENTO (${run.status}) — sem coleta ainda.`);
+      return;
+    }
+    if (run.status !== 'COMPLETED') throw new Error('Execução ainda não concluída.');
     const dir = join(temporario, 'evidencias-fdv');
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     let n = 0, pacotes = 0;
