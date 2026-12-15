@@ -29,4 +29,13 @@ describe('T-0166: menos alertas no Gestão', () => {
       expect(s, n).not.toMatch(/t\.h1|BackLink|SyncStamp/);
     }
   });
+  it('Issue #1478: Ranking fica na faixa clara de Equipe e Dispensar fica alinhado ao conteúdo do alerta', () => {
+    const eq = ler('equipe-screen.tsx');
+    expect(eq).toContain('styles.topoAcoes');
+    expect(eq).toContain('testID="gestor-abrir-ranking"');
+    expect(eq).not.toContain('styles.cabecalho');
+    const al = ler('alertas-screen.tsx');
+    expect(al).toContain('styles.itemInline');
+    expect(al).toContain('empilharAcao');
+  });
 });
