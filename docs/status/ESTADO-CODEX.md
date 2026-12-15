@@ -1,6 +1,30 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **14/12/2026 22h43 (Manaus, UTC−4)**.
+Atualizado em **15/12/2026 00h53 (Manaus, UTC−4)**.
+
+<a id="orcamento-com-ia"></a>
+## Orçamento com IA
+
+O vendedor escolhe cliente e condições comerciais em **Pedidos → Gerar orçamento com IA**. Pode descrever o veículo e as peças ou colar os códigos, um por linha. Ao revisar, confirma os itens e resolve o que ficou em aberto. A geração depende de conexão. O pedido manual continua disponível offline nos aplicativos.
+
+| Entrega integrada | PR | Commit no `main` |
+| --- | --- | --- |
+| Catálogo e aplicação | #1519 | `86c82c2e` |
+| Regressões de busca e de cópia de pedido | #1521 | `c7ae5412` |
+| Revisão em Campo, Gestão e painel web | #1520 | `102591f4` |
+| Validação da solicitação, preços, cotas e contrato da API | #1522 | `4d3d7fa6` |
+
+### Como conferir com dados fictícios
+
+Use um cliente da carteira, com filial e tabela ativas. Informe “Monte um orçamento para Gol G6 1.6 2015, 2 amortecedores dianteiros, 1 jogo de pastilhas, 2 discos de freio e 4 velas”. Na base de teste, as três primeiras linhas custam R$ 440,00, R$ 95,00 e R$ 290,00.
+
+- Com um único modelo de vela compatível, quatro unidades de `VE1004` a R$ 30,00 levam a **R$ 945,00**. Para conferir o mesmo total por códigos, envie `2x CB3401` (referência cruzada), `ERP/009` (código ERP), `7891234567895 x 2` (EAN) e `4x VE1004` (SKU), cada um em uma linha, sem as explicações entre parênteses.
+- Com dois modelos de vela compatíveis, a prévia mantém **R$ 825,00** e mostra as opções. Em **Ajustar**, acrescente “código VE1005” às quatro velas e gere outra prévia. A R$ 35,00 por unidade, o total passa a **R$ 965,00**.
+- Uma combinação de ano e motor encontrada em aplicações distintas não confirma uma peça. Uma filial divergente impede a consulta dos preços e do saldo.
+
+### Alcance da validação
+
+A suíte geral local teve 3.028 testes aprovados, 22 pulados e 9 pendentes. Houve testes com PostgreSQL 16.15 e ensaio adicional em memória com até 20.701 produtos fictícios. O provedor de IA foi simulado. A revisão visual incluiu o painel web e os componentes reais do Campo e do Gestão em React Native Web. A confirmação em aparelho físico está fora dessa evidência. A publicação deve ser conferida no fluxo oficial da versão.
 
 ## Issue `#1478` — Compactação de ações nos apps Campo e Gestão (`8/8` PRs no `main`, sem deploy ainda)
 

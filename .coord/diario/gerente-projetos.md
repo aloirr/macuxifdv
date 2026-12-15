@@ -460,3 +460,4 @@
 2026-11-30 — T-0221 — criada (Play Store, PS1): tarefa, quadro (reserva ADR 0088) e docs/loja/play-store.md com levantamento e passo a passo do dono do produto.
 2026-11-30 — T-0221 — rodada de revisão fechada sem 🔴 nem achado aberto no lote; 12 branches prontos para PR (docs/status/2026-11-30-T-0221-play-store-prs.md).
 2026-12-01 — T-0214 — hierarquia (banco 0115/0116, core API e telas, vendedor, Hub, testes) pronta para PR; pareceres sem 🔴; 🟡 no lote do fim; recados com 403 nesta sessão.
+2026-12-15 — Orçamento com IA — Catálogo #1519, Testes #1521, Vendedor #1520 e Engenharia #1522 integrados. Revisões independentes de código, redundâncias, marca e experiência concluídas. A conferência de preços usou a regra do pedido manual (#1132). Evidências e limites em docs/status/ESTADO-CODEX.md.
