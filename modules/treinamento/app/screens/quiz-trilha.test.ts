@@ -13,7 +13,7 @@ import TrilhaScreen from './trilha-screen';
 const teste = vi.hoisted(() => ({
   gestao: false, sequencia: { dias: 0, maior: 0, ativa_hoje: false, em_risco: false },
   cartoes: new Map<string, Bloco>(),
-  indice: 0, estados: [] as unknown[], escala: 1, concluida: false, arquivada: false, outra: false, obrigatoria: false, proxima: null as string | null,
+  indice: 0, estados: [] as unknown[], largura: 320, escala: 1, concluida: false, arquivada: false, outra: false, obrigatoria: false, proxima: null as string | null,
   efeitos: [] as (() => void)[], dependencias: [] as unknown[][], indiceEfeito: 0, atraso: 0,
   origem: undefined as string | undefined, comQuiz: false, minimo: 0, anunciar: vi.fn(), selo: vi.fn(),
   alternativas: new Map<string, { disabled: boolean; accessibilityState: { checked: boolean; disabled: boolean } }>(),
@@ -53,7 +53,7 @@ function bloco({ children, testID, onLayout, onPress, accessibilityLabel, style 
   if (testID && onPress) teste.controles.set(testID, onPress);
   if (testID && onLayout) teste.medir.set(testID, (height) => onLayout({ nativeEvent: { layout: { height, y: 800 } } }));
   const estilo = Object.assign({}, ...[style].flat());
-  return createElement('div', { id: testID, 'aria-label': accessibilityLabel, 'data-quebra': estilo.flexWrap }, children);
+  return createElement('div', { id: testID, 'aria-label': accessibilityLabel, 'data-direcao': estilo.flexDirection, 'data-quebra': estilo.flexWrap }, children);
 }
 
 vi.mock('expo-router', () => ({
@@ -73,7 +73,7 @@ vi.mock('react-native', () => ({
     if (p.ref) p.ref.current = { scrollTo: teste.pagina };
     return bloco(p);
   },
-  useWindowDimensions: () => ({ width: 320, fontScale: teste.escala }),
+  useWindowDimensions: () => ({ width: teste.largura, fontScale: teste.escala }),
 }));
 vi.mock('@macuxi/ui/mobile', async () => ({
   ...await import('@macuxi/ui/mobile/puro'),
@@ -153,6 +153,7 @@ beforeEach(() => {
   teste.minimo = 0;
   teste.origem = undefined;
   teste.dependencias = [];
+  teste.largura = 320;
   teste.escala = 1;
   teste.atraso = 0;
   teste.concluida = false;
@@ -567,4 +568,18 @@ it.each([
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('Issue #1478: Começar/Continuar fica alinhado à direita em 390 dp e empilha em tela estreita (320 dp) ou fonte ampliada', () => {
+  teste.proxima = 'licao-1';
+  teste.largura = 390;
+  teste.escala = 1;
+  const normal = render(TreinarScreen);
+  expect(normal).toContain('data-direcao="row"><div id="treinar-trilha-t"');
+  expect(teste.botoes.get('treinar-continuar-t')).toMatchObject({ rotulo: 'Começar' });
+  teste.largura = 320;
+  expect(render(TreinarScreen)).not.toContain('data-direcao="row"><div id="treinar-trilha-t"');
+  teste.largura = 390;
+  teste.escala = 2;
+  expect(render(TreinarScreen)).not.toContain('data-direcao="row"><div id="treinar-trilha-t"');
 });
