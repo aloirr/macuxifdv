@@ -259,7 +259,7 @@ export function gestos(enviar, post, esperar) {
 
 export async function achar(d, id, sentido, ancora, limite = Infinity, pacote) {
   const vertical = sentido?.vertical;
-  if (sentido && typeof sentido === 'object' && !['new-order', 'popup-item-rolagem', 'pesquisa.responder', 'cliente-rolagem'].includes(vertical))
+  if (sentido && typeof sentido === 'object' && !['new-order', 'popup-item-rolagem', 'periodo-rolagem', 'pesquisa.responder', 'cliente-rolagem'].includes(vertical))
     throw Error('Área de rolagem inválida.');
   for (let i = 0; i < 6; i++) {
     conferirPrazo(limite);

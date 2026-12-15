@@ -269,3 +269,67 @@ for (const [app, perfil, lote, aparelho, duas] of perfisFiltro) {
     }
   });
 }
+
+const posicoesConsulta = [['campo', 'vendedor', 11, 0], ['gestao', 'gerente', 10, 1], ['gestao', 'supervisor', 20, 1]];
+
+for (const [app, perfil, lote, indice] of posicoesConsulta) {
+  test('Pedidos fecha o filtro antes de buscar no cabeçalho como ' + perfil, async () => {
+    const parte = lotes(app)[lote - 1][indice];
+    assert.equal(parte.perfil, perfil);
+    const consultas = parte.casos.filter(c => c.id.startsWith('venda-consulta'));
+    assert.equal(consultas.length, 1);
+    if (app === 'gestao') assert.deepEqual(consultas[0].passos.find(([op]) => op === 'ache'),
+      ['ache', 'orders-vendedor', { vertical: 'periodo-rolagem' }]);
+    const pacote = 'br.com.macuxi.' + app;
+    const gestao = app === 'gestao';
+    async function conferir(temVendedor) {
+      let tela = 'inicio', teclado = false, busca = '', saindo = '';
+      const fotos = [], relatorio = {};
+      const d = {
+        pacote: () => pacote,
+        procurar(id) {
+          if (saindo) {
+            assert.equal(id, saindo);
+            saindo = '';
+            return false;
+          }
+          if (tela === 'inicio') return ['abrir-perfil', 'tab-vendedor-pedidos'].includes(id);
+          if (tela === 'filtro') return ['periodo-atalhos', 'periodo-rolagem'].includes(id) || (temVendedor && id === 'orders-vendedor');
+          if (tela === 'vendedores') return id === 'orders-vendedor-menu';
+          return ['orders', 'orders-busca', 'orders-filtro'].includes(id) || (id === 'orders-busca-resumo' && busca === '000003');
+        },
+        esperar(id) { assert.ok(d.procurar(id), id + ' ausente em ' + tela); },
+        tocar(id) {
+          d.esperar(id);
+          if (id === 'orders-busca') teclado = true;
+          else tela = { 'tab-vendedor-pedidos': 'pedidos', 'orders-filtro': 'filtro', 'orders-vendedor': 'vendedores' }[id];
+        },
+        preencher(id, valor) { d.esperar(id); assert.ok(teclado); busca = valor; },
+        ocultarTeclado() { teclado = false; },
+        tecladoVisivel: () => teclado,
+        rolar({ vertical }) { assert.equal(vertical, 'periodo-rolagem'); },
+        voltar() {
+          assert.ok(['vendedores', 'filtro'].includes(tela));
+          saindo = tela === 'vendedores' ? 'orders-vendedor-menu' : 'periodo';
+          tela = tela === 'vendedores' ? 'filtro' : 'pedidos';
+        },
+      };
+      const execucao = auditar(d, { pacote, casos: consultas, offline() {}, salvar() {} }, (nome, alvo) => {
+        d.esperar(alvo);
+        assert.equal(teclado, nome.endsWith('-teclado'));
+        fotos.push(alvo);
+      }, relatorio);
+      if (gestao !== temVendedor) {
+        await assert.rejects(execucao, /parcial/);
+        assert.equal(relatorio.pendencias[0].operacao, gestao ? 'ache' : 'ausente');
+        assert.deepEqual(fotos, []);
+        return;
+      }
+      await execucao;
+      assert.equal(tela, 'pedidos');
+      assert.deepEqual(fotos, [...(gestao ? ['orders-vendedor-menu'] : []), 'orders-busca', 'orders-busca-resumo']);
+    }
+    await conferir(gestao);
+    await conferir(!gestao);
+  });
+}

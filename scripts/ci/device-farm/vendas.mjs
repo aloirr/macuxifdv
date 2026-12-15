@@ -109,6 +109,25 @@ const filtroUmaFilial = {
   passosBase: baseFiltro,
 };
 
+// A busca do T-0077 fica no cabeçalho, atrás da folha de período. Só o Gestão tem o seletor de vendedor.
+const buscarPedido = [...foco('orders-busca', '000003'), foto('teclado', 'orders-busca'), teclado,
+  foto('resultado', 'orders-busca-resumo')];
+const abrirFiltros = [...periodo, ['aguarde', 'periodo-atalhos']];
+const fecharFiltros = [voltar, ['sumiu', 'periodo']];
+// A distribuição original reserva o mesmo tempo nos dois apps. O plano valida o custo dos passos completos.
+const baseConsulta = [...abrirFiltros, se('orders-vendedor', ...selecionar('orders-vendedor', 'vendedores')),
+  voltar, ...buscarPedido];
+const consultaCampo = {
+  ...caso('venda-consulta', vendedor, ...abrirFiltros, ['ausente', 'orders-vendedor'], ...fecharFiltros, ...buscarPedido),
+  passosBase: baseConsulta,
+};
+const consultaGestao = {
+  ...caso('venda-consulta-gestao', gestao, ...abrirFiltros,
+    ['ache', 'orders-vendedor', { vertical: 'periodo-rolagem' }], ...selecionar('orders-vendedor', 'vendedores'),
+    ['sumiu', 'orders-vendedor-menu'], ...fecharFiltros, ...buscarPedido),
+  passosBase: baseConsulta,
+};
+
 export const casos = [
   caso('alcada-lista', vendedor, ...salvo, ['offline', true], toque('orders-acoes-folha-enviar'), ...pergunta),
   caso('alcada-edicao', vendedor, ...salvo, toque('orders-acoes-folha-editar'),
@@ -127,10 +146,7 @@ export const casos = [
     ache('periodo-escolher'), toque('periodo-escolher'),
     ...['dia', 'mes', 'ano'].flatMap(t => [toque('periodo-aba-' + t), foto(t, 'periodo-' + t)]),
     toque('periodo-voltar'), foto('retorno', 'periodo-atalhos')),
-  caso('venda-consulta', venda, ...periodo, ache('orders-busca'),
-    ...foco('orders-busca', '000003'), foto('teclado', 'orders-busca'), teclado,
-    se('orders-vendedor', ...selecionar('orders-vendedor', 'vendedores')),
-    voltar, foto('resultado', 'orders-busca-resumo')),
+  consultaCampo, consultaGestao,
   caso('venda-acoes', vendedor, ...todos, ache('order-acoes-000003'),
     toque('order-acoes-000003'), foto('opcoes', 'orders-acoes-folha'),
     se('orders-acoes-folha-excluir', toque('orders-acoes-folha-excluir'),
