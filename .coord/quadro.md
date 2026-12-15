@@ -2,6 +2,9 @@
 
 > Dono: gerente-projetos. Status: aberta → em_andamento → em_teste → em_revisao → concluida (ou bloqueada).
 
+> **15/12/2026 · Thathyany e catálogo · em revisão**
+> Alexandre aprovou as telas, os PDFs e os limites de até 32 referências por produto e 20.000 caracteres de aplicação. Prevalecem os limites menores definidos pela empresa. A autorização cobre a abertura dos PRs. Cada integração depende de CI e Guardiões verdes e de aprovação do respectivo commit.
+
 > **Orçamento com IA no FDV · 15/12/2026.** Busca e revisão integradas em `main` pelos PRs #1519, #1521, #1520 e #1522. A busca verifica a peça e a aplicação antes de consultar preços e saldo da filial. Se há mais de uma opção, o vendedor escolhe. [Evidências da rodada](../docs/status/ESTADO-CODEX.md#orcamento-com-ia). A integração do código e a publicação têm registros separados.
 
 > **Issue `#1478` (Compactação de ações Campo e Gestão) — 8/8 PRs integrados no `main` (`14/12/2026 22h43 Manaus`, `main@c9da4700`):** implementação 100% validada localmente com 4/4 revisões independentes (`revisor-codigo`, `corretor-redundancias`, `designer-ux` e `design-de-marca` `LIBERADO`, 0 achados) e mesclada por squash via Guardião (`guardiao-exec.mjs`) com CI verde em todos os 8 PRs de primeira: `#1510` (`32109c06` `designer-ux` — `CabecalhoTela.abaixo`), `#1511` (`d631e947` `testes` — `pedidos-busca-t0077`), `#1512` (`097e7f0d` `modulo-gestor` — Equipe/Alertas), `#1513` (`dae2fdad` `modulo-treinamento` — Treinar), `#1514` (`76373711` `modulo-pesquisa` — Pesquisas), `#1515` (`88be0d24` `engenheiro-apps` — tela Mais), `#1516` (`08758798` `modulo-core` — Clientes) e `#1517` (`c9da4700` `modulo-vendedor` — Pedidos/Detalhe). Produção e APKs oficiais preservados intactos em **`v1.0.88`**; próxima versão (`v1.0.89`) e validação visual em aparelho aguardam autorização explícita do Alexandre (zero gasto no Device Farm).

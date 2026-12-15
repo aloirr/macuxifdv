@@ -1,6 +1,12 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **15/12/2026 00h53 (Manaus, UTC−4)**.
+Atualizado em **15/12/2026 10h46 (Manaus, UTC−4)**.
+
+## Thathyany e catálogo em revisão
+
+No FDV, a revisão abrange a busca no catálogo, o orçamento com IA, os PDFs, a sincronização e a migração `0148`. O ensaio local com o simulador, o ERP e o FDV usou 56.492 registros de demonstração. Conferir os limites e as marcas da empresa antes de liberar o envio pelo ERP.
+
+Alexandre aprovou as telas e os PDFs. O teto é de 32 referências por produto e 20.000 caracteres de aplicação, respeitados os limites menores de cada empresa. Aguardar o CI, os Guardiões e a aprovação de cada commit antes do merge. Testes em aparelhos e publicação ficam fora desta etapa.
 
 <a id="orcamento-com-ia"></a>
 ## Orçamento com IA
