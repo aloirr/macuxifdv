@@ -116,28 +116,37 @@ describe('ModalOrcamentoIaMobile + order-sheets sobre Folha (@macuxi/ui/mobile)'
     expect(newOrder).toContain('testID="itens-gerar-sugestao-ia"');
   });
 
-  it('mantém Novo e IA na linha clara em um toque, sem rodapé fixo, com espaço próprio para IA em tela estreita', () => {
+  it('Issue #1478: mantém busca+filtro em direita e Novo pedido + Gerar orçamento com IA em abaixo na faixa clara, sem rodapé fixo', () => {
     const orders = ler('../screens/orders-screen.tsx');
     expect(orders).toContain('podeExibirNovoPedido');
     expect(orders).toContain('podeExibirBotaoOrcamentoIa');
     expect(orders.match(/testID="orders-rodape"/g)).toHaveLength(1);
     expect(orders).not.toContain('barraRodape');
-    const inicio = orders.indexOf('direita={', orders.indexOf('<CabecalhoTela'));
+    const cab = orders.indexOf('<CabecalhoTela');
+    const inicioDireita = orders.indexOf('direita={', cab);
+    const inicioAbaixo = orders.indexOf('abaixo={', inicioDireita);
+    const idxBusca = orders.indexOf('testID="orders-busca"');
+    const idxFiltro = orders.indexOf('testID="orders-filtro"');
     const idxNovo = orders.indexOf('testID="orders-novo-pedido"');
-    const idxIa = orders.indexOf('{iaNaLinha ? botaoIa : null}');
-    expect(inicio).toBeGreaterThan(orders.indexOf('<CabecalhoTela'));
-    expect(idxNovo).toBeGreaterThan(inicio);
+    const idxIa = orders.indexOf('testID="orders-gerar-ia"');
+    expect(inicioDireita).toBeGreaterThan(cab);
+    expect(idxBusca).toBeGreaterThan(inicioDireita);
+    expect(idxFiltro).toBeGreaterThan(idxBusca);
+    expect(inicioAbaixo).toBeGreaterThan(idxFiltro);
+    expect(idxNovo).toBeGreaterThan(inicioAbaixo);
     expect(idxIa).toBeGreaterThan(idxNovo);
+    expect(idxIa).toBeLessThan(orders.indexOf('<FlatList'));
+    expect(orders.match(/testID="orders-busca"/g)).toHaveLength(1);
+    expect(orders).toContain('rotulo="Novo pedido"');
     expect(orders).toContain('rotuloAcessivel="Gerar orçamento com IA"');
     expect(orders).toContain('rotuloAcessivel="Novo pedido"');
-    expect(idxIa).toBeLessThan(orders.indexOf('<FlatList'));
-    expect(orders).toContain('{iaNaLinha ? null : botaoIa}');
     expect(orders).toContain('apresentacaoDaIa(width, fontScale)');
-    expect(orders).toContain('const iaNaLinha = mostrarBotaoIa && ia.naLinha');
+    expect(orders).toContain('const empilharCriacao = mostrarBotaoIa && !ia.naLinha');
+    expect(orders).toContain('reservarMenu={algumaLinhaTemAcoes}');
     expect(orders.match(/testID="orders-selo-sync"/g)).toHaveLength(1);
     expect(orders.indexOf('<FolhaPeriodo')).toBeGreaterThan(orders.indexOf('ListHeaderComponent='));
-    expect(orders).toMatch(/\{mostrarNovoPedido \? \(\s*<Botao\s+testID="orders-novo-pedido"[\s\S]*?setNovoPedidoAberto\(true\)/);
-    expect(orders).toMatch(/const botaoIa = mostrarBotaoIa \? \(\s*<BotaoIaEstrelas\s+testID="orders-gerar-ia"[\s\S]*?setIaAberta\(true\)/);
+    expect(orders).toMatch(/mostrarNovoPedido \? \(\s*<View[\s\S]*?testID="orders-novo-pedido"[\s\S]*?setNovoPedidoAberto\(true\)/);
+    expect(orders).toMatch(/mostrarBotaoIa \? \(\s*<BotaoIaEstrelas\s+testID="orders-gerar-ia"[\s\S]*?setIaAberta\(true\)/);
     expect(orders).toContain('<FolhaNovoPedidoInicial');
     expect(orders).toContain('app.prepararNovoPedidoInicial');
   });

@@ -61,7 +61,7 @@ vi.mock('react-native', () => {
 // A tabela, as células e os balões são os componentes reais do kit. Não há navegação nem escrita.
 vi.mock('@macuxi/ui/mobile', async (importar) => ({
   ...await importar<typeof import('@macuxi/ui/mobile')>(),
-  useAtualizacaoAutomatica: () => ({}), CabecalhoTela: () => null, RodapeAcoes: () => null,
+  useAtualizacaoAutomatica: () => ({}), CabecalhoTela: ({ direita }: { direita?: ReactNode }) => direita ?? null, RodapeAcoes: () => null,
   Folha: () => null, Dialogo: () => null, RotuloSecao: ({ texto }: { texto: string }) => texto,
   MenuMais: ({ opcoes }: { opcoes: { rotulo: string }[] }) => opcoes.map((o) => o.rotulo).join(' '),
 }));
