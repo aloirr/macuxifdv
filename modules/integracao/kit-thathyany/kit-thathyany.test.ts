@@ -267,11 +267,11 @@ describe('T-0174 defeito 4: o kit e o Zod REAL do Hub não divergem', () => {
   });
 });
 
-describe('Referência cruzada do produto (até 3 códigos da concorrência)', () => {
+describe('Referências do kit SQL e CSV legado (três campos fixos)', () => {
   const sql = ler('sql', 'criar-banco.sql');
   const modelo = ler('modelos', 'produto.csv').replace('\uFEFF', '').split(/\r?\n/);
 
-  it('RN-CAT-09: o modelo de produto traz referencia_1..3 e marca_referencia_1..3, e o limite do kit é o do Hub', () => {
+  it('RN-CAT-09: o modelo de produto traz referencia_1..3 e marca_referencia_1..3, e o Hub aceita o leiaute legado', () => {
     const cab = (modelo[0] as string).split(';');
     for (const n of [1, 2, 3]) {
       expect(cab).toContain(`referencia_${n}`);
@@ -279,7 +279,7 @@ describe('Referência cruzada do produto (até 3 códigos da concorrência)', ()
       expect(cab).toContain(`marca_referencia_codigo_${n}`);
     }
     expect(cab).not.toContain('referencia_4');
-    expect(LIMITES_CATALOGO_PRODUTO.referencias).toBe(3);
+    expect(LIMITES_CATALOGO_PRODUTO.referencias).toBe(32);
   });
 
   it('RN-CAT-09: a view do produto monta `referencias` em JSON {marca_nome, codigo}; as três vazias = NULL (não altera)', () => {

@@ -7,9 +7,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BOM_CSV } from '@macuxi/comum/csv';
-import { LIMITES_CATALOGO_PRODUTO } from '../../contracts';
 import { lerCsv } from '../lib/csv-para-lote';
-import { celulaDoModelo } from '../lib/modelos-csv';
+import { celulaDoModelo, REFERENCIAS_FIXAS_KIT } from '../lib/modelos-csv';
 import { completarCodigosMarcaReferencia, type ResumoCodigosMarcaReferencia } from '../../domain/marca-referencia-codigo';
 // @ts-expect-error módulo .mjs sem tipos (kit em Node puro)
 import { VERSAO_KIT, montarEntradas } from './gerar-zip.mjs';
@@ -57,7 +56,7 @@ export function converterCsv(arquivo: string, texto: string, destino: readonly s
   });
   let resumo: ResumoCodigosMarcaReferencia | null = null;
   if (arquivo === 'produto.csv') {
-    const c = completarCodigosMarcaReferencia(linhas, LIMITES_CATALOGO_PRODUTO.referencias);
+    const c = completarCodigosMarcaReferencia(linhas, REFERENCIAS_FIXAS_KIT);
     linhas = c.linhas;
     resumo = c.resumo;
   }

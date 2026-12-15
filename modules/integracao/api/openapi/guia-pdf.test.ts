@@ -87,6 +87,22 @@ describe('Guia da API em PDF (docs/guia-api-hub.pdf)', () => {
     }
   });
 
+  it('no produto, distingue o teto de entrada de cada limite de armazenamento, sem repetir os números', () => {
+    const produto = secoes.find((s) => s.id === 'entidade-produto')!.html;
+    const linhas = produto.split('</tr>').map((l) => l.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' '));
+    for (const [campo, armazena, entrada] of [
+      ['aplicacao', '20.000 caracteres', '40.000 caracteres'],
+      ['referencias', '32 primeiras', '64 itens'],
+      ['oferece_junto', 'guarda até 5', '20 itens'],
+      ['etiquetas', 'guarda até 4', '10 itens'],
+    ] as const) {
+      const linha = linhas.find((l) => l.includes(' ' + campo + ' '))!;
+      expect(linha, campo).toContain(armazena);
+      expect(linha, campo).toContain('Na API, até ' + entrada);
+      expect(linha.split(entrada), campo).toHaveLength(2);
+    }
+  });
+
   it('texto sem marcação sobrando: nenhum asterisco ou crase solta, e o Conector Macuxi fica fora do guia da API direta', () => {
     expect(texto).not.toMatch(/\*\*|`/);
     for (const fora of [/SHA-256 do arquivo/, /politica_versao\.pacote/, /atualizacao\./, /Quem usa o Conector Macuxi/]) expect(texto, String(fora)).not.toMatch(fora);
