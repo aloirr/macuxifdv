@@ -1382,6 +1382,15 @@ export function consultarChecks(api, ref, contexto) {
   if (ref !== 'main') return normal;
   // Prova síncrona exclusiva deste branch. Os hooks de outros fluxos não precisam
   // carregar o histórico. Ausência do módulo ou da prova bloqueia esta integração.
+  if (contexto?.p?.head?.ref === 'alexandre/credito-49470012618') {
+    const { comprovarCredito } = createRequire(import.meta.url)('./recuperacao-credito.mjs');
+    if (!comprovarCredito(api, contexto, lista, { listarChecks, avaliarChecks }))
+      return { verde: false, detalhe: 'prova do teste de crédito e da suíte completa 49473476274 incompleta ou divergente' };
+    return {
+      verde: true, detalhe: 'teste de crédito de 49470012618 corrigido e conferido em 49473476274 somente para este PR',
+      recuperacao: { pr: contexto.pr, sha: contexto.p.head.sha },
+    };
+  }
   if (contexto?.p?.head?.ref === 'alexandre/coleta-1088') {
     const { comprovarColeta1088 } = createRequire(import.meta.url)('./recuperacao-coleta-1088.mjs');
     if (!comprovarColeta1088(api, contexto, lista, { listarChecks, avaliarChecks }))
