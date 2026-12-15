@@ -12,6 +12,7 @@
 import { formatarCep, formatarDocumento, formatBRL } from '@macuxi/comum';
 import { formatarQuantidade, somarQuantidades, temFracao, unidadeFracionaria } from '@macuxi/comum/quantidade';
 import { PILHA_MONO, PILHA_SISTEMA } from '@macuxi/comum/fonte';
+import { REFERENCIAS_MAX_PRODUTO } from '@macuxi/catalogo/contracts';
 import type { FilialDadosFiscais } from '@macuxi/core/contracts';
 
 import { ajusteDoItemEmPct, linhasDosTotais, ROTULO_VALOR_FINAL, semRs, siglaDaMedida } from './apresentacao-totais';
@@ -50,11 +51,11 @@ export interface OrderPdfItem {
   /** T-0084 (RN-VEN-19): retrato da aplicação, "Aplicação: …" abaixo da descrição nos dois PDFs; ausente/nulo = não sai */
   application?: string | null;
   /**
-   * T-0138 (RN-CAT-09/10, desenho T-0085 §5): referências cruzadas do produto (`catalogo.textos_produto@1`, até 3), lidas na hora de
+   * T-0138 (RN-CAT-09/10, desenho T-0085 §5): referências cruzadas do produto (`catalogo.textos_produto@1`), lidas na hora de
    * gerar o PDF. NÃO são retrato do pedido. Saem como "Equivale a: <marca> <código>" no PDF interno (sempre) e no PDF do cliente só com
    * `referencia_no_orcamento` ligado.
    */
-  references?: ReadonlyArray<{ brand: string; code: string }>;
+  references?: ReadonlyArray<{ brand?: string | null; code: string }>;
   /** T-0159: marca do produto (retrato no pedido, como a aplicação); coluna Marca nos dois PDFs, vazia se ausente */
   brand?: string | null;
 }
@@ -229,6 +230,7 @@ td.cod { font-family: ${PILHA_MONO}; font-variant-numeric: tabular-nums; font-si
 td.emb { white-space: nowrap; }
 th.n, td.n { padding-right: 3.2mm; }
 td.tot { font-weight: 600; }
+.eqv > span { display: inline-block; vertical-align: top; }
 .apl { display: block; margin-top: 1px; font-size: 12px; color: #4A5562; overflow-wrap: anywhere; }
 .rodape { display: flex; align-items: flex-start; justify-content: space-between; gap: 6mm; margin-top: 24px; break-inside: avoid; page-break-inside: avoid; }
 .rodape .lado { flex: 1; }
@@ -346,8 +348,8 @@ function aplicacaoHtml(it: Pick<OrderPdfItem, 'application'>): string {
   return texto ? `<span class="apl">Aplicação: ${escapeHtml(texto)}</span>` : '';
 }
 
-/** Máximo de referências por item (RN-CAT-09: 3 linhas no cadastro). */
-export const MAX_REFERENCIAS_NO_PDF = 3;
+/** RN-CAT-09: o PDF acompanha o limite de referências do catálogo. */
+export const MAX_REFERENCIAS_NO_PDF = REFERENCIAS_MAX_PRODUTO;
 
 /**
  * T-0138 (RN-CAT-09/10): linha "Equivale a: <marca> <código>" abaixo da aplicação. PDF interno sempre; PDF do cliente só com
@@ -355,9 +357,13 @@ export const MAX_REFERENCIAS_NO_PDF = 3;
  */
 export function equivaleAHtml(it: Pick<OrderPdfItem, 'references'>, view: OrderPdfView, ctx: Pick<OrderPdfContext, 'reference_on_customer_pdf'>): string {
   if (view === 'customer' && ctx.reference_on_customer_pdf !== true) return '';
-  const refs = (it.references ?? []).filter((r) => r.brand.trim() && r.code.trim()).slice(0, MAX_REFERENCIAS_NO_PDF);
+  const refs = (it.references ?? []).filter((r) => r.code.trim()).slice(0, MAX_REFERENCIAS_NO_PDF);
   if (refs.length === 0) return '';
-  return `<span class="apl eqv">Equivale a: ${refs.map((r) => `${escapeHtml(r.brand.trim())} <strong>${escapeHtml(r.code.trim())}</strong>`).join(' · ')}</span>`;
+  const texto = refs.map((r) => {
+    const marca = r.brand?.trim();
+    return `<span>${marca ? escapeHtml(marca) + ' ' : ''}<strong>${escapeHtml(r.code.trim())}</strong></span>`;
+  }).join(' · ');
+  return `<span class="apl eqv">Equivale a: ${texto}</span>`;
 }
 
 /** RN-VEN-02 v3 (ADR 0076): quantidade da coluna do PDF; KG/M com vírgula e 3 a 4 casas (a unidade já está na coluna Emb.), o resto como sempre. */
