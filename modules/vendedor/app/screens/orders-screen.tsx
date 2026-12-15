@@ -1,7 +1,7 @@
 /**
- * Pedidos: filtro e criação junto à lista, fora do cabeçalho azul. A folha de filtro contém a busca
- * por cliente ou número e, no Gestão, a seleção de vendedor. Abaixo ficam os totais e as situações,
- * incluindo pedidos na fila do aparelho. A busca ignora o período e procura em toda a janela
+ * Pedidos: busca e filtro na linha clara do cabeçalho e criação (+ Novo pedido / Gerar orçamento com IA)
+ * logo abaixo, mantendo a faixa azul somente com o título. No Gestão, a folha de filtro traz o seletor de vendedor.
+ * Abaixo ficam os totais e as situações, incluindo pedidos na fila do aparelho. A busca ignora o período e procura em toda a janela
  * de 90 dias do aparelho. O período fora dessa janela (inteiro ou em parte) consulta o servidor, com sinal.
  * RN-CORE-23 (T-0054): sem consulta periódica própria. Ao abrir a tela só relê o aparelho; o pull vem do motor de sync da
  * plataforma (a cada `sync_auto_min`, ao abrir o app e ao voltar ao primeiro plano depois de 30 min); puxar = Sincronizar.
@@ -355,25 +355,24 @@ export default function OrdersScreen() {
   const limparFiltros = () => {
     removerPeriodo();
     setVendedorId(TODOS_OS_VENDEDORES);
-    setBusca('');
   };
   // Y12: fora dos 90 dias sem resposta do servidor, "0 pedidos" seria falso; o cartão mostra o estado
   const vazio = textoDoVazio({ fora, modoConsulta, estadoDoServidor: doServidor?.estado, buscando, situacao: atual, gestao });
 
   const ia = apresentacaoDaIa(width, fontScale);
-  const iaNaLinha = mostrarBotaoIa && ia.naLinha;
-  const botaoIa = mostrarBotaoIa ? (
-    <BotaoIaEstrelas
-      testID="orders-gerar-ia"
-      nivel="secundario"
-      alto
-      quebrarLinha
-      rotulo={ia.rotulo}
-      rotuloAcessivel="Gerar orçamento com IA"
-      style={iaNaLinha ? styles.gerarIa : undefined}
-      onPress={() => setIaAberta(true)}
-    />
-  ) : null;
+  const empilharCriacao = mostrarBotaoIa && !ia.naLinha;
+  const temAcoesPorId = useMemo(() => {
+    const agoraAcoes = relogioReal().agora();
+    const ids = new Set<string>();
+    for (const i of visiveis) {
+      const pedido = pedidoPorId.get(i.id);
+      if (pedido && acoesDaLinha(pedido, { agora: agoraAcoes, pode, comAcoes: !gestao || pedido.status === 'draft' }).lista.length > 0) {
+        ids.add(i.id);
+      }
+    }
+    return ids;
+  }, [visiveis, pedidoPorId, pode, gestao, hojeDia]);
+  const algumaLinhaTemAcoes = temAcoesPorId.size > 0;
   // No Campo a lista só puxa para atualizar. O Gestão preserva o selo ao lado das situações, inclusive durante a busca.
   const selo = gestao ? (
     <SeloAtualizacao
@@ -393,29 +392,52 @@ export default function OrdersScreen() {
         titulo={gestao ? 'Pedidos da equipe' : 'Pedidos'}
         direita={
           <View style={styles.linhaFiltro}>
+            <View style={styles.campoBusca}>
+              <CampoBusca
+                testID="orders-busca"
+                valor={busca}
+                onChange={setBusca}
+                placeholder="Cliente ou nº"
+                rotuloAcessivel="Buscar pedido por nome fantasia, razão social ou número"
+                onLimpar={() => setBusca('')}
+                rotuloLimpar="Limpar a busca"
+              />
+            </View>
             <BotaoFiltro
               testID="orders-filtro"
-              contagem={filtro.contagem + (buscando ? 1 : 0)}
-              rotulo="Buscar e filtrar pedidos"
+              contagem={filtro.contagem}
+              rotulo="Filtrar pedidos"
               onPress={() => setFolhaAberta(true)}
             />
-            {mostrarNovoPedido || iaNaLinha ? (
-              <View style={styles.criacao} testID="orders-rodape">
-                {mostrarNovoPedido ? (
-                  <Botao
-                    testID="orders-novo-pedido"
-                    nivel="principal"
-                    icone="plus"
-                    rotulo={iaNaLinha || fontScale > 1.2 ? 'Novo' : 'Novo pedido'}
-                    rotuloAcessivel="Novo pedido"
-                    style={[styles.novo, !iaNaLinha && styles.novoUnico]}
-                    onPress={() => setNovoPedidoAberto(true)}
-                  />
-                ) : null}
-                {iaNaLinha ? botaoIa : null}
-              </View>
-            ) : null}
           </View>
+        }
+        abaixo={
+          mostrarNovoPedido ? (
+            <View style={[styles.criacao, empilharCriacao && styles.criacaoEmpilhada]} testID="orders-rodape">
+              <Botao
+                testID="orders-novo-pedido"
+                nivel="principal"
+                icone="plus"
+                quebrarLinha
+                rotulo="Novo pedido"
+                rotuloAcessivel="Novo pedido"
+                style={empilharCriacao ? styles.acaoEmpilhada : styles.acaoNaLinha}
+                onPress={() => setNovoPedidoAberto(true)}
+              />
+              {mostrarBotaoIa ? (
+                <BotaoIaEstrelas
+                  testID="orders-gerar-ia"
+                  nivel="secundario"
+                  alto
+                  quebrarLinha
+                  rotulo={ia.rotulo}
+                  rotuloAcessivel="Gerar orçamento com IA"
+                  style={empilharCriacao ? styles.acaoEmpilhada : styles.acaoNaLinha}
+                  onPress={() => setIaAberta(true)}
+                />
+              ) : null}
+            </View>
+          ) : undefined
         }
       />
       <FlatList
@@ -452,7 +474,8 @@ export default function OrdersScreen() {
               mostrarVendedor={gestao}
               diasValidade={diasValidade}
               numeroDoPedido={numeroDoPedido}
-              temAcoes={acoesDaLinha(pedido, { agora: relogioReal().agora(), pode, comAcoes: ehDoAparelho(pedido) }).lista.length > 0}
+              temAcoes={temAcoesPorId.has(i.id)}
+              reservarMenu={algumaLinhaTemAcoes}
               onAcoes={setAcoesDe}
             />
           ) : null;
@@ -464,7 +487,6 @@ export default function OrdersScreen() {
         }
         ListHeaderComponent={
           <View style={styles.cabecalho}>
-            {iaNaLinha ? null : botaoIa}
             {periodoVazio ? null : <CardsDePedidos resumo={cards} onAbrir={abrirCard} />}
 
             {totalRascunhos > 0 ? (
@@ -486,12 +508,11 @@ export default function OrdersScreen() {
                   </Text>
                   {selo}
                 </View>
-                <View style={styles.etiquetas} testID="orders-etiquetas">
-                  <EtiquetaFiltro testID="orders-etiqueta-busca" texto={busca.trim()} rotuloRemover="Limpar a busca" onRemover={() => setBusca('')} />
-                  {nomeDoVendedor ? (
+                {nomeDoVendedor ? (
+                  <View style={styles.etiquetas} testID="orders-etiquetas">
                     <EtiquetaFiltro testID="orders-etiqueta-vendedor" texto={nomeDoVendedor} rotuloRemover={rotuloRemoverVendedor(nomeDoVendedor)} onRemover={() => setVendedorId(TODOS_OS_VENDEDORES)} />
-                  ) : null}
-                </View>
+                  </View>
+                ) : null}
               </>
             ) : (
               <>
@@ -541,35 +562,24 @@ export default function OrdersScreen() {
         escolha={semPeriodo ? null : filtro.escolha}
         onEscolher={(e) => escolherPeriodo(periodoDaEscolha(e))}
         onLimpar={limparFiltros}
-        limparDesligado={filtro.contagem === 0 && !semPeriodo && !buscando}
+        limparDesligado={filtro.contagem === 0 && !semPeriodo}
         hoje={filtro.hoje}
         diasMarcados={diasMarcados}
         ajuda={filtro.ajuda}
         extra={
-          <View style={{ gap: 12 }}>
-            <CampoBusca
-              testID="orders-busca"
-              valor={busca}
-              onChange={setBusca}
-              placeholder="Cliente ou nº"
-              rotuloAcessivel="Buscar pedido por nome fantasia, razão social ou número"
-              onLimpar={() => setBusca('')}
-              rotuloLimpar="Limpar a busca"
+          gestao ? (
+            <ListaSuspensa
+              testID="orders-vendedor"
+              rotulo="Vendedor"
+              rotuloAcessivel="Filtrar por vendedor"
+              opcoes={opcoes.map((o) => ({ id: o.id, rotulo: o.nome }))}
+              valor={vendedorAtivo}
+              onChange={setVendedorId}
+              placeholder="Todos os vendedores"
+              ordem="recebida"
+              rotuloFechar="Fechar a lista"
             />
-            {gestao ? (
-              <ListaSuspensa
-                testID="orders-vendedor"
-                rotulo="Vendedor"
-                rotuloAcessivel="Filtrar por vendedor"
-                opcoes={opcoes.map((o) => ({ id: o.id, rotulo: o.nome }))}
-                valor={vendedorAtivo}
-                onChange={setVendedorId}
-                placeholder="Todos os vendedores"
-                ordem="recebida"
-                rotuloFechar="Fechar a lista"
-              />
-            ) : null}
-          </View>
+          ) : undefined
         }
       />
       <Dialogo
@@ -711,7 +721,7 @@ const TEXTOS_DA_FOLHA = {
   diaComPedido: 'tem pedido',
 };
 
-const OrderRow = memo(function OrderRow({ o, razao, busca, primeiro, last, tz, mostrarVendedor, diasValidade, numeroDoPedido, temAcoes, onAcoes }: { o: PedidoDaLista; razao: string; busca: string; primeiro: boolean; last: boolean; tz: string; mostrarVendedor: boolean; diasValidade: number; numeroDoPedido: (id: string) => string | null; temAcoes: boolean; onAcoes: (o: PedidoDaLista) => void }) {
+const OrderRow = memo(function OrderRow({ o, razao, busca, primeiro, last, tz, mostrarVendedor, diasValidade, numeroDoPedido, temAcoes, reservarMenu, onAcoes }: { o: PedidoDaLista; razao: string; busca: string; primeiro: boolean; last: boolean; tz: string; mostrarVendedor: boolean; diasValidade: number; numeroDoPedido: (id: string) => string | null; temAcoes: boolean; reservarMenu: boolean; onAcoes: (o: PedidoDaLista) => void }) {
   const b = statusBadgeDaLinha(o);
   const titulo = o.customer_name || 'Pedido no aparelho';
   const razaoEncontrada = razaoDaBusca(titulo, razao, busca);
@@ -729,7 +739,7 @@ const OrderRow = memo(function OrderRow({ o, razao, busca, primeiro, last, tz, m
         onPress={() => {
           irParaPedido(o.id);
         }}
-        style={({ pressed }) => [styles.row, temAcoes && styles.comMenu, pressed && { backgroundColor: colors.ground }]}>
+        style={({ pressed }) => [styles.row, temAcoes ? styles.comMenu : reservarMenu && styles.comReservaMenu, pressed && { backgroundColor: colors.ground }]}>
         <View style={styles.line}>
           <Destacado texto={titulo} busca={busca} style={[t.bodyStrong, styles.identificacao]} linhaUnica={false} />
           <Text style={[t.bodyStrong, { fontVariant: ['tabular-nums'] }, o.status === 'cancelled' && styles.cancelledTotal]}>{formatBRL(o.total_cents)}</Text>
@@ -789,18 +799,20 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   linhaFiltro: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
+  campoBusca: { flex: 1, minWidth: 0 },
   situacoes: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   etiquetas: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: -6 },
   destaque: { backgroundColor: colors.accentSoft, color: colors.accentInk },
   row: { flex: 1, minWidth: 0, minHeight: ALVO_TOQUE, gap: 3, paddingVertical: 11, paddingHorizontal: 14 },
   divider: { borderBottomWidth: 1, borderBottomColor: colors.lineSoft },
   comMenu: { paddingRight: 0 },
+  comReservaMenu: { paddingRight: ALVO_TOQUE },
   menuLinha: { width: ALVO_TOQUE, minHeight: ALVO_TOQUE, alignItems: 'center', justifyContent: 'center' },
   line: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 8, rowGap: 3 },
   identificacao: { flexBasis: 94, flexGrow: 1 },
   cancelledTotal: { color: colors.ink3, textDecorationLine: 'line-through' },
-  criacao: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
-  novo: { paddingHorizontal: 8 },
-  novoUnico: { flex: 1 },
-  gerarIa: { flex: 1, paddingHorizontal: 8 },
+  criacao: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
+  criacaoEmpilhada: { flexDirection: 'column', alignItems: 'stretch' },
+  acaoNaLinha: { flex: 1, paddingHorizontal: 10 },
+  acaoEmpilhada: { width: '100%', paddingHorizontal: 12 },
 });

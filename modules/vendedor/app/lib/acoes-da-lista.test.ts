@@ -8,12 +8,11 @@ const pode = { criar: true, editar: true, cancelar: true };
 const linha = (x: Partial<PedidoDaLista>): PedidoDaLista => ({ status: 'received', items_count: 3, local: false, local_error: '', ...x }) as PedidoDaLista;
 
 describe('Ação de IA na lista de pedidos dos dois apps', () => {
-  it.each([[320, 1], [360, 1], [390, 1.3], [430, 1.5]])('em %i dp com escala %f, usa a linha inteira', (largura, escala) => {
+  it.each([[320, 1], [390, 1.3], [430, 1.5]])('em %i dp com escala %f, empilha em largura total com o rótulo completo', (largura, escala) => {
     expect(apresentacaoDaIa(largura, escala)).toEqual({ naLinha: false, rotulo: 'Gerar orçamento com IA' });
   });
-  it('aproveita a linha de filtros quando cabe e abrevia o texto só se necessário', () => {
-    expect(apresentacaoDaIa(390, 1)).toEqual({ naLinha: true, rotulo: 'Orçamento com IA' });
-    expect(apresentacaoDaIa(430, 1)).toEqual({ naLinha: true, rotulo: 'Gerar orçamento com IA' });
+  it.each([[360, 1], [390, 1], [430, 1]])('em %i dp com escala %f, fica lado a lado com Novo pedido sem abreviar o rótulo', (largura, escala) => {
+    expect(apresentacaoDaIa(largura, escala)).toEqual({ naLinha: true, rotulo: 'Gerar orçamento com IA' });
   });
 });
 

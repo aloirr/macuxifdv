@@ -9,11 +9,12 @@ import { rotuloCancelarDocumento } from './textos-pedido';
 
 const SEM_PERMISSAO: EntradaAcoesDaLista['pode'] = { criar: false, editar: false, cancelar: false };
 
-/** A linha reserva 40 dp de margens, 96 para filtro e sino, 24 de intervalos, 82 para Novo e 132 para IA. */
+/** Na linha dedicada de criação, Novo pedido e Gerar orçamento com IA ficam lado a lado até 120% em >= 340 dp; acima disso, empilham em largura total sem abreviar o texto. */
 export function apresentacaoDaIa(largura: number, escala: number) {
-  const disponivel = largura / Math.max(1, escala);
-  const naLinha = disponivel >= 374;
-  return { naLinha, rotulo: naLinha && disponivel < 416 ? 'Orçamento com IA' : 'Gerar orçamento com IA' };
+  const escalaSegura = Math.max(1, escala);
+  const disponivel = largura / escalaSegura;
+  const naLinha = escalaSegura <= 1.2 && disponivel >= 340;
+  return { naLinha, rotulo: 'Gerar orçamento com IA' };
 }
 
 export function acoesDaLinha(o: PedidoDaLista, e: { agora: Date; pode: EntradaAcoesDaLista['pode']; comAcoes: boolean }): AcoesDaLista {

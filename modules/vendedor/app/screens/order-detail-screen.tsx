@@ -607,26 +607,14 @@ export default function OrderDetailScreen() {
 
   return (
     <View style={styles.root}>
-      {/* 1. faixa Azul noite (marca v1): voltar, número do pedido e cliente com código */}
+      {/* 1. faixa Azul noite (marca v1): voltar, menu contextual na linha clara e cliente com código */}
       <CabecalhoTela
         testID="detalhe-cabecalho"
         titulo={title}
         {...subtituloDoPedido(customerName, codigoDoCliente)}
         voltar={{ label: 'Pedidos', fallback: hrefPedidos() }}
-      />
-      <ScrollView
-        style={styles.root}
-        contentContainerStyle={{
-          paddingTop: CABECALHO.respiroCorpo,
-          paddingHorizontal: 20,
-          paddingBottom: 24,
-          gap: 14,
-        }}
-        refreshControl={<RefreshControl refreshing={auto.puxando} onRefresh={auto.puxar} />}
-      >
-        {/* ⋮ no corpo até o kit ter o MenuMais claro para a faixa (o ícone é grafite e some no Azul noite) */}
-        {somenteLeitura ? null : (
-          <View style={styles.topo}>
+        direita={somenteLeitura ? null : (
+          opcoesDoMenu.length > 0 ? (
             <MenuMais
               rotuloAcessivel={rotuloDoMenu}
               titulo={title}
@@ -635,8 +623,19 @@ export default function OrderDetailScreen() {
               rodape="Voltar"
               testID="menu-mais"
             />
-          </View>
+          ) : null
         )}
+      />
+      <ScrollView
+        style={decide || rodapeFixo ? styles.rolagemCompacta : styles.root}
+        contentContainerStyle={{
+          paddingTop: CABECALHO.respiroCorpo,
+          paddingHorizontal: 20,
+          paddingBottom: 24,
+          gap: 14,
+        }}
+        refreshControl={<RefreshControl refreshing={auto.puxando} onRefresh={auto.puxar} />}
+      >
 
         {/* RN-VEN-42: área Alertas logo abaixo do cliente; sem selo de situação (a situação é a última etapa do Histórico) */}
         <AreaAlertas alertas={alertasDaTela} aoTocar={ehOrc && acoesOrc?.pode_editar ? () => void startDraft('edit') : undefined} />
@@ -937,7 +936,6 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ground },
-  topo: { flexDirection: 'row', justifyContent: 'flex-end' },
-  tituloLinha: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+  rolagemCompacta: { flexGrow: 0, flexShrink: 1, backgroundColor: colors.ground },
   rodapeDecisao: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 8, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.line },
 });
