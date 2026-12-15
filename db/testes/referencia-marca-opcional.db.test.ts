@@ -1,5 +1,5 @@
 /**
- * 0075 — marca opcional na referência cruzada (R-20261115-073000-alexandre, item 3; RN-CAT-09). O que o BANCO garante:
+ * 0075 — marca opcional na referência cruzada (R-20261115-073000-alexandre, item 3; RN-CAT-09). Na versão 0075,
  * catalogo.produto_referencia.marca_id aceita nulo (a FK produto_referencia_marca_fk da 0045 segue conferindo a marca informada);
  * o único vivo passa a ser por produto e código (produto_referencia_produto_codigo_uk), com ou sem marca; as vivas repetidas no
  * mesmo produto ficam só na de menor ordem (as outras: deleted_at = aplicada_em da 0075). RLS, grants e demais colunas não mudam.
@@ -83,7 +83,7 @@ describe('0075 marca opcional na referência cruzada (estático)', () => {
   });
 });
 
-describe.skipIf(semBanco())('0075 marca opcional (banco, papel de aplicação)', () => {
+describe.skipIf(semBanco())('0075 e 0148 — marca opcional e unicidade por marca (papel de aplicação)', () => {
   let app: pg.Client;
   beforeAll(async () => {
     app = new pg.Client({ connectionString: banco().urlApp });
@@ -100,11 +100,21 @@ describe.skipIf(semBanco())('0075 marca opcional (banco, papel de aplicação)',
   const erroEmA = (fn: () => Promise<unknown>) => erroDe(emTransacao(app, A.tenantId, fn));
   const UNICO = { code: '23505', message: expect.stringContaining('produto_referencia_produto_codigo_uk') };
 
-  it('referência sem marca entra (marca_nome nulo junto); o mesmo código no produto, com ou sem marca e em outra grafia, não', async () => {
-    expect(await erroEmA(() => inserir(A.produtos.p2, null, 'ZX 10', 1))).toBeNull();
-    // p1 de A já tem "CB 3401" (com marca) vivo: sem marca, ou com outra marca, é recusado
-    expect(await erroEmA(() => inserir(A.produtos.p1, null, 'cb-3401', 3))).toMatchObject(UNICO);
-    expect(await erroEmA(() => inserir(A.produtos.p1, MARCAS_FIXTURE.A.inativa, 'CB 3401', 3))).toMatchObject(UNICO);
+  it('aceita o mesmo compacto em duas marcas ativas e sem marca, mas não repete a mesma marca', async () => {
+    await emTransacao(app, A.tenantId, async () => {
+      const outra = await q<{ id: string }>(
+        "insert into catalogo.marca_concorrente (tenant_id, nome) values ($1, 'Outra marca') returning id", [A.tenantId],
+      );
+      // A primeira marca já tem "CB 3401" na ordem 1 de p1.
+      await inserir(A.produtos.p1, outra.rows[0]!.id, 'cb-3401', 3);
+      await inserir(A.produtos.p1, null, 'CB.3401', 4);
+      const refs = await q<{ marca_id: string | null }>(
+        `select marca_id from catalogo.produto_referencia
+          where produto_id = $1 and codigo_compacto = 'cb3401' and deleted_at is null order by ordem`, [A.produtos.p1],
+      );
+      expect(refs.rows.map((r) => r.marca_id)).toEqual([MARCAS_FIXTURE.A.ativa, outra.rows[0]!.id, null]);
+    });
+    expect(await erroEmA(() => inserir(A.produtos.p1, MARCAS_FIXTURE.A.ativa, 'cb-3401', 3))).toMatchObject(UNICO);
     // duas sem marca com o mesmo código no produto: recusado; em outro produto, passa
     expect(
       await erroEmA(async () => {
@@ -122,11 +132,13 @@ describe.skipIf(semBanco())('0075 marca opcional (banco, papel de aplicação)',
     expect(await erroEmA(() => inserir(A.produtos.p1, null, 'CB-3400', 3))).toBeNull();
   });
 
-  it('marca informada continua conferida pela FK (0045): inexistente = 23503', async () => {
-    expect(await erroEmA(() => inserir(A.produtos.p2, '00000000-0075-4000-8000-000000000001', 'QQ 1', 1))).toMatchObject({
-      code: '23503',
-      message: expect.stringContaining('produto_referencia_marca_fk'),
-    });
+  it('a FK da 0045 recusa marca inexistente ou de outra empresa', async () => {
+    for (const marca of ['00000000-0075-4000-8000-000000000001', MARCAS_FIXTURE.B.ativa]) {
+      expect(await erroEmA(() => inserir(A.produtos.p2, marca, 'QQ 1', 1))).toMatchObject({
+        code: '23503',
+        message: expect.stringContaining('produto_referencia_marca_fk'),
+      });
+    }
   });
 
   it('tirar a marca de uma referência gravada: passa e avança o updated_at', async () => {
