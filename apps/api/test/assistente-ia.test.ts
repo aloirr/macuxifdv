@@ -20,6 +20,7 @@ import { carregarChavesSegredos } from '@macuxi/platform-sdk/cofre-segredos';
 import type { ClienteHttpSaida, PedidoHttpSaida } from '@macuxi/platform-sdk/http-saida';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
+import { MODULOS_API } from '../src/modulos';
 import { cifrarChaveProvedorIa, decifrarChaveProvedorIa } from '../src/ia/cofre';
 import { montarRascunhoDeterministico, type ClienteCarteiraIa, type FonteDadosFerramentasIa, type ProdutoCatalogoIa } from '../src/ia/ferramentas';
 import {
@@ -457,6 +458,8 @@ describe('Assistente IA — Rotas API (Portal Superadmin + Vendedor + Regra 7 Pr
     permissoes?: string[];
     gastoGlobalMicroUsd?: number;
     usoUsuarioMes?: number;
+    aposProvedor?: 'cota' | 'carteira' | 'empresa' | 'teto' | 'troca' | 'revogado' | 'vinculo' | 'compra';
+    complemento?: boolean;
     cotaUsuario?: number;
     empresaHabilitada?: boolean;
   } = {}) {
@@ -478,12 +481,20 @@ describe('Assistente IA — Rotas API (Portal Superadmin + Vendedor + Regra 7 Pr
       async executarTurno(entrada) {
         chamadasAdaptador(entrada);
         turnoIdx += 1;
+        if (op.complemento && turnoIdx === 1) {
+          return {
+            texto: '',
+            chamadas: [{ id: 'c1', nome: 'sugerir_cross_sell_e_mix',
+              argumentos: { cliente_id: CLIENTE_ID, modo: 'cross_sell_ultima_compra' } }],
+            uso: { tokens_entrada: 600, tokens_cache_leitura: 200, tokens_saida: 90 },
+          };
+        }
         if (turnoIdx === 1) {
           return {
             texto: '',
             chamadas: [
               { id: 'c1', nome: 'buscar_clientes_carteira', argumentos: { termo: 'Oficina' } },
-              { id: 'c2', nome: 'buscar_produtos_catalogo', argumentos: { cliente_id: CLIENTE_ID, consulta: 'filtro' } },
+              { id: 'c2', nome: 'buscar_produtos_catalogo', argumentos: { cliente_id: CLIENTE_ID, pecas: [{ consulta: 'filtro óleo', quantidade: 1, unidade: 'CX', veiculo: { modelo: 'Hilux' } }] } },
             ],
             uso: { tokens_entrada: 600, tokens_cache_leitura: 200, tokens_saida: 90 },
           };
@@ -634,8 +645,8 @@ describe('Assistente IA — Rotas API (Portal Superadmin + Vendedor + Regra 7 Pr
     const fonteExec: FonteExecucaoIa = {
       async obterContexto(): Promise<ContextoExecucaoIaBanco> {
         return {
-          provedor_ativo: {
-            id: CONFIG_CLAUDE_ID,
+          provedor_ativo: op.aposProvedor === 'revogado' && turnoIdx ? null : {
+            id: op.aposProvedor === 'troca' && turnoIdx ? randomUUID() : CONFIG_CLAUDE_ID,
             provedor: 'claude',
             modelo_padrao: 'claude-haiku-5-5',
             modelo_complexo: 'claude-sonnet-5-5',
@@ -651,11 +662,11 @@ describe('Assistente IA — Rotas API (Portal Superadmin + Vendedor + Regra 7 Pr
             alerta_percentual: 80,
             pausar_automaticamente_100: true,
             cota_mensal_usuario_padrao: 300,
-            gasto_global_mes_micro_usd: op.gastoGlobalMicroUsd ?? 100_000,
+            gasto_global_mes_micro_usd: op.aposProvedor === 'teto' && turnoIdx ? 500_000_000 : op.gastoGlobalMicroUsd ?? 100_000,
           },
           empresa: {
             habilitado: op.empresaHabilitada ?? true,
-            pausada: false,
+            pausada: op.aposProvedor === 'empresa' && turnoIdx > 0,
             cota_mensal_empresa: 1000,
             cota_mensal_usuario_padrao: 300,
             uso_empresa_mes: 12,
@@ -663,7 +674,7 @@ describe('Assistente IA — Rotas API (Portal Superadmin + Vendedor + Regra 7 Pr
           usuario: {
             cota_mensal: op.cotaUsuario ?? 300,
             bloqueado: false,
-            uso_usuario_mes: op.usoUsuarioMes ?? 5,
+            uso_usuario_mes: op.aposProvedor === 'cota' && turnoIdx ? 300 : op.usoUsuarioMes ?? 5,
           },
         };
       },
@@ -678,6 +689,11 @@ describe('Assistente IA — Rotas API (Portal Superadmin + Vendedor + Regra 7 Pr
       },
     };
 
+    const complemento = {
+      product_id: PROD_1, sku: 'FLT-100', nome: 'Filtro', aplicacao: null, marca: 'Filtros',
+      unidade_base: 'UN', caixa_master_unidade: 'CX', caixa_master_fator: 12,
+      preco_unitario_cents: 2500, estoque_disponivel_base: 50, preco_caixa_master_cents: null,
+    };
     const fonteTools: FonteDadosFerramentasIa = {
       async buscarClientesCarteira() {
         return [
@@ -686,7 +702,7 @@ describe('Assistente IA — Rotas API (Portal Superadmin + Vendedor + Regra 7 Pr
             codigo: 'CLI-10',
             nome: 'Oficina Central',
             filial_id: FILIAL_ID,
-            tabela_preco_id: null,
+            tabela_preco_id: FILIAL_ID,
             tabela_preco_nome: 'Atacado',
             bloqueado: false,
             cadastro_incompleto: false,
@@ -696,11 +712,15 @@ describe('Assistente IA — Rotas API (Portal Superadmin + Vendedor + Regra 7 Pr
         ];
       },
       async lerHistoricoComprasCliente() {
-        return { cliente_id: CLIENTE_ID, total_pedidos: 4, ticket_medio_cents: 120_000, top_produtos: [] };
+        const mudou = op.aposProvedor === 'compra' && turnoIdx > 1;
+        return { cliente_id: CLIENTE_ID, total_pedidos: 4, ticket_medio_cents: 120_000, top_produtos: op.complemento
+          ? [{ product_id: mudou ? PROD_1 : PROD_2, sku: mudou ? 'FLT-100' : 'OLE-1', nome: 'Peça', unidade_habitual: 'UN', quantidade_media: 1 }]
+          : [] };
       },
       async buscarProdutosCatalogo() {
-        return [
-          {
+        return [{
+          consulta: 'filtro', situacao: 'confirmada', pendencia: null, alternativas: [],
+          produtos: [{
             product_id: PROD_1,
             sku: 'FLT-100',
             nome: 'Filtro Óleo Hilux',
@@ -710,22 +730,13 @@ describe('Assistente IA — Rotas API (Portal Superadmin + Vendedor + Regra 7 Pr
             caixa_master_fator: 12,
             preco_unitario_cents: 2500,
             estoque_disponivel_base: 50,
-          },
-          {
-            product_id: PROD_2,
-            sku: 'PST-200',
-            nome: 'Pastilha Freio',
-            aplicacao: 'Corolla',
-            unidade_base: 'JG',
-            caixa_master_unidade: null,
-            caixa_master_fator: null,
-            preco_unitario_cents: 8900,
-            estoque_disponivel_base: 20,
-          },
-        ];
+            preco_caixa_master_cents: null, marca: 'Filtro', origem: 'texto', motivo: 'Hilux 2.8',
+          }],
+        }];
       },
-      async sugerirCrossSellEMix() {
-        return [];
+      async confirmarSugestoes(_ctx, _db, _tx, _cli, ids) { return ids.includes(PROD_1) ? [complemento] : []; },
+      async sugerirCrossSellEMix(_db, _cli, _modo, ids) {
+        return ids.includes(PROD_2) && !(op.aposProvedor === 'vinculo' && turnoIdx > 1) ? [complemento] : [];
       },
       async buscarProdutosPorIds() {
         return [];
@@ -737,7 +748,7 @@ describe('Assistente IA — Rotas API (Portal Superadmin + Vendedor + Regra 7 Pr
 
     const cargo = op.cargo ?? 'vendedor';
     const app = createApp({
-      modulos: [],
+      modulos: MODULOS_API.filter((m) => ['core', 'catalogo', 'vendedor'].includes(m.manifesto.id)),
       banco: criarBancoMock(),
       bancoPortal: criarBancoMock(),
       licencas: async () => ({
@@ -752,7 +763,7 @@ describe('Assistente IA — Rotas API (Portal Superadmin + Vendedor + Regra 7 Pr
         perfil: cargo,
         cargo,
       }),
-      carteira: async () => new Set([CLIENTE_ID]),
+      carteira: async () => new Set(op.aposProvedor === 'carteira' && turnoIdx ? [] : [CLIENTE_ID]),
       autenticarPortal: async () => ({
         tipo: 'super_admin',
         id: '99999999-9999-4999-8999-999999999999',
@@ -812,14 +823,49 @@ describe('Assistente IA — Rotas API (Portal Superadmin + Vendedor + Regra 7 Pr
     expect(rCota.json().codigo).toBe('IA_COTA_USUARIO_ATINGIDA');
   });
 
+  it.each([['cota', 429], ['carteira', 403]] as const)('reconfere %s depois da chamada ao provedor e mantém os custos sem debitar um rascunho', async (aposProvedor, status) => {
+    const { app, telemetriasGravadas } = montarAmbienteTeste({ aposProvedor });
+    const res = await app.inject({
+      method: 'POST', url: '/v1/vendedor/orcamentos/gerar-ia', headers: { authorization: 'Bearer tok' },
+      payload: { solicitacao: '1 caixa filtro de óleo hilux', canal: 'texto', origem_app: 'campo', cliente_id: CLIENTE_ID },
+    });
+    expect(res.statusCode, res.body).toBe(status);
+    expect(telemetriasGravadas).toHaveLength(1);
+    expect(telemetriasGravadas[0]).toMatchObject({ resultado: 'bloqueado_regra', qtd_itens_sugeridos: 0 });
+    expect(telemetriasGravadas[0]!.tokens_entrada).toBeGreaterThan(0);
+  });
+
+  it.each([['cota', 429], ['empresa', 403], ['teto', 429], ['revogado', 503], ['troca', 503],
+    ['vinculo', 422], ['compra', 422], [undefined, 200]] as const)(
+    'revalida a configuração e o complemento da última compra entre turnos (%s)', async (aposProvedor, status) => {
+      const { app, chamadasAdaptador, telemetriasGravadas } = montarAmbienteTeste({ complemento: true, aposProvedor });
+      const res = await app.inject({
+        method: 'POST', url: '/v1/vendedor/orcamentos/gerar-ia', headers: { authorization: 'Bearer tok' },
+        payload: {
+          solicitacao: 'Complementar a última compra do cliente com itens de cross-sell compatíveis em estoque.',
+          atalho_rapido: 'cross_sell_ultima_compra', canal: 'texto', origem_app: 'campo', cliente_id: CLIENTE_ID,
+        },
+      });
+      expect(res.statusCode, res.body).toBe(status);
+      const segundoTurno = status === 200 || status === 422;
+      expect(chamadasAdaptador).toHaveBeenCalledTimes(segundoTurno ? 2 : 1);
+      expect(telemetriasGravadas).toHaveLength(1);
+      expect(telemetriasGravadas[0]).toMatchObject({
+        resultado: status === 200 ? 'rascunho_gerado' : status === 422 ? 'sem_correspondencia' : 'bloqueado_regra',
+        qtd_itens_sugeridos: Number(status === 200), tokens_entrada: segundoTurno ? 1300 : 600,
+      });
+      if (status === 200) expect(res.json().itens[0].product_id).toBe(PROD_1);
+    },
+  );
+
   it('RN-IA-07/08/09: gera rascunho com Caixa Master determinística e grava telemetria 100% LGPD (zero PII)', async () => {
-    const { app, telemetriasGravadas } = montarAmbienteTeste();
+    const { app, telemetriasGravadas, chamadasAdaptador } = montarAmbienteTeste();
     const res = await app.inject({
       method: 'POST',
       url: '/v1/vendedor/orcamentos/gerar-ia',
       headers: { authorization: 'Bearer tok' },
       payload: {
-        solicitacao: 'Montar 1 caixa filtro hilux para João CPF 123.456.789-01 tel (92) 99123-4567 joao@oficina.com.br',
+        solicitacao: 'Montar 1 caixa filtro de óleo hilux para João CPF 123.456.789-01 tel (92) 99123-4567 joao@oficina.com.br',
         canal: 'texto',
         origem_app: 'bko',
         atalho_rapido: 'veiculo_peca',
@@ -833,6 +879,8 @@ describe('Assistente IA — Rotas API (Portal Superadmin + Vendedor + Regra 7 Pr
     expect(body.itens[0].preco_unitario_cents).toBe(2500);
     expect(body.itens[0].preco_embalagem_cents).toBe(30_000);
     expect(body.total_cents).toBe(30_000);
+    expect(chamadasAdaptador).toHaveBeenCalledTimes(1);
+    expect(telemetriasGravadas[0]!.qtd_chamadas_ferramenta).toBe(2);
 
     // RN-IA-07: telemetria gravada 100% livre de PII e sem prompt bruto
     expect(telemetriasGravadas).toHaveLength(1);
@@ -840,6 +888,7 @@ describe('Assistente IA — Rotas API (Portal Superadmin + Vendedor + Regra 7 Pr
     expect(serialized).not.toContain('123.456.789-01');
     expect(serialized).not.toContain('99123-4567');
     expect(serialized).not.toContain('joao@oficina.com.br');
+    expect(telemetriasGravadas[0]!.termos_tecnicos).not.toContain('joao');
     expect(telemetriasGravadas[0]!.termos_tecnicos).toContain('filtro');
     expect(telemetriasGravadas[0]!.termos_tecnicos).toContain('hilux');
   });
@@ -1032,7 +1081,7 @@ describe('Assistente IA — Rotas API (Portal Superadmin + Vendedor + Regra 7 Pr
           codigo: 'CLI-10',
           nome: 'Oficina Sigilosa Ltda',
           filial_id: FILIAL_ID,
-          tabela_preco_id: null,
+          tabela_preco_id: FILIAL_ID,
           tabela_preco_nome: 'Atacado',
           bloqueado: false,
           cadastro_incompleto: false,
@@ -1050,6 +1099,15 @@ describe('Assistente IA — Rotas API (Portal Superadmin + Vendedor + Regra 7 Pr
       },
       async lerHistoricoComprasCliente() {
         return { cliente_id: CLIENTE_ID, total_pedidos: 0, ticket_medio_cents: 0, top_produtos: [] };
+      },
+      async confirmarSugestoes(_ctx, db, _tx, cli, ids) {
+        const cliente = await this.buscarClientePorIdCarteira!(db, new Set([cli.id]), cli.id);
+        if (!cliente) return [];
+        const mix = await this.sugerirMixPerfilRegiao!(db, cliente, [], 25);
+        const produtos = await this.buscarProdutosPorIds(db, cliente, ids);
+        return [...produtos, ...mix.candidatos_perfil_regiao].filter((p) => ids.includes(p.product_id))
+          .map((p) => ({ ...p, marca: 'Fictícia', preco_caixa_master_cents: p.preco_caixa_master_cents ?? null,
+            saldo_interno: p.estoque_disponivel_base, estoque_disponivel_base: null }));
       },
       async buscarProdutosCatalogo() {
         return [];
@@ -1139,7 +1197,7 @@ describe('Assistente IA — Rotas API (Portal Superadmin + Vendedor + Regra 7 Pr
     };
 
     const app = createApp({
-      modulos: [],
+      modulos: MODULOS_API.filter((m) => ['core', 'catalogo', 'vendedor'].includes(m.manifesto.id)),
       banco: bancoComRastreador,
       bancoPortal: criarBancoMock(),
       licencas: async () => ({
@@ -1213,8 +1271,9 @@ describe('Assistente IA — Rotas API (Portal Superadmin + Vendedor + Regra 7 Pr
     expect(iaChamadaDentroDeTx).toBe(false);
     // ZERO PII no prompt enviado ao provedor
     expect(promptEnviadoAoProvedor).not.toContain('Oficina Sigilosa Ltda');
-
+    expect(promptEnviadoAoProvedor).not.toMatch(/estoque_disponivel_base|saldo_interno/);
     const body = res.json();
+    expect(body.itens.every((i: { estoque_disponivel_base: number | null }) => i.estoque_disponivel_base === null)).toBe(true);
     expect(body.itens.map((i: { product_id: string }) => i.product_id)).not.toContain(PROD_1);
     expect(body.resumo.subtotal_carrinho_atual_cents).toBe(20_000);
     expect(body.resumo.piso_minimo_cents).toBe(100_000);

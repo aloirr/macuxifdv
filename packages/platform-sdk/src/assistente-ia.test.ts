@@ -65,11 +65,8 @@ describe('Assistente IA — Contratos, LGPD, Custos e Catálogo Oficial (ADR 009
     const termos = sanitizarTermosTecnicosIa(bruto);
     const unido = termos.join(' ');
     expect(unido).not.toMatch(/12345678901|123\.456|12345678|99123|joao@|evil\.test|4500/);
-    expect(termos).toContain('filtro');
-    expect(termos).toContain('oleo');
-    expect(termos).toContain('hilux');
-    expect(termos).toContain('pastilha');
-    expect(termos).toContain('freio');
+    expect(termos).toEqual(['filtro', 'oleo', 'hilux', 'pastilha', 'freio', 'corolla']);
+    expect(sanitizarTermosTecnicosIa('Ana da Oficina Manaus, placa ABC1D23, tel 9999-0000, SK-03 joao@freio.br')).toEqual([]);
     expect(termos.length).toBeLessThanOrEqual(12);
   });
 

@@ -16,12 +16,15 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { DOIS_TENANTS } from '@macuxi/db/teste';
 import { banco, semBanco } from '@macuxi/db/teste/estado';
-import type { ModuloId } from '@macuxi/platform-sdk';
+import type { ContextoBase, ModuloId } from '@macuxi/platform-sdk';
 import { carregarChavesSegredos } from '@macuxi/platform-sdk/cofre-segredos';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { criarBancoApp } from '../src/banco';
+import { precoOrcamentoIa } from '@macuxi/vendedor/api';
+import { MODULOS_API } from '../src/modulos';
+import { registroDeConsultas, transacaoTenant } from '../src/outbox';
 import { cifrarChaveProvedorIa } from '../src/ia/cofre';
 import {
   buscarClientePorIdCarteira,
@@ -97,6 +100,7 @@ describe.skipIf(semBanco())('Assistente IA — ferramentas SQL, mix regional LGP
     await admin.query('delete from catalogo.deposito where id = $1', [depositoId]);
     await admin.query('delete from catalogo.tabela_preco_item where tabela_preco_id = $1', [tabelaId]);
     await admin.query('delete from catalogo.tabela_preco where id = $1', [tabelaId]);
+    await admin.query('delete from catalogo.produto_relacao where produto_id = any($1)', [todosProdutos]);
     await admin.query('delete from catalogo.produto_conteudo where produto_id = any($1)', [todosProdutos]);
     await admin.query('delete from core.produto where id = any($1)', [todosProdutos]);
 
@@ -247,6 +251,12 @@ describe.skipIf(semBanco())('Assistente IA — ferramentas SQL, mix regional LGP
         [randomUUID(), A.tenantId, depositoId, pr.id, pr.estoque],
       );
     }
+
+    await admin.query(
+      `insert into catalogo.produto_relacao (id, tenant_id, produto_id, relacionado_id, tipo, ordem)
+       values ($1, $2, $3, $4, 'complementar', 1), ($5, $2, $3, $6, 'complementar', 2)`,
+      [randomUUID(), A.tenantId, prodCarrinhoId, prodCidadeId, randomUUID(), prodSemEstoqueId],
+    );
 
     // 3) Clientes para a cascata bairro+cidade (>=3) → cidade → uf/filial
     const bairroUnico = `Bairro_${TAG}`;
@@ -466,7 +476,21 @@ describe.skipIf(semBanco())('Assistente IA — ferramentas SQL, mix regional LGP
       expect(hist.top_produtos[0]!.product_id).toBe(prodCidadeId);
 
       // 3) buscarProdutosCatalogo (busca por catalogo.produto_conteudo.aplicacoes + estoque_saldo.quantidade + Caixa Master)
-      const porAplicacao = await fonteDadosFerramentasIaNoBanco.buscarProdutosCatalogo(db, cli!, 'Corolla Cross IA', true, 10);
+      const usuario = { id: A.usuarios.vendedor1, tenant_id: A.tenantId, perfil: 'vendedor', modulos: ['core', 'catalogo', 'vendedor'] } as const;
+      const agora = () => new Date();
+      const tx = transacaoTenant(db, {
+        manifestos: MODULOS_API.map((m) => m.manifesto), modulo: 'vendedor', tenantId: A.tenantId,
+        usuarioId: usuario.id, requestId: TAG, agora, usuario, consultas: registroDeConsultas(MODULOS_API),
+      });
+      const ctx = { usuario, agora, fuso: () => 'America/Manaus', parametros: () => ({}) } as unknown as ContextoBase;
+      const resultados = await fonteDadosFerramentasIaNoBanco.buscarProdutosCatalogo(ctx, db, tx, cli!, [
+        { consulta: 'Corolla Cross IA', somente_com_estoque: true, limite: 10 },
+        { consulta: `${TAG}-CAR` }, { consulta: `${TAG}-Z0`, somente_com_estoque: true },
+      ], [], precoOrcamentoIa);
+      expect(resultados[0]!.situacao).toBe('conferir');
+      expect(resultados[1]!.situacao).toBe('confirmada');
+      expect(resultados[2]!.situacao).toBe('ausente');
+      const porAplicacao = resultados[0]!.produtos;
       expect(porAplicacao).toHaveLength(1);
       expect(porAplicacao[0]!.product_id).toBe(prodBairroId);
       expect(porAplicacao[0]!.aplicacao).toBe('Corolla Cross IA');
@@ -482,8 +506,10 @@ describe.skipIf(semBanco())('Assistente IA — ferramentas SQL, mix regional LGP
       expect(porIds).toHaveLength(2);
 
       const cross = await fonteDadosFerramentasIaNoBanco.sugerirCrossSellEMix(db, cli!, 'cross_sell_ultima_compra', [prodCarrinhoId]);
-      expect(cross.some((p) => p.product_id === prodCarrinhoId)).toBe(false);
-      expect(cross.length).toBeGreaterThan(0);
+      expect(cross.map((p) => p.product_id)).toEqual([prodCidadeId]);
+      expect(await fonteDadosFerramentasIaNoBanco.sugerirCrossSellEMix(db, cli!, 'cross_sell_ultima_compra', [])).toEqual([]);
+      expect(await fonteDadosFerramentasIaNoBanco.sugerirCrossSellEMix(db, cli!, 'cross_sell_ultima_compra', [prodUfId])).toEqual([]);
+      expect((await fonteDadosFerramentasIaNoBanco.sugerirCrossSellEMix(db, cli!, 'mix_valor_alvo', [])).length).toBeGreaterThan(1);
 
       // 5) buscarPagamentoPadrao e resolverPagamentoParaCliente (RN-VEN-24/25)
       const padrao = await fonteDadosFerramentasIaNoBanco.buscarPagamentoPadrao(db);
@@ -550,129 +576,211 @@ describe.skipIf(semBanco())('Assistente IA — ferramentas SQL, mix regional LGP
     });
   });
 
-  it('POST /v1/vendedor/orcamentos/sugerir-itens-ia × Postgres real: aplica RN-VEN-22 e persiste telemetria válida nos CHECKs da migration 0128', async () => {
-    const cifrada = cifrarChaveProvedorIa(CHAVES_TESTE, {
-      provedor: 'claude',
-      configId: CONFIG_CLAUDE_ID,
-      chaveApi: 'sk-ant-api03-chave-teste-db',
-    });
-
-    const adaptadorMock: AdaptadorProvedorIa = {
-      provedor: 'claude',
-      async testarConexao({ modelo }) {
-        return { ok: true, modelo_testado: modelo, latencia_ms: 5, mensagem: 'ok' };
-      },
-      async executarTurno() {
+  it.each(['sugerir-itens-ia', 'gerar-ia', 'ultima-cota-usuario', 'ultima-cota-empresa'] as const)(
+    'POST /v1/vendedor/orcamentos × Postgres real (%s) — preço da caixa, cota e telemetria',
+    async (caso) => {
+      const emParalelo = caso === 'ultima-cota-usuario' || caso === 'ultima-cota-empresa';
+      const eventos: string[] = [];
+      const segundoUsuario = caso === 'ultima-cota-empresa' ? A.usuarios.vendedor2 : A.usuarios.vendedor1;
+      // A fixture pode conter gerações do mês. Conte o saldo real a partir deste caso.
+      const inicial = await bancoApp.comTenant(A.tenantId, async (db) => {
+        const primeiro = await fonteExecucaoIaNoBanco.obterContexto(db, A.usuarios.vendedor1);
+        const segundo = await fonteExecucaoIaNoBanco.obterContexto(db, segundoUsuario);
         return {
-          texto: '',
-          chamadas: [
-            {
-              id: 'db_c1',
-              nome: 'selecionar_itens_sugestao',
-              argumentos: {
-                itens: [{ product_id: prodBairroId, unidade: 'UN', quantidade: 1, justificativa_curta: 'Alto giro no bairro' }],
-              },
-            },
-          ],
-          uso: { tokens_entrada: 320, tokens_cache_leitura: 0, tokens_saida: 60 },
+          empresa: primeiro.empresa.uso_empresa_mes,
+          usuarios: new Map<string, number>([
+            [A.usuarios.vendedor1, primeiro.usuario.uso_usuario_mes],
+            [segundoUsuario, segundo.usuario.uso_usuario_mes],
+          ]),
         };
-      },
-      async gerarResumoExecutivo() {
-        return { resumoMarkdown: '', uso: { tokens_entrada: 0, tokens_cache_leitura: 0, tokens_saida: 0 } };
-      },
-    };
-
-    const app = createApp({
-      modulos: [],
-      banco: bancoApp,
-      licencas: async () => ({
-        ativosNoTenant: ['core', 'catalogo', 'vendedor'] as ModuloId[],
-        doPerfil: ['core', 'catalogo', 'vendedor'] as ModuloId[],
-        removidosDoUsuario: [] as ModuloId[],
-        parametros: { vendedor: { pedido_minimo_cents: 100_000, credito_excedido_acao: 'aprovacao' } },
-      }),
-      autenticar: async () => ({
-        id: A.usuarios.vendedor1,
-        tenant_id: A.tenantId,
-        perfil: 'vendedor',
-        cargo: 'vendedor',
-      }),
-      carteira: async () => new Set([cliBairroAlvoId]),
-      chavesIa: CHAVES_TESTE,
-      adaptadoresIa: {
-        claude: adaptadorMock,
-        chatgpt: { ...adaptadorMock, provedor: 'chatgpt' },
-        gemini: { ...adaptadorMock, provedor: 'gemini' },
-      },
-      fonteExecucaoIa: {
-        ...fonteExecucaoIaNoBanco,
-        async obterContexto() {
-          return {
-            provedor_ativo: {
-              id: CONFIG_CLAUDE_ID,
-              provedor: 'claude',
-              modelo_padrao: 'claude-haiku-5-5',
-              modelo_complexo: 'claude-sonnet-5-5',
-              modelo_customizado_id: null,
-              chave_api_cifrada_b64: cifrada.cifrado.toString('base64'),
-              chave_api_iv_b64: cifrada.iv.toString('base64'),
-              chave_api_tag_b64: cifrada.tag.toString('base64'),
-              chave_versao: cifrada.versao,
-            },
-            travas: {
-              teto_mensal_usd_cents: 50_000,
-              cambio_usd_brl_milesimos: 5800,
-              alerta_percentual: 80,
-              pausar_automaticamente_100: true,
-              cota_mensal_usuario_padrao: 300,
-              gasto_global_mes_micro_usd: 0,
-            },
-            empresa: { habilitado: true, pausada: false, cota_mensal_empresa: 1000, cota_mensal_usuario_padrao: 300, uso_empresa_mes: 0 },
-            usuario: { cota_mensal: 300, bloqueado: false, uso_usuario_mes: 0 },
-          };
-        },
-      },
-      // Usa fonteDadosFerramentasIaNoBanco (100% SQL real no Postgres!)
-    });
-
-    try {
-      const res = await app.inject({
-        method: 'POST',
-        url: '/v1/vendedor/orcamentos/sugerir-itens-ia',
-        headers: { authorization: 'Bearer tok' },
-        payload: {
-          cliente_id: cliBairroAlvoId,
-          forma_pagamento_id: formaBolId,
-          prazo_pagamento_id: prazo3060Id,
-          itens_atuais: [{ product_id: prodCarrinhoId, unidade: 'UN', quantidade: 1 }], // R$ 100
-          origem_app: 'campo',
-        },
+      });
+      let turnos = 0;
+      // Ambas as requisições devem ter autorizado a mesma última vaga antes da primeira conclusão.
+      let liberar!: () => void;
+      const ambasNoProvedor = new Promise<void>((resolve) => { liberar = resolve; });
+      const cifrada = cifrarChaveProvedorIa(CHAVES_TESTE, {
+        provedor: 'claude',
+        configId: CONFIG_CLAUDE_ID,
+        chaveApi: 'sk-ant-api03-chave-teste-db',
       });
 
-      expect(res.statusCode, res.body).toBe(200);
-      const body = res.json();
-      telemetriasCriadas.push(body.telemetria_id);
+      const adaptadorMock: AdaptadorProvedorIa = {
+        provedor: 'claude',
+        async testarConexao({ modelo }) {
+          return { ok: true, modelo_testado: modelo, latencia_ms: 5, mensagem: 'ok' };
+        },
+        async executarTurno() {
+          turnos++;
+          if (emParalelo) {
+            if (turnos === 2) liberar();
+            await ambasNoProvedor;
+          }
+          if (caso !== 'sugerir-itens-ia') {
+            return {
+              texto: '', chamadas: [{ id: 'db_busca', nome: 'buscar_produtos_catalogo', argumentos: {
+                cliente_id: cliBairroAlvoId,
+                pecas: [
+                  { consulta: TAG + '-CAR', codigo: TAG + '-CAR', tipo_codigo: 'sku', quantidade: 2, unidade: 'UN' },
+                  { consulta: TAG + '-BAI', codigo: TAG + '-BAI', tipo_codigo: 'sku', quantidade: 1, unidade: 'CX' },
+                ],
+              } }],
+              uso: { tokens_entrada: 350, tokens_cache_leitura: 0, tokens_saida: 60 },
+            };
+          }
+          return {
+            texto: '',
+            chamadas: [
+              {
+                id: 'db_c1',
+                nome: 'selecionar_itens_sugestao',
+                argumentos: {
+                  itens: [{ product_id: prodBairroId, unidade: 'UN', quantidade: 1, justificativa_curta: 'Alto giro no bairro' }],
+                },
+              },
+            ],
+            uso: { tokens_entrada: 320, tokens_cache_leitura: 0, tokens_saida: 60 },
+          };
+        },
+        async gerarResumoExecutivo() {
+          return { resumoMarkdown: '', uso: { tokens_entrada: 0, tokens_cache_leitura: 0, tokens_saida: 0 } };
+        },
+      };
 
-      expect(body.itens.map((i: { product_id: string }) => i.product_id)).not.toContain(prodCarrinhoId);
-      expect(body.resumo.subtotal_carrinho_atual_cents).toBe(10_000);
-      expect(body.resumo.piso_minimo_cents).toBe(100_000);
-      expect(body.resumo.piso_estrito_acima_minimo_cents).toBe(125_000);
-      expect(body.resumo.total_projetado_cents).toBeGreaterThan(100_000);
-      expect(body.resumo.total_projetado_cents).toBeGreaterThanOrEqual(125_000);
-      expect(body.resumo.fonte_mix).toBe('perfil_bairro_cidade');
+      const app = createApp({
+        modulos: MODULOS_API.filter((m) => ['core', 'catalogo', 'vendedor'].includes(m.manifesto.id)),
+        banco: bancoApp,
+        licencas: async () => ({
+          ativosNoTenant: ['core', 'catalogo', 'vendedor'] as ModuloId[],
+          doPerfil: ['core', 'catalogo', 'vendedor'] as ModuloId[],
+          removidosDoUsuario: [] as ModuloId[],
+          parametros: { vendedor: { pedido_minimo_cents: 100_000, credito_excedido_acao: 'aprovacao' } },
+        }),
+        autenticar: async (cabecalhos) => ({
+          id: cabecalhos.authorization === 'Bearer segundo' ? segundoUsuario : A.usuarios.vendedor1,
+          tenant_id: A.tenantId,
+          perfil: 'vendedor',
+          cargo: 'vendedor',
+        }),
+        carteira: async () => new Set([cliBairroAlvoId]),
+        chavesIa: CHAVES_TESTE,
+        adaptadoresIa: {
+          claude: adaptadorMock,
+          chatgpt: { ...adaptadorMock, provedor: 'chatgpt' },
+          gemini: { ...adaptadorMock, provedor: 'gemini' },
+        },
+        fonteExecucaoIa: {
+          ...fonteExecucaoIaNoBanco,
+          async registrarTelemetria(db, t) {
+            await fonteExecucaoIaNoBanco.registrarTelemetria(db, t);
+            eventos.push(t.id);
+            telemetriasCriadas.push(t.id);
+          },
+          async obterContexto(db, usuarioId) {
+            const atual = await fonteExecucaoIaNoBanco.obterContexto(db, usuarioId);
+            return {
+              ...atual,
+              provedor_ativo: {
+                id: CONFIG_CLAUDE_ID,
+                provedor: 'claude',
+                modelo_padrao: 'claude-haiku-5-5',
+                modelo_complexo: 'claude-sonnet-5-5',
+                modelo_customizado_id: null,
+                chave_api_cifrada_b64: cifrada.cifrado.toString('base64'),
+                chave_api_iv_b64: cifrada.iv.toString('base64'),
+                chave_api_tag_b64: cifrada.tag.toString('base64'),
+                chave_versao: cifrada.versao,
+              },
+              empresa: {
+                ...atual.empresa,
+                cota_mensal_empresa: caso === 'ultima-cota-empresa' ? inicial.empresa + 1 : atual.empresa.cota_mensal_empresa,
+              },
+              usuario: {
+                ...atual.usuario,
+                cota_mensal: caso === 'ultima-cota-usuario' ? inicial.usuarios.get(usuarioId)! + 1 : atual.usuario.cota_mensal,
+              },
+            };
+          },
+        },
+        // Usa fonteDadosFerramentasIaNoBanco (100% SQL real no Postgres!)
+      });
 
-      // Confere linha gravada realmente em plataforma.ia_telemetria_execucao (CHECKs da 0128!)
-      const tel = await admin.query<{ atalho_utilizado: string; intencao_principal: string; resultado: string }>(
-        `select atalho_utilizado, intencao_principal, resultado
-           from plataforma.ia_telemetria_execucao
-          where id = $1`,
-        [body.telemetria_id],
-      );
-      expect(tel.rows).toEqual([
-        { atalho_utilizado: 'mix_valor_alvo', intencao_principal: 'mix_valor_alvo', resultado: 'rascunho_gerado' },
-      ]);
-    } finally {
-      await app.close();
-    }
-  });
+      try {
+        if (caso !== 'sugerir-itens-ia') {
+          const gerar = (token: string) => app.inject({
+            method: 'POST', url: '/v1/vendedor/orcamentos/gerar-ia', headers: { authorization: 'Bearer ' + token },
+            payload: { cliente_id: cliBairroAlvoId, forma_pagamento_id: formaBolId, prazo_pagamento_id: prazo3060Id,
+              origem_app: 'campo', canal: 'texto', solicitacao: '2 un SKU ' + TAG + '-CAR\n1 cx SKU ' + TAG + '-BAI' },
+          });
+          // Se uma chamada falhar antes do provedor, a outra deve conseguir terminar também.
+          const respostas = await Promise.all((emParalelo ? ['primeiro', 'segundo'] : ['primeiro']).map(async (token) => {
+            try { return await gerar(token); } finally { liberar(); }
+          }));
+          expect(turnos).toBe(respostas.length);
+          expect(respostas.map((r) => r.statusCode).sort(), respostas.map((r) => r.body).join(' ')).toEqual(emParalelo ? [200, 429] : [200]);
+          const indiceAceito = respostas.findIndex((r) => r.statusCode === 200);
+          const aceito = respostas[indiceAceito]!.json();
+          expect(aceito.total_cents).toBe(132_000);
+          expect(aceito.itens).toMatchObject([
+            { product_id: prodCarrinhoId, quantidade: 2, unidade: 'UN', subtotal_cents: 20_000 },
+            { product_id: prodBairroId, quantidade: 1, unidade: 'CX', quantidade_base: 4, subtotal_cents: 112_000 },
+          ]);
+          if (emParalelo) {
+            const negado = respostas.find((r) => r.statusCode === 429)!.json();
+            expect(negado.codigo).toBe(caso === 'ultima-cota-usuario' ? 'IA_COTA_USUARIO_ATINGIDA' : 'IA_COTA_EMPRESA_ATINGIDA');
+          }
+          const gravados = await admin.query<{ id: string; usuario_id: string; resultado: string; tokens_entrada: number }>(
+            'select id, usuario_id, resultado, tokens_entrada from plataforma.ia_telemetria_execucao where id = any($1::uuid[]) order by resultado',
+            [eventos],
+          );
+          const usuarios = emParalelo ? [A.usuarios.vendedor1, segundoUsuario] : [A.usuarios.vendedor1];
+          expect(gravados.rows.map((r) => r.usuario_id).sort()).toEqual([...usuarios].sort());
+          const vencedor = gravados.rows.find((r) => r.resultado === 'rascunho_gerado')!;
+          expect(vencedor.id).toBe(aceito.telemetria_id);
+          expect(vencedor.usuario_id).toBe(usuarios[indiceAceito]);
+          expect(aceito.cota_usuario.usado_mes).toBe(inicial.usuarios.get(vencedor.usuario_id)! + 1);
+          expect(gravados.rows.map(({ resultado, tokens_entrada }) => ({ resultado, tokens_entrada }))).toEqual([
+            ...(emParalelo ? [{ resultado: 'bloqueado_regra', tokens_entrada: 350 }] : []),
+            { resultado: 'rascunho_gerado', tokens_entrada: 350 },
+          ]);
+          return;
+        }
+        const res = await app.inject({
+          method: 'POST',
+          url: '/v1/vendedor/orcamentos/sugerir-itens-ia',
+          headers: { authorization: 'Bearer tok' },
+          payload: {
+            cliente_id: cliBairroAlvoId,
+            forma_pagamento_id: formaBolId,
+            prazo_pagamento_id: prazo3060Id,
+            itens_atuais: [{ product_id: prodCarrinhoId, unidade: 'UN', quantidade: 1 }], // R$ 100
+            origem_app: 'campo',
+          },
+        });
+
+        expect(res.statusCode, res.body).toBe(200);
+        const body = res.json();
+
+        expect(body.itens.map((i: { product_id: string }) => i.product_id)).not.toContain(prodCarrinhoId);
+        expect(body.resumo.subtotal_carrinho_atual_cents).toBe(10_000);
+        expect(body.resumo.piso_minimo_cents).toBe(100_000);
+        expect(body.resumo.piso_estrito_acima_minimo_cents).toBe(125_000);
+        expect(body.resumo.total_projetado_cents).toBeGreaterThan(100_000);
+        expect(body.resumo.total_projetado_cents).toBeGreaterThanOrEqual(125_000);
+        expect(body.resumo.fonte_mix).toBe('perfil_bairro_cidade');
+
+        // Confere linha gravada realmente em plataforma.ia_telemetria_execucao (CHECKs da 0128!)
+        const tel = await admin.query<{ atalho_utilizado: string; intencao_principal: string; resultado: string }>(
+          `select atalho_utilizado, intencao_principal, resultado
+             from plataforma.ia_telemetria_execucao
+            where id = $1`,
+          [body.telemetria_id],
+        );
+        expect(tel.rows).toEqual([
+          { atalho_utilizado: 'mix_valor_alvo', intencao_principal: 'mix_valor_alvo', resultado: 'rascunho_gerado' },
+        ]);
+      } finally {
+        await app.close();
+      }
+    },
+  );
 });

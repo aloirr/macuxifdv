@@ -14,6 +14,9 @@
  *
  * Toda leitura acontece no servidor sob RLS (`comTenant`) e escopo de carteira do usuário autenticado.
  */
+import { ESCALA_QUANTIDADE, quantidadeValida, somarQuantidades } from '@macuxi/comum/quantidade';
+import { buscarPecasOrcamento, confirmarSugestoesOrcamento } from '@macuxi/catalogo/api';
+import { precoOrcamentoIa, type TabelaOrcamentoIa } from '@macuxi/vendedor/api';
 import type {
   AlertaRascunhoIa,
   ClienteBanco,
@@ -45,18 +48,13 @@ export interface ClienteCarteiraIa {
   readonly prazo_medio_max_dias?: number | null;
 }
 
-export interface ProdutoCatalogoIa {
+export interface ProdutoCatalogoIa extends TabelaOrcamentoIa {
   readonly product_id: string;
   readonly sku: string;
   readonly nome: string;
   readonly aplicacao: string | null;
-  readonly unidade_base: string;
-  readonly caixa_master_unidade: string | null;
-  readonly caixa_master_fator: number | null;
-  /** Preço unitário oficial da tabela (unidade base, centavos inteiros — RN-VEN-15). */
-  readonly preco_unitario_cents: number;
-  /** Preço próprio opcional da Caixa Master na tabela de preço (RN-CAT-20 / Frente B); ausente usa UN × fator. */
-  readonly preco_caixa_master_cents?: number | null;
+  /** Somente interno para comparar as quantidades totais. Não sai na resposta nem vai ao provedor. */
+  readonly saldo_interno?: number | null;
   readonly estoque_disponivel_base: number | null;
   /** Nunca inclui custo, margem, markup ou lucro (RN-CORE-18). */
 }
@@ -122,13 +120,8 @@ export interface FonteDadosFerramentasIa {
     clienteId: string,
     ultimosPedidos: number,
   ): Promise<HistoricoCompraIa>;
-  buscarProdutosCatalogo(
-    db: ClienteBanco,
-    cliente: ClienteCarteiraIa,
-    consulta: string,
-    somenteComEstoque: boolean,
-    limite: number,
-  ): Promise<ProdutoCatalogoIa[]>;
+  buscarProdutosCatalogo: typeof buscarPecasOrcamento;
+  confirmarSugestoes: typeof confirmarSugestoesOrcamento;
   sugerirCrossSellEMix(
     db: ClienteBanco,
     cliente: ClienteCarteiraIa,
@@ -192,15 +185,37 @@ export const DEFINICOES_FERRAMENTAS_IA: readonly DefinicaoFerramentaIa[] = Objec
   },
   {
     nome: 'buscar_produtos_catalogo',
-    descricao: 'Busca produtos ativos no catálogo e na tabela de preço do cliente, com preço unitário em centavos, Caixa Master e estoque (sem custo).',
+    descricao: 'Pesquisa a lista uma vez no catálogo da carteira, com aplicação, preço e saldo da filial. Só confirmada pode entrar no orçamento.',
     parametrosSchema: {
       type: 'object',
-      required: ['cliente_id', 'consulta'],
+      required: ['cliente_id', 'pecas'],
       properties: {
         cliente_id: { type: 'string', format: 'uuid' },
-        consulta: { type: 'string' },
-        somente_com_estoque: { type: 'boolean' },
-        limite: { type: 'integer', minimum: 1, maximum: 20 },
+        pecas: {
+          type: 'array', minItems: 1, maxItems: 20,
+          items: {
+            type: 'object', required: ['consulta', 'quantidade'],
+            properties: {
+              consulta: { type: 'string', description: 'Nome, posição e medidas da peça ou o código literal quando não houver descrição.' },
+              codigo: { type: 'string', description: 'Somente código escrito pelo vendedor, inclusive zeros iniciais.' },
+              tipo_codigo: { type: 'string', enum: ['sku', 'ean', 'erp', 'referencia'] },
+              marca_referencia: { type: 'string', description: 'Marca anotada ao lado da referência cruzada.' },
+              quantidade: { type: 'number', minimum: 1 / ESCALA_QUANTIDADE },
+              unidade: { type: 'string', description: 'Sigla, só se solicitada, por exemplo CX.' },
+              marca: { type: 'string', description: 'Somente se a marca for obrigatória.' },
+              preferidas: { type: 'array', items: { type: 'string' } },
+              veiculo: {
+                type: 'object', required: ['modelo'],
+                properties: {
+                  modelo: { type: 'string' }, ano: { type: 'integer' }, montadora: { type: 'string' },
+                  motor: { type: 'string' }, versao: { type: 'string' },
+                },
+              },
+              equivalentes: { type: 'boolean' }, complementares: { type: 'boolean' },
+              comparar_precos: { type: 'boolean' }, somente_com_estoque: { type: 'boolean' },
+            },
+          },
+        },
       },
     },
   },
@@ -237,7 +252,7 @@ export const DEFINICOES_FERRAMENTAS_IA: readonly DefinicaoFerramentaIa[] = Objec
             properties: {
               product_id: { type: 'string', format: 'uuid' },
               unidade: { type: 'string' },
-              quantidade: { type: 'number', minimum: 0.01 },
+              quantidade: { type: 'number', minimum: 1 / ESCALA_QUANTIDADE },
               justificativa_curta: { type: 'string' },
             },
           },
@@ -263,6 +278,8 @@ export function montarRascunhoDeterministico(entrada: {
   }[];
   freteTipo?: 'CIF' | 'FOB';
   pagamento: {
+    prazo_percentual_ajuste?: number;
+    prazo_valor_minimo_cents?: number;
     forma_pagamento_id: string | null;
     forma_pagamento_nome: string | null;
     prazo_pagamento_id: string | null;
@@ -273,7 +290,7 @@ export function montarRascunhoDeterministico(entrada: {
 }): Omit<RascunhoOrcamentoIaResposta, 'telemetria_id'> & { telemetria_id: string } {
   const alertas: AlertaRascunhoIa[] = [];
   const itens: ItemRascunhoIa[] = [];
-  const naoEncontrados = [...(entrada.naoEncontrados ?? [])].slice(0, 10);
+  const naoEncontrados = [...new Set(entrada.naoEncontrados ?? [])].map((s) => s.slice(0, 120));
 
   if (entrada.cliente.bloqueado) {
     alertas.push({
@@ -297,37 +314,25 @@ export function montarRascunhoDeterministico(entrada: {
     });
   }
 
-  let itensSemEstoque = 0;
+  const semEstoque = new Set<string>();
 
   for (const sol of entrada.itensSolicitados) {
     const prod = entrada.produtosPorId.get(sol.product_id);
     if (!prod) continue;
-    const qtd = Math.max(0.01, Number(sol.quantidade));
-    const unidadePedida = sol.unidade.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10) || prod.unidade_base;
-    const caixaMasterNormalizada = prod.caixa_master_unidade?.trim().toUpperCase() || null;
-    const usaCaixaMaster =
-      Boolean(caixaMasterNormalizada) &&
-      Boolean(prod.caixa_master_fator && prod.caixa_master_fator > 1) &&
-      unidadePedida === caixaMasterNormalizada;
-
-    const unidadeFinal = usaCaixaMaster ? caixaMasterNormalizada! : prod.unidade_base;
-    const fator = usaCaixaMaster ? Math.max(1, Math.round(prod.caixa_master_fator!)) : 1;
-    const embalagemRotulo = usaCaixaMaster ? `${unidadeFinal} c/ ${fator} (Caixa Master)` : unidadeFinal;
-
-    // RN-CAT-20 / RN-VEN-15: Caixa Master usa preço próprio da tabela quando cadastrado; senão fallback UN × fator.
-    const precoUnitarioCents = Math.max(0, Math.round(prod.preco_unitario_cents));
-    const temPrecoProprioCaixaMaster =
-      usaCaixaMaster && prod.preco_caixa_master_cents != null && prod.preco_caixa_master_cents > 0;
-    const precoEmbalagemCents = temPrecoProprioCaixaMaster
-      ? Math.round(prod.preco_caixa_master_cents!)
-      : Math.round(precoUnitarioCents * fator);
-    const quantidadeBase = Number((qtd * fator).toFixed(4));
-    const subtotalCents = Math.round(precoEmbalagemCents * qtd);
-
-    const estoqueSuficiente =
-      prod.estoque_disponivel_base === null ? true : prod.estoque_disponivel_base >= quantidadeBase;
-    if (!estoqueSuficiente) itensSemEstoque += 1;
-
+    const qtd = sol.quantidade;
+    const unidadePedida = sol.unidade.trim().toUpperCase();
+    if (!quantidadeValida(qtd) || qtd < 1 / ESCALA_QUANTIDADE || qtd > 1_000_000 || !/^[A-Z0-9]{1,10}$/.test(unidadePedida)) {
+      naoEncontrados.push(`${prod.sku} — Confira a quantidade e a unidade.`.slice(0, 120));
+      continue;
+    }
+    const calculo = precoOrcamentoIa(prod, unidadePedida, qtd, entrada.pagamento.prazo_percentual_ajuste);
+    if (!calculo) {
+      naoEncontrados.push(`${prod.sku} — Confira a embalagem, o preço e a quantidade.`.slice(0, 120));
+      continue;
+    }
+    const { fator, quantidadeBase, precoEmbalagemCents, subtotalCents } = calculo;
+    const unidadeFinal = unidadePedida;
+    const embalagemRotulo = fator > 1 ? `${unidadeFinal} c/ ${fator} (Caixa Master)` : unidadeFinal;
     itens.push({
       product_id: prod.product_id,
       sku: prod.sku,
@@ -338,27 +343,36 @@ export function montarRascunhoDeterministico(entrada: {
       fator_embalagem: fator,
       quantidade: qtd,
       quantidade_base: quantidadeBase,
-      preco_unitario_cents: precoUnitarioCents,
+      preco_unitario_cents: prod.preco_unitario_cents,
       preco_embalagem_cents: precoEmbalagemCents,
       subtotal_cents: subtotalCents,
       estoque_disponivel_base: prod.estoque_disponivel_base,
-      estoque_suficiente: estoqueSuficiente,
+      estoque_suficiente: true,
       justificativa_curta: (sol.justificativa_curta?.trim() || 'Item compatível na tabela do cliente').slice(0, 160),
     });
   }
 
-  if (itensSemEstoque > 0) {
+  const totais = new Map<string, number>();
+  for (const item of itens) {
+    totais.set(item.product_id, somarQuantidades(totais.get(item.product_id) ?? 0, item.quantidade_base));
+  }
+  for (const item of itens) {
+    const prod = entrada.produtosPorId.get(item.product_id)!;
+    const saldo = prod.saldo_interno ?? prod.estoque_disponivel_base;
+    item.estoque_suficiente = saldo == null || saldo >= totais.get(item.product_id)!;
+    if (!item.estoque_suficiente) semEstoque.add(item.sku);
+  }
+  if (semEstoque.size) {
+    const codigos = [...semEstoque].join(', ');
     alertas.push({
       tipo: 'estoque',
       severidade: 'aviso',
-      mensagem:
-        itensSemEstoque === 1
-          ? '1 item com quantidade acima do estoque disponível na filial.'
-          : `${itensSemEstoque} itens com quantidade acima do estoque disponível na filial.`,
+      mensagem: `Quantidade acima do estoque da filial — ${codigos.length > 190 ? codigos.slice(0, 189) + '…' : codigos}.`,
     });
   }
 
   const subtotalTabelaCents = itens.reduce((acc, it) => acc + it.subtotal_cents, 0);
+  if (!Number.isSafeInteger(subtotalTabelaCents)) throw new ErroHttp(422, 'TOTAL_EXCEDIDO', 'Confira as quantidades e os valores do orçamento.');
   const descontosCents = 0;
   const totalCents = Math.max(0, subtotalTabelaCents - descontosCents);
 
@@ -389,6 +403,7 @@ export function montarRascunhoDeterministico(entrada: {
     subtotal_tabela_cents: subtotalTabelaCents,
     descontos_cents: descontosCents,
     total_cents: totalCents,
+    minimo_prazo_cents: entrada.pagamento.prazo_valor_minimo_cents ?? 0,
     alertas,
     nao_encontrados: naoEncontrados,
     cota_usuario: entrada.cotaUsuario,
@@ -438,7 +453,7 @@ const SQL_SELECT_CLIENTE_CARTEIRA = `
   select c.id,
          coalesce(c.codigo_fdv, c.external_id, left(c.id::text, 8)) as codigo,
          coalesce(nullif(btrim(c.nome_fantasia), ''), c.razao_social) as nome,
-         c.filial_id,
+         venda.id as filial_id,
          tp.id as tabela_preco_id,
          coalesce(tp.nome, 'Tabela padrão') as tabela_preco_nome,
          coalesce(cf.bloqueado, false) as bloqueado,
@@ -468,6 +483,12 @@ const SQL_SELECT_CLIENTE_CARTEIRA = `
          c.formas_pagamento,
          c.prazo_medio_max_dias
     from core.cliente c
+    join lateral (
+      select f.id from core.filial f
+       where f.deleted_at is null and f.ativo and (f.id = c.filial_id or f.padrao)
+       order by (f.id = c.filial_id) desc nulls last, f.id
+       limit 1
+    ) venda on true
     left join core.cliente_financeiro cf on cf.cliente_id = c.id and cf.deleted_at is null
     left join lateral (
       select t.id, t.nome
@@ -481,6 +502,14 @@ const SQL_SELECT_CLIENTE_CARTEIRA = `
 
 /** Joins oficiais de preço (tabela do cliente $1, filial $2), conteúdo (`catalogo.produto_conteudo.aplicacoes`) e estoque (`catalogo.estoque_saldo.quantidade`). ZERO custo/margem (`RN-CORE-18`). */
 const SQL_JOINS_PRODUTO_CATALOGO = `
+  cross join (
+    select case when exists (
+      select 1 from catalogo.tabela_preco_item item
+       where item.tabela_preco_id = $1::uuid and item.filial_id = $2::uuid and item.deleted_at is null
+    ) then $2::uuid else (
+      select id from core.filial where padrao and ativo and deleted_at is null
+    ) end as filial_id
+  ) filial_preco
   left join catalogo.produto_conteudo pc
     on pc.produto_id = p.id and pc.deleted_at is null
   join lateral (
@@ -488,12 +517,13 @@ const SQL_JOINS_PRODUTO_CATALOGO = `
       from catalogo.tabela_preco_item i
      where i.produto_id = p.id
        and i.deleted_at is null
-       and ($1::uuid is null or i.tabela_preco_id = $1)
-       and (i.filial_id is null or i.filial_id = $2)
+       and i.tabela_preco_id = $1::uuid
+       and (i.filial_id is null or i.filial_id = filial_preco.filial_id)
        and (i.vigencia_inicio is null or i.vigencia_inicio <= now())
        and (i.vigencia_fim is null or i.vigencia_fim > now())
-     order by (upper(btrim(i.unidade)) = coalesce(upper(nullif(btrim(p.unidade), '')), 'UN')) desc,
-              (i.filial_id = $2) desc,
+       and coalesce(upper(nullif(btrim(i.unidade), '')), 'UN') in (coalesce(upper(nullif(btrim(p.unidade), '')), 'UN'), 'UN')
+     order by (upper(btrim(i.unidade)) = coalesce(upper(nullif(btrim(p.unidade), '')), 'UN')) desc nulls last,
+              (i.filial_id = filial_preco.filial_id) desc nulls last,
               i.updated_at desc
      limit 1
   ) tpi on true
@@ -504,18 +534,20 @@ const SQL_JOINS_PRODUTO_CATALOGO = `
        and i.produto_id = p.id
        and i.deleted_at is null
        and upper(btrim(i.unidade)) = upper(btrim(p.caixa_master_unidade))
-       and ($1::uuid is null or i.tabela_preco_id = $1)
-       and (i.filial_id is null or i.filial_id = $2)
+       and i.tabela_preco_id = $1::uuid
+       and (i.filial_id is null or i.filial_id = filial_preco.filial_id)
        and (i.vigencia_inicio is null or i.vigencia_inicio <= now())
        and (i.vigencia_fim is null or i.vigencia_fim > now())
-     order by (i.filial_id = $2) desc, i.updated_at desc
+     order by (i.filial_id = filial_preco.filial_id) desc nulls last, i.updated_at desc
      limit 1
   ) tpi_cm on true
   left join lateral (
     select sum(es.quantidade) as saldo
       from catalogo.estoque_saldo es
-      join catalogo.deposito d on d.id = es.deposito_id and d.deleted_at is null
-     where es.produto_id = p.id and es.deleted_at is null and d.filial_id = $2
+      join catalogo.deposito d on d.id = es.deposito_id and d.ativo and d.deleted_at is null
+     where es.produto_id = p.id and es.deleted_at is null and (d.filial_id = $2::uuid or not exists (
+       select 1 from catalogo.deposito where ativo and deleted_at is null and filial_id is not null
+     ))
   ) est on true
 `;
 
@@ -734,8 +766,8 @@ function normalizarTextoOpcional(valor: string | null | undefined): string | nul
 
 /**
  * Busca 100% anônima LGPD de candidatos para sugestão inteligente de itens (`RN-IA-13`, `RN-CORE-18`):
- * - Histórico do próprio cliente (últimos 180 dias, `status <> 'cancelled'`);
- * - Cascata geográfica anônima sobre outros clientes (`c.id <> cliente.id`, últimos 180 dias, `status <> 'cancelled'`):
+ * - Histórico do próprio cliente (últimos 180 dias, pedidos aprovados, enviados, integrados ou faturados);
+ * - Cascata geográfica anônima sobre outros clientes (`c.id <> cliente.id`, últimos 180 dias, pedidos aprovados, enviados, integrados ou faturados):
  *     1º bairro + cidade com >= 3 clientes distintos (k-anonimato LGPD)
  *     2º cidade
  *     3º uf / filial
@@ -757,13 +789,13 @@ export async function sugerir_mix_perfil_regiao(
   const canal = normalizarTextoOpcional(cliente.canal);
   const porte = normalizarTextoOpcional(cliente.porte)?.toUpperCase() ?? null;
 
-  // 1) Histórico do próprio cliente (180d, status <> 'cancelled')
+  // 1) Histórico do próprio cliente (180 dias, somente compras efetivas)
   const ticketClienteRes = await db.query<{ ticket_medio_cents: string | null }>(
     `select round(avg(p.total_cents))::text as ticket_medio_cents
        from vendedor.pedido p
       where p.cliente_id = $1
         and p.deleted_at is null
-        and p.status <> 'cancelled'
+        and p.status in ('approved', 'sent_to_erp', 'integrated', 'invoiced_partial', 'invoiced')
         and p.created_at >= now() - interval '180 days'`,
     [cliente.id],
   );
@@ -777,7 +809,7 @@ export async function sugerir_mix_perfil_regiao(
          join vendedor.pedido p on p.id = pi.pedido_id and p.deleted_at is null
         where p.cliente_id = $3
           and pi.deleted_at is null
-          and p.status <> 'cancelled'
+          and p.status in ('approved', 'sent_to_erp', 'integrated', 'invoiced_partial', 'invoiced')
           and p.created_at >= now() - interval '180 days'
           and ($4::uuid[] is null or pi.produto_id <> all($4::uuid[]))
         group by pi.produto_id
@@ -864,7 +896,7 @@ export async function sugerir_mix_perfil_regiao(
   let candidatosPerfilRegiao: CandidatoMixSugestaoIa[] = [];
 
   for (const nivel of niveis) {
-    // 2a) Conta clientes distintos anônimos e ticket médio da coorte geográfica (180d, status <> 'cancelled')
+    // 2a) Conta clientes distintos anônimos e ticket médio da coorte geográfica (180 dias, somente compras efetivas)
     const baseOffset = 4;
     const clausulaContagem = nivel.clausulaGeo.replace(/\$(\d+)/g, (_, idx) => `$${Number(idx) - 2}`);
     const contagemRes = await db.query<{ clientes_distintos: string; ticket_medio_cents: string | null }>(
@@ -874,7 +906,7 @@ export async function sugerir_mix_perfil_regiao(
          join core.cliente c on c.id = p.cliente_id and c.deleted_at is null and c.ativo = true
         where p.cliente_id <> $1
           and p.deleted_at is null
-          and p.status <> 'cancelled'
+          and p.status in ('approved', 'sent_to_erp', 'integrated', 'invoiced_partial', 'invoiced')
           and p.created_at >= now() - interval '180 days'
           and ${clausulaContagem}`,
       [cliente.id, ...nivel.parametrosGeo],
@@ -908,7 +940,7 @@ export async function sugerir_mix_perfil_regiao(
            join core.cliente c on c.id = p.cliente_id and c.deleted_at is null and c.ativo = true
           where p.cliente_id <> $3
             and pi.deleted_at is null
-            and p.status <> 'cancelled'
+            and p.status in ('approved', 'sent_to_erp', 'integrated', 'invoiced_partial', 'invoiced')
             and p.created_at >= now() - interval '180 days'
             and ${nivel.clausulaGeo}
             and ($${idxExcluidos}::uuid[] is null or pi.produto_id <> all($${idxExcluidos}::uuid[]))
@@ -1043,8 +1075,8 @@ export const fonteDadosFerramentasIaNoBanco: FonteDadosFerramentasIa = {
          from (
            select total_cents
              from vendedor.pedido
-            where cliente_id = $1 and deleted_at is null and status <> 'cancelled'
-            order by created_at desc
+            where cliente_id = $1 and deleted_at is null and status in ('approved', 'sent_to_erp', 'integrated', 'invoiced_partial', 'invoiced')
+            order by created_at desc, id desc
             limit $2
          ) p`,
       [clienteId, lim],
@@ -1062,13 +1094,18 @@ export const fonteDadosFerramentasIaNoBanco: FonteDadosFerramentasIa = {
               coalesce(max(pi.unidade), 'UN') as unidade_habitual,
               round(avg(pi.quantidade)::numeric, 2)::text as quantidade_media
          from vendedor.pedido_item pi
-         join vendedor.pedido p on p.id = pi.pedido_id and p.deleted_at is null
+         join (
+           select id from vendedor.pedido
+            where cliente_id = $1 and deleted_at is null and status in ('approved', 'sent_to_erp', 'integrated', 'invoiced_partial', 'invoiced')
+            order by created_at desc, id desc
+            limit $2
+         ) p on p.id = pi.pedido_id
          left join core.produto pr on pr.id = pi.produto_id
-        where p.cliente_id = $1 and pi.deleted_at is null and p.status <> 'cancelled'
+        where pi.deleted_at is null
         group by pi.produto_id, pr.sku, pr.nome, pi.produto_nome
-        order by count(*) desc, sum(pi.quantidade) desc
-        limit 10`,
-      [clienteId],
+        order by count(*) desc, sum(pi.quantidade) desc, pi.produto_id
+        limit case when $2 = 1 then null else 10 end`,
+      [clienteId, lim],
     );
     return {
       cliente_id: clienteId,
@@ -1081,35 +1118,12 @@ export const fonteDadosFerramentasIaNoBanco: FonteDadosFerramentasIa = {
     };
   },
 
-  async buscarProdutosCatalogo(db, cliente, consulta, somenteComEstoque, limite) {
-    const lim = Math.min(20, Math.max(1, Math.trunc(limite || 10)));
-    const termo = `%${consulta.trim()}%`;
-    // RN-CORE-18: consulta NUNCA seleciona custo_cents, margem ou lucro
-    const r = await db.query<LinhaProdutoCatalogoSql>(
-      `select p.id as product_id,
-              p.sku,
-              p.nome,
-              pc.aplicacoes as aplicacao,
-              coalesce(upper(nullif(btrim(p.unidade), '')), 'UN') as unidade_base,
-              p.caixa_master_unidade,
-              p.caixa_master_quantidade::text as caixa_master_fator,
-              tpi.preco_cents::text as preco_unitario_cents,
-              tpi_cm.preco_cents::text as preco_caixa_master_cents,
-              est.saldo::text as estoque_disponivel_base
-         from core.produto p
-         ${SQL_JOINS_PRODUTO_CATALOGO}
-        where p.deleted_at is null
-          and p.ativo = true
-          and (p.nome ilike $3 or p.sku ilike $3 or coalesce(pc.aplicacoes, '') ilike $3)
-          and (not $4::boolean or coalesce(est.saldo, 0) > 0)
-        order by p.nome
-        limit $5`,
-      [cliente.tabela_preco_id, cliente.filial_id, termo, Boolean(somenteComEstoque), lim],
-    );
-    return r.rows.map(mapearProdutoCatalogo);
-  },
+  buscarProdutosCatalogo: buscarPecasOrcamento,
+  confirmarSugestoes: confirmarSugestoesOrcamento,
 
-  async sugerirCrossSellEMix(db, cliente, _modo, productIdsBase) {
+  async sugerirCrossSellEMix(db, cliente, modo, productIdsBase) {
+    const exigeVinculo = modo !== 'mix_valor_alvo';
+    if (exigeVinculo && !productIdsBase.length) return [];
     // Busca candidatos com preço na tabela do cliente e estoque na filial (sem custo — RN-CORE-18)
     const base = productIdsBase.length > 0 ? [...productIdsBase] : null;
     const r = await db.query<LinhaProdutoCatalogoSql>(
@@ -1127,10 +1141,16 @@ export const fonteDadosFerramentasIaNoBanco: FonteDadosFerramentasIa = {
          ${SQL_JOINS_PRODUTO_CATALOGO}
         where p.deleted_at is null
           and p.ativo = true
+          and est.saldo > 0 and tpi.preco_cents > 0
           and ($3::uuid[] is null or p.id <> all($3::uuid[]))
-        order by coalesce(est.saldo, 0) desc, p.nome
+          and (not $4::boolean or exists (
+            select 1 from catalogo.produto_relacao r
+             where r.produto_id = any($3::uuid[]) and r.relacionado_id = p.id
+               and r.tipo = 'complementar' and r.ativo and r.deleted_at is null
+          ))
+        order by est.saldo desc, p.nome, p.id
         limit 10`,
-      [cliente.tabela_preco_id, cliente.filial_id, base],
+      [cliente.tabela_preco_id, cliente.filial_id, base, exigeVinculo],
     );
     return r.rows.map(mapearProdutoCatalogo);
   },
@@ -1152,7 +1172,7 @@ export const fonteDadosFerramentasIaNoBanco: FonteDadosFerramentasIa = {
               est.saldo::text as estoque_disponivel_base
          from core.produto p
          ${SQL_JOINS_PRODUTO_CATALOGO}
-        where p.deleted_at is null and p.id = any($3::uuid[])`,
+        where p.deleted_at is null and p.ativo and p.id = any($3::uuid[])`,
       [cliente.tabela_preco_id, cliente.filial_id, [...productIds]],
     );
     return r.rows.map(mapearProdutoCatalogo);

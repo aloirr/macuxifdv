@@ -41,6 +41,310 @@ function cand(
 }
 
 describe('montarSugestaoItensDeterministica (RN-VEN-22, RN-IA-13)', () => {
+  const entrada = {
+    subtotal_carrinho_atual_cents: 0,
+    product_ids_no_carrinho: [],
+    valor_minimo_prazo_cents: 0,
+    ticket_medio_historico_cliente_cents: 0,
+    ticket_medio_perfil_regiao_cents: 0,
+    credito_disponivel_cents: null,
+    politica_credito_bloqueante: false,
+    fonte_mix: 'perfil_bairro_cidade',
+  } as const;
+
+  const comTeto = {
+    ...entrada, pedido_minimo_cents_tenant: 800, credito_disponivel_cents: 1000, politica_credito_bloqueante: true,
+  };
+
+  it.each([[400, 1000, 1], [600, 500, 2]])('RN-VEN-22: troca o primeiro SKU de %i centavos pelo que alcança a meta', (a, b, saldo) => {
+    const r = montarSugestaoItensDeterministica({
+      ...comTeto, candidatos: [
+        cand(P1, 'A', a, { estoque_disponivel_base: 1 }),
+        cand(P2, 'B', b, { estoque_disponivel_base: saldo }),
+      ],
+    });
+    expect(r.itens).toHaveLength(1);
+    expect(r.itens[0]).toMatchObject({ product_id: P2, quantidade: saldo, subtotal_cents: 1000 });
+    expect(r.alertas).toEqual([]);
+  });
+
+  it('RN-IA-13: substitui o primeiro candidato por dois outros sem duplicar SKU, nem usar crédito do carrinho', () => {
+    const candidatos = [
+      cand(P1, 'A', 700, { estoque_disponivel_base: 1 }),
+      cand(P2, 'B', 550, { estoque_disponivel_base: 1 }),
+      cand(P3, 'C', 450, { estoque_disponivel_base: 1 }),
+      cand(P3, 'C', 450, { estoque_disponivel_base: 1 }),
+      cand(P4, 'NO-CARRINHO', 1000),
+    ];
+    const e = {
+      ...comTeto, candidatos, product_ids_no_carrinho: [P4], subtotal_carrinho_atual_cents: 200,
+      pedido_minimo_cents_tenant: 960, credito_disponivel_cents: 1200, escolhas_llm: [{ product_id: P1 }],
+    };
+    const r = montarSugestaoItensDeterministica(e);
+    expect(r.itens.map((i) => i.product_id)).toEqual([P2, P3]);
+    expect(r.resumo.total_projetado_cents).toBe(1200);
+    expect(r.alertas).toEqual([]);
+    const restrita = montarSugestaoItensDeterministica({ ...e, max_itens: 1 });
+    expect(restrita.resumo.total_projetado_cents).toBe(900);
+    expect(restrita.alertas[0]).toMatch(/mínimo/i);
+    expect(restrita.alertas[0]).not.toMatch(/estoque|catálogo|máximo disponível/i);
+  });
+
+  it('RN-VEN-23/43: ao substituir, usa a faixa e o preço do prazo, mesmo se uma unidade não couber no crédito', () => {
+    const r = montarSugestaoItensDeterministica({
+      ...comTeto, percentual_ajuste_prazo: 10, candidatos: [
+        cand(P1, 'A', 500, { estoque_disponivel_base: 1 }),
+        cand(P2, 'B', 1000, { estoque_disponivel_base: 3, faixas: [{ medida: null, quantidade_minima: 3, preco_unidade_cents: 300 }] }),
+      ],
+    });
+    expect(r.itens[0]).toMatchObject({ product_id: P2, quantidade: 3, preco_unitario_cents: 330, subtotal_cents: 990 });
+    expect(r.resumo.total_projetado_cents).toBe(990);
+    expect(r.alertas.join(' ')).not.toMatch(/estoque|catálogo|máximo disponível/i);
+  });
+
+  it('RN-VEN-22: reduz uma quantidade intermediária para que os dois SKUs caibam no teto', () => {
+    const r = montarSugestaoItensDeterministica({
+      ...comTeto, pedido_minimo_cents_tenant: 980, candidatos: [
+        cand(P1, 'A', 110, { estoque_disponivel_base: 7 }),
+        cand(P2, 'B', 170, { estoque_disponivel_base: 5 }),
+      ],
+    });
+    expect(r.itens.map((i) => [i.product_id, i.quantidade])).toEqual([[P1, 6], [P2, 2]]);
+    expect(r.resumo.total_projetado_cents).toBe(1000);
+    expect(r.alertas).toEqual([]);
+  });
+
+  it.each(['KG', 'M'])('RN-VEN-02: usa o saldo fracionário de %s quando nenhuma unidade inteira cabe', (unidade) => {
+    const produto = cand(P1, 'A', 3000, { unidade_base: unidade, saldo_interno: 0.5, estoque_disponivel_base: null });
+    const r = montarSugestaoItensDeterministica({ ...comTeto, credito_disponivel_cents: 1500, candidatos: [produto] });
+    expect(r.itens[0]).toMatchObject({ unidade, quantidade: 0.5, subtotal_cents: 1500, estoque_disponivel_base: null });
+    expect(r.itens[0]?.faixas_de_preco).toBeUndefined();
+    expect(r.alertas).toEqual([]);
+    expect(JSON.stringify(r)).not.toContain('saldo_interno');
+  });
+
+  it.each(['UN', 'CX', 'L'])('RN-VEN-02: não sugere fração de %s e não atribui a causa ao estoque', (unidade) => {
+    const candidatos = [cand(P1, 'A', 3000, { unidade_base: unidade, estoque_disponivel_base: 0.5 })];
+    const r = montarSugestaoItensDeterministica({ ...comTeto, candidatos });
+    expect(r.itens).toEqual([]);
+    expect(r.alertas[0]).toMatch(/mínimo/i);
+    expect(r.alertas[0]).not.toMatch(/estoque|catálogo|máximo disponível/i);
+  });
+
+  it('RN-VEN-02/23/43: aplica a faixa à fração adequada e recalcula pelo mesmo preço do carrinho', () => {
+    const produto = cand(P1, 'A', 3000, {
+      unidade_base: 'KG', estoque_disponivel_base: 1.9,
+      faixas: [{ medida: null, quantidade_minima: 1, preco_unidade_cents: 2000 }],
+    });
+    const r = montarSugestaoItensDeterministica({
+      ...comTeto, pedido_minimo_cents_tenant: 2400, credito_disponivel_cents: 2750, percentual_ajuste_prazo: 10,
+      candidatos: [produto],
+    });
+    expect(r.itens[0]).toMatchObject({ quantidade: 1.25, preco_unitario_cents: 2200, subtotal_cents: 2750 });
+    expect(calcularSubtotalCarrinhoAtualCents(r.itens, new Map([[P1, produto]]), 10)).toBe(2750);
+    const abaixoDaFaixa = montarSugestaoItensDeterministica({
+      ...comTeto, credito_disponivel_cents: 1500, candidatos: [{ ...produto, estoque_disponivel_base: 0.5 }],
+    });
+    expect(abaixoDaFaixa.itens[0]).toMatchObject({ quantidade: 0.5, preco_unitario_cents: 3000, subtotal_cents: 1500 });
+  });
+
+  it('RN-VEN-02: preserva a quarta casa e o arredondamento de meio centavo sem exceder o teto', () => {
+    const candidatos = [cand(P1, 'A', 5000, { unidade_base: 'M', estoque_disponivel_base: 0.5001 })];
+    const e = { ...comTeto, pedido_minimo_cents_tenant: 2400, candidatos };
+    const limitado = montarSugestaoItensDeterministica({ ...e, credito_disponivel_cents: 2500 });
+    expect(limitado.itens[0]).toMatchObject({ quantidade: 0.5, subtotal_cents: 2500 });
+    const livre = montarSugestaoItensDeterministica({ ...e, credito_disponivel_cents: 2501 });
+    expect(livre.itens[0]).toMatchObject({ quantidade: 0.5001, subtotal_cents: 2501 });
+  });
+
+  it('RN-IA-13: completa com dois saldos fracionáveis sem repetir a mesma mercadoria', () => {
+    const r = montarSugestaoItensDeterministica({
+      ...comTeto, candidatos: [
+        cand(P1, 'A', 900, { unidade_base: 'KG', estoque_disponivel_base: 0.5 }),
+        cand(P2, 'B', 1100, { unidade_base: 'M', estoque_disponivel_base: 0.5 }),
+      ],
+    });
+    expect(r.itens.map((i) => [i.product_id, i.quantidade])).toEqual([[P1, 0.5], [P2, 0.5]]);
+    expect(r.resumo.total_projetado_cents).toBe(1000);
+    expect(r.alertas).toEqual([]);
+  });
+
+  it('RN-VEN-02: prefere unidades inteiras quando estas já superam o piso', () => {
+    const r = montarSugestaoItensDeterministica({
+      ...comTeto, candidatos: [
+        cand(P1, 'A', 2000, { unidade_base: 'KG', estoque_disponivel_base: 0.5 }),
+        cand(P2, 'B', 900, { estoque_disponivel_base: 1 }),
+      ],
+    });
+    expect(r.itens.map((i) => [i.product_id, i.quantidade])).toEqual([[P2, 1]]);
+  });
+
+  it.each([1, 5])('RN-VEN-22 / RN-VEN-23: conserva 4 × R$ 10 antes da queda para 5 × R$ 5 (início em %i)', (quantidade) => {
+    const produto = cand(P1, '001', 1000, {
+      estoque_disponivel_base: 5,
+      faixas: [{ medida: null, quantidade_minima: 5, preco_unidade_cents: 500 }],
+    });
+    const r = montarSugestaoItensDeterministica({
+      ...entrada,
+      pedido_minimo_cents_tenant: 3800,
+      candidatos: [produto],
+      escolhas_llm: [{ product_id: P1, quantidade, justificativa_curta: 'Preço especial sem limite de crédito' }],
+    });
+    expect(r.itens[0]).toMatchObject({
+      quantidade: 4, preco_unitario_cents: 1000, subtotal_cents: 4000, justificativa_curta: produto.motivo_anonimo,
+    });
+    expect(r.resumo.total_projetado_cents).toBe(4000);
+    expect(r.alertas).toHaveLength(1);
+    expect(r.alertas[0]).toMatch(/superou o mínimo/i);
+  });
+
+  it('RN-IA-13: 3 × R$ 5 cabem no crédito de R$ 15 mesmo quando 2 × R$ 10 excedem o teto', () => {
+    const r = montarSugestaoItensDeterministica({
+      ...entrada,
+      pedido_minimo_cents_tenant: 1200,
+      credito_disponivel_cents: 1500,
+      politica_credito_bloqueante: true,
+      candidatos: [cand(P1, '001', 1000, {
+        faixas: [{ medida: null, quantidade_minima: 3, preco_unidade_cents: 500 }],
+      })],
+    });
+    expect(r.itens[0]).toMatchObject({ quantidade: 3, preco_unitario_cents: 500, subtotal_cents: 1500 });
+    expect(r.resumo.total_projetado_cents).toBe(1500);
+    expect(r.alertas).toEqual([]);
+  });
+
+  it('RN-VEN-22: chega diretamente ao alvo de 375 unidades quando há saldo de 500', () => {
+    const r = montarSugestaoItensDeterministica({
+      ...entrada,
+      pedido_minimo_cents_tenant: 30_000,
+      candidatos: [cand(P1, '001', 100, { estoque_disponivel_base: 500 })],
+    });
+    expect(r.itens[0]?.quantidade).toBe(375);
+    expect(r.resumo.total_projetado_cents).toBe(37_500);
+    expect(r.alertas).toEqual([]);
+  });
+
+  it('RN-VEN-23 / RN-VEN-43: aceita a faixa que cabe no crédito restante mesmo quando a primeira unidade não cabe', () => {
+    const r = montarSugestaoItensDeterministica({
+      ...entrada,
+      subtotal_carrinho_atual_cents: 1000,
+      pedido_minimo_cents_tenant: 1592,
+      credito_disponivel_cents: 1990,
+      politica_credito_bloqueante: true,
+      percentual_ajuste_prazo: 10,
+      candidatos: [cand(P1, '001', 1000, {
+        faixas: [
+          { medida: null, quantidade_minima: 5, preco_unidade_cents: 200 },
+          { medida: null, quantidade_minima: 3, preco_unidade_cents: 300 },
+        ],
+      })],
+    });
+    expect(r.itens[0]).toMatchObject({ quantidade: 3, preco_unitario_cents: 330, subtotal_cents: 990 });
+    expect(r.resumo.total_projetado_cents).toBe(1990);
+    expect(r.alertas).toEqual([]);
+  });
+
+  it('RN-VEN-15 / RN-VEN-43: respeita o fator, o saldo e o preço no prazo ao saltar uma faixa de caixas', () => {
+    const r = montarSugestaoItensDeterministica({
+      ...entrada,
+      pedido_minimo_cents_tenant: 2640,
+      credito_disponivel_cents: 3300,
+      politica_credito_bloqueante: true,
+      percentual_ajuste_prazo: 10,
+      candidatos: [cand(P1, '001', 1000, {
+        caixa_master_unidade: 'CX', caixa_master_fator: 2, preco_caixa_master_cents: 1800,
+        saldo_interno: 7, estoque_disponivel_base: null,
+        faixas: [
+          { medida: null, quantidade_minima: 3, preco_unidade_cents: 200 },
+          { medida: 'CX', quantidade_minima: 3, preco_unidade_cents: 500 },
+        ],
+      })],
+    });
+    expect(r.itens[0]).toMatchObject({
+      unidade: 'CX', quantidade: 3, preco_unitario_cents: 1100, subtotal_cents: 3300,
+      faixas_de_preco: [{ quantidade_minima: 1, preco_cents: 1980 }, { quantidade_minima: 3, preco_cents: 1100 }],
+    });
+    expect(r.resumo.total_projetado_cents).toBe(3300);
+    expect(r.alertas).toEqual([]);
+  });
+
+  it('RN-VEN-15: ignora a caixa fracionária e só publica as faixas da unidade base', () => {
+    const r = montarSugestaoItensDeterministica({
+      ...entrada,
+      pedido_minimo_cents_tenant: 1600,
+      escolhas_llm: [{ product_id: P1, unidade: 'CX', quantidade: 1 }],
+      candidatos: [cand(P1, '001', 1000, {
+        caixa_master_unidade: 'CX', caixa_master_fator: 1.5, preco_caixa_master_cents: 1450,
+        faixas: [{ medida: 'CX', quantidade_minima: 2, preco_unidade_cents: 500 }],
+      })],
+    });
+    expect(r.itens[0]).toMatchObject({
+      unidade: 'UN', quantidade: 2, preco_unitario_cents: 1000, subtotal_cents: 2000,
+      caixa_master_unidade: null, caixa_master_quantidade: null,
+      faixas_de_preco: [{ quantidade_minima: 1, preco_cents: 1000 }],
+    });
+  });
+
+  it('RN-VEN-22: prefere o menor excedente entre faixas que alcançam o alvo', () => {
+    const r = montarSugestaoItensDeterministica({
+      ...entrada,
+      pedido_minimo_cents_tenant: 1900,
+      candidatos: [cand(P1, '001', 1000, {
+        faixas: [{ medida: null, quantidade_minima: 4, preco_unidade_cents: 600 }],
+      })],
+    });
+    expect(r.itens[0]).toMatchObject({ quantidade: 4, preco_unitario_cents: 600, subtotal_cents: 2400 });
+  });
+
+  it('RN-VEN-22: mantém o limite de um milhão de unidades quando o alvo e o saldo são maiores', () => {
+    const r = montarSugestaoItensDeterministica({
+      ...entrada,
+      pedido_minimo_cents_tenant: 2_000_000,
+      candidatos: [cand(P1, '001', 1, { estoque_disponivel_base: 3_000_000 })],
+    });
+    expect(r.itens[0]?.quantidade).toBe(1_000_000);
+    expect(r.resumo.total_projetado_cents).toBe(1_000_000);
+  });
+
+  it('RN-IA-13: desconta o carrinho e os outros SKUs do teto antes de escolher a faixa', () => {
+    const r = montarSugestaoItensDeterministica({
+      ...entrada,
+      subtotal_carrinho_atual_cents: 500,
+      pedido_minimo_cents_tenant: 2000,
+      credito_disponivel_cents: 2500,
+      politica_credito_bloqueante: true,
+      candidatos: [
+        cand(P1, '001', 1000, { faixas: [{ medida: null, quantidade_minima: 3, preco_unidade_cents: 500 }] }),
+        cand(P2, '002', 500),
+      ],
+    });
+    expect(r.itens.map((i) => [i.product_id, i.quantidade, i.subtotal_cents])).toEqual([[P1, 3, 1500], [P2, 1, 500]]);
+    expect(r.resumo.total_projetado_cents).toBe(2500);
+    expect(r.alertas).toEqual([]);
+  });
+
+  it('respeita o saldo oculto e usa a tabela por quantidade no carrinho e na sugestão', () => {
+    const p = cand(P1, '001', 1000, {
+      estoque_disponivel_base: null, saldo_interno: 3,
+      faixas: [{ medida: null, quantidade_minima: 2, preco_unidade_cents: 800 }],
+    });
+    expect(calcularSubtotalCarrinhoAtualCents([{ product_id: P1, quantidade: 2, unidade: 'UN' }], new Map([[P1, p]]), 10)).toBe(1760);
+    expect(calcularSubtotalCarrinhoAtualCents([
+      { product_id: P1, quantidade: 1, unidade: 'UN' }, { product_id: P1, quantidade: 1, unidade: ' un ' },
+    ], new Map([[P1, p]]))).toBe(1600);
+    const r = montarSugestaoItensDeterministica({
+      subtotal_carrinho_atual_cents: 0, product_ids_no_carrinho: [], pedido_minimo_cents_tenant: 4000,
+      valor_minimo_prazo_cents: 0, ticket_medio_historico_cliente_cents: 0, ticket_medio_perfil_regiao_cents: 0,
+      credito_disponivel_cents: null, politica_credito_bloqueante: false, fonte_mix: 'perfil_bairro_cidade',
+      candidatos: [p], escolhas_llm: [{ product_id: P1, quantidade: 1 }],
+    });
+    expect(r.itens[0]).toMatchObject({ quantidade: 3, preco_unitario_cents: 800, subtotal_cents: 2400, estoque_disponivel_base: null });
+    expect(r.itens[0]?.faixas_de_preco).toEqual([
+      { quantidade_minima: 1, preco_cents: 1000 }, { quantidade_minima: 2, preco_cents: 800 },
+    ]);
+    expect(JSON.stringify(r)).not.toContain('saldo_interno');
+  });
+
   it('RN-VEN-22 / RN-IA-13: calcula piso_minimo, piso_estrito (+25%) e alvo_comercial (limitando crédito somente quando bloqueante)', () => {
     const semBloqueio = calcularMetasComerciaisSugestao({
       pedido_minimo_cents_tenant: 100_000,
@@ -142,7 +446,7 @@ describe('montarSugestaoItensDeterministica (RN-VEN-22, RN-IA-13)', () => {
     expect(res.resumo.fonte_mix).toBe('historico_cliente');
   });
 
-  it('RN-VEN-22: quando falta estoque ou catálogo para superar o piso mínimo, devolve máximo disponível e emite alerta claro', () => {
+  it('RN-VEN-22: quando não supera o piso, informa o resultado sem atribuir uma causa não demonstrada', () => {
     const res = montarSugestaoItensDeterministica({
       subtotal_carrinho_atual_cents: 10_000,
       product_ids_no_carrinho: [],
@@ -165,7 +469,8 @@ describe('montarSugestaoItensDeterministica (RN-VEN-22, RN-IA-13)', () => {
     expect(res.resumo.subtotal_sugerido_cents).toBe(30_000);
     expect(res.resumo.total_projetado_cents).toBe(40_000);
     expect(res.alertas.length).toBeGreaterThan(0);
-    expect(res.alertas[0]).toMatch(/insuficiente para superar o valor mínimo/i);
+    expect(res.alertas[0]).toMatch(/mínimo/i);
+    expect(res.alertas[0]).not.toMatch(/estoque|catálogo|máximo disponível/i);
   });
 
   it('RN-IA-13: respeita teto de crédito disponível quando política de crédito é bloqueante e emite alerta quando crédito não bloqueante é excedido', () => {
