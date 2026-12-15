@@ -214,20 +214,18 @@ export function calcularCustoEstimadoMicroUsd(
 // 2. Sanitizador 100% LGPD e classificador de intenção (RN-IA-07)
 // ---------------------------------------------------------------------------------------------------------------------
 
-const STOPWORDS_PT = new Set([
-  'para', 'com', 'sem', 'dos', 'das', 'uns', 'umas', 'uma', 'uns', 'por', 'pelo', 'pela', 'pelos', 'pelas',
-  'que', 'como', 'mais', 'menos', 'muito', 'muita', 'novo', 'nova', 'montar', 'gerar', 'fazer', 'quero',
-  'preciso', 'orcamento', 'orçamento', 'pedido', 'cliente', 'ultima', 'última', 'compra', 'itens', 'item',
-  'produtos', 'produto', 'valor', 'alvo', 'reais', 'caixa', 'master', 'unidade', 'unidades', 'pecas', 'peças',
-  'peca', 'peça', 'veiculo', 'veículo', 'favor', 'enviar', 'manda', 'coloca', 'incluir', 'incluindo', 'sobre',
-  'esse', 'essa', 'este', 'esta', 'aqui', 'hoje', 'ontem', 'mes', 'mês', 'semana', 'auto', 'oficina', 'loja',
-  'ltda', 'eireli', 'cnpj', 'cpf', 'telefone', 'email', 'celular', 'whatsapp', 'senhor', 'senhora', 'dona', 'seu',
+// Lista fechada: termos desconhecidos (nomes, lojas, placas e códigos livres) não vão à telemetria.
+const TERMOS_TECNICOS_IA = new Set([
+  'filtro', 'filtros', 'oleo', 'motor', 'combustivel', 'cabine', 'lubrificante', 'correia', 'tensor',
+  'suspensao', 'amortecedor', 'amortecedores', 'mola', 'bucha', 'bandeja', 'bieleta', 'direcao',
+  'freio', 'freios', 'disco', 'discos', 'pastilha', 'pastilhas', 'lonas', 'tambor', 'sapata', 'abs',
+  'radiador', 'bomba', 'embreagem', 'cambio', 'rolamento', 'vela', 'velas', 'ignicao', 'bobina',
+  'bateria', 'alternador', 'partida', 'lanterna', 'farol', 'pneu', 'roda', 'eixo', 'dianteiro', 'traseiro',
+  'hilux', 'gol', 'onix', 'strada', 'corolla', 'hb20', 'palio', 'civic', 'uno', 'fox', 'siena', 'corsa',
+  'fiat', 'ford', 'chevrolet', 'toyota', 'honda', 'volkswagen', 'renault', 'hyundai', 'diesel', 'flex',
 ]);
 
-/**
- * Remove deterministicamente qualquer dado pessoal (CPF, CNPJ, e-mail, telefone, valores R$, placas ou sequências longas
- * de dígitos) e extrai até 12 termos técnicos normalizados em minúsculas (RN-IA-07).
- */
+/** Extrai até doze termos do vocabulário técnico sem registrar texto livre (RN-IA-07). */
 export function sanitizarTermosTecnicosIa(texto: string): string[] {
   const semPii = texto
     // e-mails
@@ -252,9 +250,7 @@ export function sanitizarTermosTecnicosIa(texto: string): string[] {
   const tokens = normalizado
     .split(/[^a-z0-9-]+/)
     .map((t) => t.replace(/^-+|-+$/g, ''))
-    .filter((t) => t.length >= 3 && t.length <= 32)
-    .filter((t) => !/^\d+$/.test(t))
-    .filter((t) => !STOPWORDS_PT.has(t));
+    .filter((t) => TERMOS_TECNICOS_IA.has(t));
 
   const unicos: string[] = [];
   const vistos = new Set<string>();
@@ -503,6 +499,10 @@ export const FonteMixSugestaoIaSchema = z.enum(FONTES_MIX_SUGESTAO_IA);
 export type FonteMixSugestaoIa = z.infer<typeof FonteMixSugestaoIaSchema>;
 
 export const ItemSugeridoIaSchema = z.object({
+  /** Valores de venda da medida escolhida, já com o prazo. Sem custo ou margem. */
+  faixas_de_preco: z.array(z.object({
+    quantidade_minima: z.number().int().positive(), preco_cents: z.number().int().positive(),
+  })).optional(),
   product_id: z.string().uuid(),
   sku: z.string(),
   nome: z.string(),
@@ -585,6 +585,7 @@ export const RascunhoOrcamentoIaRespostaSchema = z.object({
   subtotal_tabela_cents: z.number().int().nonnegative(),
   descontos_cents: z.number().int().nonnegative(),
   total_cents: z.number().int().nonnegative(),
+  minimo_prazo_cents: z.number().int().nonnegative().optional(),
   /** Área Alertas padronizada (RN-VEN-42 — nunca duplicar na linha do item). */
   alertas: z.array(AlertaRascunhoIaSchema),
   nao_encontrados: z.array(z.string().max(120)),

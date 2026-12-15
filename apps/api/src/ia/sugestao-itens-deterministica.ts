@@ -5,9 +5,8 @@
  * - Calcula `piso_minimo_cents`, `referencia_ticket_cents`, `piso_estrito_acima_minimo_cents` e `alvo_comercial_cents`;
  * - Nunca duplica nenhum SKU já presente no carrinho atual nem repete SKU na saída;
  * - Respeita preço oficial da tabela do cliente, Caixa Master (`RN-VEN-15`) e estoque disponível na filial;
- * - Garante que, havendo estoque/catálogo e sem teto bloqueante inferior ao piso, o total projetado supere estritamente
- *   `piso_minimo_cents` em direção a `piso_estrito_acima_minimo_cents` e `alvo_comercial_cents` (`RN-VEN-22`);
- * - Quando falta estoque/catálogo ou há bloqueio de crédito, devolve o máximo disponível com alerta claro em `alertas`.
+ * - Busca superar o mínimo e atingir o alvo comercial (`RN-VEN-22`). Se o primeiro mix não superar o mínimo,
+ *   compara cada SKU isolado e combinações limitadas, sem supor uma causa para a diferença.
  */
 import type {
   FonteMixSugestaoIa,
@@ -15,12 +14,18 @@ import type {
   ItemSugeridoIa,
   ResumoSugestaoItensIa,
 } from '@macuxi/platform-sdk';
+import {
+  ESCALA_QUANTIDADE, quantidadeDaEscala, quantidadeEmEscala, quantidadeValida,
+  somarQuantidades, totalDaLinhaCents, truncarCasas, unidadeFracionaria,
+} from '@macuxi/comum/quantidade';
+import { precoOrcamentoIa } from '@macuxi/vendedor/api';
 import type { CandidatoMixSugestaoIa, ProdutoCatalogoIa } from './ferramentas';
 
 export interface ItemEscolhaIaSugestao {
   readonly product_id: string;
   readonly unidade?: string;
   readonly quantidade?: number;
+  /** Mantida para compatibilidade de entrada. Só o motivo do servidor aparece na resposta. */
   readonly justificativa_curta?: string;
 }
 
@@ -62,7 +67,9 @@ export interface MetasComerciaisSugestao {
 
 const MAX_ITENS_PADRAO = 8;
 const MAX_ITENS_SUGESTAO_SEM_GAP = 4;
-const MAX_RODADAS_INCREMENTO = 200;
+const MAX_QUANTIDADE = 1_000_000;
+const MAX_COMBINACOES_PARCIAIS = 24;
+const MAX_QUANTIDADES_INTERMEDIARIAS = 8;
 
 function formatarReais(cents: number): string {
   const valor = (Math.max(0, cents) / 100).toFixed(2).replace('.', ',');
@@ -74,27 +81,13 @@ function normalizarUnidade(unidade: string | null | undefined, fallback: string)
   return limpa || fallback.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10) || 'UN';
 }
 
-function aplicarAjustePrazo(precoCents: number, percentualAjustePrazo: number): number {
-  const base = Math.max(0, Math.round(precoCents));
-  if (!Number.isFinite(percentualAjustePrazo) || percentualAjustePrazo === 0) return base;
-  return Math.max(0, Math.round(base * (1 + percentualAjustePrazo / 100)));
-}
-
 function temCaixaMasterValida(prod: Pick<ProdutoCatalogoIa, 'caixa_master_unidade' | 'caixa_master_fator'>): boolean {
-  return Boolean(prod.caixa_master_unidade?.trim()) && Boolean(prod.caixa_master_fator && prod.caixa_master_fator > 1);
-}
-
-function precoBaseAjustado(prod: ProdutoCatalogoIa, percentualAjustePrazo: number): number {
-  return aplicarAjustePrazo(prod.preco_unitario_cents, percentualAjustePrazo);
+  return Boolean(prod.caixa_master_unidade?.trim()) &&
+    Number.isSafeInteger(prod.caixa_master_fator) && (prod.caixa_master_fator ?? 0) > 1;
 }
 
 function precoCaixaMasterAjustado(prod: ProdutoCatalogoIa, percentualAjustePrazo: number): number {
-  const fator = Math.max(1, Math.round(prod.caixa_master_fator ?? 1));
-  const bruto =
-    prod.preco_caixa_master_cents != null && prod.preco_caixa_master_cents > 0
-      ? Math.round(prod.preco_caixa_master_cents)
-      : Math.round(prod.preco_unitario_cents) * fator;
-  return aplicarAjustePrazo(bruto, percentualAjustePrazo);
+  return precoOrcamentoIa(prod, prod.caixa_master_unidade ?? '', 1, percentualAjustePrazo)?.precoEmbalagemCents ?? 0;
 }
 
 /**
@@ -106,21 +99,23 @@ export function calcularSubtotalCarrinhoAtualCents(
   produtosPorId: ReadonlyMap<string, ProdutoCatalogoIa>,
   percentualAjustePrazo = 0,
 ): number {
-  let subtotal = 0;
+  const grupos = new Map<string, ItemAtualPedidoIa>();
   for (const item of itensAtuais) {
-    const prod = produtosPorId.get(item.product_id);
-    if (!prod) continue;
-    const qtd = Number(item.quantidade);
-    if (!Number.isFinite(qtd) || qtd <= 0) continue;
-    const unidadePedida = normalizarUnidade(item.unidade, prod.unidade_base);
-    const cmUnidade = prod.caixa_master_unidade ? normalizarUnidade(prod.caixa_master_unidade, '') : '';
-    const usaCaixaMaster = temCaixaMasterValida(prod) && cmUnidade !== '' && unidadePedida === cmUnidade;
-    const precoUnit = usaCaixaMaster
-      ? precoCaixaMasterAjustado(prod, percentualAjustePrazo)
-      : precoBaseAjustado(prod, percentualAjustePrazo);
-    subtotal += Math.round(precoUnit * qtd);
+    const unidade = item.unidade.trim().toUpperCase();
+    const chave = item.product_id + '@' + unidade;
+    if (!quantidadeValida(item.quantidade) || item.quantidade <= 0 || item.quantidade > MAX_QUANTIDADE) return NaN;
+    const quantidade = somarQuantidades(grupos.get(chave)?.quantidade ?? 0, item.quantidade);
+    if (quantidade > MAX_QUANTIDADE) return NaN;
+    grupos.set(chave, { product_id: item.product_id, quantidade, unidade });
   }
-  return Math.max(0, subtotal);
+  let subtotal = 0;
+  for (const item of grupos.values()) {
+    const prod = produtosPorId.get(item.product_id);
+    const calculo = prod && precoOrcamentoIa(prod, item.unidade, item.quantidade, percentualAjustePrazo);
+    if (!calculo || !Number.isSafeInteger(subtotal + calculo.subtotalCents)) return NaN;
+    subtotal += calculo.subtotalCents;
+  }
+  return subtotal;
 }
 
 /**
@@ -166,18 +161,92 @@ export function calcularMetasComerciaisSugestao(entrada: {
 
 interface ItemSelecionadoInterno {
   readonly candidato: CandidatoMixSugestaoIa;
-  unidade: string;
-  usaCaixaMaster: boolean;
-  fator: number;
-  quantidade: number;
-  precoUnitarioCents: number;
-  justificativaCurta: string;
+  readonly unidade: string;
+  readonly fator: number;
+  readonly quantidade: number;
+  readonly precoUnitarioCents: number;
+  readonly subtotalCents: number;
+  readonly faixas: NonNullable<ItemSugeridoIa['faixas_de_preco']>;
 }
 
 function estoqueMaximoNaUnidade(prod: ProdutoCatalogoIa, fator: number): number {
-  if (prod.estoque_disponivel_base === null) return Number.POSITIVE_INFINITY;
-  if (prod.estoque_disponivel_base <= 0) return 0;
-  return Math.floor(prod.estoque_disponivel_base / Math.max(1, fator));
+  const saldo = prod.saldo_interno ?? prod.estoque_disponivel_base;
+  if (!saldo || saldo <= 0) return 0;
+  const limiteBase = Math.floor(Number.MAX_SAFE_INTEGER / ESCALA_QUANTIDADE);
+  return Math.min(MAX_QUANTIDADE, Math.floor(Math.min(saldo, limiteBase) / fator));
+}
+
+/** No alvo ou acima, prefere o menor excedente. Abaixo, conserva o maior subtotal viável. */
+function aproximaDoAlvo(novo: number, atual: number, alvo: number): boolean {
+  return atual < alvo ? novo > atual : novo >= alvo && novo < atual;
+}
+
+function precificarFaixas(
+  candidato: CandidatoMixSugestaoIa,
+  unidade: string,
+  fator: number,
+  percentualAjustePrazo: number,
+): ItemSelecionadoInterno['faixas'] {
+  const inicios = new Set([1]);
+  const medida = fator === 1 ? null : unidade;
+  for (const faixa of candidato.faixas ?? []) {
+    if (faixa.medida === medida && faixa.quantidade_minima > 1 && faixa.quantidade_minima <= MAX_QUANTIDADE) {
+      inicios.add(Math.ceil(faixa.quantidade_minima));
+    }
+  }
+  const faixas: ItemSelecionadoInterno['faixas'] = [];
+  for (const minimo of [...inicios].sort((a, b) => a - b)) {
+    const preco = precoOrcamentoIa(candidato, unidade, minimo, percentualAjustePrazo);
+    // Omitir uma faixa inválida estenderia o preço anterior a quantidades não autorizadas.
+    if (!preco || preco.fator !== fator) return [];
+    faixas.push({ quantidade_minima: minimo, preco_cents: preco.precoEmbalagemCents });
+  }
+  return faixas;
+}
+
+/**
+ * RN-VEN-23: o subtotal só cresce dentro da mesma faixa. Na fronteira pode cair,
+ * inclusive voltando a caber no crédito. Avalia um ponto por intervalo, sem percorrer o saldo.
+ */
+function ofertaNaMedida(
+  candidato: CandidatoMixSugestaoIa,
+  caixa: boolean,
+  objetivo: { quantidade: number } | { alvoCents: number },
+  tetoCents: number,
+  percentualAjustePrazo: number,
+  anterior?: ItemSelecionadoInterno,
+): ItemSelecionadoInterno | null {
+  if (tetoCents <= 0 || (caixa && !temCaixaMasterValida(candidato))) return null;
+  const unidade = normalizarUnidade(caixa ? candidato.caixa_master_unidade : candidato.unidade_base, 'UN');
+  const fator = caixa ? candidato.caixa_master_fator! : 1;
+  const estoque = estoqueMaximoNaUnidade(candidato, fator);
+  if (estoque < 1) return null;
+
+  // A busca e a resposta compartilham os preços da medida, já com o prazo (RN-VEN-43).
+  const faixas = anterior?.fator === fator
+    ? anterior.faixas
+    : precificarFaixas(candidato, unidade, fator, percentualAjustePrazo);
+  let melhor: ItemSelecionadoInterno | null = null;
+  for (const [i, faixa] of faixas.entries()) {
+    const { quantidade_minima: minimo, preco_cents: unitario } = faixa;
+    const fim = (faixas[i + 1]?.quantidade_minima ?? MAX_QUANTIDADE + 1) - 1;
+    const maximo = Math.min(fim, estoque, Math.floor(tetoCents / unitario));
+    if (maximo < minimo) continue;
+
+    const desejada = 'quantidade' in objetivo ? objetivo.quantidade : Math.ceil(objetivo.alvoCents / unitario);
+    const quantidade = Math.min(maximo, Math.max(minimo, desejada));
+    const subtotalCents = quantidade * unitario;
+    if (!Number.isSafeInteger(subtotalCents) || subtotalCents > tetoCents) continue;
+    if (melhor) {
+      if ('quantidade' in objetivo) {
+        // Na seleção inicial, prefere a quantidade pedida ou a maior que caiba até ela.
+        // Se nenhuma couber, a primeira faixa posterior viável é a mais próxima.
+        if (quantidade > desejada) continue;
+      } else if (!aproximaDoAlvo(subtotalCents, melhor.subtotalCents, objetivo.alvoCents)) continue;
+    }
+    melhor = { candidato, unidade, fator, quantidade, precoUnitarioCents: unitario, subtotalCents, faixas };
+  }
+  return melhor;
 }
 
 function criarItemSelecionado(
@@ -185,77 +254,129 @@ function criarItemSelecionado(
   op: {
     unidadeDesejada?: string;
     quantidadeDesejada?: number;
-    justificativaCurta?: string;
     percentualAjustePrazo: number;
-    orcamentoRestanteBloqueante: number | null;
+    orcamentoRestanteBloqueante: number;
   },
 ): ItemSelecionadoInterno | null {
-  const unidadeBase = normalizarUnidade(cand.unidade_base, 'UN');
-  const cmUnidade = temCaixaMasterValida(cand) ? normalizarUnidade(cand.caixa_master_unidade, '') : null;
-  const cmFator = cmUnidade ? Math.max(2, Math.round(cand.caixa_master_fator!)) : 1;
+  const medida = normalizarUnidade(op.unidadeDesejada, cand.unidade_base);
+  const caixa = temCaixaMasterValida(cand) && medida === normalizarUnidade(cand.caixa_master_unidade, '');
+  const quantidade = Math.max(1, Math.round(op.quantidadeDesejada ?? (cand.quantidade_media_sugerida || 1)));
+  const oferecer = (cm: boolean) =>
+    ofertaNaMedida(cand, cm, { quantidade }, op.orcamentoRestanteBloqueante, op.percentualAjustePrazo);
+  return oferecer(caixa) ?? oferecer(!caixa);
+}
 
-  const unidadePedida = op.unidadeDesejada ? normalizarUnidade(op.unidadeDesejada, unidadeBase) : unidadeBase;
-  let usaCaixaMaster = Boolean(cmUnidade && unidadePedida === cmUnidade);
-  let fator = usaCaixaMaster ? cmFator : 1;
-  let precoUnit = usaCaixaMaster
-    ? precoCaixaMasterAjustado(cand, op.percentualAjustePrazo)
-    : precoBaseAjustado(cand, op.percentualAjustePrazo);
+interface FaixaFracionada {
+  inicio: number;
+  fim: number;
+  precoCents: number;
+}
 
-  if (precoUnit <= 0) return null;
-
-  let maxEstoque = estoqueMaximoNaUnidade(cand, fator);
-  // Se pediu Caixa Master mas não há estoque para 1 caixa inteira, faz fallback para unidade base
-  if (usaCaixaMaster && maxEstoque < 1) {
-    usaCaixaMaster = false;
-    fator = 1;
-    precoUnit = precoBaseAjustado(cand, op.percentualAjustePrazo);
-    if (precoUnit <= 0) return null;
-    maxEstoque = estoqueMaximoNaUnidade(cand, 1);
+/** RN-VEN-02: só a unidade base fracionável. Preço oficial uma vez por intervalo, incluindo o trecho abaixo de 1. */
+function precificarFracoes(candidato: CandidatoMixSugestaoIa, prazo: number): FaixaFracionada[] {
+  const unidade = candidato.unidade_base.trim().toUpperCase();
+  const saldo = candidato.saldo_interno ?? candidato.estoque_disponivel_base;
+  if (!unidadeFracionaria(unidade) || !saldo || saldo <= 0 || !Number.isFinite(saldo)) return [];
+  const estoque = quantidadeEmEscala(truncarCasas(Math.min(saldo, MAX_QUANTIDADE)));
+  const inicios = new Set([1]); // 0,0001 da unidade, inclusive antes de uma eventual faixa em 1.
+  for (const faixa of candidato.faixas ?? []) {
+    const q = faixa.quantidade_minima;
+    if (faixa.medida === null && q > 0 && q <= saldo && quantidadeValida(q)) inicios.add(quantidadeEmEscala(q));
   }
-  if (maxEstoque < 1) return null;
-
-  let qtd = Math.max(1, Math.round(op.quantidadeDesejada ?? Math.max(1, cand.quantidade_media_sugerida || 1)));
-  if (Number.isFinite(maxEstoque)) qtd = Math.min(qtd, maxEstoque);
-
-  if (op.orcamentoRestanteBloqueante !== null) {
-    const maxPorCredito = Math.floor(op.orcamentoRestanteBloqueante / precoUnit);
-    if (maxPorCredito < 1) {
-      // Se Caixa Master não coube no crédito bloqueante, tenta unidade base
-      if (usaCaixaMaster) {
-        const precoBase = precoBaseAjustado(cand, op.percentualAjustePrazo);
-        const maxEstBase = estoqueMaximoNaUnidade(cand, 1);
-        const maxCredBase = precoBase > 0 ? Math.floor(op.orcamentoRestanteBloqueante / precoBase) : 0;
-        const qtdBase = Math.min(qtd, maxEstBase, maxCredBase);
-        if (qtdBase < 1) return null;
-        return {
-          candidato: cand,
-          unidade: unidadeBase,
-          usaCaixaMaster: false,
-          fator: 1,
-          quantidade: qtdBase,
-          precoUnitarioCents: precoBase,
-          justificativaCurta: (op.justificativaCurta?.trim() || cand.motivo_anonimo).slice(0, 160),
-        };
-      }
-      return null;
-    }
-    qtd = Math.min(qtd, maxPorCredito);
+  const limites = [...inicios].sort((a, b) => a - b);
+  const faixas: FaixaFracionada[] = [];
+  for (const [i, inicio] of limites.entries()) {
+    const fim = Math.min(estoque, (limites[i + 1] ?? estoque + 1) - 1);
+    if (inicio > fim) continue;
+    const referencia = Math.min(fim, Math.max(inicio, ESCALA_QUANTIDADE));
+    const preco = precoOrcamentoIa(candidato, unidade, quantidadeDaEscala(referencia), prazo);
+    if (preco) faixas.push({ inicio, fim, precoCents: preco.precoEmbalagemCents });
   }
+  // Em empate de subtotal, procure primeiro a faixa que entrega mais quantidade.
+  return faixas.reverse();
+}
 
+function ofertaFracionada(
+  candidato: CandidatoMixSugestaoIa, faixa: FaixaFracionada, alvo: number, teto: number,
+): ItemSelecionadoInterno | null {
+  const escala = BigInt(ESCALA_QUANTIDADE);
+  const valor = BigInt(faixa.precoCents);
+  // Meio centavo arredonda para cima. O último passo abaixo dele ainda cabe no crédito.
+  const maximo = Math.min(faixa.fim, Number((BigInt(teto) * escala + escala / 2n - 1n) / valor));
+  if (maximo < faixa.inicio) return null;
+  const objetivo = Math.min(teto, Math.max(faixa.precoCents, alvo));
+  const desejada = Number((BigInt(objetivo) * escala + valor - 1n) / valor);
+  const quantidade = quantidadeDaEscala(Math.min(maximo, Math.max(faixa.inicio, desejada)));
+  if (Number.isInteger(quantidade)) return null;
+  const subtotalCents = totalDaLinhaCents(faixa.precoCents, quantidade);
+  if (subtotalCents <= 0 || subtotalCents > teto) return null;
   return {
-    candidato: cand,
-    unidade: usaCaixaMaster ? cmUnidade! : unidadeBase,
-    usaCaixaMaster,
-    fator,
-    quantidade: qtd,
-    precoUnitarioCents: precoUnit,
-    justificativaCurta: (op.justificativaCurta?.trim() || cand.motivo_anonimo).slice(0, 160),
+    candidato, unidade: candidato.unidade_base.trim().toUpperCase(), fator: 1, quantidade, faixas: [],
+    precoUnitarioCents: faixa.precoCents, subtotalCents,
   };
 }
 
-/**
- * Monta e garante deterministicamente a sugestão de itens (`RN-VEN-22`, `RN-IA-13`).
- */
+/** A combinação vazia testa todos os SKUs isoladamente. As demais tentam completar o valor já reservado. */
+function reverMixAbaixoDoPiso(
+  inicial: ItemSelecionadoInterno[], candidatos: readonly CandidatoMixSugestaoIa[],
+  op: { piso: number; alvo: number; teto: number; prazo: number; maxItens: number },
+): ItemSelecionadoInterno[] {
+  type Mix = { itens: ItemSelecionadoInterno[]; subtotal: number };
+  let melhor: Mix = { itens: inicial, subtotal: inicial.reduce((s, i) => s + i.subtotalCents, 0) };
+  const vazio: Mix = { itens: [], subtotal: 0 };
+  let parciais = [vazio];
+  for (const modo of ['direta', 'inversa', 'fracionada']) {
+    if (melhor.subtotal > op.piso || melhor.subtotal === op.alvo) break;
+    // A última linha de cada combinação pode ajustar livremente a quantidade até a meta.
+    if (modo === 'inversa') parciais = [vazio];
+    for (const candidato of modo === 'inversa' ? [...candidatos].reverse() : candidatos) {
+      if (modo === 'fracionada' && !unidadeFracionaria(candidato.unidade_base)) continue;
+      const proximas = new Map(parciais.map((p) => [p.subtotal, p]));
+      const comparar = (base: Mix, item: ItemSelecionadoInterno | null) => {
+        if (!item || item.subtotalCents > op.teto - base.subtotal) return;
+        const subtotal = base.subtotal + item.subtotalCents;
+        const mix = { itens: [...base.itens, item], subtotal };
+        if (aproximaDoAlvo(subtotal, melhor.subtotal, op.alvo)) melhor = mix;
+        const outra = proximas.get(subtotal);
+        if (subtotal < op.alvo && mix.itens.length < op.maxItens && (!outra || outra.itens.length > mix.itens.length)) {
+          proximas.set(subtotal, mix);
+        }
+      };
+      if (modo === 'fracionada') {
+        const faixas = precificarFracoes(candidato, op.prazo);
+        for (const base of parciais) {
+          if (base.itens.some((item) => item.candidato === candidato)) continue;
+          for (const faixa of faixas) {
+            comparar(base, ofertaFracionada(candidato, faixa, op.alvo - base.subtotal, op.teto - base.subtotal));
+          }
+        }
+      } else {
+        for (const caixa of [true, false]) {
+          const menor = ofertaNaMedida(candidato, caixa, { quantidade: 1 }, op.teto, op.prazo);
+          if (!menor) continue;
+          const alternativas = [menor];
+          const limite = Math.min(MAX_QUANTIDADES_INTERMEDIARIAS, estoqueMaximoNaUnidade(candidato, menor.fator));
+          for (let q = 2; q <= limite; q++) {
+            const item = ofertaNaMedida(candidato, caixa, { quantidade: q }, op.teto, op.prazo, menor);
+            if (item?.quantidade === q) alternativas.push(item);
+          }
+          for (const base of parciais) {
+            for (const item of alternativas) comparar(base, item);
+            comparar(base, ofertaNaMedida(candidato, caixa, { alvoCents: op.alvo - base.subtotal },
+              op.teto - base.subtotal, op.prazo, menor));
+          }
+        }
+      }
+      if (melhor.subtotal === op.alvo) return melhor.itens;
+      // Custo limitado por SKU, independentemente da quantidade em estoque e do teto em centavos.
+      proximas.delete(0);
+      parciais = [vazio, ...[...proximas.values()].sort((a, b) => b.subtotal - a.subtotal).slice(0, MAX_COMBINACOES_PARCIAIS)];
+    }
+  }
+  return melhor.itens;
+}
+
+/** Monta a sugestão de itens (`RN-VEN-22`, `RN-IA-13`). */
 export function montarSugestaoItensDeterministica(
   entrada: EntradaSugestaoItensDeterministica,
 ): ResultadoSugestaoItensDeterministica {
@@ -284,19 +405,18 @@ export function montarSugestaoItensDeterministica(
   for (const cand of entrada.candidatos) {
     if (excluidos.has(cand.product_id) || candidatosPorId.has(cand.product_id)) continue;
     if (cand.preco_unitario_cents <= 0) continue;
-    if (cand.estoque_disponivel_base !== null && cand.estoque_disponivel_base <= 0) continue;
+    const saldo = cand.saldo_interno ?? cand.estoque_disponivel_base;
+    if (!saldo || saldo <= 0 || !Number.isFinite(saldo) || (saldo < 1 && !unidadeFracionaria(cand.unidade_base))) continue;
     candidatosPorId.set(cand.product_id, cand);
     candidatosOrdenados.push(cand);
   }
 
-  const selecionados: ItemSelecionadoInterno[] = [];
+  let selecionados: ItemSelecionadoInterno[] = [];
   const selecionadosIds = new Set<string>();
-  const subtotalSugeridoAtual = () => selecionados.reduce((acc, it) => acc + Math.round(it.precoUnitarioCents * it.quantidade), 0);
+  const subtotalSugeridoAtual = () => selecionados.reduce((acc, it) => acc + it.subtotalCents, 0);
   const totalProjetadoAtual = () => subtotalCarrinho + subtotalSugeridoAtual();
-  const orcamentoRestante = (): number | null => {
-    if (tetoCreditoBloqueante === null) return null;
-    return Math.max(0, tetoCreditoBloqueante - totalProjetadoAtual());
-  };
+  const tetoSeguro = Math.min(Number.MAX_SAFE_INTEGER, tetoCreditoBloqueante ?? Number.MAX_SAFE_INTEGER);
+  const orcamentoRestante = () => Math.max(0, tetoSeguro - totalProjetadoAtual());
 
   // Meta efetiva: se há piso mínimo, superar estritamente piso_minimo_cents visando piso_estrito_acima_minimo_cents e alvo_comercial_cents
   const metaMinimaEstrita = metas.piso_minimo_cents > 0 ? Math.max(metas.piso_estrito_acima_minimo_cents, metas.piso_minimo_cents + 1) : 0;
@@ -312,7 +432,6 @@ export function montarSugestaoItensDeterministica(
     const item = criarItemSelecionado(cand, {
       unidadeDesejada: escolha.unidade,
       quantidadeDesejada: escolha.quantidade,
-      justificativaCurta: escolha.justificativa_curta,
       percentualAjustePrazo: percentualAjuste,
       orcamentoRestanteBloqueante: orcamentoRestante(),
     });
@@ -321,49 +440,19 @@ export function montarSugestaoItensDeterministica(
     selecionadosIds.add(cand.product_id);
   }
 
-  // 2) Se ainda não há itens sugeridos (LLM não retornou ou carrinho já estava acima do alvo), inclui itens de maior giro
-  if (selecionados.length === 0) {
-    const limiteInicial = Math.min(maxItens, MAX_ITENS_SUGESTAO_SEM_GAP);
-    for (const cand of candidatosOrdenados) {
-      if (selecionados.length >= limiteInicial) break;
-      if (selecionadosIds.has(cand.product_id)) continue;
-      const gap = Math.max(0, metaEfetiva - totalProjetadoAtual());
-      const precoCm = temCaixaMasterValida(cand) ? precoCaixaMasterAjustado(cand, percentualAjuste) : 0;
-      const prefereCm =
-        temCaixaMasterValida(cand) &&
-        estoqueMaximoNaUnidade(cand, Math.round(cand.caixa_master_fator!)) >= 1 &&
-        precoCm > 0 &&
-        gap >= precoCm;
-      const item = criarItemSelecionado(cand, {
-        unidadeDesejada: prefereCm ? cand.caixa_master_unidade! : cand.unidade_base,
-        quantidadeDesejada: prefereCm ? 1 : Math.max(1, Math.round(cand.quantidade_media_sugerida || 1)),
-        percentualAjustePrazo: percentualAjuste,
-        orcamentoRestanteBloqueante: orcamentoRestante(),
-      });
-      if (!item) continue;
-      selecionados.push(item);
-      selecionadosIds.add(cand.product_id);
-      if (metaEfetiva > 0 && totalProjetadoAtual() >= metaEfetiva) break;
-    }
-  }
-
-  // 3) Complemento determinístico obrigatório até superar piso_estrito_acima_minimo_cents em direção ao alvo_comercial_cents (RN-VEN-22 / RN-IA-13)
-  // 3a) Primeiro adiciona novos candidatos de maior giro ainda não incluídos
+  // 2) Completa o mix em ordem de giro. Sem meta nem escolhas, oferece até quatro SKUs.
+  const semMetaNemEscolhas = metaEfetiva === 0 && selecionados.length === 0;
+  const limite = semMetaNemEscolhas ? Math.min(maxItens, MAX_ITENS_SUGESTAO_SEM_GAP) : maxItens;
   for (const cand of candidatosOrdenados) {
-    if (totalProjetadoAtual() >= metaEfetiva) break;
-    if (selecionados.length >= maxItens) break;
-    if (selecionadosIds.has(cand.product_id)) continue;
-
+    if (selecionados.length >= limite) break;
     const gap = metaEfetiva - totalProjetadoAtual();
-    const cmValida = temCaixaMasterValida(cand);
-    const cmFator = cmValida ? Math.max(2, Math.round(cand.caixa_master_fator!)) : 1;
-    const precoCm = cmValida ? precoCaixaMasterAjustado(cand, percentualAjuste) : 0;
-    const estCm = cmValida ? estoqueMaximoNaUnidade(cand, cmFator) : 0;
-    const prefereCm = cmValida && estCm >= 1 && precoCm > 0 && gap >= precoCm;
-
+    if (!semMetaNemEscolhas && gap <= 0 && selecionados.length > 0) break;
+    if (selecionadosIds.has(cand.product_id)) continue;
+    const precoCm = temCaixaMasterValida(cand) ? precoCaixaMasterAjustado(cand, percentualAjuste) : 0;
+    const prefereCm = precoCm > 0 && gap >= precoCm && estoqueMaximoNaUnidade(cand, cand.caixa_master_fator!) >= 1;
     const item = criarItemSelecionado(cand, {
       unidadeDesejada: prefereCm ? cand.caixa_master_unidade! : cand.unidade_base,
-      quantidadeDesejada: prefereCm ? 1 : Math.max(1, Math.round(cand.quantidade_media_sugerida || 1)),
+      quantidadeDesejada: prefereCm ? 1 : undefined,
       percentualAjustePrazo: percentualAjuste,
       orcamentoRestanteBloqueante: orcamentoRestante(),
     });
@@ -372,63 +461,50 @@ export function montarSugestaoItensDeterministica(
     selecionadosIds.add(cand.product_id);
   }
 
-  // 3b) Se ainda abaixo da meta efetiva (ex.: poucos SKUs ou piso alto), promove para Caixa Master ou incrementa quantidade nos selecionados
-  for (let rodada = 0; rodada < MAX_RODADAS_INCREMENTO && totalProjetadoAtual() < metaEfetiva; rodada++) {
-    let progrediu = false;
-    for (const item of selecionados) {
-      if (totalProjetadoAtual() >= metaEfetiva) break;
-      const gap = metaEfetiva - totalProjetadoAtual();
-      const restanteCred = orcamentoRestante();
-
-      // Tenta promover unidade base -> Caixa Master quando o produto tem Caixa Master com estoque e o salto ajuda a fechar o gap
-      if (!item.usaCaixaMaster && temCaixaMasterValida(item.candidato)) {
-        const cmUnidade = normalizarUnidade(item.candidato.caixa_master_unidade, '');
-        const cmFator = Math.max(2, Math.round(item.candidato.caixa_master_fator!));
-        const precoCm = precoCaixaMasterAjustado(item.candidato, percentualAjuste);
-        const estCm = estoqueMaximoNaUnidade(item.candidato, cmFator);
-        const subtotalAtualItem = Math.round(item.precoUnitarioCents * item.quantidade);
-        const qtdCmNecessaria = Math.max(1, Math.ceil((subtotalAtualItem + 1) / Math.max(1, precoCm)));
-        const delta = Math.round(precoCm * qtdCmNecessaria) - subtotalAtualItem;
-        if (
-          estCm >= qtdCmNecessaria &&
-          delta > 0 &&
-          (restanteCred === null || delta <= restanteCred) &&
-          (gap >= delta || (metas.piso_minimo_cents > 0 && totalProjetadoAtual() <= metas.piso_minimo_cents))
-        ) {
-          item.unidade = cmUnidade;
-          item.usaCaixaMaster = true;
-          item.fator = cmFator;
-          item.precoUnitarioCents = precoCm;
-          item.quantidade = qtdCmNecessaria;
-          progrediu = true;
-          continue;
-        }
-      }
-
-      const maxEst = estoqueMaximoNaUnidade(item.candidato, item.fator);
-      if (item.quantidade + 1 <= maxEst && (restanteCred === null || item.precoUnitarioCents <= restanteCred)) {
-        item.quantidade += 1;
-        progrediu = true;
-      }
+  // 3) Calcula o que falta para cada SKU sem consumir o crédito já reservado aos demais.
+  for (const [i, item] of selecionados.entries()) {
+    const total = totalProjetadoAtual();
+    if (total >= metaEfetiva) break;
+    const outros = total - item.subtotalCents;
+    const alvoCents = metaEfetiva - outros;
+    const tetoCents = tetoSeguro - outros;
+    let melhor = item;
+    for (const caixa of [true, false]) {
+      const oferta = ofertaNaMedida(item.candidato, caixa, { alvoCents }, tetoCents, percentualAjuste, item);
+      if (!oferta || !aproximaDoAlvo(oferta.subtotalCents, melhor.subtotalCents, alvoCents)) continue;
+      melhor = oferta;
+      // Preserva a caixa selecionada quando ela alcança o alvo. Ao promovê-la, evita um excedente maior.
+      if (melhor.subtotalCents === alvoCents || (item.fator > 1 && melhor.subtotalCents >= alvoCents)) break;
     }
-    if (!progrediu) break;
+    selecionados[i] = melhor;
+  }
+
+  // 4) Um SKU de maior giro pode consumir o crédito de outro que atingiria a meta sozinho.
+  const tetoAdicional = tetoSeguro - subtotalCarrinho;
+  if (tetoAdicional > 0 && (totalProjetadoAtual() <= metas.piso_minimo_cents || !selecionados.length)) {
+    selecionados = reverMixAbaixoDoPiso(selecionados, candidatosOrdenados, {
+      piso: Math.max(0, metas.piso_minimo_cents - subtotalCarrinho),
+      alvo: Math.min(tetoAdicional, Math.max(1, metaEfetiva - subtotalCarrinho)),
+      teto: tetoAdicional, prazo: percentualAjuste, maxItens,
+    });
   }
 
   const itensFinais: ItemSugeridoIa[] = selecionados.map((it) => {
-    const subtotalCents = Math.round(it.precoUnitarioCents * it.quantidade);
     const cmValida = temCaixaMasterValida(it.candidato);
     return {
+      // O contrato de edição por faixa exige mínimos inteiros. A fração permanece em leitura.
+      ...(it.faixas.length ? { faixas_de_preco: it.faixas } : {}),
       product_id: it.candidato.product_id,
       sku: it.candidato.sku,
       nome: it.candidato.nome,
       unidade: it.unidade,
       quantidade: it.quantidade,
       preco_unitario_cents: it.precoUnitarioCents,
-      subtotal_cents: subtotalCents,
+      subtotal_cents: it.subtotalCents,
       caixa_master_unidade: cmValida ? normalizarUnidade(it.candidato.caixa_master_unidade, '') : null,
-      caixa_master_quantidade: cmValida ? Math.max(1, Math.round(it.candidato.caixa_master_fator!)) : null,
+      caixa_master_quantidade: cmValida ? it.candidato.caixa_master_fator : null,
       estoque_disponivel_base: it.candidato.estoque_disponivel_base,
-      justificativa_curta: it.justificativaCurta,
+      justificativa_curta: it.candidato.motivo_anonimo.trim().slice(0, 160),
     };
   });
 
@@ -448,7 +524,7 @@ export function montarSugestaoItensDeterministica(
       );
     } else {
       alertas.push(
-        `Estoque ou catálogo disponível na filial insuficiente para superar o valor mínimo exigido (${formatarReais(metas.piso_minimo_cents)}); exibindo o máximo disponível.`,
+        `O total projetado de ${formatarReais(totalProjetadoCents)} não superou o mínimo de ${formatarReais(metas.piso_minimo_cents)}. Confira os itens.`,
       );
     }
   } else if (
@@ -457,7 +533,7 @@ export function montarSugestaoItensDeterministica(
     !(tetoCreditoBloqueante !== null && tetoCreditoBloqueante < metas.piso_estrito_acima_minimo_cents)
   ) {
     alertas.push(
-      `Sugestão superou o mínimo (${formatarReais(metas.piso_minimo_cents)}), mas o estoque/catálogo disponível na filial limitou o alcance ao alvo comercial (${formatarReais(metas.alvo_comercial_cents)}).`,
+      `A sugestão superou o mínimo de ${formatarReais(metas.piso_minimo_cents)} e ficou abaixo da meta de ${formatarReais(metas.alvo_comercial_cents)}.`,
     );
   }
 
@@ -472,7 +548,7 @@ export function montarSugestaoItensDeterministica(
   }
 
   if (itensFinais.length === 0 && alertas.length === 0) {
-    alertas.push('Não há itens complementares disponíveis em estoque na filial para este cliente.');
+    alertas.push('Nenhum item complementar foi sugerido para este pedido.');
   }
 
   // Determina a fonte_mix efetiva refletida nos itens sugeridos
