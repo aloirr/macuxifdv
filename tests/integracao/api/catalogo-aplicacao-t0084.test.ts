@@ -9,11 +9,10 @@
  * tests/modulos/catalogo-aplicacao-offline-t0084.test.ts; a base demo em tests/integracao/demo/catalogo-cadastro-demo-t0084.test.ts.
  *
  * Casos (matrizes docs/testes/T-0084.md e docs/testes/T-0085.md):
- *  H-1  (T-0084 c2, RN-CAT-11): aplicação de 2.500 caracteres vinda do ERP chega ao Catálogo com 2.000 e o aviso
- *       `aplicacao_cortada` no resultado do lote (Conector) e no monitor do BKO; > 20.000 = linha inválida.
- *  H-2  (T-0085 c1/K11): referências, oferece junto e etiquetas atravessam o Hub até o Catálogo; 4 referências = 3 + aviso
- *       `referencias_cortadas`; marca desconhecida não leva a marca (descartada até a marca opcional, R-20261115-073000; depois
- *       entra só com o código e marca_id nulo): as duas formas passam.
+ *  H-1  (T-0084 c2, RN-CAT-11): aplicação de 25.000 caracteres vinda do ERP chega ao Catálogo com 20.000 e o aviso
+ *       `aplicacao_cortada` no resultado do lote (Conector) e no monitor do BKO; > 40.000 = linha inválida.
+ *  H-2  (T-0085 c1/K11): referências, oferece junto e etiquetas atravessam o Hub até o Catálogo; 33 referências = 32 + aviso
+ *       `referencias_cortadas`. Sem marca preserva o código. Marca informada mas desconhecida descarta a referência.
  *  H-3  (doc 06): `aplicacao` ausente não altera; `null` limpa.
  *  B-1  (T-0084 c3, RN-CAT-12) online: "pastilha uno 2012" acha com "Serve em" (inclui 2012); "2015" dá lista vazia (R-20261120-194335); "filtro gol 2014".
  *  B-2  (T-0084 c8) multi-tenant: a aplicação de A não aparece para B (busca e ficha) e vice-versa.
@@ -56,8 +55,8 @@ const IP_A = '198.51.100.10';
 const VERSAO_CONECTOR = '1.2.0';
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
-/** 2.500 caracteres em palavras de 9 letras (com acento), o 2.000º caractere é letra: o corte esperado é o prefixo exato. */
-const APLICACAO_2500 = Array.from({ length: 2500 }, (_, i) => (i % 10 === 4 ? ' ' : i % 3 === 0 ? 'ã' : 'a')).join('');
+/** 25.000 caracteres em palavras de 9 letras (com acento), o 20.000º caractere é letra: o corte esperado é o prefixo exato. */
+const APLICACAO_25000 = Array.from({ length: 25000 }, (_, i) => (i % 10 === 4 ? ' ' : i % 3 === 0 ? 'ã' : 'a')).join('');
 const APL_UNO = 'Fiat Uno 1.0/1.4 2010–2014; Fiat Palio 1.0/1.4 2012–2016';
 const APL_GOL = 'VW Gol G5/G6 1.0/1.6 2009–2016';
 /** 400 caracteres em palavras: o retrato (300) corta na última palavra inteira com "…". */
@@ -115,7 +114,7 @@ describe.skipIf(semBanco())('T-0084/T-0085 — aplicação e referência cruzada
   const aplicacaoNoBanco = async (produtoId: string) =>
     (await q<{ aplicacoes: string | null; etiquetas: string[] }>('select aplicacoes, etiquetas from catalogo.produto_conteudo where produto_id = $1 and deleted_at is null', [produtoId]))[0];
   const referenciasNoBanco = (produtoId: string) =>
-    q<{ marca_id: string; codigo: string; ordem: number; marca_nome: string | null }>('select marca_id, codigo, ordem, marca_nome from catalogo.produto_referencia where produto_id = $1 and deleted_at is null order by ordem', [produtoId]);
+    q<{ marca_id: string | null; codigo: string; ordem: number; marca_nome: string | null }>('select marca_id, codigo, ordem, marca_nome from catalogo.produto_referencia where produto_id = $1 and deleted_at is null order by ordem', [produtoId]);
 
   // ---------- Catálogo e Vendedor ----------
   const buscar = (t: string, texto: string) => api.chamar(t, { method: 'GET', url: `/v1/catalogo/busca?q=${encodeURIComponent(texto)}&limit=20&mode=basica` });
@@ -124,7 +123,7 @@ describe.skipIf(semBanco())('T-0084/T-0085 — aplicação e referência cruzada
     expect(r.statusCode, `busca "${texto}": ${r.body}`).toBe(200);
     return RespostaBusca.parse(r.json()).items;
   };
-  const ficha = (t: string, id: string) => api.chamar(t, { method: 'GET', url: `/v1/catalogo/produtos/${id}` });
+  const ficha = (t: string, id: string, ampliada = false) => api.chamar(t, { method: 'GET', url: `/v1/catalogo/produtos/${id}${ampliada ? '?catalogo_ampliado=1' : ''}` });
   const salvarCadastro = (t: string, id: string, corpo: Record<string, unknown>) =>
     api.chamar(t, { method: 'PUT', url: `/v1/catalogo/produtos/${id}/cadastro-catalogo`, payload: { aplicacao: null, oferece_junto: [], etiquetas: [], ...corpo } });
   const push = async (t: string, itens: object[]): Promise<ResultadoItemPush[]> => {
@@ -183,10 +182,11 @@ describe.skipIf(semBanco())('T-0084/T-0085 — aplicação e referência cruzada
       ({ loteId, resultado } = await enviarProdutos([
         {
           ...base(EXT.p1, `${P}-SKU1`, `Pastilha ${P}`),
-          aplicacao: APLICACAO_2500,
+          aplicacao: APLICACAO_25000,
           referencias: [
             { marca_nome: 'Freios Rivais', codigo: 'XY 1001' },
             { marca_nome: 'Marca Que Nao Existe', codigo: 'ZZ 0001' },
+            { codigo: 'SL 0002' },
           ],
           oferece_junto: ['ERP-A-001'],
           etiquetas: ['Dianteira', 'Novo'],
@@ -194,29 +194,29 @@ describe.skipIf(semBanco())('T-0084/T-0085 — aplicação e referência cruzada
         {
           ...base(EXT.p2, `${P}-SKU2`, `Disco ${P}`),
           aplicacao: APL_GOL,
-          referencias: ['R1', 'R2', 'R3', 'R4'].map((codigo) => ({ marca_nome: 'Freios Rivais', codigo })),
+          referencias: Array.from({ length: 33 }, (_, i) => ({ marca_nome: 'Freios Rivais', codigo: 'R' + (i + 1) })),
           oferece_junto: [EXT.p1, 'ERP-A-001'],
         },
-        // proteção do contrato: acima de 20.000 caracteres a linha é inválida (as outras seguem)
-        { ...base(EXT.p3, `${P}-SKU3`, `Tambor ${P}`), aplicacao: 'x'.repeat(20_001) },
+        // proteção do contrato: acima de 40.000 caracteres a linha é inválida (as outras seguem)
+        { ...base(EXT.p3, `${P}-SKU3`, `Tambor ${P}`), aplicacao: 'x'.repeat(40_001) },
       ]));
       id1 = (await produtoPorExternal(EXT.p1))!;
       id2 = (await produtoPorExternal(EXT.p2))!;
     }, 240_000);
 
-    it('H-1 (RN-CAT-11): 2.500 caracteres chegam ao Catálogo com 2.000 (prefixo exato) e o aviso aplicacao_cortada no resultado do lote', async () => {
+    it('H-1 (RN-CAT-11): 25.000 caracteres chegam ao Catálogo com 20.000 (prefixo exato) e o aviso aplicacao_cortada no resultado do lote', async () => {
       expect(await eventosComFalha(), 'nenhum consumidor parado').toEqual([]);
       expect(id1, 'produto do ERP criado pelo Core').toBeTruthy();
       const conteudo = await aplicacaoNoBanco(id1);
-      expect(conteudo?.aplicacoes?.length).toBe(2000);
-      expect(conteudo?.aplicacoes).toBe(APLICACAO_2500.slice(0, 2000));
+      expect(conteudo?.aplicacoes?.length).toBe(20000);
+      expect(conteudo?.aplicacoes).toBe(APLICACAO_25000.slice(0, 20000));
       const aviso = resultado.avisos.find((a) => a.codigo === 'aplicacao_cortada');
       expect(aviso, JSON.stringify(resultado.avisos)).toMatchObject({ external_id: EXT.p1 });
-      expect(aviso!.mensagem).toMatch(/2500.*2000|2\.500.*2\.000/);
-      // a ficha devolve o texto inteiro gravado (2.000)
+      expect(aviso!.mensagem).toMatch(/25000.*20000|25\.000.*20\.000/);
+      // a ficha devolve o texto inteiro gravado (20.000)
       const f = await ficha(tk.vA, id1);
       expect(f.statusCode, f.body).toBe(200);
-      expect((f.json() as { catalogo?: { aplicacao: string | null } }).catalogo?.aplicacao?.length).toBe(2000);
+      expect((f.json() as { catalogo?: { aplicacao: string | null } }).catalogo?.aplicacao?.length).toBe(20000);
     });
 
     it('H-1b (RN-CAT-11, monitor do BKO): o analista vê o mesmo aviso em GET /v1/integracao/lotes/:id; o lote aparece no monitor', async () => {
@@ -231,31 +231,37 @@ describe.skipIf(semBanco())('T-0084/T-0085 — aplicação e referência cruzada
       expect((await api.chamar(tk.vA, { method: 'GET', url: `/v1/integracao/lotes/${loteId}` })).statusCode).toBe(403);
     });
 
-    it('H-1c (contrato, proteção): aplicação acima de 20.000 caracteres = linha inválida, as outras do lote seguem', async () => {
+    it('H-1c (contrato, proteção): aplicação acima de 40.000 caracteres = linha inválida, as outras do lote seguem', async () => {
       expect(resultado.erros.map((e) => e.external_id)).toContain(EXT.p3);
       expect(await produtoPorExternal(EXT.p3)).toBeUndefined();
       expect(resultado.contagens.com_erro).toBe(1);
     });
 
-    it('H-2 (T-0085 K11, RN-CAT-09): referências, oferece junto e etiquetas atravessam o Hub; marca desconhecida não vira marca (descartada ou só com o código); 4 referências = 3 + aviso', async () => {
-      // marca desconhecida (RN-CAT-09): antes da marca opcional a referência era descartada; com ela (R-20261115-073000) entra só
-      // com o código. Nos dois casos a marca desconhecida nunca vira marca_id nem marca_nome.
+    it('H-2 (T-0085 K11, RN-CAT-09): referências, oferece junto e etiquetas atravessam o Hub; preserva código sem marca e descarta marca desconhecida; 33 referências = 32 + aviso', async () => {
       const refs1 = await referenciasNoBanco(id1);
       expect(refs1.filter((r) => r.marca_id !== null)).toEqual([{ marca_id: concorrenteA, codigo: 'XY 1001', ordem: 1, marca_nome: 'Freios Rivais' }]);
-      expect(refs1.filter((r) => r.marca_id === null).map((r) => [r.codigo, r.marca_nome])).toEqual(refs1.length === 1 ? [] : [['ZZ 0001', null]]);
+      expect(refs1.filter((r) => r.marca_id === null).map((r) => [r.codigo, r.marca_nome])).toEqual([['SL 0002', null]]);
       expect((await aplicacaoNoBanco(id1))?.etiquetas).toEqual(['Dianteira', 'Novo']);
       const rel = await q<{ produto_id: string; relacionado_id: string }>("select produto_id, relacionado_id from catalogo.produto_relacao where produto_id = any($1::uuid[]) and tipo = 'complementar' and deleted_at is null order by produto_id, ordem", [[id1, id2]]);
       expect(rel.filter((x) => x.produto_id === id1).map((x) => x.relacionado_id)).toEqual([alfa1]);
       expect(rel.filter((x) => x.produto_id === id2).map((x) => x.relacionado_id)).toEqual([id1, alfa1]);
-      expect((await referenciasNoBanco(id2)).map((r) => r.codigo)).toEqual(['R1', 'R2', 'R3']);
+      expect((await referenciasNoBanco(id2)).map((r) => r.codigo)).toEqual(Array.from({ length: 32 }, (_, i) => 'R' + (i + 1)));
       expect(resultado.avisos.find((a) => a.codigo === 'referencias_cortadas'), JSON.stringify(resultado.avisos)).toMatchObject({ external_id: EXT.p2 });
       // a ficha do Catálogo mostra o que veio do ERP (analista tem o Promotor: nome do cadastro)
       // (leitura crua: o produto do ERP ainda não tem preço, e a ficha do analista sem cliente não é o ponto aqui)
-      const f = (await ficha(tk.analistaA, id1)).json() as { catalogo?: { referencias?: { marca_id: string | null; marca_nome: string | null; codigo: string }[] } };
+      const antiga = (await ficha(tk.analistaA, id1)).json() as { catalogo: { referencias: { codigo: string }[] } };
+      expect(antiga.catalogo.referencias.map((r) => r.codigo)).toEqual(['XY 1001']);
+      for (const ampliada of [false, true]) {
+        const resposta = await ficha(tk.analistaA, id2, ampliada);
+        expect(resposta.statusCode).toBe(200);
+        const { catalogo } = resposta.json() as { catalogo: { referencias: { codigo: string }[] } };
+        expect(catalogo.referencias.map((r) => r.codigo)).toEqual(Array.from({ length: ampliada ? 32 : 3 }, (_, i) => 'R' + (i + 1)));
+      }
+      const f = (await ficha(tk.analistaA, id1, true)).json() as { catalogo?: { referencias?: { marca_id: string | null; marca_nome: string | null; codigo: string }[] } };
       expect(f.catalogo).toMatchObject({ oferece_junto: [{ produto_id: alfa1, erp_code: 'ALFA-001' }], etiquetas: ['Dianteira', 'Novo'] });
       const refsFicha = f.catalogo?.referencias ?? [];
       expect(refsFicha.filter((r) => r.marca_id !== null)).toEqual([{ marca_id: concorrenteA, marca_nome: 'Freios Rivais', codigo: 'XY 1001' }]);
-      expect(refsFicha.filter((r) => r.marca_id === null)).toEqual(refs1.length === 1 ? [] : [{ marca_id: null, marca_nome: null, codigo: 'ZZ 0001' }]);
+      expect(refsFicha.filter((r) => r.marca_id === null)).toEqual([{ marca_id: null, marca_nome: '', codigo: 'SL 0002' }]);
     });
 
     it('H-3 (doc 06): aplicacao ausente não altera; null limpa', async () => {
@@ -374,7 +380,7 @@ describe.skipIf(semBanco())('T-0084/T-0085 — aplicação e referência cruzada
 
     it('R-2 (RN-CAT-09/11, K9): limites revalidados na API = 422 com a regra; nada muda', async () => {
       const casos: Array<[string, Record<string, unknown>, string]> = [
-        ['4 referências', { referencias: ['A1', 'A2', 'A3', 'A4'].map((codigo) => ({ marca_id: concorrenteA, codigo })) }, 'RN-CAT-09'],
+        ['33 referências', { referencias: Array.from({ length: 33 }, (_, i) => ({ marca_id: concorrenteA, codigo: String(i) })) }, 'RN-CAT-09'],
         ['código com 31', { referencias: [{ marca_id: concorrenteA, codigo: 'X'.repeat(31) }] }, 'RN-CAT-09'],
         ['marca inexistente', { referencias: [{ marca_id: randomUUID(), codigo: 'CB 1' }] }, 'RN-CAT-09'],
         // T-0113 (ADR 0034): a marca é validada no cadastro do próprio Catálogo
@@ -384,7 +390,7 @@ describe.skipIf(semBanco())('T-0084/T-0085 — aplicação e referência cruzada
         ['6 em oferece junto', { oferece_junto: Array.from({ length: 6 }, () => randomUUID()) }, 'RN-CAT-09'],
         ['o próprio produto', { oferece_junto: [alfa1] }, 'RN-CAT-09'],
         ['5 etiquetas', { etiquetas: ['a', 'b', 'c', 'd', 'e'] }, 'RN-CAT-09'],
-        ['aplicação 2.001', { aplicacao: 'a'.repeat(2001) }, 'RN-CAT-11'],
+        ['aplicação 20.001', { aplicacao: 'a'.repeat(20_001) }, 'RN-CAT-11'],
       ];
       for (const [nome, corpo, regra] of casos) {
         const r = await salvarCadastro(tk.analistaA, alfa1, { aplicacao: APL_UNO, ...corpo });
