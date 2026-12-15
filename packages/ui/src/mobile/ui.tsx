@@ -55,6 +55,8 @@ export interface PropsCabecalhoTela {
    * um grupo com flex: 1 pode ocupar todo o espaço disponível nessa linha.
    */
   direita?: ReactNode;
+  /** Segunda linha na superfície clara (ex.: botões de criação logo abaixo da busca e filtro), mantendo a faixa azul limpa. */
+  abaixo?: ReactNode;
   testID?: string;
 }
 
@@ -63,13 +65,14 @@ export interface PropsCabecalhoTela {
  * O subtítulo pode acompanhar as ações para aproveitar a linha. Use pelo `Screen`
  * (`cabecalho={{ titulo, subtitulo }}`) ou sozinho, acima de uma lista própria.
  */
-export function CabecalhoTela({ titulo, subtitulo, subtituloCompleto = false, posicaoSubtitulo = 'abaixo', codigos, voltar, direita, testID = 'cabecalho-tela' }: PropsCabecalhoTela) {
+export function CabecalhoTela({ titulo, subtitulo, subtituloCompleto = false, posicaoSubtitulo = 'abaixo', codigos, voltar, direita, abaixo, testID = 'cabecalho-tela' }: PropsCabecalhoTela) {
   const insets = useSafeAreaInsets();
   // T-0170: sino do shell (ProvedorSinoCabecalho) depois da ação da tela; sem provedor, null e nada muda
   const sino = useSinoCabecalho();
   const comCodigos = partesDosCodigos(codigos).length > 0;
   const temSub = Boolean(subtitulo || comCodigos);
   const temAcoes = Boolean(voltar || direita || sino);
+  const temClaro = temAcoes || Boolean(abaixo);
   const subNaLinha = temAcoes && !voltar && posicaoSubtitulo === 'abaixo';
   const sub = temSub ? (
     <Text
@@ -85,7 +88,7 @@ export function CabecalhoTela({ titulo, subtitulo, subtituloCompleto = false, po
   ) : null;
   return (
     <View testID={testID}>
-      <View style={[layoutCabecalho(insets.top), { gap: 2 }, temAcoes ? styles.faixaCompacta : { minHeight: alturaMinimaCabecalho(insets.top), justifyContent: 'center' }]}>
+      <View style={[layoutCabecalho(insets.top), { gap: 2 }, temClaro ? styles.faixaCompacta : { minHeight: alturaMinimaCabecalho(insets.top), justifyContent: 'center' }]}>
         {posicaoSubtitulo === 'acima' ? sub : null}
         <Text style={styles.cabecalhoTitulo} accessibilityRole="header" numberOfLines={2}>
           {titulo}
@@ -93,7 +96,7 @@ export function CabecalhoTela({ titulo, subtitulo, subtituloCompleto = false, po
         {!subNaLinha && posicaoSubtitulo === 'abaixo' ? sub : null}
       </View>
       {temAcoes ? (
-        <View testID={`${testID}-acoes`} style={styles.cabecalhoLinha}>
+        <View testID={`${testID}-acoes`} style={[styles.cabecalhoLinha, abaixo ? styles.cabecalhoLinhaComAbaixo : null]}>
           {voltar || (subNaLinha && temSub) ? (
             <View style={styles.cabecalhoContexto}>
               {voltar ? <BackLink {...voltar} /> : sub}
@@ -101,6 +104,11 @@ export function CabecalhoTela({ titulo, subtitulo, subtituloCompleto = false, po
           ) : null}
           {direita}
           {sino}
+        </View>
+      ) : null}
+      {abaixo ? (
+        <View testID={`${testID}-abaixo`} style={styles.cabecalhoAbaixo}>
+          {abaixo}
         </View>
       ) : null}
     </View>
@@ -574,6 +582,8 @@ export const styles = StyleSheet.create({
   backText: { ...fonte.medium, fontSize: 14, color: colors.ink2, flexShrink: 1 },
   faixaCompacta: { paddingBottom: CABECALHO.respiroBaixoCompacto },
   cabecalhoLinha: { flexDirection: 'row', minHeight: TOUCH, alignItems: 'center', justifyContent: 'flex-end', gap: 8, paddingHorizontal: CABECALHO.lateral, backgroundColor: colors.surface },
+  cabecalhoLinhaComAbaixo: { paddingTop: 6, paddingBottom: 4 },
+  cabecalhoAbaixo: { paddingHorizontal: CABECALHO.lateral, paddingTop: 4, paddingBottom: 10, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.lineSoft },
   cabecalhoContexto: { flex: 1, minWidth: 0 },
   subSobreClaro: { color: colors.ink2 },
   cabecalhoTitulo: { ...fonte.bold, fontSize: CABECALHO.tamanhoTitulo, lineHeight: CABECALHO.alturaLinhaTitulo, letterSpacing: -0.2, color: CABECALHO.cores.titulo },
