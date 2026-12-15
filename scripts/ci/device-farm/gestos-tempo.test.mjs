@@ -315,6 +315,7 @@ test('um alvo oculto não satisfaz a busca. O limite de cinco movimentos continu
 for (const [vertical, alvo] of [
   ['new-order', 'observacao'],
   ['popup-item-rolagem', 'popup-item-confirmar'],
+  ['periodo-rolagem', 'orders-vendedor'],
   ['pesquisa.responder', 'pesquisa.pergunta-9.codigo'],
 ]) {
   test('a busca rola somente o conteúdo de ' + vertical, async () => {
