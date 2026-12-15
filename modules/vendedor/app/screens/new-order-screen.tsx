@@ -74,6 +74,7 @@ import {
   mesclarItensSugeridosNoRascunho,
   podeExibirBotaoOrcamentoIa,
   textoAvisoSugestaoIa,
+  valoresDaSugestaoConferem,
 } from '../../domain/assistente-ia';
 import { BotaoIaEstrelas } from '../components/icone-ia-estrelas';
 import { deixarAvisoPendente, pegarAvisoPendente } from '../lib/aviso-pendente';
@@ -336,7 +337,7 @@ function OrderEditor({
     if (!motor) return;
     aplicarValorPendente();
     await app.atualizarRascunho(draftKey, customerId, (d) => ({ ...d, aba: 'itens' }), { manterAlteracao: Boolean(dados.rascunhos[draftKey]) });
-    deixarArmazenamentoDoPedido(motor.armazenamentoDoModulo('vendedor'));
+    deixarArmazenamentoDoPedido(motor.armazenamentoDoModulo('vendedor'), { pedidoEmCurso: draftKey, clienteId: customerId, chaveTabela: tableKey });
     router.push(hrefCatalogoNoPedido({ clienteId: customerId, pedidoEmCurso: draftKey }) as never);
   };
   /** pedido em edição (servidor ou fila do aparelho) */
@@ -344,8 +345,8 @@ function OrderEditor({
   const editingServer = Boolean(editTarget && !editTarget.local);
   const condicoes = condicoesDe(customerId);
   const customer = dados.clientes.find((c) => c.id === customerId) ?? null;
-  const tableKey = customer?.price_table_id ?? 'default';
-  const catalogBase = useMemo(() => dados.produtos[tableKey]?.items ?? [], [dados.produtos, tableKey]);
+  const tableKey = customer ? app.chaveDaTabela(customer) : '';
+  const catalogBase = useMemo(() => customer ? app.tabelaDe(customer) : [], [customer, app.tabelaDe, dados.produtos, tableKey, app.sincronizadoEm]);
   // T-0084 §12 (RN-VEN-19): a aplicação vem só dos itens visíveis e do rascunho (cache em memória), não da tabela inteira
   const [textos, setTextos] = useState<ReadonlyMap<string, string>>(new Map());
   const catalog = useMemo(() => (textos.size === 0 ? catalogBase : catalogBase.map((p) => (textos.has(p.id) ? { ...p, applications: textos.get(p.id)! } : p))), [catalogBase, textos]);
@@ -541,7 +542,7 @@ function OrderEditor({
   const vendedorId = vendedorEmNomeId ?? dados.me?.seller?.id ?? '';
   const percentualAjusteBp = percentualAjusteParaBp(draft.prazo_percentual_ajuste);
   // a parte da entrada do cálculo que não muda entre a tela, a prévia do item e a troca de prazo
-  const baseDoCalculo = (r: Draft) => ({ percentual_ajuste_bp: percentualAjusteParaBp(r.prazo_percentual_ajuste), catalogo: catalog, unidades: app.unidades, faixas: dados.produtos[tableKey]?.faixas, ...congeladosDoRascunho(r), aplicacao: { padrao: aplicacaoNoOrcamentoPadrao(parametrosVendedor), max: aplicacaoMaxOrcamento(parametrosVendedor) }, vendedor_id: vendedorId, limite: app.limiteDesconto });
+  const baseDoCalculo = (r: Draft) => ({ percentual_ajuste_bp: percentualAjusteParaBp(r.prazo_percentual_ajuste), catalogo: catalog, unidades: app.unidades, faixas: dados.produtos[tableKey]?.faixas, precos_embalagens: dados.produtos[tableKey]?.precos_embalagens, ...congeladosDoRascunho(r), aplicacao: { padrao: aplicacaoNoOrcamentoPadrao(parametrosVendedor), max: aplicacaoMaxOrcamento(parametrosVendedor) }, vendedor_id: vendedorId, limite: app.limiteDesconto });
   const calculoAtual = useMemo(
     () =>
       politica
@@ -785,10 +786,35 @@ function OrderEditor({
   const podeCriarPedido = usePode('pedido.criar');
   const [statusIa, setStatusIa] = useState<StatusIaUsuarioResposta | null>(null);
   const [sugerindoIa, setSugerindoIa] = useState(false);
-  const [alertasIa, setAlertasIa] = useState<AlertaDoPedido[]>([]);
+  const [avisosDaSugestao, setAvisosDaSugestao] = useState<{
+    linhas: Draft['lines']; ajustes: Draft['ajustes']; alertas: AlertaDoPedido[]; erro?: string;
+  } | null>(null);
+  // A gravação da aba preserva as linhas. Uma edição já invalida os avisos, mesmo sem cota para gerar de novo.
+  const retornoIa = !sent && aba === 'itens' && avisosDaSugestao &&
+    avisosDaSugestao.linhas === draft.lines && avisosDaSugestao.ajustes === draft.ajustes
+    ? avisosDaSugestao : null;
+  const alertasIa = retornoIa?.alertas ?? [];
+  // A ação é fixa. Quem pediu a sugestão no fim da lista também precisa ver a resposta.
+  const retornoExibido = useRef<typeof retornoIa>(null);
+  useEffect(() => {
+    if (!retornoIa || retornoExibido.current === retornoIa || temSubFolhaAberta || !rolagem.ref.current) return;
+    retornoExibido.current = retornoIa;
+    rolagem.ref.current.scrollTo({ y: 0, animated: false });
+  }, [retornoIa, temSubFolhaAberta, rolagem.ref]);
+  useEffect(() => {
+    setAvisosDaSugestao(null);
+  }, [draftKey, vendedorEmNomeId, app.sincronizadoEm, draft.forma_pagamento_id, draft.prazo_pagamento_id,
+    draft.prazo_percentual_ajuste, draft.condicao_pagamento_id, draft.discount_pct, draft.acrescimo_pct,
+    draft.desconto_valor_cents, draft.acrescimo_valor_cents, draft.ajuste_em]);
+  const sugestaoEmCurso = useRef(false);
+  const versaoSugestaoIa = useRef(0);
+  useEffect(() => () => {
+    versaoSugestaoIa.current += 1;
+  }, [draftKey, draft, vendedorEmNomeId, aba, sent, acaoEmCurso, geralAplicado, podeCriarPedido,
+    app.perfil, app.sincronizadoEm, catalogBase, app.unidades, dados.produtos[tableKey]]);
   const mostrarSugestaoIa = podeExibirBotaoOrcamentoIa({
     perfil: app.perfil,
-    disponivel: Boolean(statusIa?.disponivel),
+    disponivel: Boolean(statusIa?.disponivel && statusIa.usado_mes < statusIa.limite_mes),
     podeCriar: podeCriarPedido,
   });
   useEffect(() => {
@@ -1194,7 +1220,7 @@ function OrderEditor({
 
   const avisoOfflineIa = avisoOfflineAssistenteIa(offline);
   const gerarSugestaoIa = async () => {
-    if (sugerindoIa) return;
+    if (sugestaoEmCurso.current || !mostrarSugestaoIa) return;
     if (offline || !ambiente.online()) {
       avisoRodape.mostrar({ tom: 'info', texto: 'Sem sinal. Adicione itens à mão.' });
       return;
@@ -1203,7 +1229,14 @@ function OrderEditor({
       avisoRodape.mostrar({ tom: 'info', texto: 'Em Venda, defina o pagamento.' });
       return;
     }
+    sugestaoEmCurso.current = true;
+    const versao = versaoSugestaoIa.current;
+    const pedidoAtual = () => versaoSugestaoIa.current === versao && draftAtual.current === draft;
+    const avisarFalha = (erro: string) => setAvisosDaSugestao({
+      linhas: draft.lines, ajustes: draft.ajustes, alertas: [], erro,
+    });
     setSugerindoIa(true);
+    setAvisosDaSugestao(null);
     setError(null);
     try {
       const itensAtuais = linhasLocaisParaItensAtuaisIa(draft.lines, (id) => byId.get(id)?.unit);
@@ -1213,19 +1246,55 @@ function OrderEditor({
           forma_pagamento_id: draft.forma_pagamento_id,
           ...(draft.prazo_pagamento_id ? { prazo_pagamento_id: draft.prazo_pagamento_id } : {}),
           itens_atuais: itensAtuais,
-          ...(filialAtiva?.id ? { filial_id: filialAtiva.id } : {}),
           ...(vendedorEmNomeId ? { em_nome_de_usuario_id: vendedorEmNomeId } : {}),
           origem_app: visao.app === 'gestao' ? 'gestao' : 'campo',
         },
         timeoutMs: 35_000,
       });
       const res = SugerirItensIaRespostaSchema.parse(bruto);
+      // Mesmo que o pedido tenha mudado, a chamada já consumiu cota.
+      const { usado_mes, limite_mes } = res.cota_usuario;
+      setStatusIa((atual) => atual && ({
+        ...atual, usado_mes, limite_mes, disponivel: atual.disponivel && usado_mes < limite_mes,
+      }));
+      if (!pedidoAtual()) return;
       const mescla = mesclarItensSugeridosNoRascunho(draft.lines, res.itens);
-      if (mescla.adicionados > 0) {
-        setLinhas(mescla.linhas, comGeral(mescla.linhas, draft.ajustes ?? {}));
+      // A API recebe quantidade e medida, sem os ajustes manuais do vendedor.
+      const projetado = calcularPedido({
+        ...baseDoCalculo(draft), lines: mescla.linhas, ajustes: {}, desconto_pct: 0, acrescimo_pct: 0, politica,
+      });
+      const porProduto = new Map(projetado.linhas.map((l) => [l.product_id, l]));
+      if (mescla.adicionados !== res.itens.length || projetado.linhas.length !== itensAtuais.length + mescla.adicionados ||
+          res.itens.some((item) => {
+            const linha = porProduto.get(item.product_id);
+            const fator = item.caixa_master_unidade === item.unidade ? item.caixa_master_quantidade ?? 1 : 1;
+            return !linha || linha.preco_tabela_cents !== item.preco_unitario_cents || linha.unidade_sigla !== item.unidade ||
+              linha.fator !== fator || (fator > 1 && !dados.produtos[tableKey]?.precos_embalagens);
+          }) ||
+          !valoresDaSugestaoConferem(calculo.total_tabela_cents, projetado.total_tabela_cents, res.itens, res.resumo)) {
+        avisarFalha('Os preços mudaram. Confira os itens antes de tentar novamente.');
+        return;
       }
-      setAlertasIa(
-        res.alertas.map((texto, idx) => ({
+      const proximo = mescla.adicionados > 0
+        ? { ...draft, lines: mescla.linhas, ajustes: comGeral(mescla.linhas, draft.ajustes ?? {}) }
+        : draft;
+      if (mescla.adicionados > 0) {
+        // A memória pode já ter mudado entre dois renders. Confira outra vez no próprio atualizador.
+        let descartada = false;
+        updateDraft(customerId, (atual) => {
+          if (atual !== draft) {
+            descartada = true;
+            return atual;
+          }
+          return proximo;
+        });
+        if (descartada) return;
+      }
+      const alertas = [...new Set(res.alertas.map((texto) => texto.trim()).filter(Boolean))];
+      setAvisosDaSugestao(alertas.length ? {
+        linhas: proximo.lines,
+        ajustes: proximo.ajustes,
+        alertas: alertas.map((texto, idx) => ({
           id: `ia-sugestao-${idx}`,
           tipo: 'copia',
           texto,
@@ -1233,22 +1302,16 @@ function OrderEditor({
           impede_enviar: false,
           leitura: texto,
         })),
-      );
-      setStatusIa((atual) =>
-        atual
-          ? {
-              ...atual,
-              usado_mes: res.cota_usuario.usado_mes,
-              limite_mes: res.cota_usuario.limite_mes,
-            }
-          : atual,
-      );
-      avisoRodape.mostrar(mescla.adicionados > 0
-        ? { tom: 'sucesso', texto: textoAvisoSugestaoIa(mescla.adicionados) }
-        : { tom: 'info', texto: 'Sugestão sem itens novos.' });
+      } : null);
+      if (mescla.adicionados > 0) {
+        avisoRodape.mostrar({ tom: 'sucesso', texto: textoAvisoSugestaoIa(mescla.adicionados) });
+      } else if (!alertas.length) {
+        avisoRodape.mostrar({ tom: 'info', texto: 'Sugestão sem itens novos.' });
+      }
     } catch (e) {
-      setError(errorMessage(e));
+      if (pedidoAtual()) avisarFalha(errorMessage(e));
     } finally {
+      sugestaoEmCurso.current = false;
       setSugerindoIa(false);
     }
   };
@@ -1314,14 +1377,20 @@ function OrderEditor({
     </View>
   );
 
+  const erroVisivel = retornoIa?.erro ?? error;
+  const avisoDeErro = erroVisivel ? (
+    <Banner icon="alert" tone="danger" testID="order-error" anunciar>{erroVisivel}</Banner>
+  ) : null;
+
   const corpo = (
     <View key="corpo" style={styles.corpo}>
+        {retornoIa?.erro ? avisoDeErro : null}
+        {alertasIa.length > 0 ? <AreaAlertas alertas={alertasIa} testID="area-alertas-ia" /> : null}
         {!sent ? <AreaAlertas alertas={alertasNaAba(aba, alertasDoTopo)} aoTocar={(a) => {
           const v = a.vai_para;
           irParaAba(v && 'aba' in v ? idDaAba(v.aba) : 'itens');
           if (v && 'item' in v) setPopupId(v.item);
         }} /> : null}
-        {!sent && aba === 'itens' && alertasIa.length > 0 ? <AreaAlertas alertas={alertasIa} testID="area-alertas-ia" /> : null}
 
         {sent?.kind === 'queued' ? (
           <Banner testID="banner-saved">
@@ -1453,11 +1522,7 @@ function OrderEditor({
           />
         ) : null}
 
-        {error ? (
-          <Banner icon="alert" tone="danger" testID="order-error">
-            {error}
-          </Banner>
-        ) : null}
+        {retornoIa?.erro ? null : avisoDeErro}
     </View>
   );
 

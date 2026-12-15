@@ -1,6 +1,6 @@
 import { criarArmazenamentoEmMemoria } from '@macuxi/platform-sdk';
 import { describe, expect, it } from 'vitest';
-import { adicionarAoPedidoEmCurso, aguardarPedidoEmCurso, AVISO_ADICIONADO_AO_PEDIDO, AVISO_FALHA_AO_ADICIONAR, AVISO_VOLTE_AO_PEDIDO } from './pedido-em-curso';
+import { adicionarAoPedidoEmCurso, aguardarPedidoEmCurso, deixarArmazenamentoDoPedido, AVISO_ADICIONADO_AO_PEDIDO, AVISO_FALHA_AO_ADICIONAR, AVISO_VOLTE_AO_PEDIDO } from './pedido-em-curso';
 import { rascunhoVazio } from './pedidos';
 
 const arm = () =>
@@ -16,6 +16,21 @@ describe('RN-VEN-49: "+" do Catálogo grava no rascunho do aparelho (offline)', 
     const a = arm();
     expect(await adicionarAoPedidoEmCurso('c1', 'p1', a)).toBe(AVISO_ADICIONADO_AO_PEDIDO);
     expect(await linhas(a)).toEqual({ p9: 2, p1: 1 });
+  });
+  it('RN-VEN-49: o Catálogo respeita a filial do editor após a desmontagem, sem cair na tabela antiga', async () => {
+    const a = criarArmazenamentoEmMemoria({
+      produtos: {
+        T: { items: [{ id: 'p1', price_cents: 1000 }] },
+        'v1:T:filial:A': { items: [{ id: 'p1', price_cents: 1000 }] },
+        'v1:T:filial:B': { items: [{ id: 'p1', description: 'Peça', price_cents: null }, { id: 'p2', price_cents: 9500 }] },
+      },
+      rascunhos: { c1: rascunhoVazio('c1'), outro: rascunhoVazio('c2') },
+    });
+    deixarArmazenamentoDoPedido(a, { pedidoEmCurso: 'c1', clienteId: 'c1', chaveTabela: 'v1:T:filial:B' });
+    expect(await adicionarAoPedidoEmCurso('outro', 'p2')).toBe(AVISO_VOLTE_AO_PEDIDO);
+    expect(await adicionarAoPedidoEmCurso('c1', 'p1')).toContain('sem preço');
+    expect(await adicionarAoPedidoEmCurso('c1', 'p2')).toBe(AVISO_ADICIONADO_AO_PEDIDO);
+    expect(await linhas(a)).toEqual({ p2: 1 });
   });
   it('RN-VEN-49: toques seguidos somam, sem perder nenhum', async () => {
     const a = arm();

@@ -3,6 +3,14 @@ import {
   ATALHOS_RAPIDOS_ORCAMENTO_IA,
   AVISO_OFFLINE_ASSISTENTE_IA,
   avisoOfflineAssistenteIa,
+  avisosDoRascunhoIa,
+  correspondeASelecaoIa,
+  ATALHOS_MOBILE,
+  complementoPendente,
+  motivoDaLinhaIa,
+  opcoesDoRascunhoIa,
+  prepararItensDeRevisaoIa,
+  valoresDaSugestaoConferem,
   COLUNAS_PREVIA_ORCAMENTO_IA,
   converterRascunhoIaParaLinhasLocais,
   linhasLocaisParaItensAtuaisIa,
@@ -14,6 +22,47 @@ import {
 } from './assistente-ia';
 
 describe('Vendedor Domain — Assistente IA (RN-IA-06, RN-IA-11, RN-IA-12, RN-VEN-15, RN-VEN-42)', () => {
+  it('RN-IA-12: valida a primeira quantia desde R$ 1,00, mesmo quando a descrição inclui uma peça', () => {
+    for (const modelo of [...ATALHOS_MOBILE, ...ATALHOS_RAPIDOS_ORCAMENTO_IA]) {
+      if (modelo.codigo !== 'mix_valor_alvo') continue;
+      for (const valor of ['0', '0,99', '-2', '0,99 para 3 filtros', '1,234', '2.34,56', 'filtro 10']) {
+        expect(complementoPendente(modelo, modelo.modeloPrompt + valor), valor).toBeTruthy();
+      }
+      for (const valor of ['1', '1,00', '1.234,56', '500 para 3 filtros']) {
+        expect(complementoPendente(modelo, modelo.modeloPrompt + valor), valor).toBeNull();
+      }
+    }
+  });
+  it('RN-VEN-42: descarta confirmações genéricas e conserva evidências de referência e aplicação', () => {
+    expect(motivoDaLinhaIa('Código confirmado', '001')).toBe('');
+    expect(motivoDaLinhaIa('Código 001', '001')).toBe('');
+    expect(motivoDaLinhaIa('Descrição confirmada', '001')).toBe('');
+    expect(motivoDaLinhaIa('Item compatível na tabela do cliente', '001')).toBe('');
+    expect(motivoDaLinhaIa('Código confirmado · Motor 1,6', '001')).toBe('Motor 1,6');
+    expect(motivoDaLinhaIa('Referência AB-11 · Motor 1,6', '001')).toBe('Referência AB-11 · Motor 1,6');
+    expect(opcoesDoRascunhoIa(['Mínimo do prazo — faltam R$ 50,00.', 'Vela', ' Vela '])).toEqual(['Vela']);
+  });
+  it('RN-VEN-15: exige preços e totais coerentes antes de incorporar as sugestões', () => {
+    const item = { preco_unitario_cents: 1999, quantidade: 1.25, subtotal_cents: 2499 };
+    const resumo = { subtotal_carrinho_atual_cents: 1000, subtotal_sugerido_cents: 2499, total_projetado_cents: 3499 };
+    expect(valoresDaSugestaoConferem(1000, 3499, [item], resumo)).toBe(true);
+    expect(valoresDaSugestaoConferem(1001, 3499, [item], resumo)).toBe(false);
+    expect(valoresDaSugestaoConferem(1000, 1000, [item], resumo)).toBe(false);
+    expect(valoresDaSugestaoConferem(1000, 3499, [{ ...item, preco_unitario_cents: 2000 }], resumo)).toBe(false);
+    for (const campo of Object.keys(resumo)) {
+      expect(valoresDaSugestaoConferem(1000, 3499, [item], { ...resumo, [campo]: 0 })).toBe(false);
+    }
+  });
+  it('mantém os mesmos três atalhos no Campo e no painel e exige os complementos necessários', () => {
+    expect(ATALHOS_MOBILE.map((a) => a.codigo)).toEqual(ATALHOS_RAPIDOS_ORCAMENTO_IA.map((a) => a.codigo));
+    for (const a of [...ATALHOS_MOBILE, ...ATALHOS_RAPIDOS_ORCAMENTO_IA]) {
+      if (a.codigo !== 'cross_sell_ultima_compra') {
+        expect(complementoPendente(a, a.modeloPrompt)).toBeTruthy();
+        expect(complementoPendente(a, a.modeloPrompt + (a.codigo === 'mix_valor_alvo' ? '200' : 'Gol'))).toBeNull();
+      }
+      expect(complementoPendente(a, '2 velas')).toBeNull();
+    }
+  });
   it('RN-PRO-01 / Regra 7: oculta botão Novo pedido para Promotor em qualquer cenário', () => {
     expect(podeExibirNovoPedido({ perfil: 'promotor', podeCriar: true })).toBe(false);
     expect(podeExibirNovoPedido({ perfil: '  PROMOTOR ', podeCriar: true })).toBe(false);
@@ -142,5 +191,46 @@ describe('Vendedor Domain — Assistente IA (RN-IA-06, RN-IA-11, RN-IA-12, RN-VE
     expect(textoAvisoSugestaoIa(0)).toBe('Nenhum novo item sugerido para adicionar.');
     expect(textoAvisoSugestaoIa(1)).toBe('1 item sugerido adicionado.');
     expect(textoAvisoSugestaoIa(4)).toBe('4 itens sugeridos adicionados.');
+  });
+});
+
+describe('Revisão de peças do orçamento IA', () => {
+  it('não mistura a prévia com outro cliente, forma ou prazo', () => {
+    const previa = {
+      cliente: { id: 'c', nome: 'Loja', codigo: '01', filial_id: 'f', tabela_preco_nome: 'Atacado', bloqueado_so_orcamento: false },
+      forma_pagamento_id: 'a', prazo_pagamento_id: 'p',
+    };
+    expect(correspondeASelecaoIa(previa, 'c', 'a', 'p')).toBe(true);
+    expect(correspondeASelecaoIa({} as typeof previa, 'c', 'a', 'p')).toBe(false);
+    expect(correspondeASelecaoIa(previa, 'b', 'a', 'p')).toBe(false);
+    expect(correspondeASelecaoIa(previa, 'c', 'b', 'p')).toBe(false);
+    expect(correspondeASelecaoIa(previa, 'c', 'a', 'b')).toBe(false);
+  });
+  it('mostra avisos e alternativas uma vez, preservando a ordem', () => {
+    const avisos = avisosDoRascunhoIa({
+      alertas: [{ tipo: 'estoque', severidade: 'aviso', mensagem: 'Saldo insuficiente.' }],
+      nao_encontrados: ['Vela — Informe o motor.', 'NGK 01', 'NGK 01', 'Saldo insuficiente.'],
+    });
+    expect(avisos).toEqual(['Saldo insuficiente.', 'Vela — Informe o motor.', 'NGK 01']);
+  });
+  it('RN-VEN-48: informa uma única diferença positiva do mínimo do prazo e aceita respostas antigas', () => {
+    const resposta = { alertas: [], nao_encontrados: [], total_cents: 1050 };
+    expect(avisosDoRascunhoIa(resposta)).toEqual([]);
+    expect(avisosDoRascunhoIa({ ...resposta, minimo_prazo_cents: 1050 })).toEqual([]);
+    expect(avisosDoRascunhoIa({ ...resposta, minimo_prazo_cents: 950 })).toEqual([]);
+    const abaixo = { ...resposta, minimo_prazo_cents: 2500 };
+    const avisos = avisosDoRascunhoIa(abaixo);
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0]!.replace(/\s/g, ' ')).toBe('Mínimo do prazo — faltam R$ 14,50. Ajuste os itens ou o prazo.');
+    expect(avisosDoRascunhoIa({ ...abaixo, nao_encontrados: ['Mínimo do prazo — faltam R$ 25,00.'] })).toEqual(avisos);
+  });
+  it('a revisão conserva o preço da caixa e a chave da linha', () => {
+    const [item] = prepararItensDeRevisaoIa([{
+      product_id: 'p', sku: '001', nome: 'Vela', aplicacao: 'Gol', unidade: 'CX', embalagem_rotulo: 'CX',
+      quantidade: 2, fator_embalagem: 10, quantidade_base: 20, preco_unitario_cents: 1200,
+      preco_embalagem_cents: 11000, subtotal_cents: 22000, estoque_disponivel_base: 30,
+      estoque_suficiente: true, justificativa_curta: 'Código 001',
+    }]);
+    expect(item).toMatchObject({ chave: 'p@CX', embalagem_rotulo: 'CX c/ 10', preco_unitario_cents: 11000, quantidade: 2 });
   });
 });

@@ -41,6 +41,8 @@ export interface PropsSeletorClientePagamento {
   onMudarPrazo: (prazoId: string) => void;
   prefixoTestID: string;
   compacto?: boolean;
+  /** A IA precisa das condições vigentes mesmo antes da primeira sincronização. */
+  exigirPagamento?: boolean;
   /** Na abertura do pedido os campos encostam no rodapé fixo da folha. */
   preferirAcima?: boolean;
 }
@@ -85,6 +87,7 @@ export function SeletorClientePagamento({
   onMudarPrazo,
   prefixoTestID,
   compacto = false,
+  exigirPagamento = false,
   preferirAcima,
 }: PropsSeletorClientePagamento) {
   const [buscaCliente, setBuscaCliente] = useState('');
@@ -102,10 +105,20 @@ export function SeletorClientePagamento({
   );
   const semFormas = formas.length === 0;
   const opcoesForma = useMemo(() => opcoesDeForma(formas, limites), [formas, limites]);
+  const formaAtual = clienteSelecionado && opcoesForma.some((o) => o.id === formaPagamentoId && !o.desabilitada)
+    ? formaPagamentoId : null;
   const opcoesPrazo = useMemo(
-    () => opcoesDePrazo(prazos, formaPagamentoId, limites),
-    [prazos, formaPagamentoId, limites],
+    () => opcoesDePrazo(prazos, formaAtual, limites),
+    [prazos, formaAtual, limites],
   );
+  const semFormaPermitida = opcoesForma.every((o) => o.desabilitada);
+  const semPrazo = formaAtual ? opcoesPrazo.length === 0 :
+    !pagamentoPadrao(formasDoCliente(formas, limites.formas_pagamento), prazos, limites.prazo_medio_max_dias);
+  const orientacao = !clienteSelecionado || !exigirPagamento ? null
+    : semFormas ? 'Sincronize as formas de pagamento.'
+    : semFormaPermitida ? 'Sem forma de pagamento disponível. Troque o cliente.'
+    : semPrazo ? 'Sem prazo disponível. Troque a forma de pagamento ou o cliente.'
+    : null;
 
   const selecionarCliente = (cliente: CustomerSummary) => {
     const lim = limitesDe(cliente.id);
@@ -187,7 +200,7 @@ export function SeletorClientePagamento({
       </View>
 
       {!semFormas ? (
-        opcoesForma.every((o) => o.desabilitada) && clienteSelecionado ? (
+        semFormaPermitida && clienteSelecionado ? (
           <ListaSuspensa
             testID={`${prefixoTestID}-forma`}
             rotulo="Forma de pagamento"
@@ -207,7 +220,7 @@ export function SeletorClientePagamento({
               style={{ flex: 1 }}
               rotulo="Forma de pagamento"
               opcoes={opcoesForma}
-              valor={formaPagamentoId}
+              valor={formaAtual}
               desligado={!clienteSelecionado}
               placeholder={clienteSelecionado ? 'Escolha' : 'Escolha o cliente'}
               rotuloFechar="Fechar a lista"
@@ -226,15 +239,16 @@ export function SeletorClientePagamento({
                 desabilitada: o.desabilitada,
                 motivo: o.motivo,
               }))}
-              valor={prazoPagamentoId}
-              desligado={!clienteSelecionado || !formaPagamentoId}
-              placeholder={formaPagamentoId ? 'Escolha' : TEXTO_ESCOLHA_A_FORMA}
+              valor={opcoesPrazo.some((o) => o.id === prazoPagamentoId) ? prazoPagamentoId : null}
+              desligado={!formaAtual || opcoesPrazo.length === 0}
+              placeholder={formaAtual ? (semPrazo ? VALOR_SEM_DADO : 'Escolha') : TEXTO_ESCOLHA_A_FORMA}
               rotuloFechar="Fechar a lista"
               onChange={onMudarPrazo}
             />
           </View>
         )
       ) : null}
+      {orientacao && <Text accessibilityLiveRegion="polite" style={t.sub}>{orientacao}</Text>}
     </View>
   );
 }

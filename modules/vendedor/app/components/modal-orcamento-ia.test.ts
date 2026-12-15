@@ -18,6 +18,13 @@ const dir = dirname(fileURLToPath(import.meta.url));
 const ler = (rel: string) => readFileSync(resolve(dir, rel), 'utf8');
 
 describe('ModalOrcamentoIaMobile + order-sheets sobre Folha (@macuxi/ui/mobile)', () => {
+  it('a prévia exibe os avisos e opções antes da lista, sem duplicar nem truncar a prova', () => {
+    const src = ler('./modal-orcamento-ia.tsx');
+    expect(src).toContain('avisosDoRascunhoIa(rascunho)');
+    expect(src.match(/avisos\.map\(/g)).toHaveLength(1);
+    expect(src.indexOf('avisos.map(')).toBeLessThan(src.indexOf('rascunho.itens.map('));
+    expect(src).toContain('it.justificativa_curta');
+  });
   it('RN-IA-06: as cinco ações aceitam texto ampliado e as duplas quebram pela largura dos rótulos', () => {
     const src = ler('./modal-orcamento-ia.tsx');
     const botoes = [...src.matchAll(/<Botao(?:IaEstrelas)?\s+testID="ia-orcamento-mobile-([\w-]+)"([\s\S]*?)\/>/g)];
@@ -30,7 +37,8 @@ describe('ModalOrcamentoIaMobile + order-sheets sobre Folha (@macuxi/ui/mobile)'
   it('a descrição informa que é obrigatória uma vez e o comando de voz conserva o alvo de toque', () => {
     const src = ler('./modal-orcamento-ia.tsx');
     expect(src).toContain('<RotuloCampo somenteVisual obrigatorio>{rotuloDescricao}</RotuloCampo>');
-    expect(src).toContain('accessibilityLabel={leituraDoRotulo(rotuloDescricao, false, true)}');
+    expect(src).toContain("accessibilityLabel={cotaEsgotada ? 'Descrição do orçamento' : leituraDoRotulo(rotuloDescricao, false, true)}");
+    expect(src).toContain('editable={!cotaEsgotada}');
     expect(src).toContain('ESTILO_CAMPO.entrada, ESTILO_CAMPO.entradaObrigatoria');
     expect(src).toMatch(/linhaLabel: \{ flexDirection: 'row', flexWrap: 'wrap'/);
     expect(src).toContain('style={styles.voz}');
@@ -142,6 +150,8 @@ describe('ModalOrcamentoIaMobile + order-sheets sobre Folha (@macuxi/ui/mobile)'
     expect(orders).toContain('rotuloAcessivel="Novo pedido"');
     expect(orders).toContain('apresentacaoDaIa(width, fontScale)');
     expect(orders).toContain('const empilharCriacao = mostrarBotaoIa && !ia.naLinha');
+    expect(orders).toContain('statusIa.usado_mes < statusIa.limite_mes');
+    expect(orders).toContain('acessoIa && (mostrarBotaoIa || iaAberta)');
     expect(orders).toContain('reservarMenu={algumaLinhaTemAcoes}');
     expect(orders.match(/testID="orders-selo-sync"/g)).toHaveLength(1);
     expect(orders.indexOf('<FolhaPeriodo')).toBeGreaterThan(orders.indexOf('ListHeaderComponent='));

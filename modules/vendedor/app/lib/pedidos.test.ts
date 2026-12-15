@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 
 import { montarPedido, mergeOrders, pedidosNaFila, prepararPedido, rascunhoVazio, upsertOrder, type ItemFilaPedido, type OrderDisplay } from './pedidos';
 import { politicaApi } from './pull';
+import { embalagensPorProduto } from './novo-pedido';
+import { linhasConferidasDaPreviaIa } from './revisao-orcamento-ia';
 import { PedidoPush } from '../../contracts';
 
 const seller = { id: 's1', name: 'Rafael S.', branch_id: 'b1' };
@@ -96,6 +98,60 @@ describe('novo pedido de distribuidora no aparelho (T-0061)', () => {
     filaDoClienteCents: 0,
     unidades: [{ produto_id: 'a', unidade: 'UN', fator: 1, padrao: true }, { produto_id: 'a', unidade: 'CX', fator: 12, padrao: false }],
   };
+
+  const tabela = {
+    items: base.catalogo, synced_at: '2026-12-15T00:00:00Z',
+    precos_embalagens: embalagensPorProduto([{ produto_id: 'a', embalagens: [{ unidade: ' cx ', preco_cents: 9000 }] }]),
+    faixas: { a: [{ medida: 'CX', quantidade_minima: 2, preco_unidade_cents: 800 }] },
+  };
+  const unidades = [{ produto_id: 'a', unidade: 'CX', fator: 10, padrao: false }];
+  const contexto = { politica: base.politica, vendedor_id: base.eu.id, unidades };
+  function previaCaixa(quantidade = 1, preco = 9000) {
+    const subtotal = quantidade * preco;
+    return {
+      itens: [{
+        product_id: 'a', sku: 'A', nome: 'Produto a', aplicacao: null, unidade: 'CX', embalagem_rotulo: 'CX c/ 10',
+        fator_embalagem: 10, quantidade, quantidade_base: quantidade * 10, preco_unitario_cents: 1000,
+        preco_embalagem_cents: preco, subtotal_cents: subtotal, estoque_disponivel_base: 100,
+        estoque_suficiente: true, justificativa_curta: 'Código confirmado',
+      }],
+      subtotal_tabela_cents: subtotal, descontos_cents: 0, total_cents: subtotal,
+    };
+  }
+
+  it.each([
+    [1, 0, 9000], [1, 10, 9900], [1, -10, 8100], [2, 0, 8000],
+  ] as const)('RN-VEN-15/23/43: revisão e fila preservam %i CX com prazo de %i%% a %i centavos', (quantidade, percentual, preco) => {
+    const previa = previaCaixa(quantidade, preco);
+    const lines = linhasConferidasDaPreviaIa(previa, tabela, { ...contexto, percentual_ajuste_bp: percentual * 100 });
+    expect(lines).toEqual({ 'a@CX': quantidade });
+    const rascunho = { ...rascunhoVazio('c1'), lines, prazo_percentual_ajuste: percentual };
+    const { v, display } = prepararPedido({
+      ...base, rascunho, unidades, precos_embalagens: tabela.precos_embalagens, faixas: tabela.faixas,
+    });
+    expect(v.calculo.linhas[0]).toMatchObject({ preco_tabela_cents: preco, quantidade_base: quantidade * 10 });
+    expect(display.lines[0]).toMatchObject({ unit_label: 'CX c/ 10', unit_price_cents: preco, total_cents: previa.total_cents });
+    expect(display.total_cents).toBe(previa.total_cents);
+  });
+
+  it('RN-CAT-20: sem preço próprio cadastrado, só aceita UN × fator se a consulta e a prévia conferem', () => {
+    const previa = previaCaixa(1, 10000);
+    expect(linhasConferidasDaPreviaIa(previa, { ...tabela, precos_embalagens: {} }, contexto)).toEqual({ 'a@CX': 1 });
+    expect(() => linhasConferidasDaPreviaIa(previa, { ...tabela, precos_embalagens: undefined }, contexto)).toThrow(/Sincronize/);
+  });
+
+  it('RN-IA-11: sem produto, medida ou preço coincidente, a prévia não vira um rascunho parcial', () => {
+    const previa = previaCaixa();
+    const conferir = (t = tabela, p = previa, u = unidades) => linhasConferidasDaPreviaIa(p, t, { ...contexto, unidades: u });
+    expect(() => conferir({ ...tabela, items: [] })).toThrow();
+    expect(() => conferir(tabela, previa, [])).toThrow();
+    expect(() => conferir({ ...tabela, precos_embalagens: {} })).toThrow();
+    expect(() => conferir(tabela, { ...previa, total_cents: 9001 })).toThrow();
+    expect(() => conferir(tabela, { ...previa, subtotal_tabela_cents: 9001 })).toThrow();
+    expect(() => conferir(tabela, { ...previa, itens: [{ ...previa.itens[0]!, subtotal_cents: 9001 }] })).toThrow();
+    expect(() => conferir(tabela, { ...previa, itens: [{ ...previa.itens[0]!, fator_embalagem: 12 }] })).toThrow();
+    expect(previa).toEqual(previaCaixa());
+  });
 
   it('RN-VEN-15/16/17: offline, UN e CX + desconto no item + FOB digitada + endereço viram o payload do push, que passa no contrato', () => {
     const rascunho = {

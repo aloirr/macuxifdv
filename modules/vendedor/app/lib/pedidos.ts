@@ -164,6 +164,8 @@ export interface EntradaPrepararPedido {
   unidades?: readonly UnidadeDaTela[];
   /** RN-VEN-23: faixas vigentes da tabela escalonada (faixas[] do Catálogo) */
   faixas?: Record<string, readonly FaixaEscalonada[]>;
+  /** RN-CAT-20: a fila usa a mesma tabela de caixas da revisão. */
+  precos_embalagens?: Record<string, Record<string, number>>;
   /** T-0084 (RN-VEN-19): `aplicacao_no_orcamento_padrao` e `aplicacao_max_orcamento` do tenant */
   aplicacao?: { padrao: boolean; max: number };
   /** RN-VEN-11a (T-0168): limite do usuário da sessão (o gestor, em nome do vendedor) */
@@ -229,6 +231,7 @@ export function prepararPedido(e: EntradaPrepararPedido): { v: ValidacaoDoPedido
     catalogo: e.catalogo,
     unidades: e.unidades ?? [],
     faixas: e.faixas,
+    precos_embalagens: e.precos_embalagens,
     ...congeladosDoRascunho(e.rascunho),
     aplicacao: e.aplicacao,
     politica,

@@ -2,6 +2,7 @@
  * RN-VEN-42 / RN-CORE-36 (T-0150, docs/design/pedido-v4.md §0.1): as pendências de preenchimento e os itens do Novo pedido viram a
  * entrada da área única Alertas. Partes puras: a tela só chama e desenha. A alçada nunca é alerta (RN-VEN-10).
  */
+import { somarQuantidades } from '@macuxi/comum/quantidade';
 import { alertasDoPedido, type AlertaDoPedido, type ItemDoAlerta } from '../../domain/alertas-pedido';
 import type { SituacaoCliente } from '../../domain/orcamento';
 import type { AbaDoPedido, PendenciaDoPedido } from '../../domain/pendencias-preenchimento';
@@ -55,13 +56,13 @@ export function entradaDasPendencias(pendencias: readonly PendenciaDoPedido[]): 
 
 /** RN-VEN-20: itens cujo estoque (na unidade base) não cobre o pedido; um por produto, na ordem dos itens. */
 export function itensSemEstoque(linhas: readonly LinhaDoPedido[], produto: (id: string) => { erp_code: string; stock_total: number; unit?: string } | undefined): ItemDoAlerta[] {
-  const vistos = new Set<string>();
+  const demanda = new Map<string, number>();
+  for (const l of linhas) demanda.set(l.product_id, somarQuantidades(demanda.get(l.product_id) ?? 0, l.quantidade_base));
   const out: ItemDoAlerta[] = [];
-  for (const l of linhas) {
-    const p = produto(l.product_id);
-    if (!p || vistos.has(l.product_id) || p.stock_total >= l.quantidade_base) continue;
-    vistos.add(l.product_id);
-    out.push({ item: l.product_id, codigo: p.erp_code, ...(p.unit ? { estoque: { quantidade: p.stock_total, unidade: p.unit } } : {}) });
+  for (const [id, total] of demanda) {
+    const p = produto(id);
+    if (!p || p.stock_total >= total) continue;
+    out.push({ item: id, codigo: p.erp_code, ...(p.unit ? { estoque: { quantidade: p.stock_total, unidade: p.unit } } : {}) });
   }
   return out;
 }

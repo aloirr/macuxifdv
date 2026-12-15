@@ -25,6 +25,8 @@ import { provedoresSyncVendedor } from './sync';
 export { aplicarRetornoErp, consumidorRetornoErp } from './retorno-erp';
 export { criarPreVendaEmMemoria, preVenda, preVendaIndisponivel, preVendaSql, usarPreVenda, type DocumentoPreVenda, type RepositorioPreVenda } from './pre-venda';
 export { consultaPedidosDaMeta } from './consulta-pedidos-da-meta';
+export { ATALHOS_MOBILE, motivoDaLinhaIa } from '../domain/assistente-ia';
+export { precoOrcamentoIa, type TabelaOrcamentoIa } from '../domain/preco-orcamento-ia';
 export { consultaFotografiaDoPedido } from './consulta-fotografia-do-pedido';
 export { rotaCancelarOrcamento, rotaEditarOrcamento } from './orcamentos';
 export { rotasTransportadoras } from './transportadoras';

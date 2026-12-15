@@ -12,17 +12,26 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { formatBRL } from '@macuxi/comum';
+import { formatarQuantidade } from '@macuxi/comum/quantidade';
 import type { CustomerSummary } from '@macuxi/core/contracts';
 import type { AtalhoRapidoIa, RascunhoOrcamentoIaResposta } from '@macuxi/platform-sdk';
-import { ALVO_TOQUE, Botao, ESTILO_CAMPO, Folha, RotuloCampo, colors, fonte, leituraDoRotulo, radius, type as t } from '@macuxi/ui/mobile';
+import { ALVO_TOQUE, Botao, Dialogo, ESTILO_CAMPO, Folha, RotuloCampo, colors, fonte, leituraDoRotulo, radius, type as t } from '@macuxi/ui/mobile';
 import { Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import {
-  ATALHOS_RAPIDOS_ORCAMENTO_IA,
+  ATALHOS_MOBILE,
   avisoOfflineAssistenteIa,
+  avisosDoRascunhoIa,
+  correspondeASelecaoIa,
+  complementoDoModelo,
+  complementoPendente,
+  EXEMPLO_ORCAMENTO_IA,
+  motivoDaLinhaIa,
+  opcoesDoRascunhoIa,
+  ORIENTACAO_OPCOES_IA,
   rotuloCotaMesIa,
 } from '../../domain/assistente-ia';
-import type { FormaDePagamento, PrazoDePagamento } from '../../domain/pagamento';
+import { validarPagamento, type FormaDePagamento, type PrazoDePagamento } from '../../domain/pagamento';
 import { errorMessage } from '../lib/erros';
 import type { LimitesDoCliente } from '../lib/pagamento-pedido';
 import { BotaoIaEstrelas } from './icone-ia-estrelas';
@@ -30,39 +39,7 @@ import { SeletorClientePagamento } from './seletor-cliente-pagamento';
 
 const ROTULO_DESCRICAO = 'Descreva o orçamento';
 
-// RN-IA-12: o domínio define os códigos e a ordem. A folha usa textos curtos também no campo editável.
-const ATALHOS_MOBILE = ATALHOS_RAPIDOS_ORCAMENTO_IA.map(({ codigo }) => {
-  switch (codigo) {
-    case 'cross_sell_ultima_compra':
-      return {
-        codigo,
-        rotulo: 'Complementar última compra',
-        modeloPrompt: 'Sugira itens compatíveis em estoque para complementar a última compra do cliente.',
-      };
-    case 'mix_valor_alvo':
-      return { codigo, rotulo: 'Por valor', modeloPrompt: 'Sugira produtos para atingir o total de R$ ' };
-    case 'veiculo_peca':
-      return { codigo, rotulo: 'Por veículo ou peça', modeloPrompt: 'Monte um orçamento para ' };
-  }
-});
-
 type AtalhoMobile = (typeof ATALHOS_MOBILE)[number];
-
-/** A intenção do atalho só vale enquanto o seu texto estiver em uso. Ao apagar o complemento, aguarde outro. */
-function complementoDoModelo(modelo: AtalhoMobile, texto: string): string | null {
-  const prefixo = modelo.modeloPrompt.trim().toLowerCase();
-  const entrada = texto.trim().toLowerCase().replace(/\s+/g, ' ');
-  if (entrada.startsWith(prefixo)) return entrada.slice(prefixo.length);
-  return entrada && prefixo.startsWith(entrada) ? '' : null;
-}
-
-function complementoPendente(modelo: AtalhoMobile | undefined, texto: string): string | null {
-  if (!modelo || modelo.codigo === 'cross_sell_ultima_compra') return null;
-  const complemento = complementoDoModelo(modelo, texto);
-  if (complemento === null) return null;
-  if (modelo.codigo === 'mix_valor_alvo') return /\d/.test(complemento) ? null : 'Informe o valor em reais';
-  return /[0-9a-zà-öø-ÿ]/.test(complemento) ? null : 'Informe o veículo ou a peça';
-}
 
 export interface PropsModalOrcamentoIaMobile {
   visivel: boolean;
@@ -104,22 +81,85 @@ export function ModalOrcamentoIaMobile({
   const [solicitacao, setSolicitacao] = useState('');
   const [atalho, setAtalho] = useState<AtalhoMobile | undefined>(undefined);
   const [canal, setCanal] = useState<'texto' | 'voz'>('texto');
+  const [ajudaVoz, setAjudaVoz] = useState(false);
   const [gerando, setGerando] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [rascunho, setRascunho] = useState<RascunhoOrcamentoIaResposta | null>(null);
+  const [confirmarDescarte, setConfirmarDescarte] = useState(false);
+  const [anterior, setAnterior] = useState<{
+    previa: RascunhoOrcamentoIaResposta;
+    solicitacao: string;
+    atalho?: AtalhoMobile;
+    canal: 'texto' | 'voz';
+  } | null>(null);
+  const [opcoes, setOpcoes] = useState<string[]>([]);
+  const foraDoTotal = rascunho ? opcoesDoRascunhoIa(rascunho.nao_encontrados) : opcoes;
+  const avisos = rascunho ? avisosDoRascunhoIa(rascunho).filter((a) => !foraDoTotal.includes(a)) : [];
+  const versao = useRef(0);
+  const emCurso = useRef(false);
+  const invalidar = (manterOpcoes = false) => {
+    versao.current += 1;
+    if (!manterOpcoes) setOpcoes([]);
+    setAjudaVoz(false);
+    setRascunho(null);
+    setErro(null);
+  };
+
+  useEffect(() => {
+    if (!visivel) {
+      setAnterior(null);
+      setConfirmarDescarte(false);
+      setOpcoes([]);
+      setRascunho(null);
+      setErro(null);
+    }
+    return () => {
+      versao.current += 1;
+    };
+  }, [visivel]);
+
+  const ajustar = () => {
+    if (!rascunho || emCurso.current) return;
+    setAnterior({ previa: rascunho, solicitacao, atalho, canal });
+    setOpcoes(foraDoTotal);
+    invalidar(true);
+  };
+  const voltarAPrevia = () => {
+    if (!anterior || emCurso.current) return;
+    Keyboard.dismiss();
+    invalidar();
+    setClienteId(anterior.previa.cliente.id);
+    setFormaPagamentoId(anterior.previa.forma_pagamento_id);
+    setPrazoPagamentoId(anterior.previa.prazo_pagamento_id);
+    setSolicitacao(anterior.solicitacao);
+    setAtalho(anterior.atalho);
+    setCanal(anterior.canal);
+    setRascunho(anterior.previa);
+    setAnterior(null);
+  };
   const [cotaAtual, setCotaAtual] = useState({ usado: usadoMes, limite: limiteMes });
   const [tecladoAberto, setTecladoAberto] = useState(false);
   const campoDescricao = useRef<TextInput>(null);
 
-  const exigePagamento = formas.length > 0;
-  const selecaoInicialCompleta = Boolean(
-    clienteId && (!exigePagamento || (formaPagamentoId && prazoPagamentoId)),
-  );
+  const cotaEsgotada = cotaAtual.usado >= cotaAtual.limite;
+  const selecaoInicialCompleta = Boolean(clienteId && clientes.some((c) => c.id === clienteId) &&
+    validarPagamento({
+      cliente: limitesDe(clienteId),
+      forma: formas.find((f) => f.id === formaPagamentoId),
+      prazo: prazos.find((p) => p.id === prazoPagamentoId),
+    }).ok);
 
   useEffect(() => {
     setCotaAtual({ usado: usadoMes, limite: limiteMes });
   }, [usadoMes, limiteMes]);
+
+  useEffect(() => {
+    // A folha recém-aberta pode capturar o foco inicial antes de o campo estar na janela.
+    if (!visivel || !anterior || cotaEsgotada || typeof requestAnimationFrame !== 'function') return;
+    const quadro = requestAnimationFrame(() => campoDescricao.current?.focus());
+    return () => cancelAnimationFrame(quadro);
+  }, [visivel, anterior, cotaEsgotada]);
 
   useEffect(() => {
     if (!visivel) {
@@ -143,6 +183,9 @@ export function ModalOrcamentoIaMobile({
   const descricaoIncompleta = texto.length < 3 || pendencia !== null;
 
   const limparEFechar = () => {
+    invalidar();
+    setAnterior(null);
+    setConfirmarDescarte(false);
     Keyboard.dismiss();
     setClienteId(null);
     setFormaPagamentoId(null);
@@ -150,21 +193,22 @@ export function ModalOrcamentoIaMobile({
     setSolicitacao('');
     setAtalho(undefined);
     setCanal('texto');
-    setErro(null);
-    setRascunho(null);
     onFechar();
   };
 
+  const pedirSaida = () => {
+    if (emCurso.current) return;
+    if (rascunho || anterior) setConfirmarDescarte(true);
+    else limparEFechar();
+  };
+
   const gerar = async () => {
-    if (offline) {
-      setErro(avisoOffline);
-      return;
-    }
+    if (emCurso.current || offline || cotaEsgotada) return;
     if (!clienteId) {
       setErro('Selecione um cliente da carteira antes de gerar o orçamento.');
       return;
     }
-    if (exigePagamento && (!formaPagamentoId || !prazoPagamentoId)) {
+    if (!selecaoInicialCompleta) {
       setErro('Escolha a forma de pagamento e o prazo permitidos para este cliente.');
       return;
     }
@@ -174,7 +218,11 @@ export function ModalOrcamentoIaMobile({
       return;
     }
     Keyboard.dismiss();
+    const atual = ++versao.current;
+    emCurso.current = true;
     setGerando(true);
+    setAjudaVoz(false);
+    setOpcoes([]);
     setErro(null);
     try {
       const res = await onGerar({
@@ -185,17 +233,31 @@ export function ModalOrcamentoIaMobile({
         canal,
         ...(atalho ? { atalho_rapido: atalho.codigo } : {}),
       });
-      setRascunho(res);
       setCotaAtual({ usado: res.cota_usuario.usado_mes, limite: res.cota_usuario.limite_mes });
+      if (versao.current !== atual) return;
+      if (!correspondeASelecaoIa(res, clienteId, formaPagamentoId, prazoPagamentoId)) {
+        setErro('Confira o cliente e o pagamento antes de gerar novamente.');
+        return;
+      }
+      setAnterior(null);
+      setRascunho(res);
     } catch (e) {
-      setErro(errorMessage(e));
+      if (versao.current === atual) setErro(errorMessage(e));
     } finally {
+      // Editar invalida a resposta. O envio só é liberado quando o anterior terminar.
+      emCurso.current = false;
       setGerando(false);
     }
   };
 
   const abrirRevisao = async () => {
-    if (!rascunho || salvando) return;
+    if (!rascunho || emCurso.current) return;
+    if (!selecaoInicialCompleta) {
+      setErro('Em Ajustar, confira o cliente e o pagamento.');
+      return;
+    }
+    emCurso.current = true;
+    setErro(null);
     setSalvando(true);
     try {
       await onAbrirRevisao(rascunho);
@@ -203,6 +265,7 @@ export function ModalOrcamentoIaMobile({
     } catch (e) {
       setErro(errorMessage(e));
     } finally {
+      emCurso.current = false;
       setSalvando(false);
     }
   };
@@ -230,7 +293,7 @@ export function ModalOrcamentoIaMobile({
               style={styles.secundario}
               rotulo="Ajustar"
               desligado={salvando}
-              onPress={() => setRascunho(null)}
+              onPress={ajustar}
             />
             <Botao
               testID="ia-orcamento-mobile-fechar"
@@ -240,13 +303,13 @@ export function ModalOrcamentoIaMobile({
               style={styles.secundario}
               rotulo="Descartar"
               desligado={salvando}
-              onPress={limparEFechar}
+              onPress={pedirSaida}
             />
           </View>
         </>
       ) : (
         <View style={styles.linhaSecundarios}>
-          <BotaoIaEstrelas
+          {!cotaEsgotada && <BotaoIaEstrelas
             testID="ia-orcamento-mobile-gerar"
             nivel="principal"
             alto
@@ -256,15 +319,15 @@ export function ModalOrcamentoIaMobile({
             ocupado={gerando}
             desligado={offline || gerando || !selecaoInicialCompleta || descricaoIncompleta}
             onPress={() => void gerar()}
-          />
+          />}
           <Botao
             testID="ia-orcamento-mobile-cancelar"
-            rotulo="Fechar"
+            rotulo={anterior ? 'Voltar à prévia' : 'Fechar'}
             alto
             quebrarLinha
             style={styles.secundario}
             desligado={gerando}
-            onPress={limparEFechar}
+            onPress={anterior ? voltarAPrevia : pedirSaida}
           />
         </View>
       )}
@@ -281,7 +344,7 @@ export function ModalOrcamentoIaMobile({
           accessibilityRole="button"
           accessibilityState={{ selected: ativo }}
           onPress={() => {
-            setErro(null);
+            invalidar();
             setAtalho(a);
             setSolicitacao(a.modeloPrompt);
             setCanal('texto');
@@ -303,38 +366,56 @@ export function ModalOrcamentoIaMobile({
     );
   };
 
+  const alternativas = foraDoTotal.length > 0 ? (
+    <View testID="ia-orcamento-mobile-alternativas">
+      <Text style={t.label}>{ORIENTACAO_OPCOES_IA}</Text>
+      {foraDoTotal.map((opcao) => <Text key={opcao} style={styles.textoAviso}>{opcao}</Text>)}
+    </View>
+  ) : null;
+
   return (
+    <>
     <Folha
+      key={rascunho ? 'previa' : 'descricao'}
       visivel={visivel}
-      onFechar={limparEFechar}
+      onFechar={pedirSaida}
       rotuloFechar="Fechar assistente de orçamento com IA"
-      titulo="Gerar orçamento com IA"
+      titulo={rascunho ? 'Prévia do orçamento' : 'Orçamento com IA'}
       evitarTeclado
       rodapeFixo={rodapeBotoes}
       testID="ia-orcamento-mobile-sheet"
     >
       <View style={styles.linhaCota}>
         <Text style={t.small} testID="ia-orcamento-mobile-cota">
-          {rotuloCotaMesIa(cotaAtual.usado, cotaAtual.limite, true)}
+          {cotaEsgotada && !rascunho ? 'Cota mensal esgotada' : rotuloCotaMesIa(cotaAtual.usado, cotaAtual.limite, true)}
         </Text>
       </View>
 
       {/* Parecer item 4: aviso de internet exibido SOMENTE quando offline */}
-      {avisoOffline ? (
+      {avisoOffline && !rascunho && !cotaEsgotada ? (
         <View style={styles.caixaAviso} testID="ia-orcamento-mobile-offline">
           <Text style={styles.textoAviso}>{avisoOffline}</Text>
         </View>
       ) : null}
 
-      {erro ? (
-        <View style={styles.caixaErro} testID="ia-orcamento-mobile-erro">
+      {erro && erro !== avisoOffline ? (
+        <View style={styles.caixaErro} testID="ia-orcamento-mobile-erro" accessibilityLiveRegion="polite">
           <Text style={styles.textoErro}>{erro}</Text>
+        </View>
+      ) : null}
+
+      {rascunho && (avisos.length > 0 || alternativas) ? (
+        <View style={styles.caixaAviso} testID="ia-orcamento-mobile-alertas" accessibilityLiveRegion="polite">
+          <Text style={t.bodyStrong}>Alertas</Text>
+          {avisos.map((aviso) => <Text key={aviso} style={styles.textoAviso}>{aviso}</Text>)}
+          {alternativas}
         </View>
       ) : null}
 
       {!rascunho ? (
         <View style={styles.corpoConteudo}>
-          <SeletorClientePagamento
+          {!cotaEsgotada && <SeletorClientePagamento
+            exigirPagamento
             clientes={clientes}
             formas={formas}
             prazos={prazos}
@@ -343,58 +424,68 @@ export function ModalOrcamentoIaMobile({
             formaPagamentoId={formaPagamentoId}
             prazoPagamentoId={prazoPagamentoId}
             onMudarCliente={(c, padrao) => {
+              invalidar();
               setClienteId(c?.id ?? null);
               setFormaPagamentoId(padrao.formaId);
               setPrazoPagamentoId(padrao.prazoId);
-              setErro(null);
             }}
             onMudarForma={(fId, pId) => {
+              invalidar();
               setFormaPagamentoId(fId);
               setPrazoPagamentoId(pId);
-              setErro(null);
             }}
             onMudarPrazo={(pId) => {
+              invalidar();
               setPrazoPagamentoId(pId);
-              setErro(null);
             }}
             prefixoTestID="ia-orcamento-mobile"
             compacto={tecladoAberto}
-          />
+          />}
 
-          {renderAtalhos()}
+          {!cotaEsgotada && renderAtalhos()}
 
           <View style={styles.blocoCampo}>
-            <View style={styles.linhaLabel}>
+            {alternativas && <View style={styles.caixaAviso}>{alternativas}</View>}
+            {!cotaEsgotada && <View style={styles.linhaLabel}>
               <RotuloCampo somenteVisual obrigatorio>{rotuloDescricao}</RotuloCampo>
               <Pressable
                 testID="ia-orcamento-mobile-voz"
                 accessibilityRole="button"
+                disabled={gerando}
                 style={styles.voz}
                 onPress={() => {
-                  setCanal('voz');
-                  setErro('Use o microfone do teclado do aparelho para ditar o pedido no campo abaixo.');
+                  setErro(null);
+                  setAjudaVoz(true);
+                  if (!tecladoAberto && campoDescricao.current?.isFocused?.()) campoDescricao.current.blur();
+                  campoDescricao.current?.focus();
                 }}
               >
-                <Text style={styles.linkVoz}>{canal === 'voz' ? 'Ditado ativo' : 'Ditar por voz'}</Text>
+                <Text style={styles.linkVoz}>Ditar por voz</Text>
               </Pressable>
-            </View>
+            </View>}
+            {ajudaVoz && !cotaEsgotada && <Text accessibilityLiveRegion="polite" style={t.sub}>Toque no microfone do teclado para ditar.</Text>}
             <TextInput
               ref={campoDescricao}
+              autoFocus={Boolean(anterior) && !cotaEsgotada}
+              editable={!cotaEsgotada}
               testID="ia-orcamento-mobile-campo"
               multiline
               numberOfLines={tecladoAberto ? 3 : 4}
               maxLength={1500}
               value={solicitacao}
               onChangeText={(txt) => {
-                setErro(null);
+                invalidar(true);
+                if (ajudaVoz) setCanal('voz');
+                if (!txt.trim()) setCanal('texto');
                 if (atalho && complementoDoModelo(atalho, txt) === null) setAtalho(undefined);
                 setSolicitacao(txt);
               }}
-              placeholder="Ex.: 2 caixas de filtro de óleo Hilux e 4 jogos de pastilha Corolla"
+              placeholder={cotaEsgotada ? undefined : EXEMPLO_ORCAMENTO_IA}
               placeholderTextColor={colors.ink3}
-              style={[ESTILO_CAMPO.entrada, ESTILO_CAMPO.entradaObrigatoria, styles.input, tecladoAberto && styles.inputCompacto]}
+              style={cotaEsgotada ? [ESTILO_CAMPO.entrada, styles.input] :
+                [ESTILO_CAMPO.entrada, ESTILO_CAMPO.entradaObrigatoria, styles.input, tecladoAberto && styles.inputCompacto]}
               textAlignVertical="top"
-              accessibilityLabel={leituraDoRotulo(rotuloDescricao, false, true)}
+              accessibilityLabel={cotaEsgotada ? 'Descrição do orçamento' : leituraDoRotulo(rotuloDescricao, false, true)}
             />
           </View>
         </View>
@@ -405,33 +496,28 @@ export function ModalOrcamentoIaMobile({
             <Text style={t.small}>
               {rascunho.cliente.tabela_preco_nome} · {rascunho.frete_tipo}
               {rascunho.forma_pagamento_nome ? ` · ${rascunho.forma_pagamento_nome}` : ''}
+              {rascunho.prazo_pagamento_nome ? ` (${rascunho.prazo_pagamento_nome})` : ''}
             </Text>
           </View>
 
           {/* RN-VEN-42: alertas exclusivamente na barra Alertas:, nunca repetidos na linha */}
-          {rascunho.alertas.length > 0 ? (
-            <View style={styles.caixaAviso} testID="ia-orcamento-mobile-alertas">
-              <Text style={styles.textoAviso}>
-                <Text style={{ fontWeight: '700' }}>Alertas: </Text>
-                {rascunho.alertas.map((a) => a.mensagem).join(' · ')}
-              </Text>
-            </View>
-          ) : null}
-
           <View style={styles.listaItens}>
-            {rascunho.itens.map((it) => (
+            {rascunho.itens.map((it) => {
+              const motivo = motivoDaLinhaIa(it.justificativa_curta, it.sku);
+              return (
               <View key={`${it.product_id}-${it.unidade}`} style={styles.linhaItem} testID={`ia-orcamento-mobile-item-${it.sku}`}>
                 <View style={styles.dadosItem}>
                   <Text style={t.bodyStrong}>{it.nome}</Text>
                   <Text style={t.small}>
-                    {it.sku} · {it.quantidade} × {it.embalagem_rotulo} · {formatBRL(it.preco_embalagem_cents)}
+                    <Text style={fonte.mono}>{it.sku}</Text> · {formatarQuantidade(it.quantidade, it.unidade, { semSigla: true })} × {it.embalagem_rotulo} · {formatBRL(it.preco_embalagem_cents)}
                   </Text>
+                  {motivo ? <Text style={t.small}>{motivo}</Text> : null}
                 </View>
                 <Text style={[t.bodyStrong, styles.valor]}>
                   {formatBRL(it.subtotal_cents)}
                 </Text>
               </View>
-            ))}
+            );})}
             <View style={styles.linhaTotal}>
               <Text style={t.bodyStrong}>Total</Text>
               <Text style={[t.bodyStrong, styles.valor]} testID="ia-orcamento-mobile-total">
@@ -442,6 +528,17 @@ export function ModalOrcamentoIaMobile({
         </View>
       )}
     </Folha>
+    {confirmarDescarte && (
+      <Dialogo
+        visivel
+        perigo
+        testID="ia-orcamento-mobile-descarte"
+        titulo="Descartar a prévia do orçamento?"
+        cancelar={{ rotulo: 'Voltar', onPress: () => setConfirmarDescarte(false) }}
+        confirmar={{ rotulo: 'Descartar', onPress: limparEFechar }}
+      />
+    )}
+    </>
   );
 }
 
@@ -482,14 +579,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  textoAviso: { fontSize: 12, color: colors.warning },
+  textoAviso: { ...t.sub, color: colors.warning },
   caixaErro: {
     backgroundColor: colors.dangerBg,
     borderRadius: radius.md,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  textoErro: { fontSize: 12, color: colors.danger },
+  textoErro: { ...t.sub, color: colors.danger },
   previa: { gap: 10 },
   cabecalhoCliente: {
     backgroundColor: colors.ground,

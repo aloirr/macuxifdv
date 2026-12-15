@@ -95,11 +95,13 @@ export default function OrdersScreen() {
     perfil: app.perfil,
     podeCriar,
   });
-  const mostrarBotaoIa = podeExibirBotaoOrcamentoIa({
+  const acessoIa = podeExibirBotaoOrcamentoIa({
     perfil: app.perfil,
     disponivel: Boolean(statusIa?.disponivel),
     podeCriar,
   });
+  // A última geração continua disponível para revisão até fechar a prévia.
+  const mostrarBotaoIa = acessoIa && Boolean(statusIa && statusIa.usado_mes < statusIa.limite_mes);
   useEffect(() => {
     if (!app.v1 || !mostrarNovoPedido || offline || !ambiente.online()) return;
     let cancelado = false;
@@ -140,14 +142,14 @@ export default function OrdersScreen() {
         setExcluirDe(o);
       } else if (acao === 'editar' && o.status === 'draft') {
         // APP-UI-02: abre o editor modal 4 abas sobre a lista preservando busca, filtros e rolagem
-        setEditorModal({ customerId: o.customer_id, rascunhoId: o.id, origem: 'pedidos' });
+        setEditorModal({ customerId: o.customer_id, rascunhoId: o.id, emNomeLivre: gestao, origem: 'pedidos' });
       } else if (acao === 'duplicar' && o.status === 'draft') {
         // RN-VEN-48: Duplicar do salvo cria outro rascunho (chave nova) e abre no editor modal; ao salvar, vira mais um salvo
         const r = await app.duplicarPedidoSalvo(o.id);
-        setEditorModal({ customerId: r.customerId, rascunhoId: r.chave, origem: 'pedidos' });
+        setEditorModal({ customerId: r.customerId, rascunhoId: r.chave, emNomeLivre: gestao, origem: 'pedidos' });
       } else if (acao === 'editar' || acao === 'duplicar') {
         const r = await app.prepararRascunhoDoPedido(o.id, acao === 'editar' ? 'edit' : 'duplicate');
-        setEditorModal(acao === 'editar' ? { customerId: r.customerId, editId: o.id, origem: 'pedidos' } : { customerId: r.customerId, rascunhoId: r.chave, origem: 'pedidos' });
+        setEditorModal(acao === 'editar' ? { customerId: r.customerId, editId: o.id, origem: 'pedidos' } : { customerId: r.customerId, rascunhoId: r.chave, emNomeLivre: gestao, origem: 'pedidos' });
       } else if (acao === 'converter') {
         const r = await app.converterOrcamento(o.id);
         if (r.kind === 'sent') irParaPedido(r.order.id);
@@ -631,7 +633,7 @@ export default function OrdersScreen() {
           }}
         />
       ) : null}
-      {mostrarBotaoIa ? (
+      {acessoIa && (mostrarBotaoIa || iaAberta) ? (
         <ModalOrcamentoIaMobile
           visivel={iaAberta}
           offline={semSinal}
@@ -667,7 +669,7 @@ export default function OrdersScreen() {
                 body: { telemetria_id: rascunho.telemetria_id, tipo: 'orcamento' },
               })
               .catch(() => undefined);
-            setEditorModal({ customerId: salvo.customerId, rascunhoId: salvo.chave, origem: 'pedidos' });
+            setEditorModal({ customerId: salvo.customerId, rascunhoId: salvo.chave, emNomeLivre: gestao, origem: 'pedidos' });
           }}
         />
       ) : null}
