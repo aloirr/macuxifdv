@@ -1,6 +1,19 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **14/12/2026 20h46 (Manaus, UTC−4)**.
+Atualizado em **14/12/2026 22h43 (Manaus, UTC−4)**.
+
+## Issue `#1478` — Compactação de ações nos apps Campo e Gestão (`8/8` PRs no `main`, sem deploy ainda)
+
+- **Conclusão no `main` (`c9da4700`) sob autorização do Alexandre (`R-20261215-012337-gerente-projetos`):** todos os 8 PRs de código/testes validados 100% localmente (Regra Fixa 16), aprovados por 4 revisores independentes (`revisor-codigo`, `corretor-redundancias`, `designer-ux` e `design-de-marca` `LIBERADO`, 0 achados) e mesclados por squash via Guardião (`guardiao-exec.mjs`) com CI verde na primeira tentativa:
+  - **`#1510`** (`32109c06`, `designer-ux`): prop opcional `abaixo` na superfície clara de `CabecalhoTela` (`packages/ui/src/mobile/ui.tsx`, 966/966 testes).
+  - **`#1511`** (`d631e947`, `testes`): alinhamento de `tests/modulos/pedidos-busca-t0077.test.ts` à busca fixa no cabeçalho sem etiqueta duplicada (58/58 testes).
+  - **`#1512`** (`097e7f0d`, `modulo-gestor`): `Ranking` no cabeçalho de Equipe e `Dispensar` inline em Alertas com empilhamento em fonte grande/tela estreita e alvo `48 dp` offline.
+  - **`#1513`** (`dae2fdad`, `modulo-treinamento`): `Começar`/`Continuar` inline no cartão da trilha com fallback para `320 dp` e fonte `2x` (442/442 testes).
+  - **`#1514`** (`76373711`, `modulo-pesquisa`): `Responder` inline na ficha do cliente com rótulo acessível por pesquisa (510/510 testes).
+  - **`#1515`** (`88be0d24`, `engenheiro-apps`): remoção do vão artificial acima de `Licenciado para` na tela Mais (1021/1021 testes).
+  - **`#1516`** (`08758798`, `modulo-core`): busca, filtro e `+ Novo cliente` unificados na faixa clara de Clientes (35/35 testes).
+  - **`#1517`** (`c9da4700`, `modulo-vendedor`): busca, filtro, `+ Novo pedido` + `Gerar orçamento com IA` em Pedidos (sem zona morta no `OrderRow`, `RN-PRO-01` preservada) e menu contextual compacto no Detalhe (2186/2186 testes).
+- **Produção e governança preservadas:** produção na VM `macuxi` e APKs oficiais continuam intactos em **`v1.0.88`**; nenhuma liberação (`v1.0.89`), publicação ou execução paga no Device Farm foi disparada. Issue `#1478` permanece aberta apenas para a conferência visual futura na próxima versão quando autorizada.
 
 ## Macuxi FDV `v1.0.88` + APKs Campo e Gestão `v1.0.88` — EM PRODUÇÃO na VM `macuxi`
 
@@ -9,7 +22,6 @@ Atualizado em **14/12/2026 20h46 (Manaus, UTC−4)**.
 - **Rastreabilidade:** `main@49c7381840e22cc710be5cde0bf3f4963ef5a392` · Issue `#1507` (`CLOSED`) · `producao-liberar` `#49427424871` (18/18) → `producao-aprovar` `#49428646865` → `producao-publicar` `#49428830833` (5/5, incluindo `Campo-Oficial-v1.0.88.apk` e `Gestao-Oficial-v1.0.88.apk` no S3 privado).
 - **Saúde ao vivo confirmada:** `https://fdv.macuxifdv.com.br/v1/saude` (`versao: "v1.0.88"`, `modo: "operacao"`, `banco: "ok"`, `outbox: 0`).
 - **Recado oficial:** `R-20261215-004609-gerente-projetos` (`aloirr/macuxifdv-recados@0e6d4d0`). PRs históricos `#1486`–`#1488` e `#1492` preservados.
-- **Próxima frente autorizada:** Issue `#1478` (Compactação de ações Campo e Gestão — simulação aprovada em `R-20261215-001421-gerente-projetos`, execução local por dono).
 
 ## Auditoria 12/12/2026 — 100% concluída no `main` (Onda 1 + Governança `#1461` + Onda 2 `V1–V3` + testes pós-Onda 1)
 
