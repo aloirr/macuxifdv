@@ -5,7 +5,7 @@
  * `criarAmbienteWeb(usuario, lerLogo, parametros)` (`apps/web/lib/ambiente.ts`) → `ShellProvider` → `useParametros` das telas.
  * - RN-PES-07 (limites do construtor) e RN-TRE-02 (nota mínima): os painéis REAIS de Parâmetros, renderizados com
  *   react-dom/server, mostram o valor do tenant (30 perguntas, 80%) com "Padrão: X", e o esperado sai da rota da API.
- * - RN-CAT-11 (limite da Aplicação): o limite que a tela do Catálogo usa é o do tenant (300), não o padrão (2.000).
+ * - RN-CAT-11 (limite da Aplicação): o limite que a tela do Catálogo usa é o do tenant (300), não o padrão (20.000).
  * - T-0182 (nome da empresa no PDF do pedido): o PDF do BKO sai com o `empresa_nome` do tenant.
  * - RN-CORE-02: módulo fora de `/v1/me/modulos` não tem parâmetros (padrão nas telas).
  * O e2e da tela, com a mesma resposta simulada, está em tests/e2e/bko/menu-parametros.spec.ts.
@@ -108,7 +108,7 @@ describe('Parâmetros do tenant no BKO: /v1/me/modulos → ambiente do shell →
     expect(linhas(render(ambiente, createElement(PainelQuizLicao)))['Nota mínima']).toBe(`${PADRAO_TRE.nota_minima_pct}%`);
   });
 
-  it('RN-CAT-11: o limite da Aplicação no Catálogo é o do tenant (300), não o padrão (2.000)', async () => {
+  it('RN-CAT-11: o limite da Aplicação no Catálogo é o do tenant (300), não o padrão (20.000)', async () => {
     let contador = '';
     const Sonda = () => {
       // a mesma leitura do editor do Catálogo (modules/catalogo/web/pages/catalogo-page.tsx, conferida abaixo)
@@ -116,11 +116,11 @@ describe('Parâmetros do tenant no BKO: /v1/me/modulos → ambiente do shell →
       return null;
     };
     render(await ambienteDoShell(TENANT), createElement(Sonda));
-    expect(PADRAO_CAT.aplicacao_max_cadastro).toBe(2000);
+    expect(PADRAO_CAT.aplicacao_max_cadastro).toBe(20_000);
     expect(contador).toBe('0 / 300');
     const pagina = readFileSync(join(RAIZ, 'modules/catalogo/web/pages/catalogo-page.tsx'), 'utf8');
     expect(pagina).toMatch(/const parametros = useParametros\('catalogo'\);\s*const limite = parametrosDoTenant\(parametros\)\.aplicacao_max_cadastro;/);
-    expect(pagina).toMatch(/contadorAplicacao\([^)]*, limite\)/);
+    expect(pagina).toContain("contadorAplicacao(Array.from(form?.aplicacao.trim() ?? '').length, limite)");
     expect(pagina).toMatch(/aplicacaoMax: limite/);
   });
 
