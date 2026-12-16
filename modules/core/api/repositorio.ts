@@ -42,6 +42,11 @@ export interface UsuarioLogin {
   sessao_versao: number;
   /** T-0214 (RN-CORE-85): sem acesso = recusado como o inativo. Ausente (dublê antigo) = com acesso. */
   acessa_sistema?: boolean;
+  /** 0149: recuperação unificada (opcionais para compatibilidade com dublês de teste). */
+  data_nascimento?: string | null;
+  email_recuperacao?: string | null;
+  recuperacao_falhas?: number;
+  recuperacao_bloqueado_ate?: Date | null;
 }
 
 export interface UsuarioAtual {
@@ -141,6 +146,10 @@ export interface RepositorioTenant {
   gravarSenhaTemporaria(usuarioId: string, hash: string, criadaEm: Date, expiraEm: Date): Promise<void>;
   /** T-0094: o usuário entrou com a senha atual — a temporária paralela deixa de existir. */
   descartarSenhaTemporaria(usuarioId: string): Promise<void>;
+  /** 0149: incrementa falhas e aplica bloqueio de 15 min atomicamente no SQL usando now() (5 falhas = bloqueio 15 min). */
+  registrarFalhaRecuperacao?(usuarioId: string, agora?: Date): Promise<{ falhas: number; bloqueado_ate: Date | null }>;
+  /** 0149: grava senha temporária, zera falhas de recuperação e opcionalmente salva e-mail de recuperação sem sobrescrever existente. */
+  gravarEmailRecuperacaoESenhaTemporaria?(usuarioId: string, hash: string, criadaEm: Date, expiraEm: Date, emailRecuperacao: string | null): Promise<void>;
 }
 
 /** Operações fora de tenant (só funções SECURITY DEFINER). */
@@ -157,7 +166,8 @@ export function repositorioTenantSql(db: ClienteBanco): RepositorioTenant {
     async usuarioPorEmail(email, opcoes) {
       const r = await db.query<Record<string, unknown>>(
         `select id, nome, nome_curto, email, perfil, senha_hash, ativo, bloqueado_em, bloqueio_ate, tentativas_falhas, ultimo_login_em,
-                trocar_senha, senha_expira_em, senha_temporaria_hash, senha_temporaria_expira_em, senha_temporaria_criada_em, sessao_versao, acessa_sistema
+                trocar_senha, senha_expira_em, senha_temporaria_hash, senha_temporaria_expira_em, senha_temporaria_criada_em, sessao_versao, acessa_sistema,
+                to_char(data_nascimento, 'YYYY-MM-DD') as data_nascimento, email_recuperacao, recuperacao_falhas, recuperacao_bloqueado_ate
            from core.usuario
           where lower(email) = lower($1) and deleted_at is null${opcoes?.travar ? '\n            for update' : ''}`,
         [email],
@@ -183,6 +193,10 @@ export function repositorioTenantSql(db: ClienteBanco): RepositorioTenant {
         senha_temporaria_criada_em: data(l.senha_temporaria_criada_em),
         sessao_versao: Number(l.sessao_versao ?? 0),
         acessa_sistema: l.acessa_sistema !== false,
+        data_nascimento: (l.data_nascimento as string | null) ?? null,
+        email_recuperacao: (l.email_recuperacao as string | null) ?? null,
+        recuperacao_falhas: Number(l.recuperacao_falhas ?? 0),
+        recuperacao_bloqueado_ate: data(l.recuperacao_bloqueado_ate),
       };
     },
     async usuarioAtual(id) {
@@ -351,6 +365,43 @@ export function repositorioTenantSql(db: ClienteBanco): RepositorioTenant {
     },
     async descartarSenhaTemporaria(usuarioId) {
       await db.query('update core.usuario set senha_temporaria_hash = null, senha_temporaria_criada_em = null, senha_temporaria_expira_em = null where id = $1 and senha_temporaria_hash is not null', [usuarioId]);
+    },
+    async registrarFalhaRecuperacao(usuarioId) {
+      const r = await db.query<{ recuperacao_falhas: number; recuperacao_bloqueado_ate: Date | string | null }>(
+        `update core.usuario
+            set recuperacao_falhas = case
+                  when recuperacao_bloqueado_ate is not null and recuperacao_bloqueado_ate > now() then recuperacao_falhas
+                  when (case when recuperacao_bloqueado_ate is not null then 1 else recuperacao_falhas + 1 end) >= 5 then 0
+                  else (case when recuperacao_bloqueado_ate is not null then 1 else recuperacao_falhas + 1 end)
+                end,
+                recuperacao_bloqueado_ate = case
+                  when recuperacao_bloqueado_ate is not null and recuperacao_bloqueado_ate > now() then recuperacao_bloqueado_ate
+                  when (case when recuperacao_bloqueado_ate is not null then 1 else recuperacao_falhas + 1 end) >= 5 then now() + interval '15 minutes'
+                  else null
+                end
+          where id = $1
+            and deleted_at is null
+        returning recuperacao_falhas, recuperacao_bloqueado_ate`,
+        [usuarioId],
+      );
+      const l = r.rows[0];
+      return {
+        falhas: Number(l?.recuperacao_falhas ?? 0),
+        bloqueado_ate: data(l?.recuperacao_bloqueado_ate),
+      };
+    },
+    async gravarEmailRecuperacaoESenhaTemporaria(usuarioId, hash, criadaEm, expiraEm, emailRecuperacao) {
+      await db.query(
+        `update core.usuario
+            set senha_temporaria_hash = $2,
+                senha_temporaria_criada_em = $3,
+                senha_temporaria_expira_em = $4,
+                recuperacao_falhas = 0,
+                recuperacao_bloqueado_ate = null,
+                email_recuperacao = coalesce(email_recuperacao, $5)
+          where id = $1`,
+        [usuarioId, hash, criadaEm, expiraEm, emailRecuperacao],
+      );
     },
   };
 }

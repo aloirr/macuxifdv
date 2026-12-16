@@ -30,6 +30,7 @@ export const ROTA_LOGOUT = '/v1/auth/logout';
 /** T-0094 (ADR 0032): troca obrigatória ("Crie sua senha") e "Esqueci a senha"; públicas, sem token. */
 export const ROTA_TROCAR_SENHA = '/v1/auth/senha/trocar';
 export const ROTA_ESQUECI_SENHA = '/v1/auth/senha/esqueci';
+export const ROTA_ESQUECI_SENHA_CONSULTAR = '/v1/auth/senha/esqueci/consultar';
 
 /** Código da empresa = código da licença (migração 0068): sigla da UF + 4 dígitos, ex.: AM4821. Sem diferenciar maiúsculas (índice `lower(codigo)`). */
 export const CODIGO_EMPRESA_TAMANHO = 6;
@@ -158,7 +159,14 @@ export const MENSAGEM_SENHA_VENCIDA = 'Esta senha temporária venceu. Peça outr
 export const MENSAGEM_SENHA_A_TROCAR = 'Você precisa criar uma senha nova. Atualize o app para continuar.';
 
 /** `detalhes` do 403 SENHA_A_TROCAR (T-0094; RN-CORE-34). `expira_em` nulo = a senha não vence (master do admin inicial, P5). */
-export const DetalhesSenhaATrocarSchema = z.object({ motivo: z.enum(['primeiro_acesso', 'senha_temporaria']), expira_em: z.string().datetime().nullable() }).strict();
+export const DetalhesSenhaATrocarSchema = z
+  .object({
+    motivo: z.enum(['primeiro_acesso', 'senha_temporaria']),
+    expira_em: z.string().datetime().nullable(),
+    email: z.string().optional(),
+    destino: z.enum(['bko', 'plataforma']).optional(),
+  })
+  .strict();
 export type DetalhesSenhaATrocar = z.infer<typeof DetalhesSenhaATrocarSchema>;
 
 /**
@@ -179,8 +187,59 @@ export const TrocarSenhaRequestSchema = z
   .strict();
 export type TrocarSenhaRequest = z.infer<typeof TrocarSenhaRequestSchema>;
 
-/** "Esqueci a senha" (T-0094; P8; ADR 0078): só o e-mail. A resposta é sempre 202 {}, exista ou não o cadastro. */
-export const EsqueciSenhaRequestSchema = z.object({ email: z.string().trim().toLowerCase().min(3).max(254), codigo_empresa: CodigoEmpresaLegadoSchema }).strict();
+/** Passo 1 da recuperação unificada: consulta se a conta já tem e-mail de recuperação cadastrado (anti-enumeração). */
+export const ConsultarEsqueciSenhaRequestSchema = z
+  .object({
+    email: z.string().trim().toLowerCase().min(3).max(254),
+  })
+  .strict();
+export type ConsultarEsqueciSenhaRequest = z.infer<typeof ConsultarEsqueciSenhaRequestSchema>;
+
+export const ConsultarEsqueciSenhaRespostaSchema = z
+  .object({
+    modo: z.enum(['confirmar_email', 'cadastrar_recuperacao']),
+    email_mascarado: z.string().nullable().optional(),
+    possui_data_nascimento: z.boolean().optional(),
+  })
+  .strict();
+export type ConsultarEsqueciSenhaResposta = z.infer<typeof ConsultarEsqueciSenhaRespostaSchema>;
+
+export const DataNascimentoIsoSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data de nascimento inválida.')
+  .refine((v) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+    if (!m) return false;
+    const ano = Number(m[1]);
+    const mes = Number(m[2]);
+    const dia = Number(m[3]);
+    if (ano < 1900 || mes < 1 || mes > 12 || dia < 1 || dia > 31) return false;
+    const dt = new Date(Date.UTC(ano, mes - 1, dia));
+    if (dt.getUTCFullYear() !== ano || dt.getUTCMonth() !== mes - 1 || dt.getUTCDate() !== dia) return false;
+    const agora = new Date();
+    const hojeUtc = Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth(), agora.getUTCDate());
+    return dt.getTime() <= hojeUtc;
+  }, 'Data de nascimento inválida.');
+
+/**
+ * "Esqueci a senha" (T-0094 + recuperação unificada 0149):
+ * - Fluxo novo (Cenário A): `{ email, email_recuperacao }`
+ * - Fluxo novo (Cenário B): `{ email, data_nascimento, email_recuperacao }`
+ * - Compatibilidade legada: `{ email }` sem os campos novos preserva o comportamento anterior para usuário de tenant.
+ */
+export const EsqueciSenhaRequestSchema = z
+  .object({
+    email: z.string().trim().toLowerCase().min(3).max(254),
+    codigo_empresa: CodigoEmpresaLegadoSchema,
+    email_recuperacao: z.string().trim().toLowerCase().min(3).max(180).optional(),
+    data_nascimento: DataNascimentoIsoSchema.optional(),
+  })
+  .strict()
+  .refine((v) => v.data_nascimento === undefined || v.email_recuperacao !== undefined, {
+    message: 'Informe o e-mail pessoal de recuperação.',
+    path: ['email_recuperacao'],
+  });
 export type EsqueciSenhaRequest = z.infer<typeof EsqueciSenhaRequestSchema>;
 
 export const MENSAGEM_ESQUECI_SENHA = 'Se o e-mail estiver cadastrado, enviamos as instruções.';

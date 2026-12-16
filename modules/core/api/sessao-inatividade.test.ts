@@ -73,6 +73,7 @@ describe('RN-CORE-82: o login do BKO abre a sessão no canal web', () => {
   it('RN-CORE-82: "Crie sua senha" com app web também abre a família no canal web', async () => {
     e.usuarios.get('u-adm')!.trocar_senha = true;
     const r = await auth.trocarSenha(contextoPublico({ email: ADMIN_A, senha_atual: 'Teste@1234', senha_nova: 'Nova#Senha2026x', app: 'web' }, banco, relogio) as never);
+    if ('destino' in r) throw new Error('Esperado resposta de tenant');
     expect(e.sessoes.at(-1)).toMatchObject({ canal: 'web', iniciada_em: t0 });
     expect(verificarJwtAcesso(r.access_token, t0, SEGREDO)?.fid).toBe(e.sessoes.at(-1)!.familia_id);
   });

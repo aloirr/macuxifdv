@@ -169,3 +169,49 @@ export function validarLogin(c: CamposLogin): ErrosLogin {
   return erros;
 }
 
+/** Formata entrada numérica do usuário como `DD/MM/AAAA`. */
+export function aplicarMascaraDataBr(valor: string): string {
+  const digitos = valor.replace(/\D/g, '').slice(0, 8);
+  if (digitos.length <= 2) return digitos;
+  if (digitos.length <= 4) return `${digitos.slice(0, 2)}/${digitos.slice(2)}`;
+  return `${digitos.slice(0, 2)}/${digitos.slice(2, 4)}/${digitos.slice(4)}`;
+}
+
+/** Converte `YYYY-MM-DD` para `DD/MM/AAAA`. */
+export function dataIsoParaBr(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (!m) return '';
+  return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
+/** Valida uma data `YYYY-MM-DD` (calendário real, ano >= 1900 e não futura). `null` = válida. */
+export function validarDataNascimentoIso(iso: string | null | undefined, agora: Date = new Date()): string | null {
+  if (!iso || !iso.trim()) return 'Informe a data de nascimento.';
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (!m) return 'Informe uma data de nascimento válida (DD/MM/AAAA).';
+  const ano = Number(m[1]);
+  const mes = Number(m[2]);
+  const dia = Number(m[3]);
+  if (ano < 1900 || mes < 1 || mes > 12 || dia < 1 || dia > 31) {
+    return 'Informe uma data de nascimento válida (DD/MM/AAAA).';
+  }
+  const dt = new Date(Date.UTC(ano, mes - 1, dia));
+  if (dt.getUTCFullYear() !== ano || dt.getUTCMonth() !== mes - 1 || dt.getUTCDate() !== dia) {
+    return 'Informe uma data de nascimento válida (DD/MM/AAAA).';
+  }
+  const hojeUtc = Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth(), agora.getUTCDate());
+  if (dt.getTime() > hojeUtc) {
+    return 'A data de nascimento não pode ser futura.';
+  }
+  return null;
+}
+
+/** Converte `DD/MM/AAAA` para `YYYY-MM-DD` validando o calendário; devolve `null` se inválida. */
+export function dataBrParaIso(br: string, agora: Date = new Date()): string | null {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(br.trim());
+  if (!m) return null;
+  const iso = `${m[3]}-${m[2]}-${m[1]}`;
+  return validarDataNascimentoIso(iso, agora) === null ? iso : null;
+}
+

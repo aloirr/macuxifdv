@@ -14,7 +14,7 @@
  * 422 `USUARIO_DADOS_INVALIDOS`, `USUARIO_SENHA_FRACA`, `USUARIO_AUTODESATIVACAO`, `USUARIO_AUTORREBAIXA`, `ULTIMO_ADMIN`, `EQUIPE_INVALIDA`.
  */
 import { z } from 'zod';
-import { PerfilSchema } from './auth';
+import { DataNascimentoIsoSchema, PerfilSchema } from './auth';
 import { FilialVendaIdsSchema } from './filial-usuario';
 import { CODIGO_FDV_SOMENTE_LEITURA } from './cliente-pre-cadastro';
 import { HorarioAlmocoSchema, MinutoDoDiaSchema } from './jornada';
@@ -100,6 +100,9 @@ export const UsuarioItemSchema = z
     almoco_fim_min: MinutoDoDiaSchema.nullable().optional(),
     /** T-0214 (RN-CORE-83 a 85, aditivo): `superior_id` agora é o gravado; `gerente_id` é o herdado (RN-CORE-84). */
     ...UsuarioItemHierarquiaCampos,
+    /** 0149: data de nascimento (`YYYY-MM-DD`) e e-mail pessoal de recuperação (opcional). */
+    data_nascimento: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+    email_recuperacao: z.string().nullable().optional(),
   })
   .strict();
 export type UsuarioItem = z.infer<typeof UsuarioItemSchema>;
@@ -191,6 +194,9 @@ export const CriarUsuarioRequestSchema = z
     almoco_fim_min: MinutoDoDiaSchema.nullable().optional(),
     /** T-0214 (RN-CORE-83/85): superior imediato e "Acessa o sistema" (padrão sim). `supervisor_id`/`gerente_id` valem só na v1.0.46 (aba aberta no deploy). */
     ...UsuarioEscritaHierarquiaCampos,
+    /** 0149: data de nascimento (`YYYY-MM-DD`, obrigatória na criação de usuário com acesso) e e-mail pessoal de recuperação (opcional, != email). */
+    data_nascimento: DataNascimentoIsoSchema.nullable().optional(),
+    email_recuperacao: z.string().trim().toLowerCase().min(3).max(180).nullable().optional(),
   })
   .strict();
 /** "Por pedido" ligada sem o número é recusada pela API (422 `USUARIO_DADOS_INVALIDOS`, `limiteDescontoCompleto`), não pelo schema. */
@@ -226,6 +232,9 @@ export const EditarUsuarioRequestSchema = z
     almoco_fim_min: MinutoDoDiaSchema.nullable().optional(),
     /** T-0214 (RN-CORE-83/85): ausente = mantém. */
     ...UsuarioEscritaHierarquiaCampos,
+    /** 0149: data de nascimento (`YYYY-MM-DD`) e e-mail pessoal de recuperação (opcional, != email). Ausente = mantém. */
+    data_nascimento: DataNascimentoIsoSchema.nullable().optional(),
+    email_recuperacao: z.string().trim().toLowerCase().min(3).max(180).nullable().optional(),
   })
   .strict();
 export type EditarUsuarioRequest = z.infer<typeof EditarUsuarioRequestSchema>;

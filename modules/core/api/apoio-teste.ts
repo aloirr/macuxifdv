@@ -113,6 +113,28 @@ export function fabricaEmMemoria(e: EstadoMemoria): FabricaRepositorios {
         gravarSenhaTemporaria: async (id, hash, criadaEm, expiraEm) => {
           Object.assign(meus().find((x) => x.id === id)!, { senha_temporaria_hash: hash, senha_temporaria_criada_em: criadaEm, senha_temporaria_expira_em: expiraEm });
         },
+        gravarEmailRecuperacaoESenhaTemporaria: async (id, hash, criadaEm, expiraEm, emailRecuperacao) => {
+          const u = meus().find((x) => x.id === id)!;
+          Object.assign(u, {
+            senha_temporaria_hash: hash,
+            senha_temporaria_criada_em: criadaEm,
+            senha_temporaria_expira_em: expiraEm,
+            recuperacao_falhas: 0,
+            recuperacao_bloqueado_ate: null,
+            ...(emailRecuperacao && !u.email_recuperacao ? { email_recuperacao: emailRecuperacao } : {}),
+          });
+        },
+        registrarFalhaRecuperacao: async (id, agora) => {
+          const u = meus().find((x) => x.id === id)!;
+          const { registrarFalhaRecuperacao } = await import('../domain/acesso-senha');
+          const prox = registrarFalhaRecuperacao(
+            { falhas: u.recuperacao_falhas ?? 0, bloqueadoAte: u.recuperacao_bloqueado_ate ?? null },
+            agora ?? new Date(),
+          );
+          u.recuperacao_falhas = prox.falhas;
+          u.recuperacao_bloqueado_ate = prox.bloqueadoAte;
+          return { falhas: prox.falhas, bloqueado_ate: prox.bloqueadoAte };
+        },
         descartarSenhaTemporaria: async (id) => {
           Object.assign(meus().find((x) => x.id === id)!, { senha_temporaria_hash: null, senha_temporaria_criada_em: null, senha_temporaria_expira_em: null });
         },

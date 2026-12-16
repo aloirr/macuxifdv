@@ -40,8 +40,11 @@ const novoMail = () => {
 
 const dados = (o: Record<string, unknown> = {}) => ({ email: 'vendedor@exemplo.com.br', senha: SENHA, ...o });
 const login = (o: Record<string, unknown> = {}, ip = '127.0.0.1') => auth.login(contextoPublico(LoginSenhaRequestSchema.parse(dados(o)), banco, relogio, ip));
-const trocar = (o: Record<string, unknown> = {}) =>
-  auth.trocarSenha(contextoPublico(TrocarSenhaRequestSchema.parse({ email: 'vendedor@exemplo.com.br', senha_atual: SENHA, senha_nova: NOVA, ...o }), banco, relogio));
+const trocar = async (o: Record<string, unknown> = {}) => {
+  const r = await auth.trocarSenha(contextoPublico(TrocarSenhaRequestSchema.parse({ email: 'vendedor@exemplo.com.br', senha_atual: SENHA, senha_nova: NOVA, ...o }), banco, relogio));
+  if ('destino' in r) throw new Error('Esperado resposta de tenant');
+  return r;
+};
 const esqueci = (o: Record<string, unknown> = {}, ip = '127.0.0.1') => {
   const ctx = { ...contextoPublico(EsqueciSenhaRequestSchema.parse({ email: 'vendedor@exemplo.com.br', ...o }), banco, relogio, ip), email: mail.servico };
   return auth.esqueciSenha(ctx as never);

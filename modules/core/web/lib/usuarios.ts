@@ -4,12 +4,25 @@
  */
 import { formatDateTime, formatTime } from '@macuxi/ui/web';
 import { temPerfilDeBase } from '@macuxi/platform-sdk';
-import { ALMOCO_PADRAO_EMPRESA, DESCONTO_PEDIDO_PERMIL_MAX, textoDoMinuto, type CriarUsuarioRequest, type EditarUsuarioRequest, type EmailAcesso, type EquipeOpcao, type HorarioAlmoco, type UsuarioItem, type VincularErpRequest } from '../../contracts';
+import {
+  ALMOCO_PADRAO_EMPRESA,
+  DESCONTO_PEDIDO_PERMIL_MAX,
+  dataBrParaIso,
+  dataIsoParaBr,
+  textoDoMinuto,
+  type CriarUsuarioRequest,
+  type EditarUsuarioRequest,
+  type EmailAcesso,
+  type EquipeOpcao,
+  type HorarioAlmoco,
+  type UsuarioItem,
+  type VincularErpRequest,
+} from '../../contracts';
 import { filiaisDoUsuario, corpoDaFilial } from './filial-usuario';
 import { ehUsuarioProvisorio } from '../../domain/vinculo-erp';
 import { erroDoCodigoErp, errosDaHierarquia, hierarquiaDoCargo, type PessoaDaHierarquia } from '../../domain/cargos';
 import type { Cargo } from '@macuxi/platform-sdk';
-import { ERRO_SEM_PERFIL, lerHorarioAlmocoTexto, faltasNaSenha, gerarSenhaTemporaria, validarDadosDeUsuario, validarSenhaInicial, type ErroDeCampo, type FaltaNaSenha } from '../../domain';
+import { ERRO_SEM_PERFIL, lerHorarioAlmocoTexto, faltasNaSenha, gerarSenhaTemporaria, validarDadosDeUsuario, validarEmailRecuperacao, validarSenhaInicial, type ErroDeCampo, type FaltaNaSenha } from '../../domain';
 
 export interface FormularioUsuario {
   nome: string;
@@ -22,6 +35,9 @@ export interface FormularioUsuario {
   equipe_id: string;
   external_id: string;
   senha: string;
+  /** 0149: data de nascimento (`DD/MM/AAAA`, obrigatória na criação) e e-mail pessoal de recuperação (opcional). */
+  data_nascimento: string;
+  email_recuperacao: string;
   /** T-0168 / RN-VEN-11a: funções de desconto (aba Parâmetros). O limite é digitado em % com uma casa ("8,0"). */
   limita_item: boolean;
   limita_pedido: boolean;
@@ -39,7 +55,7 @@ export interface FormularioUsuario {
   almoco_fim: string;
 }
 
-export const FORMULARIO_VAZIO: FormularioUsuario = { nome: '', nome_curto: '', email: '', perfis: [], equipe_id: '', external_id: '', senha: '', limita_item: true, limita_pedido: false, desconto_maximo_pedido: '', supervisor_id: '', gerente_id: '', equipe_nome: '', filial_cadastro_id: '', filial_venda_ids: [], almoco_padrao: true, almoco_inicio: textoDoMinuto(ALMOCO_PADRAO_EMPRESA.inicio_min), almoco_fim: textoDoMinuto(ALMOCO_PADRAO_EMPRESA.fim_min) };
+export const FORMULARIO_VAZIO: FormularioUsuario = { nome: '', nome_curto: '', email: '', perfis: [], equipe_id: '', external_id: '', senha: '', data_nascimento: '', email_recuperacao: '', limita_item: true, limita_pedido: false, desconto_maximo_pedido: '', supervisor_id: '', gerente_id: '', equipe_nome: '', filial_cadastro_id: '', filial_venda_ids: [], almoco_padrao: true, almoco_inicio: textoDoMinuto(ALMOCO_PADRAO_EMPRESA.inicio_min), almoco_fim: textoDoMinuto(ALMOCO_PADRAO_EMPRESA.fim_min) };
 
 /** Indicação no campo E-mail vazio do provisório do ERP (RN-CORE-58). */
 export const PLACEHOLDER_SEM_EMAIL = 'Informe o e-mail';
@@ -73,7 +89,7 @@ export const almocoPadraoDoTenant = (p: { almoco_padrao: HorarioAlmoco } | undef
 export const formularioNovo = (padrao: HorarioAlmoco = ALMOCO_PADRAO_EMPRESA): FormularioUsuario => ({ ...FORMULARIO_VAZIO, ...jornadaDoForm(null, padrao) });
 
 export function formularioDoUsuario(u: UsuarioItem, padrao: HorarioAlmoco = ALMOCO_PADRAO_EMPRESA): FormularioUsuario {
-  return { ...jornadaDoForm(u, padrao), nome: u.nome, nome_curto: u.nome_curto ?? '', ...(ehUsuarioProvisorio(u.email) ? { email: '', email_tecnico: true } : { email: u.email }), perfis: u.perfis.length > 0 ? u.perfis.map((p) => p.codigo) : [u.perfil], equipe_id: u.equipe_id ?? '', external_id: u.external_id ?? '', senha: '', limita_item: u.desconto_limita_item, limita_pedido: u.desconto_limita_pedido, desconto_maximo_pedido: textoDoPermil(u.desconto_maximo_pedido_permil), supervisor_id: u.supervisor_id ?? '', gerente_id: u.gerente_id ?? '', equipe_nome: u.cargo === 'supervisor' ? (u.equipe_nome ?? '') : '', ...filiaisDoUsuario(u) };
+  return { ...jornadaDoForm(u, padrao), nome: u.nome, nome_curto: u.nome_curto ?? '', ...(ehUsuarioProvisorio(u.email) ? { email: '', email_tecnico: true } : { email: u.email }), perfis: u.perfis.length > 0 ? u.perfis.map((p) => p.codigo) : [u.perfil], equipe_id: u.equipe_id ?? '', external_id: u.external_id ?? '', senha: '', data_nascimento: dataIsoParaBr(u.data_nascimento), email_recuperacao: u.email_recuperacao ?? '', limita_item: u.desconto_limita_item, limita_pedido: u.desconto_limita_pedido, desconto_maximo_pedido: textoDoPermil(u.desconto_maximo_pedido_permil), supervisor_id: u.supervisor_id ?? '', gerente_id: u.gerente_id ?? '', equipe_nome: u.cargo === 'supervisor' ? (u.equipe_nome ?? '') : '', ...filiaisDoUsuario(u) };
 }
 
 const ouNulo = (v: string): string | null => (v.trim() === '' ? null : v.trim());
@@ -128,7 +144,7 @@ export function opcoesDeChefia(itens: readonly UsuarioItem[], cargo: 'supervisor
 const hierarquiaDoForm = (f: FormularioUsuario, cargo: Cargo | null) => hierarquiaDoCargo(cargo, { supervisor_id: ouNulo(f.supervisor_id), gerente_id: ouNulo(f.gerente_id), equipe_nome: ouNulo(f.equipe_nome) });
 
 /**
- * Erros por campo, em português; vazio = pode enviar. Na criação a senha inicial é obrigatória. Com `hierarquia` (cargo do perfil
+ * Erros por campo, em português; vazio = pode enviar. Na criação a senha inicial e a data de nascimento são obrigatórias. Com `hierarquia` (cargo do perfil
  * escolhido e as pessoas da lista), confere também supervisor, gerente, nome da equipe (RN-CORE-55/56) e código no ERP (RN-CORE-57), como a API.
  */
 export function errosDoFormulario(f: FormularioUsuario, modo: 'criar' | 'editar', hierarquia?: { cargo: Cargo | null; pessoas: readonly PessoaDaHierarquia[] }): ErroDeCampo[] {
@@ -139,6 +155,18 @@ export function errosDoFormulario(f: FormularioUsuario, modo: 'criar' | 'editar'
     if (i >= 0) erros.splice(i, 1);
   }
   if (f.perfis.length === 0) erros.push({ campo: 'perfil', mensagem: ERRO_SEM_PERFIL });
+  const dataNasc = (f.data_nascimento ?? '').trim();
+  if (modo === 'criar') {
+    if (!dataNasc) erros.push({ campo: 'data_nascimento', mensagem: 'Informe a data de nascimento.' });
+    else if (!dataBrParaIso(dataNasc)) erros.push({ campo: 'data_nascimento', mensagem: 'Informe uma data de nascimento válida (DD/MM/AAAA).' });
+  } else if (dataNasc && !dataBrParaIso(dataNasc)) {
+    erros.push({ campo: 'data_nascimento', mensagem: 'Informe uma data de nascimento válida (DD/MM/AAAA).' });
+  }
+  const emailRec = (f.email_recuperacao ?? '').trim();
+  if (emailRec) {
+    const erroRec = validarEmailRecuperacao(emailRec, f.email);
+    if (erroRec) erros.push({ campo: 'email_recuperacao', mensagem: erroRec });
+  }
   // RN-VEN-11a: o número só é exigido com "por pedido" ligada (desligada, o valor fica guardado)
   if (f.limita_pedido) {
     const permil = permilDoTexto(f.desconto_maximo_pedido);
@@ -168,6 +196,15 @@ export function errosDoFormulario(f: FormularioUsuario, modo: 'criar' | 'editar'
 /** Corpo com a hierarquia só do que o cargo usa (`cargo` ausente = sem hierarquia, como antes da 0069). */
 const corpoDaHierarquia = (f: FormularioUsuario, cargo: Cargo | null | undefined) => (cargo === undefined ? {} : hierarquiaDoForm(f, cargo));
 
+function recuperacaoDoForm(f: FormularioUsuario) {
+  const iso = dataBrParaIso((f.data_nascimento ?? '').trim());
+  const rec = ouNulo(f.email_recuperacao ?? '')?.toLowerCase() ?? null;
+  return {
+    ...(iso ? { data_nascimento: iso } : {}),
+    ...(rec !== null ? { email_recuperacao: rec } : {}),
+  };
+}
+
 export function corpoDeCriacao(f: FormularioUsuario, cargo?: Cargo | null, comFilial = false): CriarUsuarioRequest {
   return {
     ...almocoDoForm(f),
@@ -182,6 +219,7 @@ export function corpoDeCriacao(f: FormularioUsuario, cargo?: Cargo | null, comFi
     supervisor_id: null,
     gerente_id: null,
     equipe_nome: null,
+    ...recuperacaoDoForm(f),
     ...corpoDoLimite(f),
     ...corpoDaHierarquia(f, cargo),
     ...corpoDaFilial(f, comFilial),
@@ -195,7 +233,23 @@ function almocoDoForm(f: FormularioUsuario) {
 }
 
 export function corpoDeEdicao(f: FormularioUsuario, cargo?: Cargo | null, comFilial = false): EditarUsuarioRequest {
-  return { ...almocoDoForm(f), nome: f.nome.trim(), nome_curto: ouNulo(f.nome_curto), ...(f.email.trim() === '' ? {} : { email: f.email.trim() }), perfis: f.perfis, equipe_id: ouNulo(f.equipe_id), external_id: ouNulo(f.external_id), ...corpoDoLimite(f), ...corpoDaHierarquia(f, cargo), ...corpoDaFilial(f, comFilial) };
+  const dataNascTrim = (f.data_nascimento ?? '').trim();
+  const dataNascIso = dataNascTrim === '' ? null : dataBrParaIso(dataNascTrim);
+  const emailRec = ouNulo(f.email_recuperacao ?? '')?.toLowerCase() ?? null;
+  return {
+    ...almocoDoForm(f),
+    nome: f.nome.trim(),
+    nome_curto: ouNulo(f.nome_curto),
+    ...(f.email.trim() === '' ? {} : { email: f.email.trim() }),
+    perfis: f.perfis,
+    equipe_id: ouNulo(f.equipe_id),
+    external_id: ouNulo(f.external_id),
+    ...(dataNascIso !== null || dataNascTrim === '' ? { data_nascimento: dataNascIso } : {}),
+    email_recuperacao: emailRec,
+    ...corpoDoLimite(f),
+    ...corpoDaHierarquia(f, cargo),
+    ...corpoDaFilial(f, comFilial),
+  };
 }
 
 /** A API só fala ‰; o valor guardado vai mesmo com "por pedido" desligada. */

@@ -98,7 +98,38 @@ export interface RepositorioSuperAdmin {
   falhaSenhaAdmin(sid: string): Promise<EstadoTentativa>;
   /** `sa_gravar_senha_admin` (0103): grava só se o hash ainda é o atual; `false` = mudou no meio (409). Revoga as sessões dele. */
   gravarSenhaAdmin(sid: string, hashAtual: string, hashNovo: string): Promise<boolean>;
+  /** 0149: consulta estado de recuperação do super_admin (`sa_recuperacao_consultar`). */
+  recuperacaoConsultar?(email: string): Promise<ContaSuperAdminRecuperacao | null>;
+  /** 0149: emite senha temporária de 72h e opcionalmente grava e-mail de recuperação (`sa_recuperacao_emitir_temporaria`). */
+  recuperacaoEmitirTemporaria?(id: string, senhaHash: string, expiraEm: Date, emailRecuperacao: string | null): Promise<boolean>;
+  /** 0149: contabiliza falha na validação de recuperação (5 falhas = 15 min) (`sa_recuperacao_registrar_falha`). */
+  recuperacaoRegistrarFalha?(id: string): Promise<EstadoTentativa>;
+  /** 0149: lê hash temporário e flags de troca do super_admin (`sa_super_admin_temporaria_para_login`). */
+  superAdminTemporariaParaLogin?(email: string): Promise<SuperAdminTemporariaLogin | null>;
+  /** 0149: consome temporária e grava nova senha do super_admin revogando sessões (`sa_consumir_temporaria_e_trocar_senha`). */
+  consumirTemporariaETrocarSenha?(id: string, novaSenhaHash: string): Promise<boolean>;
   auditar(linha: LinhaAuditoriaAuth): Promise<void>;
+}
+
+export interface ContaSuperAdminRecuperacao {
+  id: string;
+  nome: string;
+  email: string;
+  ativo: boolean;
+  data_nascimento: string | null;
+  email_recuperacao: string | null;
+  recuperacao_falhas: number;
+  recuperacao_bloqueado_ate: Date | null;
+  senha_temporaria_criada_em: Date | null;
+  permanente: boolean;
+}
+
+export interface SuperAdminTemporariaLogin {
+  conta_id: string;
+  senha_temporaria_hash: string | null;
+  senha_temporaria_expira_em: Date | null;
+  trocar_senha: boolean;
+  senha_expira_em: Date | null;
 }
 
 export interface ContaAdminReautenticada {
@@ -202,6 +233,47 @@ export const fabricaSuperAdminSql: FabricaSuperAdmin = (banco) => {
     },
     async gravarSenhaAdmin(sid, hashAtual, hashNovo) {
       return (await um<boolean>('plataforma.sa_gravar_senha_admin($1, $2, $3)', [sid, hashAtual, hashNovo])) === true;
+    },
+    async recuperacaoConsultar(email) {
+      const r = (await linhasDe<Record<string, unknown>>('plataforma.sa_recuperacao_consultar($1)', [email]))[0];
+      if (!r) return null;
+      const nasc = r.data_nascimento;
+      const dataNascimento =
+        typeof nasc === 'string' && nasc.trim() !== ''
+          ? nasc.trim().slice(0, 10)
+          : null;
+      return {
+        id: String(r.id),
+        nome: String(r.nome),
+        email: String(r.email),
+        ativo: Boolean(r.ativo),
+        data_nascimento: dataNascimento,
+        email_recuperacao: r.email_recuperacao ? String(r.email_recuperacao) : null,
+        recuperacao_falhas: Number(r.recuperacao_falhas ?? 0),
+        recuperacao_bloqueado_ate: dt(r.recuperacao_bloqueado_ate),
+        senha_temporaria_criada_em: dt(r.senha_temporaria_criada_em),
+        permanente: Boolean(r.permanente),
+      };
+    },
+    async recuperacaoEmitirTemporaria(id, senhaHash, expiraEm, emailRecuperacao) {
+      return (await um<boolean>('plataforma.sa_recuperacao_emitir_temporaria($1, $2, $3, $4)', [id, senhaHash, expiraEm, emailRecuperacao])) === true;
+    },
+    async recuperacaoRegistrarFalha(id) {
+      return estado((await linhasDe<{ falhas: number; bloqueado_ate: string | null }>('plataforma.sa_recuperacao_registrar_falha($1)', [id]))[0]);
+    },
+    async superAdminTemporariaParaLogin(email) {
+      const r = (await linhasDe<Record<string, unknown>>('plataforma.sa_super_admin_temporaria_para_login($1)', [email]))[0];
+      if (!r) return null;
+      return {
+        conta_id: String(r.conta_id),
+        senha_temporaria_hash: r.senha_temporaria_hash ? String(r.senha_temporaria_hash) : null,
+        senha_temporaria_expira_em: dt(r.senha_temporaria_expira_em),
+        trocar_senha: r.trocar_senha === true,
+        senha_expira_em: dt(r.senha_expira_em),
+      };
+    },
+    async consumirTemporariaETrocarSenha(id, novaSenhaHash) {
+      return (await um<boolean>('plataforma.sa_consumir_temporaria_e_trocar_senha($1, $2)', [id, novaSenhaHash])) === true;
     },
     async auditar(l) {
       await um('plataforma.sa_auditar($1::jsonb)', [JSON.stringify({ ...l, tenant_id: null })]);

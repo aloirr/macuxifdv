@@ -1,6 +1,7 @@
 import { ErroHttpModulo, type ContextoPublico } from '@macuxi/platform-sdk';
-import { CODIGOS_AUTH, type LoginSenhaRequest } from '../contracts/auth';
+import { CODIGOS_AUTH, MENSAGEM_SENHA_A_TROCAR, MENSAGEM_SENHA_VENCIDA, type LoginSenhaRequest } from '../contracts/auth';
 import { decidirEntrada } from '../domain/entrada-web';
+import { normalizarEmail } from '../domain/usuarios';
 import type { criarAutenticacao } from './autenticacao';
 import { erroHttp } from './erros';
 import type { SuperAdmin } from './super-admin';
@@ -22,6 +23,20 @@ export async function entrarWeb(ctx: ContextoPublico<LoginSenhaRequest>, auth: A
     if (t.status === 'rejected' && !(t.reason instanceof ErroHttpModulo && t.reason.codigo === CODIGOS_AUTH.credenciais)) throw t.reason;
     await tentativa.sucesso();
     return { destino: 'plataforma' as const, sessao: await tentativa.abrir(acesso) };
+  }
+  if (acesso?.tipo === 'senha_vencida' && acesso.destino === 'plataforma') {
+    await tentativa.sucesso();
+    throw erroHttp(410, CODIGOS_AUTH.senhaVencida, MENSAGEM_SENHA_VENCIDA);
+  }
+  if (acesso?.tipo === 'senha_a_trocar' && acesso.destino === 'plataforma') {
+    await tentativa.sucesso();
+    await tentativa.auditarTroca();
+    throw erroHttp(403, CODIGOS_AUTH.senhaATrocar, MENSAGEM_SENHA_A_TROCAR, {
+      motivo: 'senha_temporaria',
+      expira_em: acesso.expira_em ? acesso.expira_em.toISOString() : null,
+      email: normalizarEmail(ctx.corpo.email),
+      destino: 'plataforma',
+    });
   }
   if (t.status === 'rejected') {
     const e: unknown = t.reason;

@@ -27,10 +27,12 @@ const u = (extra: Partial<UsuarioItem> = {}): UsuarioItem => ({
 });
 
 describe('RF-CORE-02: tela Usuários do BKO', () => {
-  const ok = { ...FORMULARIO_VAZIO, nome: 'Ana', email: 'ana@exemplo.com.br', senha: 'Abcdef1!', perfis: ['vendedor'] };
+  const ok = { ...FORMULARIO_VAZIO, nome: 'Ana', email: 'ana@exemplo.com.br', data_nascimento: '15/05/1990', senha: 'Abcdef1!', perfis: ['vendedor'] };
 
   it('RN-CORE-32: formulário válido não tem erros; criar exige senha inicial que atenda a política', () => {
     expect(errosDoFormulario(ok, 'criar')).toEqual([]);
+    expect(errosDoFormulario({ ...ok, data_nascimento: '' }, 'criar').map((e) => e.campo)).toEqual(['data_nascimento']);
+    expect(errosDoFormulario({ ...ok, email_recuperacao: 'ana@exemplo.com.br' }, 'criar').map((e) => e.campo)).toEqual(['email_recuperacao']);
     expect(errosDoFormulario({ ...ok, senha: '123' }, 'criar').map((e) => e.campo)).toEqual(['senha']);
     expect(errosDoFormulario({ ...ok, senha: '' }, 'editar')).toEqual([]);
     expect(errosDoFormulario({ ...ok, perfis: [] }, 'editar').map((e) => e.campo)).toEqual(['perfil']);
@@ -128,7 +130,7 @@ describe('RN-CORE-55/56/57 (0069): hierarquia e código no ERP na gaveta Novo us
     u({ id: S2, nome: 'Sara', cargo: 'supervisor', gerente_id: G1 }),
     u({ id: S1, nome: 'Rui', cargo: 'supervisor', gerente_id: G2 }),
   ];
-  const ok = { ...FORMULARIO_VAZIO, nome: 'Ana', email: 'ana@exemplo.com.br', senha: 'Abcdef1!', perfis: ['vendedor'], external_id: 'V-10' };
+  const ok = { ...FORMULARIO_VAZIO, nome: 'Ana', email: 'ana@exemplo.com.br', data_nascimento: '15/05/1990', senha: 'Abcdef1!', perfis: ['vendedor'], external_id: 'V-10' };
 
   it('RN-CORE-57: sem código no ERP a gaveta para no campo, para todos os cargos', () => {
     expect(errosDoFormulario({ ...ok, external_id: ' ' }, 'editar', { cargo: 'administrativo', pessoas: [] })).toEqual([{ campo: 'external_id', mensagem: 'Informe o Código ERP.' }]);

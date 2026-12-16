@@ -16,12 +16,14 @@
 import { pediuUso, type AcessoBanco, type AcessoPortalAutenticado, type ContextoPublico, type ExpiracoesSessao, type UsuarioDoPortal } from '@macuxi/platform-sdk';
 import { decidirAcessoDoLogin, expiracaoDoTokenPlataforma, type AcessoDecidido } from '../domain/super-admin';
 import { avaliarUsoDaSessao, expiracoesDaSessao, type QuandoMarcarUso, tetoDaSessaoWebHoras } from '../domain/sessao-inatividade';
+import { CODIGOS_AUTH, MENSAGEM_SENHA_A_TROCAR, MENSAGEM_SENHA_VENCIDA, type TrocarSenhaRequest } from '../contracts/auth';
 import { CODIGOS_PORTAL, MENSAGEM_PORTAL_SENHA_A_TROCAR, type EscolherEmpresaPortal, type LoginPortal, type SessaoPortal, type TrocarSenhaPortal } from '../contracts/plataforma';
-import { validarSenhaNova } from '../domain/acesso-senha';
+import { avaliarSenhaDoLogin, validarSenhaNova } from '../domain/acesso-senha';
+import { normalizarEmail } from '../domain/usuarios';
 import { barrarSeBloqueado, contarFalhaDeSenha } from './bloqueio-portal';
 import { erroHttp } from './erros';
 import { erroDeFimDeSessao } from './fim-de-sessao';
-import { fabricaSuperAdminSql, type EmpresaDaSessao, type FabricaSuperAdmin, type LinhaAuditoriaAuth, type RepositorioSuperAdmin, type SessaoViva } from './super-admin-repositorio';
+import { fabricaSuperAdminSql, type ContaSuperAdminRecuperacao, type EmpresaDaSessao, type FabricaSuperAdmin, type LinhaAuditoriaAuth, type RepositorioSuperAdmin, type SessaoViva } from './super-admin-repositorio';
 import { gastarTempoDeSenha, hashSenha, tokenDoCabecalho, verificarSenha } from './seguranca';
 import { ConfiguracaoPlataformaInvalida, assinarTokenPlataforma, chaveDeTentativa, exigirSegredoPlataforma, verificarTokenPlataformaVencivel, type ClaimsPlataforma } from './seguranca-plataforma';
 
@@ -169,12 +171,30 @@ export function criarSuperAdmin(deps: DepsSuperAdmin) {
 
     async function conferirContas() {
       const contas = await repo.contasParaLogin(ctx.corpo.email);
+      const temSa = contas.some((c) => c.tipo === 'super_admin');
+      const tempSa = temSa && repo.superAdminTemporariaParaLogin ? await repo.superAdminTemporariaParaLogin(ctx.corpo.email) : null;
       if (contas.length === 0) await gastar(ctx.corpo.senha);
-      const conferidas = await Promise.all(contas.map(async (c) => ({ ...c, conferiu: await conferir(ctx.corpo.senha, c.senha_hash) })));
-      return decidirAcessoDoLogin(conferidas);
+      const conferidas = await Promise.all(
+        contas.map(async (c) => {
+          const conferiu = await conferir(ctx.corpo.senha, c.senha_hash);
+          if (c.tipo === 'super_admin' && tempSa && tempSa.conta_id === c.conta_id) {
+            const temporariaConferiu = tempSa.senha_temporaria_hash ? await conferir(ctx.corpo.senha, tempSa.senha_temporaria_hash) : false;
+            return {
+              ...c,
+              conferiu,
+              trocar_senha: tempSa.trocar_senha,
+              senha_expira_em: tempSa.senha_expira_em,
+              temporaria_conferiu: temporariaConferiu,
+              temporaria_expira_em: tempSa.senha_temporaria_expira_em,
+            };
+          }
+          return { ...c, conferiu };
+        }),
+      );
+      return decidirAcessoDoLogin(conferidas, agora);
     }
 
-    async function abrir(decidido: Exclude<AcessoDecidido, null | { tipo: 'senha_a_trocar' }>) {
+    async function abrir(decidido: Exclude<AcessoDecidido, null | { tipo: 'senha_a_trocar' } | { tipo: 'senha_vencida' }>) {
       const aberta = await repo.abrirSessao(
         decidido.tipo === 'super_admin'
           ? { tipo: 'super_admin', super_admin_id: decidido.conta_id }
@@ -210,8 +230,19 @@ export function criarSuperAdmin(deps: DepsSuperAdmin) {
     const decidido = await tentativa.conferirContas();
     if (!decidido) return tentativa.falhar(MENSAGEM_CREDENCIAIS);
     await tentativa.sucesso();
+    if (decidido.tipo === 'senha_vencida') {
+      throw erroHttp(410, CODIGOS_AUTH.senhaVencida, MENSAGEM_SENHA_VENCIDA);
+    }
     if (decidido.tipo === 'senha_a_trocar') {
       await tentativa.auditarTroca();
+      if (decidido.destino === 'plataforma') {
+        throw erroHttp(403, CODIGOS_PORTAL.senhaATrocar, MENSAGEM_SENHA_A_TROCAR, {
+          motivo: 'senha_temporaria',
+          expira_em: decidido.expira_em ? decidido.expira_em.toISOString() : null,
+          email: normalizarEmail(ctx.corpo.email),
+          destino: 'plataforma',
+        });
+      }
       throw erroHttp(403, CODIGOS_PORTAL.senhaATrocar, MENSAGEM_PORTAL_SENHA_A_TROCAR);
     }
     return tentativa.abrir(decidido);
@@ -380,7 +411,123 @@ export function criarSuperAdmin(deps: DepsSuperAdmin) {
     return { tipo: 'admin_cliente', sessao_id: claims.sid, sessao_web: expiracoes, empresa: { tenant_id: viva.tenant_id, usuario_id: viva.usuario_id, ...(viva.sem_filial === true ? { sem_filial: true } : {}) } };
   }
 
-  return { login, prepararLogin, escolherEmpresa, renovar, continuar, sair, trocarSenha, autenticarPortal };
+  async function consultarRecuperacao(email: string, banco: Pick<AcessoBanco, 'semTenant'>): Promise<ContaSuperAdminRecuperacao | null> {
+    const repo = fabrica(banco);
+    if (!repo.recuperacaoConsultar) return null;
+    return repo.recuperacaoConsultar(normalizarEmail(email));
+  }
+
+  async function registrarFalhaRecuperacao(id: string, banco: Pick<AcessoBanco, 'semTenant'>) {
+    const repo = fabrica(banco);
+    if (!repo.recuperacaoRegistrarFalha) return null;
+    return repo.recuperacaoRegistrarFalha(id);
+  }
+
+  async function emitirTemporariaRecuperacao(
+    id: string,
+    senhaHash: string,
+    expiraEm: Date,
+    emailRecuperacao: string | null,
+    banco: Pick<AcessoBanco, 'semTenant'>,
+  ): Promise<boolean> {
+    const repo = fabrica(banco);
+    if (!repo.recuperacaoEmitirTemporaria) return false;
+    return repo.recuperacaoEmitirTemporaria(id, senhaHash, expiraEm, emailRecuperacao);
+  }
+
+  /**
+   * 0149: troca obrigatória de senha temporária de `super_admin` via `POST /v1/auth/senha/trocar`.
+   * Devolve `null` quando o e-mail não pertence a nenhum `super_admin` ativo ou quando há conta de tenant
+   * para o mesmo e-mail e o `super_admin` não possui senha temporária ativa válida que bata com `senha_atual`
+   * (cedendo ao fluxo de tenant sem contabilizar falha nem bloquear o `super_admin`).
+   */
+  async function trocarSenhaTemporaria(
+    ctx: Ctx<TrocarSenhaRequest>,
+    banco: Pick<AcessoBanco, 'semTenant'>,
+    opcoes?: { temContaTenant?: boolean },
+  ): Promise<{ destino: 'plataforma'; sessao: SessaoPortal } | null> {
+    const repo = fabrica(banco);
+    const email = normalizarEmail(ctx.corpo.email);
+    const contas = await repo.contasParaLogin(email);
+    const sa = contas.find((c) => c.tipo === 'super_admin');
+    if (!sa) return null;
+    const temTenant = opcoes?.temContaTenant ?? contas.some((c) => c.tipo === 'admin_cliente');
+    const segredo = config();
+    const agora = ctx.agora();
+    const chave = chaveDeTentativa(segredo, email);
+    const rota = '/v1/auth/senha/trocar';
+
+    const temp = repo.superAdminTemporariaParaLogin ? await repo.superAdminTemporariaParaLogin(email) : null;
+    const temporariaAtiva = Boolean(
+      temp?.senha_temporaria_hash &&
+        (!temp.senha_temporaria_expira_em || temp.senha_temporaria_expira_em.getTime() > agora.getTime()),
+    );
+    const certaTemporaria = temp?.senha_temporaria_hash ? await conferir(ctx.corpo.senha_atual, temp.senha_temporaria_hash) : false;
+
+    if (temTenant && (!temporariaAtiva || !certaTemporaria)) {
+      return null;
+    }
+
+    const estado = await repo.tentativaEstado(chave);
+    await barrarSeBloqueado(estado.bloqueado_ate, agora, async () => {
+      await gastar(ctx.corpo.senha_atual);
+      await auditar(repo, ctx, 'sa.senha.trocar_falha', 423, rota, ANONIMO, { motivo: 'bloqueado' });
+    });
+
+    const certaAtual = temTenant ? false : await conferir(ctx.corpo.senha_atual, sa.senha_hash);
+    const aval = avaliarSenhaDoLogin({
+      certaAtual,
+      certaTemporaria,
+      trocarSenha: temp?.trocar_senha ?? false,
+      senhaExpiraEm: temp?.senha_expira_em ?? null,
+      temporariaExpiraEm: temp?.senha_temporaria_expira_em ?? null,
+      ultimoLoginEm: agora,
+      agora,
+    });
+    if (aval.tipo === 'errada') {
+      return contarFalhaDeSenha(() => repo.tentativaFalha(chave), agora, MENSAGEM_CREDENCIAIS, (status, falhas) =>
+        auditar(repo, ctx, 'sa.senha.trocar_falha', status, rota, ANONIMO, { motivo: 'credenciais', falhas }),
+      );
+    }
+    await repo.tentativaSucesso(chave);
+    if (aval.tipo === 'vencida') {
+      throw erroHttp(410, CODIGOS_AUTH.senhaVencida, MENSAGEM_SENHA_VENCIDA);
+    }
+    const usada = aval.tipo === 'ok' ? 'atual' : aval.usada;
+    const hashUsado = usada === 'atual' ? sa.senha_hash : (temp?.senha_temporaria_hash ?? null);
+    const igual = hashUsado ? await conferir(ctx.corpo.senha_nova, hashUsado) : false;
+    const recusa = validarSenhaNova(ctx.corpo.senha_nova, email, igual);
+    if (recusa) {
+      throw erroHttp(422, recusa.codigo, recusa.mensagem, recusa.codigo === 'RN-CORE-32' ? { faltas: recusa.faltas } : undefined);
+    }
+    if (!repo.consumirTemporariaETrocarSenha) {
+      throw erroHttp(503, CODIGOS_PORTAL.indisponivel, 'A troca de senha do portal está indisponível no momento.');
+    }
+    const ok = await repo.consumirTemporariaETrocarSenha(sa.conta_id, await gerarHash(ctx.corpo.senha_nova));
+    if (!ok) throw erroHttp(401, CODIGOS_PORTAL.credenciais, MENSAGEM_CREDENCIAIS);
+
+    const aberta = await repo.abrirSessao({ tipo: 'super_admin', super_admin_id: sa.conta_id });
+    if (!aberta) throw erroHttp(401, CODIGOS_PORTAL.credenciais, MENSAGEM_CREDENCIAIS);
+    const viva = await repo.sessaoValida(aberta.sessao_id);
+    if (!viva) throw erroHttp(401, CODIGOS_PORTAL.credenciais, MENSAGEM_CREDENCIAIS);
+    const sessao = await sessaoDoPortal(repo, aberta.sessao_id, viva, agora, segredo, ctx);
+    return { destino: 'plataforma', sessao };
+  }
+
+  return {
+    login,
+    prepararLogin,
+    escolherEmpresa,
+    renovar,
+    continuar,
+    sair,
+    trocarSenha,
+    autenticarPortal,
+    consultarRecuperacao,
+    registrarFalhaRecuperacao,
+    emitirTemporariaRecuperacao,
+    trocarSenhaTemporaria,
+  };
 }
 
 export type SuperAdmin = ReturnType<typeof criarSuperAdmin>;

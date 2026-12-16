@@ -40,21 +40,27 @@ import {
   mensagemMuitasTentativas,
   MENSAGEM_SENHA_A_TROCAR,
   MENSAGEM_SENHA_VENCIDA,
+  validarDataNascimentoIso,
+  type ConsultarEsqueciSenhaRequest,
+  type ConsultarEsqueciSenhaResposta,
   type EsqueciSenhaRequest,
   type LoginSenhaRequest,
   type LogoutRequestSchema,
   type RefreshRequest,
   type RefreshResposta,
   type SessaoAtividade,
+  type SessaoPortal,
   type SessaoResposta,
   type TrocarSenhaRequest,
 } from '../contracts';
 import { ZodError, type z } from 'zod';
 import {
   SENHA_TEMPORARIA_HORAS,
+  avaliarBloqueioRecuperacao,
   avaliarSenhaDoLogin,
   decidirAposSenhaCerta,
   decidirEntradaPorEmail,
+  decidirModoConsultaRecuperacao,
   normalizarEmail,
   estadoDoLoginComAcesso,
   minutosRestantesDoBloqueio,
@@ -63,7 +69,9 @@ import {
   expiracaoDoRefresh,
   gerarSenhaTemporaria,
   registrarFalhaDeLogin,
+  registrarFalhaRecuperacao,
   validadeDaSenhaTemporaria,
+  validarEmailRecuperacao,
   validarSenhaNova,
   SEGUNDOS_DO_ACESSO,
   type MotivoDaTroca,
@@ -83,6 +91,7 @@ import { gestorImediatoDoUsuario } from './gestor-imediato';
 import { chaveDeLogin, criarLimiteDeFalhas, type LimiteDeFalhas } from './limite-login';
 import { fabricaSql, type FabricaRepositorios, type RepositorioTenant, type SessaoWebDaFamilia, type TenantExibicao, type UsuarioLogin } from './repositorio';
 import { assinarAcesso, exigirSegredo, gastarTempoDeSenha, hashSenha, lerRefresh, novoRefresh, SegredoInvalido, tokenDoCabecalho, verificarJwtAcesso, verificarSenha } from './seguranca';
+import type { SuperAdmin } from './super-admin';
 
 /** Conferência e hash de senha (injetáveis nos testes para contar as conferências e baratear o argon2). */
 export interface ServicoDeSenhas {
@@ -379,8 +388,17 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
     return comDadosDoTenant(ctx, tenantId, sessao);
   }
 
-  /** `POST /v1/auth/senha/trocar` (desenho §4): "Crie sua senha". Devolve a sessão: a pessoa entra direto. */
-  async function trocarSenha(ctx: ContextoPublico<TrocarSenhaRequest>): Promise<SessaoResposta> {
+  /** `POST /v1/auth/senha/trocar` (desenho §4 + 0149): "Crie sua senha" unificado (usuário de tenant ou `super_admin`). */
+  async function trocarSenha(
+    ctx: ContextoPublico<TrocarSenhaRequest>,
+    sa?: Pick<SuperAdmin, 'trocarSenhaTemporaria'>,
+  ): Promise<SessaoResposta | { destino: 'plataforma'; sessao: SessaoPortal }> {
+    if (ctx.dbPortal && sa) {
+      const emailNorm = normalizarEmail(ctx.corpo.email);
+      const temContaTenant = (await repos.publico(ctx.banco).tenantPorEmail(emailNorm)) !== null;
+      const respostaSa = await sa.trocarSenhaTemporaria(ctx, ctx.dbPortal, { temContaTenant });
+      if (respostaSa) return respostaSa;
+    }
     const c = ctx.corpo;
     let exibicao: TenantExibicao | undefined;
     const { resultado, tenantId } = await entrar(
@@ -424,48 +442,289 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
     return comDadosDoTenant(ctx, tenantId, sessao, exibicao);
   }
 
+  const MENSAGEM_DADOS_RECUPERACAO_INVALIDOS = 'Os dados informados não conferem. Confira e tente novamente.';
+
   /**
-   * `POST /v1/auth/senha/esqueci` (desenho §5): responde SEMPRE `{}` (202), exista ou não o e-mail, a empresa ativa, o usuário, esteja ele ativo
-   * ou bloqueado. O trabalho caro (gerar e hashear a temporária) acontece nos dois caminhos.
+   * 0149 Passo 1 (`POST /v1/auth/senha/esqueci/consultar`): retorna `confirmar_email` (com `email_mascarado`)
+   * se já houver e-mail de recuperação cadastrado, `cadastrar_recuperacao` se não houver, ou `confirmar_email`
+   * com `email_mascarado: null` se a conta não existir (anti-enumeração).
    */
-  async function esqueciSenha(ctx: ContextoPublico<EsqueciSenhaRequest>): Promise<Record<string, never>> {
+  async function consultarEsqueciSenha(
+    ctx: ContextoPublico<ConsultarEsqueciSenhaRequest>,
+    sa?: Pick<SuperAdmin, 'consultarRecuperacao'>,
+  ): Promise<ConsultarEsqueciSenhaResposta> {
+    const agoraData = ctx.agora();
+    const email = normalizarEmail(ctx.corpo.email);
+    const espera = Math.max(limiteEsqueciIp.bloqueadoPor(ctx.ip, agoraData), limiteEsqueciChave.bloqueadoPor(email, agoraData));
+    if (espera > 0) throw erroHttp(429, CODIGOS_AUTH.muitasTentativas, MENSAGEM_MUITOS_PEDIDOS, { retry_after_s: espera });
+    limiteEsqueciIp.registrarFalha(ctx.ip, agoraData);
+
+    if (ctx.dbPortal && sa) {
+      const contaSa = await sa.consultarRecuperacao(email, ctx.dbPortal);
+      if (contaSa) {
+        return decidirModoConsultaRecuperacao({
+          ativo: contaSa.ativo,
+          emailRecuperacao: contaSa.email_recuperacao,
+          dataNascimento: contaSa.data_nascimento,
+        });
+      }
+    }
+
+    const publico = repos.publico(ctx.banco);
+    const tenant = await publico.tenantPorEmail(email);
+    if (!tenant || tenant.status !== 'ativo') {
+      return decidirModoConsultaRecuperacao(null);
+    }
+
+    return ctx.banco.comTenant(tenant.id, async (db) => {
+      const r = repos.doTenant(db);
+      const u = await r.usuarioPorEmail(email);
+      if (!u || !u.ativo || u.acessa_sistema === false || u.bloqueado_em) {
+        return decidirModoConsultaRecuperacao(null);
+      }
+      return decidirModoConsultaRecuperacao({
+        ativo: true,
+        emailRecuperacao: u.email_recuperacao ?? null,
+        dataNascimento: u.data_nascimento ?? null,
+      });
+    });
+  }
+
+  /**
+   * `POST /v1/auth/senha/esqueci` (desenho §5 + 0149):
+   * - Sem `email_recuperacao` nem `data_nascimento`: caminho legado (202 {}, respeita bloqueio e destino de recuperação).
+   * - Com `email_recuperacao` (Cenário A) ou `data_nascimento` + `email_recuperacao` (Cenário B): fluxo unificado
+   *   para usuário de tenant (`core.usuario`) e operador de plataforma (`plataforma.super_admin`), com bloqueio 5/15min.
+   */
+  async function esqueciSenha(
+    ctx: ContextoPublico<EsqueciSenhaRequest>,
+    sa?: Pick<SuperAdmin, 'consultarRecuperacao' | 'registrarFalhaRecuperacao' | 'emitirTemporariaRecuperacao'>,
+  ): Promise<Record<string, never>> {
     const agoraData = ctx.agora();
     const email = normalizarEmail(ctx.corpo.email);
     const chave = email; // por e-mail (qualquer IP)
     // a recusa por limite é igual para e-mail que existe e que não existe (não vira oráculo)
     const espera = Math.max(limiteEsqueciIp.bloqueadoPor(ctx.ip, agoraData), limiteEsqueciChave.bloqueadoPor(chave, agoraData));
     if (espera > 0) throw erroHttp(429, CODIGOS_AUTH.muitasTentativas, MENSAGEM_MUITOS_PEDIDOS, { retry_after_s: espera });
-    limiteEsqueciIp.registrarFalha(ctx.ip, agoraData);
-    limiteEsqueciChave.registrarFalha(chave, agoraData);
+
+    if (ctx.corpo.data_nascimento !== undefined && ctx.corpo.email_recuperacao === undefined) {
+      throw erroHttp(422, 'VALIDACAO', 'Informe o e-mail pessoal de recuperação.');
+    }
+
+    const modoUnificado = ctx.corpo.email_recuperacao !== undefined || ctx.corpo.data_nascimento !== undefined;
+    if (!modoUnificado) {
+      limiteEsqueciIp.registrarFalha(ctx.ip, agoraData);
+      limiteEsqueciChave.registrarFalha(chave, agoraData);
+
+      const temporaria = gerarSenhaTemporaria(aleatorio);
+      const hash = await senhas.hash(temporaria); // sempre, mesmo sem usuário: mesmo custo nos dois caminhos
+
+      if (ctx.dbPortal && sa) {
+        const contaSa = await sa.consultarRecuperacao(email, ctx.dbPortal);
+        if (contaSa && !contaSa.email_recuperacao) {
+          return {};
+        }
+      }
+
+      const publico = repos.publico(ctx.banco);
+      const tenant = await publico.tenantPorEmail(email);
+      if (!tenant || tenant.status !== 'ativo') return {};
+
+      const resLegado = await ctx.banco.comTenant<{ tipo: 'ok' } | { tipo: 'bloqueado'; retryAfterS: number }>(tenant.id, async (db) => {
+        const r = repos.doTenant(db);
+        // trava a linha: o 2º pedido (toque duplo) espera o 1º e cai na regra dos 15 min, sem sobrescrever a senha
+        const u = await r.usuarioPorEmail(email, { travar: true });
+        if (!u || !u.ativo || u.acessa_sistema === false || u.bloqueado_em) return { tipo: 'ok' };
+        const bloq = avaliarBloqueioRecuperacao(u.recuperacao_bloqueado_ate ?? null, agoraData);
+        if (bloq.bloqueado) return { tipo: 'bloqueado', retryAfterS: bloq.retryAfterS };
+        // menos de 15 min da última: não gera outra nem manda outro e-mail (mesma resposta)
+        if (u.senha_temporaria_criada_em && agoraData.getTime() - u.senha_temporaria_criada_em.getTime() < INTERVALO_ESQUECI_MS) return { tipo: 'ok' };
+        if (!emailDisponivel(ctx)) {
+          ctx.log.warn({ tenant_id: tenant.id, usuario_id: u.id }, 'esqueci a senha: e-mail não configurado, nada enviado');
+          return { tipo: 'ok' };
+        }
+        const empresa = await empresaDoTenant(db);
+        const criadaEm = agoraData;
+        const destino = u.email_recuperacao ?? u.email;
+        await r.gravarSenhaTemporaria(u.id, hash, criadaEm, validadeDaSenhaTemporaria(agoraData));
+        const envio = await enviarEmail(ctx, db, {
+          modelo: 'nova_senha',
+          usuario_id: u.id,
+          para: destino,
+          dados: { nome: u.nome, empresa_nome: empresa.nome, login: u.email, senha: temporaria, validade_horas: SENHA_TEMPORARIA_HORAS, apps: appsDosPerfis(await perfisDoUsuarioNoLogin(db, u.id, u.perfil)), motivo: 'esqueci' },
+          chave_idempotencia: `${u.id}:esqueci:${criadaEm.toISOString()}`,
+        });
+        await auditar(db, { usuario: { id: u.id }, requestId: ctx.requestId }, { acao: 'usuario.senha_esqueci', entidade: 'usuario', entidadeId: u.id, antes: null, depois: { email: envio } });
+        return { tipo: 'ok' };
+      });
+      if (resLegado.tipo === 'bloqueado') {
+        throw erroHttp(429, CODIGOS_AUTH.muitasTentativas, MENSAGEM_MUITOS_PEDIDOS, { retry_after_s: resLegado.retryAfterS });
+      }
+      return {};
+    }
+
+    // Fluxo unificado (0149): valida formato dos campos antes de consultar
+    const rec = normalizarEmail(ctx.corpo.email_recuperacao ?? '');
+    if (!rec) {
+      throw erroHttp(422, 'DADOS_RECUPERACAO_INVALIDOS', 'Informe o e-mail pessoal de recuperação.');
+    }
+    const erroRec = validarEmailRecuperacao(rec, email);
+    if (erroRec) {
+      throw erroHttp(422, 'DADOS_RECUPERACAO_INVALIDOS', erroRec);
+    }
+    const dataNascInformada = ctx.corpo.data_nascimento?.trim();
+    const cenarioB = dataNascInformada !== undefined;
+    if (cenarioB) {
+      const erroData = validarDataNascimentoIso(dataNascInformada, agoraData);
+      if (erroData) {
+        throw erroHttp(422, 'DADOS_RECUPERACAO_INVALIDOS', erroData);
+      }
+    }
 
     const temporaria = gerarSenhaTemporaria(aleatorio);
-    const hash = await senhas.hash(temporaria); // sempre, mesmo sem usuário: mesmo custo nos dois caminhos
+    const hash = await senhas.hash(temporaria);
+
+    // 1) Tenta super_admin via conexão do portal
+    if (ctx.dbPortal && sa) {
+      const contaSa = await sa.consultarRecuperacao(email, ctx.dbPortal);
+      if (contaSa) {
+        if (!contaSa.ativo) {
+          throw erroHttp(422, 'DADOS_RECUPERACAO_INVALIDOS', MENSAGEM_DADOS_RECUPERACAO_INVALIDOS);
+        }
+        const bloq = avaliarBloqueioRecuperacao(contaSa.recuperacao_bloqueado_ate, agoraData);
+        if (bloq.bloqueado) {
+          throw erroHttp(429, CODIGOS_AUTH.muitasTentativas, MENSAGEM_MUITOS_PEDIDOS, { retry_after_s: bloq.retryAfterS });
+        }
+        const valido = cenarioB
+          ? !contaSa.email_recuperacao && contaSa.data_nascimento !== null && contaSa.data_nascimento === dataNascInformada
+          : Boolean(contaSa.email_recuperacao && normalizarEmail(contaSa.email_recuperacao) === rec);
+        if (!valido) {
+          limiteEsqueciIp.registrarFalha(ctx.ip, agoraData);
+          const falha = await sa.registrarFalhaRecuperacao(contaSa.id, ctx.dbPortal);
+          const apos = avaliarBloqueioRecuperacao(falha?.bloqueado_ate ?? null, agoraData);
+          if (apos.bloqueado) {
+            throw erroHttp(429, CODIGOS_AUTH.muitasTentativas, MENSAGEM_MUITOS_PEDIDOS, { retry_after_s: apos.retryAfterS });
+          }
+          throw erroHttp(422, 'DADOS_RECUPERACAO_INVALIDOS', MENSAGEM_DADOS_RECUPERACAO_INVALIDOS);
+        }
+        if (contaSa.senha_temporaria_criada_em && agoraData.getTime() - contaSa.senha_temporaria_criada_em.getTime() < INTERVALO_ESQUECI_MS) {
+          return {};
+        }
+        if (!emailDisponivel(ctx) || !ctx.email?.enviarDireto) {
+          ctx.log.warn({ super_admin_id: contaSa.id }, 'esqueci a senha (super_admin): transporte de e-mail direto não configurado');
+          return {};
+        }
+        const expiraEm = validadeDaSenhaTemporaria(agoraData);
+        // Envia SMTP antes de commitar no banco: se SMTP falhar, nada é gravado em plataforma.super_admin.
+        await ctx.email.enviarDireto(rec, {
+          modelo: 'nova_senha',
+          usuario_id: contaSa.id,
+          para: rec,
+          dados: {
+            nome: contaSa.nome,
+            empresa_nome: 'Macuxi FDV · Plataforma',
+            login: contaSa.email,
+            senha: temporaria,
+            validade_horas: SENHA_TEMPORARIA_HORAS,
+            apps: ['web'],
+            motivo: 'esqueci',
+          },
+          chave_idempotencia: `${contaSa.id}:esqueci:${agoraData.toISOString()}`,
+        });
+        await sa.emitirTemporariaRecuperacao(contaSa.id, hash, expiraEm, cenarioB ? rec : null, ctx.dbPortal);
+        return {};
+      }
+    }
+
+    // 2) Usuário de tenant (`core.usuario`)
     const publico = repos.publico(ctx.banco);
     const tenant = await publico.tenantPorEmail(email);
-    if (!tenant || tenant.status !== 'ativo') return {};
-    await ctx.banco.comTenant(tenant.id, async (db) => {
+    if (!tenant || tenant.status !== 'ativo') {
+      limiteEsqueciIp.registrarFalha(ctx.ip, agoraData);
+      limiteEsqueciChave.registrarFalha(chave, agoraData);
+      throw erroHttp(422, 'DADOS_RECUPERACAO_INVALIDOS', MENSAGEM_DADOS_RECUPERACAO_INVALIDOS);
+    }
+
+    type ResultadoRecTenant =
+      | { tipo: 'ok' }
+      | { tipo: 'invalido' }
+      | { tipo: 'bloqueado'; retryAfterS: number };
+
+    const resTenant = await ctx.banco.comTenant<ResultadoRecTenant>(tenant.id, async (db) => {
       const r = repos.doTenant(db);
-      // trava a linha: o 2º pedido (toque duplo) espera o 1º e cai na regra dos 15 min, sem sobrescrever a senha
       const u = await r.usuarioPorEmail(email, { travar: true });
-      if (!u || !u.ativo || u.acessa_sistema === false || u.bloqueado_em) return;
-      // menos de 15 min da última: não gera outra nem manda outro e-mail (mesma resposta)
-      if (u.senha_temporaria_criada_em && agoraData.getTime() - u.senha_temporaria_criada_em.getTime() < INTERVALO_ESQUECI_MS) return;
+      if (!u || !u.ativo || u.acessa_sistema === false || u.bloqueado_em) return { tipo: 'invalido' };
+      const bloq = avaliarBloqueioRecuperacao(u.recuperacao_bloqueado_ate ?? null, agoraData);
+      if (bloq.bloqueado) return { tipo: 'bloqueado', retryAfterS: bloq.retryAfterS };
+
+      const valido = cenarioB
+        ? !u.email_recuperacao && u.data_nascimento != null && u.data_nascimento === dataNascInformada
+        : Boolean(u.email_recuperacao && normalizarEmail(u.email_recuperacao) === rec);
+
+      if (!valido) {
+        limiteEsqueciIp.registrarFalha(ctx.ip, agoraData);
+        const falha = r.registrarFalhaRecuperacao
+          ? await r.registrarFalhaRecuperacao(u.id, agoraData)
+          : (() => {
+              const prox = registrarFalhaRecuperacao(
+                { falhas: u.recuperacao_falhas ?? 0, bloqueadoAte: u.recuperacao_bloqueado_ate ?? null },
+                agoraData,
+              );
+              return { falhas: prox.falhas, bloqueado_ate: prox.bloqueadoAte };
+            })();
+        if (falha.bloqueado_ate) {
+          const apos = avaliarBloqueioRecuperacao(falha.bloqueado_ate, agoraData);
+          if (apos.bloqueado) return { tipo: 'bloqueado', retryAfterS: apos.retryAfterS };
+        }
+        return { tipo: 'invalido' };
+      }
+
+      if (u.senha_temporaria_criada_em && agoraData.getTime() - u.senha_temporaria_criada_em.getTime() < INTERVALO_ESQUECI_MS) {
+        return { tipo: 'ok' };
+      }
       if (!emailDisponivel(ctx)) {
         ctx.log.warn({ tenant_id: tenant.id, usuario_id: u.id }, 'esqueci a senha: e-mail não configurado, nada enviado');
-        return;
+        return { tipo: 'ok' };
       }
       const empresa = await empresaDoTenant(db);
       const criadaEm = agoraData;
-      await r.gravarSenhaTemporaria(u.id, hash, criadaEm, validadeDaSenhaTemporaria(agoraData));
+      const expiraEm = validadeDaSenhaTemporaria(agoraData);
+      if (r.gravarEmailRecuperacaoESenhaTemporaria) {
+        await r.gravarEmailRecuperacaoESenhaTemporaria(u.id, hash, criadaEm, expiraEm, cenarioB ? rec : null);
+      } else {
+        await r.gravarSenhaTemporaria(u.id, hash, criadaEm, expiraEm);
+      }
       const envio = await enviarEmail(ctx, db, {
         modelo: 'nova_senha',
         usuario_id: u.id,
-        para: u.email,
-        dados: { nome: u.nome, empresa_nome: empresa.nome, login: u.email, senha: temporaria, validade_horas: SENHA_TEMPORARIA_HORAS, apps: appsDosPerfis(await perfisDoUsuarioNoLogin(db, u.id, u.perfil)), motivo: 'esqueci' },
+        para: rec,
+        dados: {
+          nome: u.nome,
+          empresa_nome: empresa.nome,
+          login: u.email,
+          senha: temporaria,
+          validade_horas: SENHA_TEMPORARIA_HORAS,
+          apps: appsDosPerfis(await perfisDoUsuarioNoLogin(db, u.id, u.perfil)),
+          motivo: 'esqueci',
+        },
         chave_idempotencia: `${u.id}:esqueci:${criadaEm.toISOString()}`,
       });
-      await auditar(db, { usuario: { id: u.id }, requestId: ctx.requestId }, { acao: 'usuario.senha_esqueci', entidade: 'usuario', entidadeId: u.id, antes: null, depois: { email: envio } });
+      await auditar(db, { usuario: { id: u.id }, requestId: ctx.requestId }, {
+        acao: 'usuario.senha_esqueci',
+        entidade: 'usuario',
+        entidadeId: u.id,
+        antes: null,
+        depois: { email: envio, cadastrou_email_recuperacao: cenarioB },
+      });
+      return { tipo: 'ok' };
     });
+
+    if (resTenant.tipo === 'bloqueado') {
+      throw erroHttp(429, CODIGOS_AUTH.muitasTentativas, MENSAGEM_MUITOS_PEDIDOS, { retry_after_s: resTenant.retryAfterS });
+    }
+    if (resTenant.tipo === 'invalido') {
+      throw erroHttp(422, 'DADOS_RECUPERACAO_INVALIDOS', MENSAGEM_DADOS_RECUPERACAO_INVALIDOS);
+    }
     return {};
   }
 
@@ -671,7 +930,7 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
     return resultado.expiracoes;
   }
 
-  return { login, trocarSenha, esqueciSenha, refresh, logout, autenticar, continuar };
+  return { login, trocarSenha, consultarEsqueciSenha, esqueciSenha, refresh, logout, autenticar, continuar };
 }
 
 export type Autenticacao = ReturnType<typeof criarAutenticacao>;
