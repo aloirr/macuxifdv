@@ -133,6 +133,11 @@ export const usuario = core.table('usuario', {
   // --- 0120 (Paridade ERP ↔ FDV): empresa padrão do usuário ao entrar. ---
   /** Empresa padrão ao entrar (FK -> plataforma.tenant(id) ON DELETE SET NULL; nulo = empresa única ou 1ª ativa pt-BR). */
   empresa_padrao_id: uuid('empresa_padrao_id'),
+  // --- 0149: recuperação unificada (data de nascimento, e-mail de recuperação e bloqueio 5/15min; fora do macuxi_leitura). ---
+  data_nascimento: date('data_nascimento'),
+  email_recuperacao: text('email_recuperacao'),
+  recuperacao_falhas: smallint('recuperacao_falhas').notNull().default(0),
+  recuperacao_bloqueado_ate: timestamp('recuperacao_bloqueado_ate', { withTimezone: true }),
 });
 
 /** Contador do Código FDV (0080, RN-CORE-59): uma linha por tenant, o maior número emitido; só o gatilho grava. Fora do sync. */
