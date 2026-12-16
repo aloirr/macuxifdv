@@ -13,7 +13,7 @@ Prazo do cronograma (doc 05). O que faltar até sexta à noite adia o sábado. A
 - [ ] Bucket `macuxi-prod` e chave de Object Storage (item 3)
 - [ ] Túnel `macuxi-prod` com `api.`, `bko.` e `config.` (item 4)
 - [ ] Environment `PRODUCAO` com a regra de tag `v*` (item 5)
-- [ ] Secrets do environment, inclusive `PROD_SUPERADMIN_SENHA` e os `PROD_SMTP_*` (item 6)
+- [ ] Secrets do ambiente para o deploy e os `PROD_SMTP_*` (item 6)
 
 ### 1.2 Brevo (e-mail)
 - [ ] Conta criada e domínio `macuxifdv.com.br` autenticado (selo verde no painel da Brevo).
@@ -59,7 +59,7 @@ Cada passo só começa depois de conferido o anterior. Se a conferência falhar,
 | 07:00 | **1. Abertura.** `git pull` do `main`; conferir o CI verde do commit da v1.0.5 e o recado "aprovo deploy v1.0.5"; recado de início a `todos` | gerente | Commit da tag = commit aprovado | Sem o recado ou com o CI vermelho, não começa. Gerente propõe ao Alexandre adiar para domingo. |
 | 07:15 | **2. Publicar a v1.0.5.** `git tag -a v1.0.5 <sha> -m "v1.0.5: produção (<ID do recado de aprovação>)"` e `git push origin v1.0.5`. Se a tag subiu na sexta, só conferir o run | gerente | Actions → "producao — publicar" verde; resumo com `publicado: v1.0.5`, `api.macuxifdv.com.br: v1.0.5 no ar`, `bko.macuxifdv.com.br: ok`; no log, "e-mail: SMTP ligado" | `conferir` vermelho: falta CI ou imagem do commit; rodar "demo — publicar" nele e repetir. "A produção VOLTOU para a versão anterior": nada mudou para o usuário; o engenheiro-software corrige e o Alexandre aprova a `v1.0.5-1` por recado. |
 | 07:45 | **3. Saúde.** Abrir `https://api.macuxifdv.com.br/v1/saude`, `https://bko.macuxifdv.com.br/login` e `https://config.macuxifdv.com.br` | engenheiro-software | `"versao":"v1.0.5"`, `"banco":"ok"`, `"alertas":[]`; BKO e portal abrem | 503 `PORTAL_INDISPONIVEL`: falta o `portal.env` na VM; rodar o deploy de novo (Re-run all jobs). Fora do ar: conferir o túnel na Cloudflare. |
-| 08:00 | **4. Super-admin.** Actions → "producao — super-admin" → `criar`, com o e-mail do Alexandre, primeiro com `simular` e depois sem | gerente | Linha JSON sem erro; o Alexandre entra no `config.` com esse e-mail e o `PROD_SUPERADMIN_SENHA`; senha errada responde 401 | Senha recusada pela regra: trocar o secret e repetir. Já existe: usar `redefinir`. |
+| 08:00 | **4. Super-admin.** Siga o [procedimento na VM](../status/producao.md#41-senha-do-super-admin-na-vm) | operador autorizado | Acesso verificado no portal | Interrompa e informe o gerente. |
 | 08:15 | **5. Empresa.** Portal `config.` → **Empresas** → **Nova empresa**: código, razão social, fuso, **Módulos e licenças**, **Parâmetros iniciais** (alçadas e validade do orçamento) e **Administrador da empresa** (nome, e-mail, senha inicial) → **Criar empresa** | Alexandre | "Empresa criada." e "Módulos que entraram: <módulos>." | Dado errado: corrigir na aba **Empresa**. Código errado não muda: banco-dados inativa à mão e o passo recomeça com outro código. Portal fora: plano B pelo workflow "producao — criar tenant" (`simular` primeiro). |
 | 08:30 | **6. Primeiro acesso do admin** no BKO, com o código da empresa, o e-mail e a senha inicial | admin do cliente, com o Alexandre | BKO pede "Crie sua senha"; depois da troca, o menu abre | Senha recusada: **Redefinir senha** no cartão Administradores do portal. |
 | 08:45 | **7. Cadastros que não vêm do ERP**, no BKO: **Fotos do PDV** (tipos além da fachada) e **Transportadoras** | admin do cliente | Tipos de foto ativos; transportadoras na lista | Corrigir pela mesma tela. |
