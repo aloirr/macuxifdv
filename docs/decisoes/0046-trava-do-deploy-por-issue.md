@@ -41,9 +41,11 @@
 ## Riscos que ficam (o que a trava não resolve)
 - **Conta compartilhada**: a trava confere o login `aloirr`. Se uma sessão de agente usa o token do `aloirr`, ela também consegue comentar como ele. A trava impede o deploy **sem intenção**, como o da v1.0.7. Ela não segura quem tem o token do dono. O freio é de processo: só a ponte, a pedido do dono no chat, escreve `aprovado vX.Y.Z`.
 - **Tag nova num commit antigo**: uma tag `v*` criada à mão num commit do main anterior à trava roda o publicar antigo, que não tem a trava. **Recomendado ao dono do produto**, configuração manual, sem código:
-  - no environment `PRODUCAO`, "Deployment branches and tags" = **Selected**, com `main` (tenant, super-admin e ensaio) e tags `v*` (publicar);
+  - no environment `PRODUCAO`, "Deployment branches and tags" = **Selected**, com `main` (tenant e ensaio) e tags `v*` (publicar);
   - se o plano permitir, um ruleset de tags `v*` que restrinja criação, atualização e exclusão a quem pode contornar (bypass) a regra.
-- **`producao — criar tenant`, `producao — super-admin` e `producao — ensaio de restauração`** não publicam a partir de tag: são `workflow_dispatch` manuais de operação e ficam como estão. Se o dono quiser, a mesma trava pode valer para eles, com uma issue por execução, em tarefa própria.
+- **`producao — criar tenant` e `producao — ensaio de restauração`** não publicam a partir de tag: são `workflow_dispatch` manuais de operação e ficam como estão. Se o dono quiser, a mesma trava pode valer para eles, com uma issue por execução, em tarefa própria.
+
+- A senha de super-admin segue a [ADR 0031, emenda 3](0031-portal-so-email-e-senha.md).
 
 ## Alternativas
 - **Required reviewers no `PRODUCAO`**: indisponível no plano do repositório privado.

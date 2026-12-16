@@ -1,16 +1,15 @@
 /**
  * Super-admin do portal `config.` pelo comando (T-0093; ADR 0031; premissa P3; desenho docs/desenho/T-0093.md §7):
  *
- *   MACUXI_SUPERADMIN_SENHA=... pnpm super-admin criar --email fulana@macuxifdv.com.br --nome "Fulana" [--simular] [--confirmar <email>]
- *   MACUXI_SUPERADMIN_SENHA=... pnpm super-admin redefinir --email fulana@macuxifdv.com.br [--simular] [--confirmar <email>]
+ *   pnpm super-admin criar --email fulana@macuxifdv.com.br --nome "Fulana" [--simular] [--confirmar <email>]
+ *   pnpm super-admin redefinir --email fulana@macuxifdv.com.br [--simular] [--confirmar <email>]
  *   pnpm super-admin desativar --email fulana@macuxifdv.com.br [--simular] [--confirmar <email>]
  *
- * - Não existe autocadastro nem convite: o time da Macuxi nasce por aqui (workflows "demo — super-admin" e
- *   "producao — super-admin", secret `DEMO_SUPERADMIN_SENHA` / `PROD_SUPERADMIN_SENHA`).
+ * - Em produção, o operador usa o terminal interativo da VM. O portal não permite autocadastro nem convite.
  * - Gravação por `plataforma.criar_super_admin(p jsonb)` (banco-dados, 0039), pela conexão de ADMINISTRAÇÃO
  *   (MACUXI_PG_ADMIN_*), nunca macuxi_app nem macuxi_portal (a função não tem EXECUTE para eles). Idempotente pelo e-mail:
  *   `criar` de quem já existe = `sem_mudanca` (use `redefinir`); `redefinir` e `desativar` encerram as sessões dele.
- * - Senha: só MACUXI_SUPERADMIN_SENHA (apagada do ambiente depois de lida) ou digitada com eco desligado; nunca em argumento.
+ * - Senha digitada duas vezes com eco desligado. Só o desenvolvimento local aceita senha pelo ambiente.
  *   Conferida pela RN-CORE-32 do Core e gravada só como hash argon2id (`@macuxi/db`, o do `tenant:criar`). Saída: uma linha JSON sem senha, hash, nome nem
  *   e-mail em claro (e-mail mascarado).
  * - Fora do Postgres local exige `--confirmar <email>` (evita mexer no super-admin da produção por engano de .env).
@@ -25,7 +24,7 @@ import pg from 'pg';
 import { z } from 'zod';
 import { limparMensagem, mascararEmail } from './tenant';
 
-/** Única via da senha além da digitação oculta (no .env ou em `docker compose run -e` sem valor no argv). */
+/** Exclusiva para o banco local de desenvolvimento. */
 export const VAR_SENHA_SUPER_ADMIN = 'MACUXI_SUPERADMIN_SENHA';
 
 export const ACOES_SUPER_ADMIN = ['criar', 'redefinir', 'desativar'] as const;
@@ -72,7 +71,7 @@ export interface DepsSuperAdmin {
 
 const USO =
   'Uso: pnpm super-admin <criar|redefinir|desativar> --email <email> [--nome "<nome>" (só no criar)] [--simular] [--confirmar <email>]. ' +
-  `Senha (criar e redefinir): variável ${VAR_SENHA_SUPER_ADMIN} ou digitada (nunca em argumento).`;
+  'Para criar ou redefinir a senha, use um terminal interativo.';
 
 const OPCOES = {
   email: { type: 'string' },
@@ -88,7 +87,7 @@ function recusarSenhaEmArgumento(argv: readonly string[]): void {
   for (const a of argv) {
     const opcao = a.startsWith('-') ? a.split('=')[0]!.toLowerCase() : '';
     if (opcao.includes('senha') || opcao.includes('password') || opcao.includes('hash')) {
-      throw new ErroUso(`Senha nunca vai em argumento (fica no histórico e na lista de processos): use a variável ${VAR_SENHA_SUPER_ADMIN} ou digite quando o comando pedir.`);
+      throw new ErroUso('A senha não pode ser passada como argumento. Digite-a quando o comando solicitar.');
     }
   }
 }
@@ -113,8 +112,16 @@ function tirarSenhaDoAmbiente(env: NodeJS.ProcessEnv): string | undefined {
 }
 
 async function obterSenha(doAmbiente: string | undefined, deps: DepsSuperAdmin): Promise<string> {
-  if (doAmbiente !== undefined && doAmbiente.length > 0) return doAmbiente;
-  if (!deps.lerSenhaOculta) throw new ErroUso(`Defina ${VAR_SENHA_SUPER_ADMIN} ou rode num terminal interativo para digitar a senha do super-admin.`);
+  const local = ehBancoLocal(deps.env.MACUXI_PG_HOST || 'localhost', deps.env);
+  if (doAmbiente) {
+    if (!local) throw new ErroUso('Senha pelo ambiente recusada. Remova a variável e use o terminal interativo da VM.');
+    return doAmbiente;
+  }
+  if (!deps.lerSenhaOculta) {
+    throw new ErroUso(local
+      ? `Defina ${VAR_SENHA_SUPER_ADMIN} ou use um terminal interativo para digitar a senha do super-admin.`
+      : 'Digite a senha no terminal interativo da VM.');
+  }
   const senha = await deps.lerSenhaOculta('Senha do super-admin: ');
   const confirmacao = await deps.lerSenhaOculta('Repita a senha: ');
   if (senha !== confirmacao) throw new ErroUso('As senhas digitadas não conferem.');

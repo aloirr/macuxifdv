@@ -90,7 +90,7 @@ describe('pnpm super-admin (T-0093, P3)', () => {
     for (const extra of [['--senha', 'Valor#123x'], ['--senha=Valor#123x'], ['--password', 'Valor#123x'], ['--senha-hash', 'Valor#123x']]) {
       const c = cenario();
       expect(await executarSuperAdmin([...CRIAR, ...extra], c.deps)).toBe(1);
-      expect(c.erro.join('\n')).toMatch(/nunca vai em argumento/);
+      expect(c.erro.join('\n')).toMatch(/senha não pode ser passada como argumento/);
       expect(c.abriu()).toBe(0);
       // mesmo no erro de uso, a variável sai do ambiente
       expect(c.env[VAR_SENHA_SUPER_ADMIN]).toBeUndefined();
@@ -134,6 +134,31 @@ describe('pnpm super-admin (T-0093, P3)', () => {
     const e = cenario({ env: {} });
     expect(await executarSuperAdmin(CRIAR, e.deps)).toBe(1);
     expect(e.erro.join('\n')).toMatch(new RegExp(VAR_SENHA_SUPER_ADMIN));
+  });
+
+  it.each(['criar', 'redefinir'])('%s em produção exige terminal e rejeita senha herdada antes de abrir o banco', async (acao) => {
+    const args = [...(acao === 'criar' ? CRIAR : ['redefinir', '--email', EMAIL]), '--confirmar', EMAIL, '--simular'];
+    const producao = { NODE_ENV: 'production' };
+    for (const env of [producao, { MACUXI_PG_HOST: 'db.example.invalid' }]) {
+      const semTerminal = cenario({ env: { ...env }, local: false });
+      expect(await executarSuperAdmin(args, semTerminal.deps)).toBe(1);
+      expect(semTerminal.erro.join(' ')).toMatch(/terminal interativo/);
+      expect(semTerminal.erro.join(' ')).not.toContain(VAR_SENHA_SUPER_ADMIN);
+      expect(semTerminal.abriu()).toBe(0);
+      semSegredo(semTerminal);
+
+      const herdada = cenario({ env: { ...env, [VAR_SENHA_SUPER_ADMIN]: SENHA }, local: false, tty: [SENHA, SENHA] });
+      expect(await executarSuperAdmin(args, herdada.deps)).toBe(1);
+      expect(herdada.env[VAR_SENHA_SUPER_ADMIN]).toBeUndefined();
+      expect(herdada.abriu()).toBe(0);
+      semSegredo(herdada);
+    }
+
+    const c = cenario({ env: producao, local: false, tty: [SENHA, SENHA] });
+    expect(await executarSuperAdmin(args, c.deps)).toBe(0);
+    expect(c.chamadas).toHaveLength(1);
+    expect(c.chamadas[0]).toMatchObject({ simular: true, entrada: { acao, senha_hash: HASH } });
+    semSegredo(c);
   });
 
   it('redefinir: sem nome, com hash; desativar: sem senha nem nome (a variável é ignorada e apagada)', async () => {

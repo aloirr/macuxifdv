@@ -197,7 +197,7 @@ acrescentar MACUXI_HUB_CHAVE_CIFRA "1:$(openssl rand -base64 32)"
 # T-0087/ADR 0029 (super-admin do portal): token de plataforma com segredo próprio e a chave que cifra o segredo TOTP.
 # A chave do TOTP NUNCA pode ser regenerada (o acrescentar não regenera): trocar = o 2º fator cadastrado deixa de abrir.
 # T-0093/ADR 0031: o portal entra só com e-mail e senha; a chave do TOTP continua gerada, sem uso (reserva para o TOTP opcional
-# do backlog). O super-admin nasce pelo workflow "producao — super-admin".
+# do backlog). A senha do super-admin é digitada no terminal da VM.
 acrescentar MACUXI_JWT_SEGREDO_PLATAFORMA "$(openssl rand -hex 48)"
 acrescentar MACUXI_CHAVE_TOTP "$(openssl rand -base64 32)"
 # T-0227/ADR 0089/ADR 0090: chave-mestra do cofre de segredos (Assistente IA e integração ERP Modo 2; 32 bytes base64).
