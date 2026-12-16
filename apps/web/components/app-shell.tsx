@@ -21,7 +21,7 @@ import { TrocarSenhaRequestSchema, type ItemMenu } from '@macuxi/core/contracts'
 import { ehUsuarioSemFilial, entraEm, type Perfil, type VisaoShell } from '@macuxi/platform-sdk';
 import { ShellProvider } from '@macuxi/platform-sdk/react';
 import { errorMessage, MODO_API, tentarRestaurarSessao } from '@macuxi/platform-sdk/web';
-import { DEFAULT_TZ, ErrorBlock, LoadingBlock, Notice, Panel } from '@macuxi/ui/web';
+import { DEFAULT_TZ, ErrorBlock, FAIXA, IconSino, LoadingBlock, Notice, Panel, SINO_WEB } from '@macuxi/ui/web';
 import { criarAmbienteWeb } from '@/lib/ambiente';
 import { trilhaDoMenu } from '@/lib/cabecalho-bko';
 import { aoPerfilSemBko, guardarAvisoDoLogin, mensagemSemBko } from '@/lib/ciclo-senha';
@@ -39,6 +39,7 @@ import { esquecerCodigoDaEmpresa } from '@/lib/login';
 import { identidadeDoBko } from '@/lib/menu-usuario';
 import { SHELL_WEB } from '@/lib/modulos';
 import { secoesParametros } from '@/lib/parametros';
+import { CAMINHO_COMUNICADOS } from '@/lib/portal-comunicados';
 import { ROTA_MEU_PERFIL, useFotoPerfilBlob, useMeuPerfil } from '@/lib/perfil-eu';
 import { INICIO_DO_BKO, noPortal } from '@/lib/portal';
 import { aoSemFilial } from '@/lib/sem-filial';
@@ -325,7 +326,18 @@ export function AppShell({
     codigoEmpresa: ehSuperAdmin ? (empresaAtual?.codigo ?? null) : (meuPerfil.data?.empresa.codigo ?? null),
     logoCliente: ehSuperAdmin ? null : logoCliente,
     fuso,
-    sino: !ehSuperAdmin && user ? <SinoBko fuso={fuso} /> : null,
+    // O portal abre apenas a gestão de comunicados. A leitura da empresa continua exclusiva do BKO.
+    sino: ehSuperAdmin ? (
+      <Link
+        href={CAMINHO_COMUNICADOS}
+        aria-label="Comunicados da plataforma"
+        title="Comunicados da plataforma"
+        className="inline-flex h-12 w-12 items-center justify-center rounded-xl border text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        style={{ borderColor: FAIXA.trilho }}
+      >
+        <IconSino size={SINO_WEB.icone} />
+      </Link>
+    ) : user ? <SinoBko fuso={fuso} /> : null,
     menuUsuario,
     seletorEmpresa: superAdmin.seletorEmpresa,
     selo: superAdmin.selo,

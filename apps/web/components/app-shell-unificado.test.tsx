@@ -217,6 +217,10 @@ describe('FDV-2D: AppShell unificado (super_admin × usuário comum do BKO)', ()
     expect(htmlPlataforma).toContain('href="/config/frases-carga"');
     expect(htmlPlataforma).not.toContain('href="/config/empresa/');
 
+    for (const pagina of [htmlEmpresa, htmlPlataforma]) {
+      expect(pagina).toMatch(/<a[^>]*href="\/config\/comunicados"[^>]*aria-label="Comunicados da plataforma"/);
+      expect(pagina).not.toContain('data-ponto-sino');
+    }
     // Não renderiza SinoBko de tenant e desabilita useMeuPerfil
     expect(htmlEmpresa).not.toContain('data-testid="sino-bko-tenant"');
     expect(htmlPlataforma).not.toContain('data-testid="sino-bko-tenant"');
@@ -258,6 +262,7 @@ describe('FDV-2D: AppShell unificado (super_admin × usuário comum do BKO)', ()
     expect(html).toContain('data-testid="menu-bko"');
     expect(html).toContain('data-testid="menu-bko.empresa"');
     expect(html).toContain('data-testid="sino-bko-tenant"');
+    expect(html).not.toContain('aria-label="Comunicados da plataforma"');
     expect(html).not.toContain('data-testid="nav-grupo-plataforma"');
     expect(html).not.toContain('data-testid="seletor-empresa.botao"');
     expect(html).not.toContain('data-testid="portal.selo-plataforma"');
