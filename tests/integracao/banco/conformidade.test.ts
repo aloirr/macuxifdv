@@ -270,6 +270,24 @@ const SA_PORTAL_0140: Record<string, string> = {
     `${SA}; só super-admin (28000/42501); define slug_subdominio único validado na empresa; audita`,
 };
 
+// 0149: recuperação unificada (tenant + super_admin), senha temporária do super_admin e sobrecargas de sa_usuario_criar/editar.
+const SA_PORTAL_0149: Record<string, string> = {
+  'plataforma.sa_recuperacao_consultar(p_email text)':
+    `${SA}; consulta dados de recuperação do super_admin por e-mail normalizado (data_nascimento em texto YYYY-MM-DD, sem hash)`,
+  'plataforma.sa_recuperacao_emitir_temporaria(p_id uuid, p_senha_hash text, p_expira_em timestamp with time zone, p_email_recuperacao text DEFAULT NULL::text)':
+    `${SA}; FOR UPDATE; trava bloqueio/janela 15 min/não sobrescreve email_recuperacao; grava senha temporária Argon2id e audita`,
+  'plataforma.sa_recuperacao_registrar_falha(p_id uuid)':
+    `${SA}; FOR UPDATE; incrementa falhas de recuperação e bloqueia 15 min na 5ª falha seguida usando now()`,
+  'plataforma.sa_super_admin_temporaria_para_login(p_email text)':
+    `${SA}; consulta hash/expiração da senha temporária do super_admin ativo para login e troca obrigatória`,
+  'plataforma.sa_consumir_temporaria_e_trocar_senha(p_id uuid, p_nova_senha_hash text)':
+    `${SA}; grava nova senha definitiva Argon2id, limpa temporária/falhas, revoga todas as sessões e audita`,
+  'plataforma.sa_usuario_criar(p_sid uuid, p_nome text, p_email text, p_perfil text, p_senha_hash text, p_data_nascimento date, p_email_recuperacao text)':
+    `${SA}; só super-admin (28000/42501); sobrecarga 0149 com validação de data_nascimento (1900..hoje) e email_recuperacao; audita`,
+  'plataforma.sa_usuario_editar(p_sid uuid, p_alvo_id uuid, p_nome text, p_email text, p_perfil text, p_data_nascimento date, p_email_recuperacao text, p_atualizar_data_nascimento boolean, p_atualizar_email_recuperacao boolean)':
+    `${SA}; só super-admin (28000/42501); sobrecarga 0149 com validação de data_nascimento (1900..hoje), email_recuperacao e proteção permanente; audita`,
+};
+
 /**
  * Funções SECURITY DEFINER que o papel do portal (macuxi_portal, 0038, T-0091) pode chamar: as 74 plataforma.sa_* — as 12 da 0039
  * (T-0093, ADR 0031: portal só com e-mail e senha; contrato R-20261107-150432-banco-dados), as 2 da 0042 (T-0094: o super-admin
@@ -342,6 +360,7 @@ const DEFINER_REVISADAS_PORTAL: Record<string, string> = {
   ...SA_PORTAL_0128,
   ...SA_PORTAL_0137,
   ...SA_PORTAL_0140,
+  ...SA_PORTAL_0149,
   // ADR 0047 (0086_plataforma_planos_troca_licencas; planos e licenças, telas 2 a 6 do portal; R-20261115-123000, item 1).
   // A licencas_do_tenant() é SECURITY INVOKER (só o macuxi_app, sob RLS): não entra aqui; se virar DEFINER, o caso do papel
   // da aplicação reprova.
