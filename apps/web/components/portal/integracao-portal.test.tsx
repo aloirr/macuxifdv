@@ -1,9 +1,7 @@
 /**
  * T-0236: Superadmin `Empresa › Integração` em paridade 1:1 com o Macuxi ERP:
- * - Usa `ControlesIntegracaoEmpresa` (busca + filtro + cartões de integração com Código, Último contato, Chave, Escopos
- *   e barra de botões Endpoints, Editar, Trocar chave, Revogar; rodapé com + Nova chave de API, Baixar Conector,
- *   Baixar o guia (PDF) e Documentação (OpenAPI 3.1));
- * - Entidades (`AbaDados`) NÃO ficam soltas embaixo na página (vão dentro do modal Endpoints via `conteudoEntidades`);
+ * - Integração da empresa com busca, filtro, dados da chave e menu da linha.
+ * - Acesso único a Endpoints. As entidades ficam dentro do modal.
  * - Adaptador `servicoIntegracaoDoPortal` e `copiarChaveNoPortal` encaminham chamadas com `tenant` e mapeiam erros.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -12,7 +10,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ConectorResumo } from '@macuxi/integracao/contracts';
 import type { VisaoShell } from '@macuxi/platform-sdk';
 import { ShellProvider } from '@macuxi/platform-sdk/react';
-import { ToastProvider } from '@macuxi/ui/web';
+import { MenuAcoes, ToastProvider } from '@macuxi/ui/web';
 
 import { SHELL_WEB } from '@/lib/modulos';
 import { ErroPortal } from '@/lib/portal-api';
@@ -36,6 +34,11 @@ const VISAO_SUPER_ADMIN = SHELL_WEB.montar({
   menuParametros: true,
 }) as VisaoShell<unknown>;
 
+// Mantém a renderização real e observa também as ações que só aparecem quando o menu abre.
+vi.mock('@macuxi/ui/web', async (original) => {
+  const ui = await original<typeof import('@macuxi/ui/web')>();
+  return { ...ui, MenuAcoes: vi.fn(ui.MenuAcoes) };
+});
 vi.mock('@/lib/session', () => ({
   useSessao: () => ({ status: 'anonymous', token: null, user: null }),
 }));
@@ -108,6 +111,7 @@ describe('EmpresaIntegracaoUnificada (Superadmin na tela canônica do BKO)', () 
       webhook_url: '/integracao/v1/webhooks/erp/am2290',
     });
 
+    vi.mocked(MenuAcoes).mockClear();
     const html = renderToStaticMarkup(
       <QueryClientProvider client={qc}>
         <ShellProvider visao={VISAO_SUPER_ADMIN}>
@@ -130,8 +134,20 @@ describe('EmpresaIntegracaoUnificada (Superadmin na tela canônica do BKO)', () 
     expect(html).toContain('data-testid="integracao.contexto-empresa"');
     expect(html).toContain('Mercantil Rio Branco Ltda');
     expect(html).toContain('AM2290');
-    expect(html).toContain('data-testid="integracao.endpoints.erp-matriz"');
-    expect(html).toContain('data-testid="integracao.acoes.erp-matriz"');
+    const menus = vi.mocked(MenuAcoes).mock.calls.filter(([props]) => props.testId === 'integracao.acoes.erp-matriz');
+    expect(menus).toHaveLength(1);
+    const acoes = menus[0]![0].acoes;
+    const endpoints = acoes.filter((acao) => acao.id === 'endpoints');
+    const diretos = html.match(/data-testid="integracao\.endpoints\.erp-matriz"/g) ?? [];
+    expect(diretos.length + endpoints.length).toBe(1);
+    if (endpoints.length) {
+      expect(endpoints[0]).toMatchObject({ rotulo: 'Endpoints', desligada: false, aoEscolher: expect.any(Function) });
+      expect(acoes.filter((acao) => acao.id === 'copiar-chave')).toEqual([
+        expect.objectContaining({ rotulo: 'Copiar chave', desligada: false, aoEscolher: expect.any(Function) }),
+      ]);
+    }
+    expect(html).not.toContain('data-testid="integracao.copiar-chave-linha.erp-matriz"');
+    expect(html.match(/data-testid="integracao\.acoes\.erp-matriz"/g)).toHaveLength(1);
     expect(html).not.toContain('data-testid="integracao.editar.erp-matriz"');
     expect(html).not.toContain('data-testid="integracao.trocar-chave.erp-matriz"');
     expect(html).not.toContain('data-testid="integracao.revogar.erp-matriz"');
