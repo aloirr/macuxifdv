@@ -88,6 +88,11 @@ export interface ServicoEmail {
    * fora = lança (a rota desfaz a transação: a senha não muda sem o e-mail).
    */
   enfileirar(db: ClienteBanco, m: MensagemEmail): Promise<ResultadoEnfileirarEmail>;
+  /**
+   * Envio direto via transporte SMTP/arquivo configurado, para fluxos sem tenant (ex.: recuperação de senha do `super_admin`,
+   * já que `plataforma.email_saida` tem FK obrigatória para `tenant_id` e `core.usuario`).
+   */
+  enviarDireto?(destinatario: string, m: MensagemEmail): Promise<void>;
 }
 
 /** `ServicoEmail` em memória para testes de módulo: guarda as mensagens validadas (senha em claro só aqui, no teste). */
@@ -112,6 +117,14 @@ export function criarServicoEmailMemoria(op: { disponivel?: boolean } = {}): Ser
         enviados.push(v);
       }
       return 'enfileirado';
+    },
+    async enviarDireto(destinatario, m) {
+      if (!ligado) return;
+      const v = MensagemEmailSchema.parse({ ...m, para: destinatario });
+      if (!chaves.has(v.chave_idempotencia)) {
+        chaves.add(v.chave_idempotencia);
+        enviados.push(v);
+      }
     },
   };
 }

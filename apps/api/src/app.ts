@@ -1333,7 +1333,9 @@ function montarRotaPublica(
     handler: async (req: FastifyRequest, reply: FastifyReply) => {
       if (!acesso || (rota.conexao === 'app+portal' && !dbPortal)) semPortal();
       // T-0117: modo cookie do BKO (só rotas com `cookieSessao`); 403 CSRF_RECUSADO antes de validar ou contar tentativa
-      const web = prepararSessaoWeb(req, reply, rota.cookieSessao, sessaoWeb, rota.conexao === 'app+portal');
+      const web = rota.cookieSessao
+        ? prepararSessaoWeb(req, reply, rota.cookieSessao, sessaoWeb, rota.caminho === 'auth/entrar')
+        : null;
       if (!web) return atender(req, reply, req.body, (r) => r);
       try {
         if (web.semCookie) return rota.status === 204 ? reply.code(204).send() : reply.code(rota.status ?? 200).send({});

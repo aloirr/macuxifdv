@@ -13,9 +13,14 @@ import { randomUUID } from 'node:crypto';
 import {
   CODIGOS_EMAIL,
   MensagemEmailSchema,
+  renderizarEmail,
+  renderizarEmailParaLog,
+  renderizarEmailSemSenha,
   type CargaEmail,
   type ClienteBanco,
+  type EnderecoEmail,
   type LogRota,
+  type OpcoesApresentacaoEmail,
   type ResultadoEnfileirarEmail,
   type ServicoEmail,
   type TransporteEmail,
@@ -38,6 +43,10 @@ export interface OpcoesServicoEmail {
   cifra: CifraEmail | null;
   log: LogRota;
   novoId?: () => string;
+  /** Transporte direto (SMTP ou arquivo) para envio sem tenant (ex.: recuperação de `super_admin`). */
+  transporte?: TransporteEmail | null;
+  remetente?: EnderecoEmail | null;
+  apresentacao?: OpcoesApresentacaoEmail;
 }
 
 /**
@@ -76,6 +85,32 @@ export function criarServicoEmail(op: OpcoesServicoEmail): ServicoEmailDaApi {
       op.log.info({ tipo: 'email', evento: novo ? 'enfileirado' : 'duplicado', email_id: novo ? id : undefined, tenant_id: tenantId, modelo: msg.modelo }, novo ? 'e-mail na outbox' : 'e-mail já estava na outbox (mesma chave)');
       return 'enfileirado';
     },
+    async enviarDireto(destinatario, m): Promise<void> {
+      if (!op.cifra || !op.transporte || !op.remetente) {
+        throw new ErroEmail(CODIGOS_EMAIL.CONFIG_INVALIDA, 'e-mail direto indisponível', { retentavel: false, etapa: 'config' });
+      }
+      const v = MensagemEmailSchema.safeParse({ ...m, para: destinatario });
+      if (!v.success) {
+        const problemas = v.error.issues.slice(0, 10).map((i) => `${i.path.join('.')}:${i.code}`);
+        op.log.warn({ tipo: 'email', evento: 'recusado_direto', codigo: CODIGOS_EMAIL.DADOS_INVALIDOS, problemas }, 'pedido de e-mail direto inválido');
+        throw new ErroEmail(CODIGOS_EMAIL.DADOS_INVALIDOS, `pedido de e-mail inválido (${problemas.join(', ')})`, { retentavel: false, etapa: 'validacao' });
+      }
+      const msg = v.data;
+      const idEnvio = novoId();
+      const carga: CargaEmail = { para: msg.para, dados: msg.dados };
+      const apresentacao = op.apresentacao ?? {};
+      const renderizado = renderizarEmail(msg.modelo, carga, apresentacao);
+      await op.transporte.entregar({
+        idEnvio,
+        modelo: msg.modelo,
+        de: op.remetente,
+        para: carga.dados.nome ? { email: carga.para, nome: carga.dados.nome } : { email: carga.para },
+        ...renderizado,
+        paraLog: renderizarEmailParaLog(msg.modelo, carga, apresentacao),
+        semSenha: renderizarEmailSemSenha(msg.modelo, carga, apresentacao),
+      });
+      op.log.info({ tipo: 'email', evento: 'enviado_direto', email_id: idEnvio, modelo: msg.modelo }, 'e-mail enviado diretamente');
+    },
   };
 }
 
@@ -91,7 +126,14 @@ export function criarTransporteDaConfig(cfg: ConfigEmail, op: { log: LogRota; ag
 /** O `ctx.email` da API a partir da configuração (registra a configuração sem segredo). */
 export function criarServicoEmailDaConfig(cfg: ConfigEmail, log: LogRota): ServicoEmailDaApi {
   log.info({ tipo: 'email', evento: 'configuracao', ...descreverConfigEmail(cfg), avisos: cfg.avisos }, 'e-mail transacional');
-  return criarServicoEmail({ cifra: cfg.transporte === 'desligado' ? null : criarCifraEmail(cfg.chave), log });
+  const transporte = criarTransporteDaConfig(cfg, { log });
+  return criarServicoEmail({
+    cifra: cfg.transporte === 'desligado' ? null : criarCifraEmail(cfg.chave),
+    log,
+    transporte,
+    remetente: cfg.remetente,
+    apresentacao: cfg.apresentacao,
+  });
 }
 
 /** Porta desligada (padrão do `createApp` sem e-mail configurado: `disponivel() = false`). */

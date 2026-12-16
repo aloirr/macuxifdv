@@ -201,13 +201,13 @@ export interface FontePlataforma {
   ): Promise<unknown>;
   /** T-0161 (0137): lista operadores da plataforma (`sa_usuarios_listar`). */
   listarUsuariosPlataforma?(quem: AcessoPortalAutenticado, banco: AcessoBanco): Promise<unknown>;
-  /** T-0161 (0137): cria operador da plataforma (`sa_usuario_criar`). */
+  /** T-0161 (0137/0149): cria operador da plataforma (`sa_usuario_criar`). */
   criarUsuarioPlataforma?(
     quem: AcessoPortalAutenticado,
-    dados: Pick<CriarUsuarioPlataformaEntrada, 'nome' | 'email' | 'perfil'> & { senhaHash: string },
+    dados: Pick<CriarUsuarioPlataformaEntrada, 'nome' | 'email' | 'perfil' | 'data_nascimento' | 'email_recuperacao'> & { senhaHash: string },
     banco: AcessoBanco,
   ): Promise<unknown>;
-  /** T-0161 (0137): edita operador da plataforma (`sa_usuario_editar`). */
+  /** T-0161 (0137/0149): edita operador da plataforma (`sa_usuario_editar`). */
   editarUsuarioPlataforma?(
     quem: AcessoPortalAutenticado,
     alvoId: string,
@@ -400,18 +400,27 @@ export const fontePlataformaNoBanco: FontePlataforma = {
   criarUsuarioPlataforma: (quem, dados, banco) =>
     comSessaoViva(async () => {
       try {
-        return await banco.semTenant(
-          async (db) =>
-            (
-              await db.query<{ r: unknown }>('select plataforma.sa_usuario_criar($1, $2, $3, $4, $5) as r', [
+        return await banco.semTenant(async (db) => {
+          const usaCamposRecuperacao = dados.data_nascimento != null || dados.email_recuperacao != null;
+          const res = usaCamposRecuperacao
+            ? await db.query<{ r: unknown }>('select plataforma.sa_usuario_criar($1, $2, $3, $4, $5, $6, $7) as r', [
                 quem.sessao_id,
                 dados.nome,
                 dados.email,
                 dados.perfil,
                 dados.senhaHash,
+                dados.data_nascimento ?? null,
+                dados.email_recuperacao ?? null,
               ])
-            ).rows[0]?.r ?? null,
-        );
+            : await db.query<{ r: unknown }>('select plataforma.sa_usuario_criar($1, $2, $3, $4, $5) as r', [
+                quem.sessao_id,
+                dados.nome,
+                dados.email,
+                dados.perfil,
+                dados.senhaHash,
+              ]);
+          return res.rows[0]?.r ?? null;
+        });
       } catch (e) {
         const c = codigoPg(e);
         if (c === '42883') throw new ErroHttp(503, 'PORTAL_INDISPONIVEL', 'Usuários da plataforma indisponíveis neste servidor.');
@@ -424,18 +433,29 @@ export const fontePlataformaNoBanco: FontePlataforma = {
   editarUsuarioPlataforma: (quem, alvoId, dados, banco) =>
     comSessaoViva(async () => {
       try {
-        return await banco.semTenant(
-          async (db) =>
-            (
-              await db.query<{ r: unknown }>('select plataforma.sa_usuario_editar($1, $2, $3, $4, $5) as r', [
+        return await banco.semTenant(async (db) => {
+          const usaCamposRecuperacao = dados.data_nascimento !== undefined || dados.email_recuperacao !== undefined;
+          const res = usaCamposRecuperacao
+            ? await db.query<{ r: unknown }>('select plataforma.sa_usuario_editar($1, $2, $3, $4, $5, $6, $7, $8, $9) as r', [
                 quem.sessao_id,
                 alvoId,
                 dados.nome ?? null,
                 dados.email ?? null,
                 dados.perfil ?? null,
+                dados.data_nascimento ?? null,
+                dados.email_recuperacao ?? null,
+                dados.data_nascimento !== undefined,
+                dados.email_recuperacao !== undefined,
               ])
-            ).rows[0]?.r ?? null,
-        );
+            : await db.query<{ r: unknown }>('select plataforma.sa_usuario_editar($1, $2, $3, $4, $5) as r', [
+                quem.sessao_id,
+                alvoId,
+                dados.nome ?? null,
+                dados.email ?? null,
+                dados.perfil ?? null,
+              ]);
+          return res.rows[0]?.r ?? null;
+        });
       } catch (e) {
         const c = codigoPg(e);
         if (c === '42883') throw new ErroHttp(503, 'PORTAL_INDISPONIVEL', 'Usuários da plataforma indisponíveis neste servidor.');
@@ -957,7 +977,14 @@ export function registrarRotasPlataforma(app: FastifyInstance, dep: DepsRotasPla
     const senhaHash = await hashDaSenha(corpo.senha);
     const bruto = await dep.fonte.criarUsuarioPlataforma(
       quem,
-      { nome: corpo.nome, email: corpo.email, perfil: corpo.perfil, senhaHash },
+      {
+        nome: corpo.nome,
+        email: corpo.email,
+        perfil: corpo.perfil,
+        senhaHash,
+        data_nascimento: corpo.data_nascimento ?? null,
+        email_recuperacao: corpo.email_recuperacao ?? null,
+      },
       dep.acesso,
     );
     const parsed = UsuarioPlataformaSchema.safeParse(bruto);
