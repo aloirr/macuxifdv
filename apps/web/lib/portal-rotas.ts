@@ -26,7 +26,7 @@ import {
   type PerfilPlataformaEditavel,
 } from '@macuxi/platform-sdk';
 
-import { CAMINHO_ESQUECI_SENHA } from './ciclo-senha';
+import { CAMINHO_ESQUECI_SENHA, CAMINHO_ESQUECI_SENHA_CONSULTAR, CAMINHO_TROCAR_SENHA } from './ciclo-senha';
 
 /** Caminho do SDK (`/v1/...`) relativo ao `/v1`, como o portal e o `api()` do BKO chamam. */
 export const semV1 = (caminho: string) => caminho.replace(/^\/v1(?=\/)/, '');
@@ -89,8 +89,10 @@ export const ROTAS_PORTAL = {
   smtpEnviarTeste: semV1(ROTAS_SMTP_PLATAFORMA.enviarTeste),
   smtpSalvar: semV1(ROTAS_SMTP_PLATAFORMA.salvar),
   smtpPendente: semV1(ROTAS_SMTP_PLATAFORMA.pendente),
-  /** T-0209: "Esqueci a senha" do Entrar, a mesma rota pública do BKO (só o e-mail; resposta sempre igual). */
+  /** T-0209 + 0149: "Esqueci a senha" unificado (consultar + pedir) e troca obrigatória de senha temporária. */
+  esqueciSenhaConsultar: CAMINHO_ESQUECI_SENHA_CONSULTAR,
   esqueciSenha: CAMINHO_ESQUECI_SENHA,
+  trocarSenhaTemporaria: CAMINHO_TROCAR_SENHA,
   /**
    * ADR 0075 (v1.0.35): "Trocar a senha" do time Macuxi e do admin do cliente com a empresa escolhida, com o token do portal
    * (`TrocarSenhaPortalSchema`); 204 derruba todas as sessões da pessoa, inclusive esta.
@@ -181,8 +183,13 @@ export const GUIA_CONECTOR_PDF_HUB = Object.freeze({
   viaProxy: '/api-proxy/_publico/integracao/v1/guia-conector.pdf',
 });
 
-/** Rotas públicas (sem token): a entrada com e-mail e senha (T-0093: sem primeiro acesso, convite nem 2º passo) e o Esqueci (T-0209). */
-export const ROTAS_PUBLICAS_PORTAL: readonly string[] = [ROTAS_PORTAL.login, ROTAS_PORTAL.esqueciSenha];
+/** Rotas públicas (sem token): entrada com e-mail e senha, "Esqueci a senha" (consultar + pedir) e troca de senha temporária. */
+export const ROTAS_PUBLICAS_PORTAL: readonly string[] = [
+  ROTAS_PORTAL.login,
+  ROTAS_PORTAL.esqueciSenha,
+  ROTAS_PORTAL.esqueciSenhaConsultar,
+  ROTAS_PORTAL.trocarSenhaTemporaria,
+];
 
 /** Rotas de Primeira Configuração (`/v1/setup/*`), relativas ao `/v1` para chamadas via `/api-proxy`. */
 export const ROTAS_SETUP_PROXY = {

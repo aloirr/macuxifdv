@@ -16,7 +16,11 @@ import {
   acaoDoErroDaTroca,
   codigoDoErro,
   CODIGOS_AUTH,
+  ConsultarEsqueciSenhaRequestSchema,
+  ConsultarEsqueciSenhaRespostaSchema,
   EsqueciSenhaRequestSchema,
+  type ConsultarEsqueciSenhaRequest,
+  type ConsultarEsqueciSenhaResposta,
   type EsqueciSenhaRequest,
   TEXTOS_CRIE_SENHA,
   TEXTOS_ESQUECI,
@@ -32,6 +36,7 @@ import { mensagemDoLogin } from './login';
 /** Rotas públicas do Core (sem `/v1`: o cliente do SDK já põe a base). */
 export const CAMINHO_TROCAR_SENHA = '/auth/senha/trocar';
 export const CAMINHO_ESQUECI_SENHA = '/auth/senha/esqueci';
+export const CAMINHO_ESQUECI_SENHA_CONSULTAR = '/auth/senha/esqueci/consultar';
 
 /** Link de convite antigo (`/convite`, T-0087): o convite saiu (T-0094, P3). Proposta para o designer-ux; sem "convite" na tela. */
 export const TEXTOS_LINK_ANTIGO = Object.freeze({
@@ -78,23 +83,49 @@ export function resultadoDoErroDaTroca(e: unknown, senhaNova: string): Resultado
 }
 
 /**
- * Erro do `POST /auth/senha/esqueci` → texto embaixo do botão, ou `null` = mostrar a confirmação de sempre. Erro de formato do
- * pedido (400, e-mail fora do padrão) também vira a confirmação: a resposta nunca revela se o cadastro existe.
+ * Erro do `POST /auth/senha/esqueci` ou `/consultar` → texto inline, ou `null` = mostrar a confirmação de sempre.
+ * 422 (`DADOS_RECUPERACAO_INVALIDOS`) exibe a mensagem para a pessoa corrigir os dados na etapa atual.
+ * 400 nos passos 2/3 (`confirmar_email`/`cadastrar_recuperacao`) retorna mensagem clara de erro em vez de avançar para `enviado`.
  */
-export function mensagemDoEsqueci(e: unknown): string | null {
+export function mensagemDoEsqueci(
+  e: unknown,
+  opcoes?: { etapa?: 'email' | 'confirmar_email' | 'cadastrar_recuperacao' },
+): string | null {
   const x = comoErro(e);
   if (x.status === 0) return TEXTOS_ESQUECI.semInternet;
   if (x.status === 429) return textoDeMuitosPedidos((x.details as { retry_after_s?: unknown } | undefined)?.retry_after_s);
-  if (x.status === 400) return null;
+  if (x.status === 422) return typeof x.message === 'string' && x.message.trim() ? x.message : 'Os dados informados não conferem. Confira e tente novamente.';
+  if (x.status === 400) {
+    if (opcoes?.etapa === 'confirmar_email' || opcoes?.etapa === 'cadastrar_recuperacao') {
+      return typeof x.message === 'string' && x.message.trim() ? x.message : 'Confira os dados informados e tente novamente.';
+    }
+    return null;
+  }
   return TEXTOS_ESQUECI.outro;
 }
 
+/** Passo 1 da recuperação unificada: consulta o modo de recuperação para o e-mail informado. */
+export async function consultarEsqueci(
+  c: { email: string },
+  enviar: (corpo: ConsultarEsqueciSenhaRequest) => Promise<unknown>,
+): Promise<ConsultarEsqueciSenhaResposta> {
+  const corpo = ConsultarEsqueciSenhaRequestSchema.parse({ email: c.email });
+  return ConsultarEsqueciSenhaRespostaSchema.parse(await enviar(corpo));
+}
+
 /**
- * Pedido do "Esqueci a senha" (BKO e portal): formato fora do contrato não vai à API e a tela mostra a confirmação de sempre (a
- * resposta nunca revela cadastro). Cada tela passa só o envio.
+ * Pedido do "Esqueci a senha" (BKO e portal): suporta tanto o fluxo unificado de 3 etapas (`email_recuperacao`, `data_nascimento`)
+ * quanto o envio simples legado (`{ email }`).
  */
-export async function pedirEsqueci(c: { email: string }, enviar: (corpo: EsqueciSenhaRequest) => Promise<void>): Promise<void> {
-  const corpo = EsqueciSenhaRequestSchema.safeParse({ email: c.email });
+export async function pedirEsqueci(
+  c: { email: string; email_recuperacao?: string; data_nascimento?: string },
+  enviar: (corpo: EsqueciSenhaRequest) => Promise<void>,
+): Promise<void> {
+  const corpo = EsqueciSenhaRequestSchema.safeParse({
+    email: c.email,
+    ...(c.email_recuperacao !== undefined ? { email_recuperacao: c.email_recuperacao } : {}),
+    ...(c.data_nascimento !== undefined ? { data_nascimento: c.data_nascimento } : {}),
+  });
   if (corpo.success) await enviar(corpo.data);
 }
 

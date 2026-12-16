@@ -40,6 +40,7 @@ export const TEXTOS_PORTAL_USUARIOS = {
   todasSituacoes: 'Todas as situações',
   situacaoAtivo: 'Ativo',
   situacaoInativo: 'Inativo',
+  permanente: 'Permanente',
   nuncaAcessou: 'Nunca acessou',
   vazio: 'Nenhum operador encontrado para os filtros informados.',
   criado: 'Operador cadastrado.',
@@ -86,8 +87,8 @@ export function podeVerUsuariosPlataforma(sessaoAtiva: SessaoAtivaPortal | null 
 }
 
 /**
- * Hierarquia estrita da plataforma (paridade ERP + migração 0137):
- * - nunca gere Master (`superadmin`) nem a própria conta;
+ * Hierarquia estrita da plataforma (paridade ERP + migração 0137/0149):
+ * - nunca gere Master (`superadmin`), conta `permanente` nem a própria conta;
  * - Master gere Administrador e Analista;
  * - Administrador gere apenas Analista;
  * - Analista não gere ninguém.
@@ -95,10 +96,16 @@ export function podeVerUsuariosPlataforma(sessaoAtiva: SessaoAtivaPortal | null 
 export function podeGerirAlvoPlataforma(
   atorId: string,
   atorPerfil: PerfilPlataforma,
-  alvo: Pick<UsuarioPlataforma, 'id' | 'perfil'>,
+  alvo: Pick<UsuarioPlataforma, 'id' | 'perfil' | 'permanente'> & { email?: string },
 ): boolean {
   if (alvo.id === atorId) return false;
-  if (alvo.perfil === 'superadmin') return false;
+  if (
+    alvo.perfil === 'superadmin' ||
+    alvo.permanente === true ||
+    alvo.email?.trim().toLowerCase() === 'superadmin@macuxifdv.com.br'
+  ) {
+    return false;
+  }
   if (atorPerfil === 'superadmin') return true;
   if (atorPerfil === 'administrador') return alvo.perfil === 'consulta_equipe';
   return false;

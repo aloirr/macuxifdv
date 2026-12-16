@@ -14,12 +14,22 @@
  */
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
-import { CODIGOS_PORTAL, MENSAGEM_CREDENCIAIS, mensagemBloqueioPorTentativas, mensagemMuitasTentativas, TEXTOS_LOGIN_SENHA } from '@macuxi/core/contracts';
+import {
+  CODIGOS_PORTAL,
+  detalhesDaTroca,
+  MENSAGEM_CREDENCIAIS,
+  mensagemBloqueioPorTentativas,
+  mensagemMuitasTentativas,
+  TEXTOS_LOGIN_SENHA,
+  TrocarSenhaPlataformaRespostaSchema,
+  TrocarSenhaRequestSchema,
+  type DetalhesSenhaATrocar,
+} from '@macuxi/core/contracts';
 import { SessaoPortalSchema } from '@macuxi/platform-sdk';
 import { ApiRequestError } from '@macuxi/platform-sdk/web';
 import { Button, CampoSenha, Notice } from '@macuxi/ui/web';
 
-import { pedirEsqueci } from '@/lib/ciclo-senha';
+import { consultarEsqueci, pedirEsqueci } from '@/lib/ciclo-senha';
 import { ROTA_PRIMEIRA_CONFIGURACAO } from '@/lib/portal';
 import { chamarPortal, ErroPortal, MENSAGEM_PORTAL_SEM_SEGREDOS, MENSAGEM_SEM_CONEXAO, MENSAGEM_SESSAO_TERMINOU, mensagemDoErro, MODO_PORTAL_FALSO } from '@/lib/portal-api';
 import { ROTAS_PORTAL } from '@/lib/portal-rotas';
@@ -38,7 +48,7 @@ import {
   salvarSessaoPortal,
 } from '@/lib/portal-sessao';
 import { Campo } from '@/components/campo-acesso';
-import { EsqueciSenha } from '@/components/ciclo-senha';
+import { CrieSuaSenha, EsqueciSenha } from '@/components/ciclo-senha';
 
 import { MolduraEstreita } from './base';
 
@@ -68,8 +78,17 @@ export function mensagemDoLoginPortal(x: unknown): string {
   return mensagemDoErro(x);
 }
 
+const consultarSenhaTemporaria = (c: { email: string }) =>
+  consultarEsqueci(c, async (corpo) => {
+    try {
+      return await chamarPortal(ROTAS_PORTAL.esqueciSenhaConsultar, { metodo: 'POST', corpo });
+    } catch (x) {
+      throw x instanceof ErroPortal ? new ApiRequestError(x.status, x.codigo, x.message, x.detalhes) : x;
+    }
+  });
+
 /** `POST /auth/senha/esqueci` pelo portal; o erro do portal vira o `ApiRequestError` que o `mensagemDoEsqueci` do BKO lê. */
-const pedirSenhaTemporaria = (c: { email: string }): Promise<void> =>
+const pedirSenhaTemporaria = (c: { email: string; email_recuperacao?: string; data_nascimento?: string }): Promise<void> =>
   pedirEsqueci(c, async (corpo) => {
     try {
       await chamarPortal(ROTAS_PORTAL.esqueciSenha, { metodo: 'POST', corpo });
@@ -90,9 +109,16 @@ interface AvisoDoEntrar {
   tom: 'destaque' | 'warning';
 }
 
+interface TrocaPendentePortal {
+  email: string;
+  senha: string;
+  motivo: DetalhesSenhaATrocar['motivo'];
+}
+
 export function TelaEntrar() {
   const router = useRouter();
   const [etapa, setEtapa] = useState<'entrar' | 'esqueci'>('entrar');
+  const [troca, setTroca] = useState<TrocaPendentePortal | null>(null);
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [senhaVisivel, setSenhaVisivel] = useState(false);
@@ -149,28 +175,74 @@ export function TelaEntrar() {
     };
   }, [router]);
 
+  const concluirEntradaPortal = (s: ReturnType<typeof SessaoPortalSchema.parse>, emailUsado: string) => {
+    salvarSessaoPortal(s);
+    emailDaUltimaEntrada = emailUsado;
+    const destino = destinoDepoisDoLogin(s, retorno);
+    // com 2+ empresas a página de origem fica guardada para depois da escolha
+    if (destino !== CAMINHO_ESCOLHER_EMPRESA) apagarRetornoPortal();
+    setAviso(null);
+    router.replace(destino);
+  };
+
   const entrar = async (ev: FormEvent) => {
     ev.preventDefault();
     if (enviando) return;
     setErro(null);
     if (!email.trim() || !senha) return setErro(TEXTOS_ENTRAR.vazio);
     setEnviando(true);
+    const senhaDigitada = senha;
+    const emailDigitado = email.trim();
     try {
-      const s = await chamarPortal(ROTAS_PORTAL.login, { metodo: 'POST', corpo: { email: email.trim(), senha }, schema: SessaoPortalSchema });
-      salvarSessaoPortal(s);
-      emailDaUltimaEntrada = email.trim();
-      const destino = destinoDepoisDoLogin(s, retorno);
-      // com 2+ empresas a página de origem fica guardada para depois da escolha
-      if (destino !== CAMINHO_ESCOLHER_EMPRESA) apagarRetornoPortal();
-      setAviso(null);
-      router.replace(destino);
+      const s = await chamarPortal(ROTAS_PORTAL.login, { metodo: 'POST', corpo: { email: emailDigitado, senha: senhaDigitada }, schema: SessaoPortalSchema });
+      concluirEntradaPortal(s, emailDigitado);
     } catch (x) {
-      setErro(mensagemDoLoginPortal(x));
+      const erroApi = x instanceof ErroPortal ? new ApiRequestError(x.status, x.codigo, x.message, x.detalhes) : x;
+      const d = detalhesDaTroca(erroApi);
+      if (d?.destino === 'plataforma') {
+        setTroca({ email: d.email ?? emailDigitado, senha: senhaDigitada, motivo: d.motivo });
+      } else {
+        setErro(mensagemDoLoginPortal(x));
+      }
     } finally {
       setSenha('');
       setEnviando(false);
     }
   };
+
+  const salvarSenhaTemporariaPortal = async (senhaNova: string) => {
+    if (!troca) return;
+    const corpo = TrocarSenhaRequestSchema.parse({ email: troca.email, senha_atual: troca.senha, senha_nova: senhaNova, app: 'web' });
+    try {
+      const res = await chamarPortal(ROTAS_PORTAL.trocarSenhaTemporaria, {
+        metodo: 'POST',
+        corpo,
+        schema: TrocarSenhaPlataformaRespostaSchema,
+      });
+      setTroca(null);
+      concluirEntradaPortal(res.sessao, troca.email);
+    } catch (x) {
+      throw x instanceof ErroPortal ? new ApiRequestError(x.status, x.codigo, x.message, x.detalhes) : x;
+    }
+  };
+
+  if (troca) {
+    return (
+      <MolduraEstreita testId="entrar.tela" comBarraDeAcoes>
+        <CrieSuaSenha
+          larguraConteudo="max-w-[440px]"
+          reservaNoConteudo={false}
+          email={troca.email}
+          motivo={troca.motivo}
+          onSalvar={salvarSenhaTemporariaPortal}
+          onVoltarAoLogin={(mensagem) => {
+            setTroca(null);
+            setErro(mensagem ?? null);
+          }}
+        />
+      </MolduraEstreita>
+    );
+  }
 
   if (etapa === 'esqueci') {
     return (
@@ -179,6 +251,7 @@ export function TelaEntrar() {
           larguraConteudo="max-w-[440px]"
           reservaNoConteudo={false}
           email={email}
+          onConsultar={consultarSenhaTemporaria}
           onPedir={pedirSenhaTemporaria}
           onVoltarAoLogin={(c) => {
             setEmail(c.email);

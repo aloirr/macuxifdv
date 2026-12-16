@@ -83,6 +83,13 @@ describe('T-0161: regras puras de Usuários da plataforma (/config/usuarios)', (
     expect(podeGerirAlvoPlataforma(admin.id, 'administrador', analista)).toBe(true);
 
     expect(podeGerirAlvoPlataforma(analista.id, 'consulta_equipe', admin)).toBe(false);
+    expect(
+      podeGerirAlvoPlataforma(master.id, 'superadmin', {
+        id: '99999999-9999-4999-8999-999999999999',
+        perfil: 'administrador',
+        email: 'superadmin@macuxifdv.com.br',
+      }),
+    ).toBe(false);
     expect(perfisDisponiveisParaAtor('superadmin')).toEqual(['administrador', 'consulta_equipe']);
     expect(perfisDisponiveisParaAtor('administrador')).toEqual(['consulta_equipe']);
     expect(perfisDisponiveisParaAtor('consulta_equipe')).toEqual([]);
