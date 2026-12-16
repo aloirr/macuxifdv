@@ -87,9 +87,9 @@ describe('Web (BKO e portal): barra dentro do <form>, submit no principal', () =
 
   it('Esqueci: [Enviar instruções (submit) | Voltar ao login]; enviado: [Voltar ao login]', () => {
     const fn = ciclo.slice(ciclo.indexOf('export function EsqueciSenha('));
-    const enviado = fn.slice(fn.indexOf('if (pedido)'));
+    const enviado = fn.slice(fn.indexOf("if (etapa === 'enviado')"));
     expect(acoes(barraDepois(enviado, 0))).toEqual([{ papel: 'principal', id: 'esqueci.voltar' }]);
-    const form = fn.slice(fn.indexOf('<form'));
+    const form = fn.slice(fn.lastIndexOf('<form'));
     const b = barraDepois(form, 0);
     expect(acoes(b)).toEqual([
       { papel: 'principal', id: 'esqueci.enviar' },
@@ -111,10 +111,14 @@ describe('Web (BKO e portal): barra dentro do <form>, submit no principal', () =
     expect(fn.indexOf('<BarraDeAcoes')).toBeLessThan(fn.indexOf('</form>'));
   });
 
-  it('portal: o Esqueci usa a coluna de 440 px e a moldura reserva o pé da barra', () => {
+  it('portal: o Esqueci e o CrieSuaSenha usam a coluna de 440 px e a moldura reserva o pé da barra', () => {
     const esq = entrar.slice(entrar.indexOf("etapa === 'esqueci'"));
     expect(esq).toMatch(/<MolduraEstreita testId="entrar\.tela" comBarraDeAcoes>/);
     expect(esq).toContain('larguraConteudo="max-w-[440px]"');
     expect(esq).toContain('reservaNoConteudo={false}');
+    const troca = entrar.slice(entrar.indexOf('if (troca)'), entrar.indexOf("if (etapa === 'esqueci')"));
+    expect(troca).toMatch(/<MolduraEstreita testId="entrar\.tela" comBarraDeAcoes>/);
+    expect(troca).toContain('larguraConteudo="max-w-[440px]"');
+    expect(troca).toContain('reservaNoConteudo={false}');
   });
 });
