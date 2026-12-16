@@ -1,4 +1,4 @@
-# ADR 0031 — Portal `config.` só com e-mail e senha: sem convite e sem TOTP, admin do cliente com escolha de empresa, super-admin pelo deploy e senha única da plataforma (RN-CORE-32)
+# ADR 0031 — Portal `config.` só com e-mail e senha: sem convite e sem TOTP, admin do cliente com escolha de empresa, super-admin pela ferramenta administrativa e senha única da plataforma (RN-CORE-32)
 
 - **Status**: **aceita** em 2026-11-07 por decisão do dono do produto (mensagens de 07/11, 15h e 15h25, registradas na T-0093 e na
   T-0094). Substitui, da [ADR 0029](0029-super-admin-de-plataforma.md), o **§2** (primeiro acesso por convite), o **§3** (TOTP
@@ -33,10 +33,9 @@ time da Macuxi vê todas. O portal da 0029 só conhecia o super-admin, com convi
    append-only. O `macuxi_portal` continua sem grant em tabela.
 4. **Bloqueio por chave do e-mail** (HMAC-SHA256 com o segredo da plataforma), 5 falhas → 15 min, aplicado **também** a e-mail que
    não existe: a resposta (401 ou 423) não revela se o e-mail existe. Fica o limite por IP.
-5. **Super-admin nasce pelo deploy** (sem autocadastro): função `plataforma.criar_super_admin` sem EXECUTE para app, worker ou portal,
-   chamada pela CLI `super-admin` com a conexão de administração, pelos workflows `producao — super-admin` (environment `PRODUCAO`,
-   secret `PROD_SUPERADMIN_SENHA`) e `demo — super-admin` (`DEMO_SUPERADMIN_SENHA`). Criar, redefinir a senha (revoga as sessões) e
-   desativar (não o último).
+5. **Super-admin sem autocadastro** (emenda de 16/12/2026). A CLI `super-admin` usa a conexão de administração.
+   A função `plataforma.criar_super_admin` continua sem EXECUTE para app, worker ou portal. A redefinição revoga as sessões.
+   O banco protege a conta permanente e o último super-admin ativo.
 6. **RN-CORE-32 é uma função só**, no domain do Core, usada na criação e na troca de toda senha (portal, BKO, apps, CLIs); login
    não aplica a regra (senhas já gravadas continuam valendo).
 7. **Passo Empresa cria o admin inicial do cliente** com a senha master (RN-CORE-34), validada pela RN-CORE-32 na API; empresa
@@ -63,8 +62,7 @@ time da Macuxi vê todas. O portal da 0029 só conhecia o super-admin, com convi
   e cada consulta e sessão fica gravada pelo banco, append-only.
 - Tempo de resposta do login cresce um pouco com muitas empresas no mesmo e-mail (até 20 conferências em paralelo); o bloqueio e o
   limite por IP tornam a medição impraticável.
-- Saem `MACUXI_SUPERADMIN_CONVITE` e a exigência de `MACUXI_CHAVE_TOTP` na API; a chave continua gerada na VM, sem uso. Entram os
-  secrets `PROD_SUPERADMIN_SENHA` e `DEMO_SUPERADMIN_SENHA` (usados só no workflow manual) e saem os `*_SUPERADMIN_CONVITE`.
+- A chave de TOTP continua gerada na VM. Os convites e o envio da senha do super-admin pelo GitHub foram retirados do fluxo.
 - Quem estava logado no portal entra de novo depois do deploy (token antigo sem tipo). Super-admin já criado continua valendo, só com a senha.
 - O `tenant:criar` e o cadastro de usuário passam a recusar senha sem caractere especial (o `PROD_TENANT_ADMIN_SENHA` precisa atender).
 - Fixtures de teste que criam senha fraca precisam mudar.
@@ -104,3 +102,10 @@ time da Macuxi vê todas. O portal da 0029 só conhecia o super-admin, com convi
 - **Consequências**: sem migração e sem mudança na lista de `sa_*`. O Cloudflare Access do host `config.` (mitigação de
   "Consequências") sai com o corte do host, e o risco "senha do super-admin vazada" fica só com a senha, o bloqueio e a auditoria
   até o TOTP. Para testar como cliente, o time Macuxi usa outro e-mail.
+
+## Emenda 3 (16/12/2026) — senha de super-admin no terminal da VM
+
+Em produção, a criação e a redefinição pela CLI exigem duas entradas ocultas no terminal do operador.
+A CLI recusa a senha por variável fora do desenvolvimento local. Só o hash Argon2id vai ao banco.
+O deploy mantém as regras da [ADR 0046](0046-trava-do-deploy-por-issue.md). As contas existentes,
+a recuperação pessoal e a administração dos usuários das empresas continuam independentes desta operação.
