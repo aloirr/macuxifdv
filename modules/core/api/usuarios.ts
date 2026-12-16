@@ -45,6 +45,7 @@ import {
   MENSAGEM_DESCONTO_PEDIDO_OBRIGATORIO,
   MENSAGENS_SUPERIOR,
   limiteDescontoCompleto,
+  validarDataNascimentoIso,
   type ContextoSubdominioResposta,
   type CriarUsuarioResposta,
   type DesbloquearUsuarioResposta,
@@ -68,6 +69,7 @@ import {
   validarAlmocoDoUsuario,
   emailDoCadastro,
   validarDadosDeUsuario,
+  validarEmailRecuperacao,
   faltasNaSenha,
   gerarSenhaTemporaria,
   podeRedefinirSenha,
@@ -172,13 +174,16 @@ interface LinhaUsuario {
   /** Colunas do bloqueio do login; viram `bloqueio`/`bloqueio_ate` em `montarItens` e não vão à resposta. */
   bloqueado_admin?: boolean;
   bloqueio_ate_login?: string | null;
+  data_nascimento?: string | null;
+  email_recuperacao?: string | null;
 }
 
 const SELECT_USUARIO = `select u.id, u.nome, u.nome_curto, u.email, u.perfil, u.equipe_id, e.nome as equipe_nome, u.ativo, u.external_id, ${sqlCodigoFdv()} as codigo_fdv, (lower(u.email) like '%${SUFIXO_EMAIL_PROVISORIO}') as provisorio,
          to_char(u.ultimo_login_em at time zone 'UTC', ${ISO}) as ultimo_login_em,
          u.trocar_senha, to_char(u.senha_expira_em at time zone 'UTC', ${ISO}) as senha_expira_em, (u.senha_hash is null) as sem_senha,
          u.desconto_limita_item, u.desconto_limita_pedido, u.desconto_maximo_pedido_permil, u.almoco_inicio_min, u.almoco_fim_min, h.cargo, h.supervisor_id, h.gerente_id, u.superior_id as superior_gravado, u.acessa_sistema,
-         (u.bloqueado_em is not null) as bloqueado_admin, to_char(u.bloqueio_ate at time zone 'UTC', ${ISO}) as bloqueio_ate_login
+         (u.bloqueado_em is not null) as bloqueado_admin, to_char(u.bloqueio_ate at time zone 'UTC', ${ISO}) as bloqueio_ate_login,
+         to_char(u.data_nascimento, 'YYYY-MM-DD') as data_nascimento, u.email_recuperacao
     from core.usuario u left join core.equipe e on e.id = u.equipe_id and e.deleted_at is null
     left join core.v_usuario_hierarquia h on h.usuario_id = u.id`;
 
@@ -260,7 +265,7 @@ interface UsuarioBruto extends UsuarioAuditavel {
   superior_id: string | null;
   acessa_sistema: boolean;
 }
-const COLUNAS_BRUTAS = 'id, nome, nome_curto, email, perfil, equipe_id, ativo, external_id, desconto_limita_item, desconto_limita_pedido, desconto_maximo_pedido_permil, almoco_inicio_min, almoco_fim_min, superior_id, acessa_sistema';
+const COLUNAS_BRUTAS = "id, nome, nome_curto, email, perfil, equipe_id, ativo, external_id, desconto_limita_item, desconto_limita_pedido, desconto_maximo_pedido_permil, almoco_inicio_min, almoco_fim_min, superior_id, acessa_sistema, to_char(data_nascimento, 'YYYY-MM-DD') as data_nascimento, email_recuperacao";
 
 async function buscarParaAlterar(db: ClienteBanco, id: string): Promise<UsuarioBruto> {
   const r = await db.query<UsuarioBruto>(`select ${COLUNAS_BRUTAS} from core.usuario where id = $1 and deleted_at is null for update`, [id]);
@@ -522,6 +527,14 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
       const comHierarquia = c.perfis !== undefined || c.superior_id !== undefined || c.supervisor_id !== null || c.gerente_id !== null || c.equipe_nome !== null;
       if (codigosPedidos.length === 0) throw dadosInvalidos([{ campo: 'perfil', mensagem: ERRO_SEM_PERFIL }]);
       const erros = validarDadosDeUsuario({ nome, email, perfil: c.perfil ?? 'vendedor', external_id: externalId });
+      const dataNascimento = c.data_nascimento ?? null;
+      if (dataNascimento !== null) {
+        const erroNasc = validarDataNascimentoIso(dataNascimento, ctx.agora());
+        if (erroNasc) erros.push({ campo: 'data_nascimento', mensagem: erroNasc });
+      }
+      const emailRecuperacao = c.email_recuperacao ? normalizarEmail(c.email_recuperacao) : null;
+      const erroRec = validarEmailRecuperacao(emailRecuperacao, email);
+      if (erroRec) erros.push({ campo: 'email_recuperacao', mensagem: erroRec });
       if (erros.length > 0) throw dadosInvalidos(erros);
       if (!limiteDescontoCompleto(c)) throw descontoPedidoObrigatorio();
       const almocoInicio = c.almoco_inicio_min ?? null;
@@ -572,9 +585,9 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
           exigirQuemEditaFilial(ctx.usuario.perfis);
           const filiais = await conferirFiliaisDoUsuario(db, { cadastro: c.filial_cadastro_id, venda: c.filial_venda_ids ?? [] });
           const r = await db.query<{ id: string }>(
-            `insert into core.usuario (tenant_id, nome, nome_curto, email, perfil, equipe_id, senha_hash, trocar_senha, senha_expira_em, ativo, external_id, desconto_limita_item, desconto_limita_pedido, desconto_maximo_pedido_permil, almoco_inicio_min, almoco_fim_min, superior_id, acessa_sistema)
-             values (plataforma.tenant_atual(), $1, $2, $3, $4, $5, $6, true, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) returning id`,
-            [nome, c.nome_curto?.trim() || null, email, principal, c.equipe_id, senhaHash, validadeDaSenhaTemporaria(ctx.agora()), c.ativo, externalId, c.desconto_limita_item, c.desconto_limita_pedido, c.desconto_maximo_pedido_permil, almocoInicio, almocoFim, superior, acessa],
+            `insert into core.usuario (tenant_id, nome, nome_curto, email, perfil, equipe_id, senha_hash, trocar_senha, senha_expira_em, ativo, external_id, desconto_limita_item, desconto_limita_pedido, desconto_maximo_pedido_permil, almoco_inicio_min, almoco_fim_min, superior_id, acessa_sistema, data_nascimento, email_recuperacao)
+             values (plataforma.tenant_atual(), $1, $2, $3, $4, $5, $6, true, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) returning id`,
+            [nome, c.nome_curto?.trim() || null, email, principal, c.equipe_id, senhaHash, validadeDaSenhaTemporaria(ctx.agora()), c.ativo, externalId, c.desconto_limita_item, c.desconto_limita_pedido, c.desconto_maximo_pedido_permil, almocoInicio, almocoFim, superior, acessa, dataNascimento, emailRecuperacao],
           );
           const id = r.rows[0]!.id;
           await gravarPerfisDoUsuario(db, id, escolhidos.map((x) => x.codigo));
@@ -630,9 +643,17 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
             desconto_maximo_pedido_permil: c.desconto_maximo_pedido_permil === undefined ? antes.desconto_maximo_pedido_permil : c.desconto_maximo_pedido_permil,
             almoco_inicio_min: c.almoco_inicio_min === undefined ? antes.almoco_inicio_min : c.almoco_inicio_min,
             almoco_fim_min: c.almoco_fim_min === undefined ? antes.almoco_fim_min : c.almoco_fim_min,
+            data_nascimento: c.data_nascimento === undefined ? (antes.data_nascimento ?? null) : c.data_nascimento,
+            email_recuperacao: c.email_recuperacao === undefined ? (antes.email_recuperacao ?? null) : (c.email_recuperacao ? normalizarEmail(c.email_recuperacao) : null),
           };
           recusarAlmocoInvalido(depois.almoco_inicio_min ?? null, depois.almoco_fim_min ?? null);
           const erros = validarDadosDeUsuario(depois);
+          if (depois.data_nascimento !== null && depois.data_nascimento !== undefined) {
+            const erroNasc = validarDataNascimentoIso(depois.data_nascimento, ctx.agora());
+            if (erroNasc) erros.push({ campo: 'data_nascimento', mensagem: erroNasc });
+          }
+          const erroRec = validarEmailRecuperacao(depois.email_recuperacao ?? null, depois.email);
+          if (erroRec) erros.push({ campo: 'email_recuperacao', mensagem: erroRec });
           if (erros.length > 0) throw dadosInvalidos(erros);
           if (!limiteDescontoCompleto({ desconto_limita_item: depois.desconto_limita_item ?? true, desconto_limita_pedido: depois.desconto_limita_pedido ?? false, desconto_maximo_pedido_permil: depois.desconto_maximo_pedido_permil ?? null })) throw descontoPedidoObrigatorio();
           await conferirAlteracao(ctx, db, antes, { perfil: depois.perfil as Perfil, ativo: depois.ativo, ...(escolhidos ? { perfis: escolhidos.map((x) => x.codigo) } : {}) });
@@ -663,7 +684,7 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
           if (diff.campos_alterados.length === 0 && !perfisMudaram && !superiorMudou && acessoPedido === null && !filiaisMudaram) return itemPorId(db, antes.id);
           if (depois.equipe_id !== antes.equipe_id) await exigirEquipe(db, depois.equipe_id);
           await exigirUnicos(db, depois.email.toLowerCase(), depois.external_id, antes.id);
-          await db.query('update core.usuario set nome = $2, nome_curto = $3, email = $4, perfil = $5, equipe_id = $6, external_id = $7, desconto_limita_item = $8, desconto_limita_pedido = $9, desconto_maximo_pedido_permil = $10, almoco_inicio_min = $11, almoco_fim_min = $12, superior_id = $13 where id = $1', [
+          await db.query('update core.usuario set nome = $2, nome_curto = $3, email = $4, perfil = $5, equipe_id = $6, external_id = $7, desconto_limita_item = $8, desconto_limita_pedido = $9, desconto_maximo_pedido_permil = $10, almoco_inicio_min = $11, almoco_fim_min = $12, superior_id = $13, data_nascimento = $14, email_recuperacao = $15 where id = $1', [
             antes.id,
             depois.nome,
             depois.nome_curto,
@@ -677,6 +698,8 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
             depois.almoco_inicio_min ?? null,
             depois.almoco_fim_min ?? null,
             superiorFinal,
+            depois.data_nascimento ?? null,
+            depois.email_recuperacao ?? null,
           ]);
           if (escolhidos && perfisMudaram) {
             await gravarPerfisDoUsuario(db, antes.id, escolhidos.map((x) => x.codigo));

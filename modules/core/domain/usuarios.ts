@@ -180,10 +180,13 @@ export interface UsuarioAuditavel {
   /** T-0180 (D5): horário de almoço próprio; nulo = padrão da empresa. */
   almoco_inicio_min?: number | null;
   almoco_fim_min?: number | null;
+  /** 0149 (LGPD): campos pessoais — entram apenas em `campos_alterados`, nunca o valor em claro. */
+  data_nascimento?: string | null;
+  email_recuperacao?: string | null;
 }
 
-/** Campos pessoais: a auditoria diz que mudaram, mas não guarda o valor (nome, nome curto, e-mail). */
-const PESSOAIS = ['nome', 'nome_curto', 'email'] as const;
+/** Campos pessoais: a auditoria diz que mudaram, mas não guarda o valor (nome, nome curto, e-mail, data de nascimento, e-mail de recuperação). */
+const PESSOAIS = ['nome', 'nome_curto', 'email', 'data_nascimento', 'email_recuperacao'] as const;
 const NAO_PESSOAIS = ['perfil', 'equipe_id', 'ativo', 'external_id', 'desconto_limita_item', 'desconto_limita_pedido', 'desconto_maximo_pedido_permil', 'almoco_inicio_min', 'almoco_fim_min'] as const;
 
 /** RN-AUD-01: antes/depois só do que mudou. Valores só dos campos não pessoais; senha e hash nunca entram. */
@@ -191,7 +194,7 @@ export function diffAuditavelDeUsuario(antes: UsuarioAuditavel, depois: UsuarioA
   const a: Record<string, unknown> = {};
   const d: Record<string, unknown> = {};
   const campos: string[] = [];
-  for (const c of PESSOAIS) if (antes[c] !== depois[c]) campos.push(c);
+  for (const c of PESSOAIS) if ((antes[c] ?? null) !== (depois[c] ?? null)) campos.push(c);
   for (const c of NAO_PESSOAIS) {
     if (antes[c] === depois[c]) continue;
     campos.push(c);

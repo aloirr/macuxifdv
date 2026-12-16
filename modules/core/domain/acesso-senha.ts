@@ -119,3 +119,76 @@ export function gerarSenhaTemporaria(aleatorio: (n: number) => Uint8Array): stri
   }
   return c.join('');
 }
+
+// ---------- 0149: recuperação unificada (Cenário A confirmar e-mail, Cenário B data_nascimento + cadastrar e-mail, bloqueio 5/15min) ----------
+
+export const MAX_FALHAS_RECUPERACAO = 5;
+export const BLOQUEIO_RECUPERACAO_MIN = 15;
+export const EMAIL_RECUPERACAO_MAX = 180;
+
+const EMAIL_REC_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+/** Mascara o e-mail de recuperação para confirmação (ex.: `mar***@gmail.com`). */
+export function mascararEmailRecuperacao(email: string): string {
+  const limpo = email.trim().toLowerCase();
+  const idx = limpo.indexOf('@');
+  if (idx <= 0) return '***';
+  const local = limpo.slice(0, idx);
+  const dominio = limpo.slice(idx + 1);
+  const visiveis = local.length <= 2 ? 1 : Math.min(3, Math.max(2, local.length - 2));
+  return `${local.slice(0, visiveis)}***@${dominio}`;
+}
+
+/** Valida e-mail de recuperação: formato válido, até 180 caracteres e diferente do e-mail de acesso. `null` = válido. */
+export function validarEmailRecuperacao(emailRecuperacao: string | null | undefined, emailAcesso: string): string | null {
+  if (emailRecuperacao === null || emailRecuperacao === undefined || emailRecuperacao.trim() === '') return null;
+  const rec = emailRecuperacao.trim().toLowerCase();
+  const acesso = emailAcesso.trim().toLowerCase();
+  if (rec.length > EMAIL_RECUPERACAO_MAX || !EMAIL_REC_RE.test(rec)) {
+    return 'Informe um e-mail pessoal de recuperação válido.';
+  }
+  if (rec === acesso) {
+    return 'O e-mail de recuperação deve ser diferente do e-mail de acesso.';
+  }
+  return null;
+}
+
+/** Decide a resposta do passo 1 (`POST /v1/auth/senha/esqueci/consultar`), sem revelar se conta inexistente existe (anti-enumeração). */
+export function decidirModoConsultaRecuperacao(
+  conta: { ativo: boolean; emailRecuperacao: string | null; dataNascimento: string | null } | null,
+): { modo: 'confirmar_email' | 'cadastrar_recuperacao'; email_mascarado: string | null; possui_data_nascimento?: boolean } {
+  if (!conta || !conta.ativo) {
+    return { modo: 'confirmar_email', email_mascarado: null };
+  }
+  if (conta.emailRecuperacao) {
+    return { modo: 'confirmar_email', email_mascarado: mascararEmailRecuperacao(conta.emailRecuperacao) };
+  }
+  return {
+    modo: 'cadastrar_recuperacao',
+    email_mascarado: null,
+    possui_data_nascimento: Boolean(conta.dataNascimento),
+  };
+}
+
+/** Avalia se o bloqueio por tentativas de recuperação está ativo e quantos segundos faltam. */
+export function avaliarBloqueioRecuperacao(bloqueadoAte: Date | null, agora: Date): { bloqueado: boolean; retryAfterS: number } {
+  if (!bloqueadoAte) return { bloqueado: false, retryAfterS: 0 };
+  const diffMs = bloqueadoAte.getTime() - agora.getTime();
+  if (diffMs <= 0) return { bloqueado: false, retryAfterS: 0 };
+  return { bloqueado: true, retryAfterS: Math.max(1, Math.ceil(diffMs / 1000)) };
+}
+
+/** Contabiliza uma falha de validação na recuperação (5 falhas seguidas = bloqueio 15 min). */
+export function registrarFalhaRecuperacao(
+  atual: { falhas: number; bloqueadoAte: Date | null },
+  agora: Date,
+): { falhas: number; bloqueadoAte: Date | null; bloqueouAgora: boolean } {
+  const estado = avaliarBloqueioRecuperacao(atual.bloqueadoAte, agora);
+  if (estado.bloqueado) return { falhas: atual.falhas, bloqueadoAte: atual.bloqueadoAte, bloqueouAgora: false };
+  const base = atual.bloqueadoAte !== null ? 0 : atual.falhas;
+  const falhas = base + 1;
+  if (falhas >= MAX_FALHAS_RECUPERACAO) {
+    return { falhas: 0, bloqueadoAte: new Date(agora.getTime() + BLOQUEIO_RECUPERACAO_MIN * 60_000), bloqueouAgora: true };
+  }
+  return { falhas, bloqueadoAte: null, bloqueouAgora: false };
+}

@@ -283,7 +283,7 @@ describe('RN-CORE-83/85 (T-0214): superior imediato e "Acessa o sistema" no cada
   it('RN-CORE-83: vendedor com supervisor grava o superior e o acesso (padrão sim); a equipe é do banco (nenhuma gravação de equipe aqui) e a auditoria leva o superior', async () => {
     const { r, chamadas } = criar(banco('vendedor', 'vendedor'), { perfis: ['vendedor'], superior_id: SUP });
     await r;
-    expect(insercao(chamadas).valores.slice(-2)).toEqual([SUP, true]);
+    expect(insercao(chamadas).valores.slice(-4, -2)).toEqual([SUP, true]);
     expect(chamadas.some((c) => /insert into core.equipe|update core.usuario set equipe_id/.test(c.sql))).toBe(false);
     expect(jsonDaAuditoria(chamadas)).toContain(SUP);
   });
@@ -291,7 +291,7 @@ describe('RN-CORE-83/85 (T-0214): superior imediato e "Acessa o sistema" no cada
   it('RN-CORE-83: o par antigo supervisor_id/gerente_id (aba aberta no deploy) é traduzido: vendedor com supervisor_id vira superior; promotor com gerente diferente do herdado é SUPERIOR_CARGO', async () => {
     const { r, chamadas } = criar(banco('vendedor', 'vendedor'), { perfis: ['vendedor'], supervisor_id: SUP });
     await r;
-    expect(insercao(chamadas).valores.slice(-2)).toEqual([SUP, true]);
+    expect(insercao(chamadas).valores.slice(-4, -2)).toEqual([SUP, true]);
     const GER2 = '0b000000-0000-4000-8000-0000000000e2';
     pessoas.push({ id: GER2, cargo: 'gerente', superior_id: null, ativo: true, acessa_sistema: true });
     await expect(criar(banco('promotor', 'promotor'), { perfis: ['promotor'], supervisor_id: SUP, gerente_id: GER2 }).r).rejects.toMatchObject({ detalhes: { erro: 'SUPERIOR_CARGO' } });
@@ -302,7 +302,7 @@ describe('RN-CORE-83/85 (T-0214): superior imediato e "Acessa o sistema" no cada
     const mail = emailFalso();
     const { r, chamadas } = criar(banco('vendedor', 'vendedor'), { perfis: ['vendedor'], acessa_sistema: false }, undefined, mail.servico);
     const resp = (await r) as { email_acesso: string };
-    expect(insercao(chamadas).valores.slice(-2)).toEqual([null, false]);
+    expect(insercao(chamadas).valores.slice(-4, -2)).toEqual([null, false]);
     expect(mail.enviados).toHaveLength(0);
     expect(resp.email_acesso).toBe('indisponivel');
   });
@@ -366,7 +366,7 @@ describe('RN-VEN-11a: limite de desconto do usuário (T-0168)', () => {
     const r = await executar(rota('PUT', 'usuarios/:id'), contexto(db), { params: { id: ALVO }, corpo: { desconto_limita_pedido: true, desconto_maximo_pedido_permil: 80 } });
     expect(r).toMatchObject({ desconto_limita_pedido: true, desconto_maximo_pedido_permil: 80 });
     const up = chamadas.find((c) => /update core.usuario set nome/.test(c.sql))!;
-    expect(up.valores.slice(-6, -3)).toEqual([true, true, 80]);
+    expect(up.valores.slice(-8, -5)).toEqual([true, true, 80]);
     const a = jsonDaAuditoria(chamadas);
     expect(a).toContain('desconto_limita_pedido');
     expect(a).toContain('desconto_maximo_pedido_permil');
@@ -376,7 +376,7 @@ describe('RN-VEN-11a: limite de desconto do usuário (T-0168)', () => {
     const r = await executar(rota('PUT', 'usuarios/:id'), contexto(db), { params: { id: ALVO }, corpo: { almoco_inicio_min: 690, almoco_fim_min: 750 } });
     expect(r).toMatchObject({ almoco_inicio_min: 690, almoco_fim_min: 750 });
     const up = chamadas.find((c) => /update core.usuario set nome/.test(c.sql))!;
-    expect(up.valores.slice(-3, -1)).toEqual([690, 750]);
+    expect(up.valores.slice(-5, -3)).toEqual([690, 750]);
     const a = jsonDaAuditoria(chamadas);
     expect(a).toContain('almoco_inicio_min');
     expect(a).toContain('almoco_fim_min');
@@ -391,7 +391,7 @@ describe('RN-VEN-11a: limite de desconto do usuário (T-0168)', () => {
   it('RN-CORE-44 (D5): voltar ao padrão da empresa grava os dois como nulos', async () => {
     const { db, chamadas } = fakeDb([estado, ...cargaPadrao, [/for update/, [bruto({ almoco_inicio_min: 690, almoco_fim_min: 750 })]], [/from core.usuario u left join/, [linhaItem()]]]);
     await executar(rota('PUT', 'usuarios/:id'), contexto(db), { params: { id: ALVO }, corpo: { almoco_inicio_min: null, almoco_fim_min: null } });
-    expect(chamadas.find((c) => /update core.usuario set nome/.test(c.sql))!.valores.slice(-3, -1)).toEqual([null, null]);
+    expect(chamadas.find((c) => /update core.usuario set nome/.test(c.sql))!.valores.slice(-5, -3)).toEqual([null, null]);
   });
   it('RN-VEN-11a: criar com "por pedido" sem o número é recusado; sem os campos nasce no padrão', async () => {
     const corpo = { nome: 'Nova Pessoa', email: 'Nova@Exemplo.com.br', perfil: 'vendedor', equipe_id: EQUIPE, external_id: 'V-100', senha: SENHA, filial_cadastro_id: FIL };

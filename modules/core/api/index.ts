@@ -12,7 +12,7 @@
  * Segredo do JWT: `MACUXI_JWT_SEGREDO` (mín. 32 caracteres); sem ele o login responde 503 e ninguém autentica (falha fechada).
  */
 import { definirModuloApi, definirTarefa, type ModuloApi } from '@macuxi/platform-sdk';
-import { EntrarRequestSchema, EscolherEmpresaPortalSchema, EsqueciSenhaRequestSchema, LoginPortalSchema, LoginSenhaRequestSchema, LogoutRequestSchema, RefreshRequestSchema, TrocarSenhaPortalSchema, TrocarSenhaRequestSchema } from '../contracts';
+import { ConsultarEsqueciSenhaRequestSchema, EntrarRequestSchema, EscolherEmpresaPortalSchema, EsqueciSenhaRequestSchema, LoginPortalSchema, LoginSenhaRequestSchema, LogoutRequestSchema, RefreshRequestSchema, TrocarSenhaPortalSchema, TrocarSenhaRequestSchema } from '../contracts';
 import { REFRESH_DIAS } from '../domain/auth';
 import { normalizarEmail } from '../domain/usuarios';
 import { manifest } from '../manifest';
@@ -150,24 +150,34 @@ export function criarModuloApiCore(deps: DepsAutenticacao, plataforma: DepsSuper
         corpo: LogoutRequestSchema,
         executar: (ctx) => auth.logout(ctx),
       },
-      // T-0094 (RN-CORE-32/34): "Crie sua senha" (troca obrigatória no 1º uso; devolve a sessão) e "Esqueci a senha" (202 sempre igual;
-      // limite por e-mail e por IP dentro do módulo, além do teto geral da plataforma por IP)
+      // T-0094 + 0149: "Crie sua senha" e recuperação unificada (usuário de tenant e super_admin)
       {
         metodo: 'POST',
         caminho: 'auth/senha/trocar',
+        conexao: 'app+portal',
         // T-0117 (ADR 0038): no modo cookie do BKO a plataforma troca o refresh_token do corpo por cookie httpOnly; o app segue com o corpo.
         cookieSessao: { papel: 'emitir', validadeSegundos: REFRESH_DIAS * 86_400 },
         limite: { max: 60, janelaMs: CINCO_MINUTOS, chave: chaveDoEmail },
         corpo: TrocarSenhaRequestSchema,
-        executar: (ctx) => auth.trocarSenha(ctx),
+        executar: (ctx) => auth.trocarSenha(ctx, sa),
+      },
+      {
+        metodo: 'POST',
+        caminho: 'auth/senha/esqueci/consultar',
+        conexao: 'app+portal',
+        status: 200,
+        limite: { max: 30, janelaMs: CINCO_MINUTOS, chave: chaveDoEmail },
+        corpo: ConsultarEsqueciSenhaRequestSchema,
+        executar: (ctx) => auth.consultarEsqueciSenha(ctx, sa),
       },
       {
         metodo: 'POST',
         caminho: 'auth/senha/esqueci',
+        conexao: 'app+portal',
         status: 202,
         limite: { max: 60, janelaMs: CINCO_MINUTOS, chave: chaveDoEmail },
         corpo: EsqueciSenhaRequestSchema,
-        executar: (ctx) => auth.esqueciSenha(ctx),
+        executar: (ctx) => auth.esqueciSenha(ctx, sa),
       },
       // T-0093 / ADR 0031: entrada no portal só com e-mail e senha (limite por IP: 10/5 min no login, 30/5 min na escolha da empresa)
       { metodo: 'POST', caminho: 'plataforma/auth/login', conexao: 'portal', limite: { max: 10, janelaMs: CINCO_MINUTOS }, corpo: LoginPortalSchema, executar: (ctx) => sa.login(ctx) },

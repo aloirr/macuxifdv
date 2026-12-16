@@ -19,8 +19,12 @@ export interface ContaConferida {
   tenant_codigo: string | null;
   tenant_nome: string | null;
   conferiu: boolean;
-  /** T-0094 (RN-CORE-34, §8.1): conta do admin com a senha temporária a trocar — não entra no portal; a troca é no BKO. */
+  /** T-0094 (RN-CORE-34, §8.1): conta com senha temporária a trocar. */
   trocar_senha?: boolean;
+  senha_expira_em?: Date | null;
+  /** 0149: senha temporária do "Esqueci a senha" conferiu no super_admin (paralela à atual). */
+  temporaria_conferiu?: boolean;
+  temporaria_expira_em?: Date | null;
   /** `core.usuario.sessao_versao` na conferência; vai à abertura da sessão (fecha a corrida com uma troca de senha). */
   sessao_versao?: number;
 }
@@ -28,17 +32,34 @@ export interface ContaConferida {
 export type AcessoDecidido =
   | { tipo: 'super_admin'; conta_id: string }
   | { tipo: 'admin_cliente'; empresas: { tenant_id: string; usuario_id: string; codigo: string; nome: string; sessao_versao: number }[] }
-  /** A senha conferiu só em contas com `trocar_senha`: 403 `SENHA_A_TROCAR` (revelado só a quem acertou a senha). */
-  | { tipo: 'senha_a_trocar' }
+  /** A senha conferiu só em contas com `trocar_senha` (ou senha temporária do super_admin): 403 `SENHA_A_TROCAR`. */
+  | { tipo: 'senha_a_trocar'; destino?: 'plataforma' | 'bko'; expira_em?: Date | null }
+  /** Senha temporária do super_admin venceu (72 h): 410 `SENHA_TEMPORARIA_VENCIDA`. */
+  | { tipo: 'senha_vencida'; destino: 'plataforma' }
   | null;
 
 /**
  * Quem entra, dado o que a senha conferiu. Super-admin com a senha certa tem precedência (já vê todas as empresas); senão, o
  * admin do cliente só recebe as empresas em que a senha conferiu (até 20). Nada conferiu = `null` (credenciais inválidas).
  */
-export function decidirAcessoDoLogin(contas: readonly ContaConferida[]): AcessoDecidido {
+export function decidirAcessoDoLogin(contas: readonly ContaConferida[], agora: Date = new Date()): AcessoDecidido {
   const sa = contas.find((c) => c.tipo === 'super_admin' && c.conferiu);
-  if (sa) return { tipo: 'super_admin', conta_id: sa.conta_id };
+  if (sa) {
+    if (sa.trocar_senha) {
+      if (sa.senha_expira_em && sa.senha_expira_em.getTime() <= agora.getTime()) {
+        return { tipo: 'senha_vencida', destino: 'plataforma' };
+      }
+      return { tipo: 'senha_a_trocar', destino: 'plataforma', expira_em: sa.senha_expira_em ?? null };
+    }
+    return { tipo: 'super_admin', conta_id: sa.conta_id };
+  }
+  const saTemp = contas.find((c) => c.tipo === 'super_admin' && c.temporaria_conferiu);
+  if (saTemp) {
+    if (!saTemp.temporaria_expira_em || saTemp.temporaria_expira_em.getTime() <= agora.getTime()) {
+      return { tipo: 'senha_vencida', destino: 'plataforma' };
+    }
+    return { tipo: 'senha_a_trocar', destino: 'plataforma', expira_em: saTemp.temporaria_expira_em };
+  }
   const certas = contas.filter((c) => c.tipo === 'admin_cliente' && c.conferiu && c.tenant_id !== null);
   // T-0094: conta com senha temporária (trocar_senha) não abre o portal; a lista só leva as definitivas
   const empresas = certas

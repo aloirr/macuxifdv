@@ -2,7 +2,7 @@
 
 import type { RefObject } from 'react';
 import { Badge, Button, CampoFormulario, CLASSE_CAMPO, IconUser, rotuloDoPerfil } from '@macuxi/ui/web';
-import type { UsuarioItem } from '../../../contracts';
+import { aplicarMascaraDataBr, type UsuarioItem } from '../../../contracts';
 import { ERRO_SEM_PERFIL, PLACEHOLDER_SEM_EMAIL, codigoFdvParaLista, type FormularioUsuario, type SeloDoUsuario } from '../../lib/usuarios';
 import { erroDaFilialCadastro, escolherCadastro, type FilialOpcao } from '../../lib/filial-usuario';
 
@@ -34,7 +34,7 @@ export interface PropsAbaDados {
   aoVerificarIdentidade?: (emailCompleto: string) => void;
 }
 
-/** Aba "Dados" da janela de usuário: Nome, Login (e-mail), Perfil, Filial de cadastro, Código ERP e, na edição, o Código FDV. */
+/** Aba "Dados" da janela de usuário: Nome, Login (e-mail), Data de nascimento, E-mail de recuperação, Perfil, Filial de cadastro, Código ERP e, na edição, o Código FDV. */
 export function AbaDados({
   form,
   upd,
@@ -126,6 +126,37 @@ export function AbaDados({
             />
           )}
         </CampoFormulario>
+        {!contaExistenteOutroSistema && (
+          <>
+            <CampoFormulario rotulo="Data de nascimento" opcional={Boolean(editando)} erro={erroDe('data_nascimento')}>
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="DD/MM/AAAA"
+                maxLength={10}
+                required={!editando}
+                aria-required={!editando || undefined}
+                value={form.data_nascimento}
+                onChange={(e) => upd({ data_nascimento: aplicarMascaraDataBr(e.target.value) })}
+                className={CLASSE_CAMPO}
+                aria-invalid={!!erroDe('data_nascimento') || undefined}
+                data-testid="usuarios.campo-data-nascimento"
+              />
+            </CampoFormulario>
+            <CampoFormulario rotulo="E-mail de recuperação" opcional erro={erroDe('email_recuperacao')}>
+              <input
+                type="email"
+                placeholder="nome@exemplo.com.br"
+                maxLength={180}
+                value={form.email_recuperacao}
+                onChange={(e) => upd({ email_recuperacao: e.target.value })}
+                className={CLASSE_CAMPO}
+                aria-invalid={!!erroDe('email_recuperacao') || undefined}
+                data-testid="usuarios.campo-email-recuperacao"
+              />
+            </CampoFormulario>
+          </>
+        )}
         <CampoFormulario rotulo="Perfil" erro={tentou && form.perfis.length === 0 ? ERRO_SEM_PERFIL : undefined}>
           <select value={form.perfis[0] ?? ''} onChange={(e) => upd({ perfis: e.target.value ? [e.target.value] : [] })} className={CLASSE_CAMPO} data-testid="usuarios.campo-perfis">
             <option value="">Escolha…</option>
