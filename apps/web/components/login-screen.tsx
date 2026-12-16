@@ -46,14 +46,14 @@ import { RodapeLegalDasPaginas } from '@/components/legal/rodape-legal-paginas';
 import { Campo } from '@/components/campo-acesso';
 import { CrieSuaSenha, EsqueciSenha } from '@/components/ciclo-senha';
 import { MarcaNaFaixa } from '@/components/marca-faixa';
-import { CAMINHO_ESQUECI_SENHA, consumirAvisoDoLogin, pedirEsqueci } from '@/lib/ciclo-senha';
+import { CAMINHO_ESQUECI_SENHA, CAMINHO_ESQUECI_SENHA_CONSULTAR, consultarEsqueci, consumirAvisoDoLogin, pedirEsqueci } from '@/lib/ciclo-senha';
 import { esquecerCodigoDaEmpresa, mensagemDoLogin } from '@/lib/login';
 import { safeNext } from '@/lib/destino-login';
 import { ROTA_PRIMEIRA_CONFIGURACAO } from '@/lib/portal';
 import { MENSAGEM_SESSAO_TERMINOU, MODO_PORTAL_FALSO } from '@/lib/portal-api';
 import { consumirAvisoPortal, consumirFimDoPortal, consumirRetornoPortal, guardarRetornoPortal, lerRetornoPortal } from '@/lib/portal-sessao';
 import { lerModoServidorCliente } from '@/lib/setup-primeira-configuracao';
-import { abrirSessaoDaEntrada, encerrarPortalAuxiliar, encerrarSessao, entradaAposTroca, lembrarEmailDaSessao, pedirEntrada, pedirTrocaDeSenha, retirarEmailDaSessao, salvarSessao, usuarioDaFaseM } from '@/lib/session';
+import { abrirSessaoDaEntrada, encerrarPortalAuxiliar, encerrarSessao, entradaAposTroca, lembrarEmailDaSessao, pedirEntrada, pedirTrocaDeSenhaUnificada, retirarEmailDaSessao, salvarSessao, usuarioDaFaseM } from '@/lib/session';
 
 const DICA: Partial<Record<Perfil, string>> = {
   gerente: 'Aprova pedidos fora da alçada, acompanha a equipe e fecha o mês.',
@@ -215,7 +215,7 @@ function LoginReal() {
   const salvarSenhaNova = async (senhaNova: string) => {
     if (!troca) return;
     const corpo = TrocarSenhaRequestSchema.parse({ email: troca.email, senha_atual: troca.senha, senha_nova: senhaNova, app: 'web' });
-    const sessao = await pedirTrocaDeSenha(corpo);
+    const sessao = await pedirTrocaDeSenhaUnificada(corpo);
     setTroca(null);
     toast('success', TEXTOS_CRIE_SENHA.criada);
     try {
@@ -231,9 +231,12 @@ function LoginReal() {
     setErro(mensagem ? { texto: mensagem, tom: 'danger' } : null);
   };
 
-  const pedirSenhaTemporaria = (c: { email: string }) =>
+  const consultarSenhaTemporaria = (c: { email: string }) =>
+    consultarEsqueci(c, async (corpo) => api<unknown>(CAMINHO_ESQUECI_SENHA_CONSULTAR, { method: 'POST', body: corpo, semToken: true }));
+
+  const pedirSenhaTemporaria = (c: { email: string; email_recuperacao?: string; data_nascimento?: string }) =>
     pedirEsqueci(c, async (corpo) => {
-      await apiFetch(CAMINHO_ESQUECI_SENHA, { method: 'POST', body: corpo });
+      await apiFetch(CAMINHO_ESQUECI_SENHA, { method: 'POST', body: corpo, semToken: true });
     });
 
   if (troca) {
@@ -250,6 +253,7 @@ function LoginReal() {
         <EsqueciSenha
           noCartaoDeLogin
           email={campos.email}
+          onConsultar={consultarSenhaTemporaria}
           onPedir={pedirSenhaTemporaria}
           onVoltarAoLogin={(c) => {
             setCampos((x) => ({ ...x, email: c.email, senha: '' }));

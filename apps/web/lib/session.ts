@@ -18,10 +18,12 @@ import {
   ROTA_CONTINUAR_SESSAO,
   SessaoAtividadeSchema,
   SessaoWebRespostaSchema,
+  TrocarSenhaWebRespostaSchema,
   type FakeUser,
   type LoginSenhaRequest,
   type SessaoWebResposta,
   type TrocarSenhaRequest,
+  type TrocarSenhaWebResposta,
 } from '@macuxi/core/contracts';
 import { ehFimDeSessao, expiracoesNoRelogioLocal, perfilDaFaseM, type Perfil } from '@macuxi/platform-sdk';
 import {
@@ -95,15 +97,26 @@ export function encerrarPortalAuxiliar(): Promise<void> {
 }
 
 /**
- * `POST /auth/senha/trocar` no modo cookie: a troca revoga as sessões antigas e a API grava o cookie da sessão nova.
+ * `POST /auth/senha/trocar` no modo cookie (fluxo BKO): a troca revoga as sessões antigas e a API grava o cookie da sessão nova.
  * `semToken` (troca voluntária do menu do usuário): sem o token de acesso, para o 401 da senha atual errada não encerrar a sessão.
  */
 export async function pedirTrocaDeSenha(corpo: TrocarSenhaRequest, opcoes: { semToken?: boolean } = {}): Promise<SessaoWebResposta> {
   return SessaoWebRespostaSchema.parse(await api<unknown>(CAMINHO_TROCAR_SENHA, { method: 'POST', body: corpo, sessaoWeb: true, ...(opcoes.semToken ? { semToken: true } : {}) }));
 }
 
-/** O caminho legado da troca abre só o BKO. O admin precisa também do portal transitório da mesma conta. */
-export async function entradaAposTroca(sessao: SessaoWebResposta, senhaNova: string): Promise<EntrarResposta> {
+/**
+ * `POST /auth/senha/trocar` unificado (tenant BKO ou `super_admin` da plataforma, 0149): usado em "Crie sua senha" no login.
+ */
+export async function pedirTrocaDeSenhaUnificada(corpo: TrocarSenhaRequest, opcoes: { semToken?: boolean } = {}): Promise<TrocarSenhaWebResposta> {
+  return TrocarSenhaWebRespostaSchema.parse(await api<unknown>(CAMINHO_TROCAR_SENHA, { method: 'POST', body: corpo, sessaoWeb: true, ...(opcoes.semToken ? { semToken: true } : {}) }));
+}
+
+/** O caminho legado da troca abre só o BKO. O admin precisa também do portal transitório da mesma conta; super_admin já chega pronto. */
+export async function entradaAposTroca(resposta: TrocarSenhaWebResposta, senhaNova: string): Promise<EntrarResposta> {
+  if ('destino' in resposta) {
+    return resposta;
+  }
+  const sessao = resposta;
   if (sessao.usuario.perfil !== 'admin') return { destino: 'bko', sessao };
   // Uma falha ao revogar não pode disparar a emissão de outra família. A senha já mudou.
   await apiFetch('/auth/logout', { method: 'POST', body: {}, sessaoWeb: true, semToken: true });

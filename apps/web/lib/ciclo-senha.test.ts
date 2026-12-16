@@ -108,6 +108,8 @@ describe('"Esqueci a senha" (§3)', () => {
     expect(mensagemDoEsqueci(erro(0, 'network'))).toBe('Conecte-se à internet para pedir uma senha temporária.');
     expect(mensagemDoEsqueci(erro(503, 'x'))).toBe('Não foi possível pedir agora. Tente de novo em alguns minutos.');
     expect(mensagemDoEsqueci(erro(400, 'VALIDACAO'))).toBeNull();
+    expect(mensagemDoEsqueci(erro(400, 'VALIDACAO', undefined, 'Data inválida.'), { etapa: 'confirmar_email' })).toBe('Data inválida.');
+    expect(mensagemDoEsqueci(erro(400, 'VALIDACAO', undefined, ''), { etapa: 'cadastrar_recuperacao' })).toBe('Confira os dados informados e tente novamente.');
   });
 });
 

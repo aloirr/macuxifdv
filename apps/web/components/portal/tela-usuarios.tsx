@@ -10,7 +10,7 @@
  * - Botão único `Ações ▾` (`MenuAcoes variante="acoes"`) em cada linha gerenciável; Master e o próprio
  *   usuário ficam em `Somente leitura`.
  */
-import { faltasNaSenha, mensagemDaSenha, SENHA_MIN_CARACTERES } from '@macuxi/core/contracts';
+import { aplicarMascaraDataBr, dataBrParaIso, dataIsoParaBr, ehEmailValido, faltasNaSenha, mensagemDaSenha, SENHA_MIN_CARACTERES } from '@macuxi/core/contracts';
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -24,6 +24,7 @@ import {
   type UsuarioPlataforma,
 } from '@macuxi/platform-sdk';
 import {
+  AsteriscoObrigatorio,
   Badge,
   Button,
   CampoSenha,
@@ -284,9 +285,19 @@ export function ConteudoUsuarios({
                   <tbody>
                     {filtrados.map((u) => {
                       const acoes = montarAcoes(u);
+                      const ehPermanente = u.permanente === true || u.email.toLowerCase() === 'superadmin@macuxifdv.com.br';
                       return (
                         <tr key={u.id} data-testid={`usuarios-plataforma.linha.${u.id}`}>
-                          <td className={cx(td, 'font-semibold text-ink')}>{u.nome}</td>
+                          <td className={cx(td, 'font-semibold text-ink')}>
+                            <span className="inline-flex flex-wrap items-center gap-1.5">
+                              <span>{u.nome}</span>
+                              {ehPermanente && (
+                                <span data-testid={`usuarios-plataforma.permanente.${u.id}`}>
+                                  <Badge tone="pending">{T.permanente}</Badge>
+                                </span>
+                              )}
+                            </span>
+                          </td>
                           <td className={cx(td, 'text-ink-2')}>{u.email}</td>
                           <td className={td}>{ROTULO_PERFIL_PLATAFORMA[u.perfil]}</td>
                           <td className={td}>
@@ -327,10 +338,14 @@ export function ConteudoUsuarios({
             >
               {filtrados.map((u) => {
                 const acoes = montarAcoes(u);
+                const ehPermanente = u.permanente === true || u.email.toLowerCase() === 'superadmin@macuxifdv.com.br';
                 return (
                   <div key={u.id} className="flex flex-col gap-1.5 p-4">
                     <div className="flex items-center justify-between gap-2">
-                      <strong className="text-[15px] font-semibold text-ink">{u.nome}</strong>
+                      <span className="inline-flex flex-wrap items-center gap-1.5">
+                        <strong className="text-[15px] font-semibold text-ink">{u.nome}</strong>
+                        {ehPermanente && <Badge tone="pending">{T.permanente}</Badge>}
+                      </span>
                       <Badge tone={u.ativo ? 'success' : 'neutral'}>
                         {u.ativo ? T.situacaoAtivo : T.situacaoInativo}
                       </Badge>
@@ -448,6 +463,7 @@ function SenhaOperador({ id, rotulo, senha, aoMudar }: {
         rotulo={rotulo}
         finalidade="criacao"
         required
+        aria-required="true"
         visivel={visivel}
         onAlternar={() => setVisivel((atual) => !atual)}
         descrito={`${id}-regras`}
@@ -486,6 +502,8 @@ export function ModalUsuarioPlataforma({
 
   const [nome, setNome] = useState(usuario?.nome ?? '');
   const [email, setEmail] = useState(usuario?.email ?? '');
+  const [dataNascimento, setDataNascimento] = useState(dataIsoParaBr(usuario?.data_nascimento));
+  const [emailRecuperacao, setEmailRecuperacao] = useState(usuario?.email_recuperacao ?? '');
   const [perfil, setPerfil] = useState<PerfilPlataformaEditavel>(perfilInicial);
   const [senha, setSenha] = useState('');
   const [salvando, setSalvando] = useState(false);
@@ -495,13 +513,37 @@ export function ModalUsuarioPlataforma({
     setErro(null);
     const nomeLimpo = nome.trim();
     const emailLimpo = email.trim().toLowerCase();
+    const nascimentoLimpo = dataNascimento.trim();
+    const recuperacaoLimpo = emailRecuperacao.trim().toLowerCase();
     if (nomeLimpo.length < 2) {
       setErro('Informe o nome completo.');
       return;
     }
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(emailLimpo)) {
+    if (!ehEmailValido(emailLimpo)) {
       setErro('Informe um e-mail válido.');
       return;
+    }
+    if (ehNovo && nascimentoLimpo === '') {
+      setErro('Informe a data de nascimento.');
+      return;
+    }
+    let nascimentoIso: string | null = null;
+    if (nascimentoLimpo !== '') {
+      nascimentoIso = dataBrParaIso(nascimentoLimpo);
+      if (!nascimentoIso) {
+        setErro('Informe uma data de nascimento válida (DD/MM/AAAA).');
+        return;
+      }
+    }
+    if (recuperacaoLimpo !== '') {
+      if (!ehEmailValido(recuperacaoLimpo)) {
+        setErro('Informe um e-mail de recuperação válido.');
+        return;
+      }
+      if (recuperacaoLimpo === emailLimpo) {
+        setErro('O e-mail de recuperação deve ser diferente do e-mail de acesso.');
+        return;
+      }
     }
     const erroSenha = ehNovo ? mensagemDaSenha(faltasNaSenha(senha), senha) : null;
     if (erroSenha) {
@@ -512,9 +554,19 @@ export function ModalUsuarioPlataforma({
     setSalvando(true);
     try {
       if (ehNovo) {
+        const corpoCriar: {
+          nome: string;
+          email: string;
+          perfil: PerfilPlataformaEditavel;
+          senha: string;
+          data_nascimento?: string;
+          email_recuperacao?: string;
+        } = { nome: nomeLimpo, email: emailLimpo, perfil, senha };
+        if (nascimentoIso) corpoCriar.data_nascimento = nascimentoIso;
+        if (recuperacaoLimpo !== '') corpoCriar.email_recuperacao = recuperacaoLimpo;
         const criado = await chamarPortal(ROTAS_PORTAL.usuariosPlataforma, {
           metodo: 'POST',
-          corpo: { nome: nomeLimpo, email: emailLimpo, perfil, senha },
+          corpo: corpoCriar,
           schema: UsuarioPlataformaSchema,
         });
         setSenha('');
@@ -522,10 +574,21 @@ export function ModalUsuarioPlataforma({
         return;
       }
 
-      const corpo: { nome?: string; email?: string; perfil?: PerfilPlataformaEditavel } = {};
+      const corpo: {
+        nome?: string;
+        email?: string;
+        perfil?: PerfilPlataformaEditavel;
+        data_nascimento?: string | null;
+        email_recuperacao?: string | null;
+      } = {};
       if (nomeLimpo !== usuario.nome) corpo.nome = nomeLimpo;
       if (emailLimpo !== usuario.email) corpo.email = emailLimpo;
       if (perfil !== usuario.perfil) corpo.perfil = perfil;
+      const nascimentoOriginal = usuario.data_nascimento ?? null;
+      if (nascimentoIso !== nascimentoOriginal) corpo.data_nascimento = nascimentoIso;
+      const recuperacaoNovo = recuperacaoLimpo === '' ? null : recuperacaoLimpo;
+      const recuperacaoOriginal = usuario.email_recuperacao ?? null;
+      if (recuperacaoNovo !== recuperacaoOriginal) corpo.email_recuperacao = recuperacaoNovo;
       if (Object.keys(corpo).length === 0) {
         setErro(T.nadaAlterado);
         setSalvando(false);
@@ -584,9 +647,14 @@ export function ModalUsuarioPlataforma({
         )}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
           <label className="flex flex-col gap-1 sm:col-span-6">
-            <span className="text-[13px] font-semibold text-ink">Nome</span>
+            <span className="text-[13px] font-semibold text-ink">
+              Nome
+              <AsteriscoObrigatorio />
+            </span>
             <input
               type="text"
+              required
+              aria-required="true"
               data-testid="usuarios-plataforma.campo.nome"
               value={nome}
               onChange={(e) => setNome(e.target.value)}
@@ -596,9 +664,14 @@ export function ModalUsuarioPlataforma({
             />
           </label>
           <label className="flex flex-col gap-1 sm:col-span-6">
-            <span className="text-[13px] font-semibold text-ink">E-mail</span>
+            <span className="text-[13px] font-semibold text-ink">
+              E-mail
+              <AsteriscoObrigatorio />
+            </span>
             <input
               type="email"
+              required
+              aria-required="true"
               data-testid="usuarios-plataforma.campo.email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -607,9 +680,46 @@ export function ModalUsuarioPlataforma({
               className={cx(CLASSE_CAMPO_BASE, 'w-full')}
             />
           </label>
+          <label className="flex flex-col gap-1 sm:col-span-4">
+            <span className="text-[13px] font-semibold text-ink">
+              Data de nascimento
+              {ehNovo && <AsteriscoObrigatorio />}
+            </span>
+            <input
+              type="text"
+              inputMode="numeric"
+              placeholder="DD/MM/AAAA"
+              required={ehNovo}
+              aria-required={ehNovo || undefined}
+              data-testid="usuarios-plataforma.campo.data-nascimento"
+              value={dataNascimento}
+              onChange={(e) => setDataNascimento(aplicarMascaraDataBr(e.target.value))}
+              maxLength={10}
+              autoComplete="off"
+              className={cx(CLASSE_CAMPO_BASE, 'w-full')}
+            />
+          </label>
+          <label className="flex flex-col gap-1 sm:col-span-8">
+            <span className="text-[13px] font-semibold text-ink">E-mail de recuperação</span>
+            <input
+              type="email"
+              placeholder="nome@exemplo.com.br"
+              data-testid="usuarios-plataforma.campo.email-recuperacao"
+              value={emailRecuperacao}
+              onChange={(e) => setEmailRecuperacao(e.target.value)}
+              maxLength={180}
+              autoComplete="off"
+              className={cx(CLASSE_CAMPO_BASE, 'w-full')}
+            />
+          </label>
           <label className={cx('flex flex-col gap-1', ehNovo ? 'sm:col-span-6' : 'sm:col-span-12')}>
-            <span className="text-[13px] font-semibold text-ink">Perfil</span>
+            <span className="text-[13px] font-semibold text-ink">
+              Perfil
+              <AsteriscoObrigatorio />
+            </span>
             <select
+              required
+              aria-required="true"
               data-testid="usuarios-plataforma.campo.perfil"
               value={perfil}
               onChange={(e) => setPerfil(e.target.value as PerfilPlataformaEditavel)}
