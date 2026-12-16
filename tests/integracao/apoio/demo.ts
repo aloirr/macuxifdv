@@ -12,8 +12,8 @@ import { carregarDemo, carregarDoisTenants, CODIGO_DEMO, criarBancoDeTeste, TENA
 import { MeusModulosRespostaSchema } from '@macuxi/core/contracts';
 import pg from 'pg';
 import { createApp } from '../../../apps/api/src/app';
-import { criarBancoApp } from '../../../apps/api/src/banco';
-import { MODULOS_API } from '../../../apps/api/src/modulos';
+import { criarBancoApp, criarBancoPortal } from '../../../apps/api/src/banco';
+import { criarModulosApi } from '../../../apps/api/src/modulos';
 import { comToken, criarReceitaFalsa, emailNoTenant, novoIp, SENHA, SEGREDO_JWT, type ApiDeTeste, type ConsultaCnpjDeTeste, type Tenant } from './api';
 import { garantirFilialDosUsuarios } from './filial-usuario';
 
@@ -81,12 +81,15 @@ export async function subirApiDemo(op: OpcoesApiDemo = {}): Promise<ApiDemo> {
   });
   const pool = blindarPool(new pg.Pool({ connectionString: banco.urlApp, max: 6 }));
   const admin = blindarPool(new pg.Pool({ connectionString: banco.urlAdmin, max: 2 }));
+  // A troca de senha no primeiro acesso usa app + portal, como no servidor. Cada papel tem seu próprio pool.
+  const poolPortal = banco.urlPortal ? blindarPool(new pg.Pool({ connectionString: banco.urlPortal, max: 2 })) : null;
+  const bancoPortal = poolPortal ? criarBancoPortal(poolPortal) : null;
   const coreApi = criarModuloApiCore({ segredo: () => SEGREDO_JWT });
-  const modulos = MODULOS_API.map((m) => (m.manifesto.id === 'core' ? coreApi : m));
-  // ADR 0048 (PR #243): Receita falsa, sem rede (a demo sobe sem o portal; no `main` a opção é ignorada)
+  const modulos = criarModulosApi({ portal: bancoPortal }).map((m) => (m.manifesto.id === 'core' ? coreApi : m));
+  // ADR 0048 (PR #243): Receita falsa, sem rede
   const receita = criarReceitaFalsa();
   const comReceita: { consultaCnpj: ConsultaCnpjDeTeste } = { consultaCnpj: receita.consulta };
-  const app = createApp({ banco: criarBancoApp(pool), modulos, logger: false, arquivos: null, ...comReceita });
+  const app = createApp({ banco: criarBancoApp(pool), bancoPortal, modulos, logger: false, arquivos: null, ...comReceita });
   await app.ready();
 
   const entrar: ApiDeTeste['entrar'] = (email, o = {}) =>
@@ -101,8 +104,7 @@ export async function subirApiDemo(op: OpcoesApiDemo = {}): Promise<ApiDemo> {
     app,
     pool,
     admin,
-    // a matriz da demo não usa o portal do super-admin: sobe sem o pool do macuxi_portal (portal = 503, T-0091)
-    poolPortal: null,
+    poolPortal,
     sqlApp: [],
     sqlPortal: [],
     banco,
@@ -142,6 +144,7 @@ export async function subirApiDemo(op: OpcoesApiDemo = {}): Promise<ApiDemo> {
     async fechar() {
       await app.close().catch(() => undefined);
       await encerrarPool(pool);
+      if (poolPortal) await encerrarPool(poolPortal);
       await encerrarPool(admin);
       await banco.apagar().catch(() => undefined);
     },

@@ -1382,6 +1382,15 @@ export function consultarChecks(api, ref, contexto) {
   if (ref !== 'main') return normal;
   // Prova síncrona exclusiva deste branch. Os hooks de outros fluxos não precisam
   // carregar o histórico. Ausência do módulo ou da prova bloqueia esta integração.
+  if (contexto?.p?.head?.ref === 'alexandre/portal-49824553459') {
+    const { comprovarPortal } = createRequire(import.meta.url)('./recuperacao-portal.mjs');
+    if (!comprovarPortal(api, contexto, lista, { listarChecks, avaliarChecks }))
+      return { verde: false, detalhe: 'prova das correções de testes de 49824553459 e da suíte completa 49839227483 ausente ou divergente' };
+    return {
+      verde: true, detalhe: 'testes de 49824553459 corrigidos e conferidos em 49839227483 somente para este PR',
+      recuperacao: { pr: contexto.pr, sha: contexto.p.head.sha },
+    };
+  }
   if (contexto?.p?.head?.ref === 'alexandre/credito-49470012618') {
     const { comprovarCredito } = createRequire(import.meta.url)('./recuperacao-credito.mjs');
     if (!comprovarCredito(api, contexto, lista, { listarChecks, avaliarChecks }))

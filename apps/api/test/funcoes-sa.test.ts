@@ -22,7 +22,9 @@ const ups = readdirSync(MIGRACOES)
 const nome = (assinatura: string): string => assinatura.replace(/^plataforma\./, '').replace(/\(.*$/, '');
 const ordenado = (xs: Iterable<string>): string[] => [...xs].sort();
 /** Assinatura normalizada como a de oidvectortypes: "tipo, tipo". */
-const normalizar = (s: string): string => s.replace(/\s+/g, ' ').replace(/\s*,\s*/g, ', ').replace(/\(\s+/, '(').replace(/\s+\)/, ')');
+const normalizar = (s: string): string => s
+  .replace(/([(,]\s*)timestamptz(?=\s*[,)])/gi, '$1timestamp with time zone')
+  .replace(/\s+/g, ' ').replace(/\s*,\s*/g, ', ').replace(/\(\s+/, '(').replace(/\s+\)/, ')');
 
 /** Eventos das migrações up, em ordem de arquivo e de posição no arquivo. */
 type Evento = { tipo: 'cria' | 'apaga'; nome: string; assinatura: string | null } | { tipo: 'grant' | 'revoke'; assinatura: string; papeis: string; arquivo: string };
@@ -49,7 +51,7 @@ describe('plataforma.sa_*: SA_PORTAL e SA_INTERNAS (T-0091; T-0093)', () => {
     const existem = new Set<string>();
     for (const e of eventos) {
       if (e.tipo === 'cria') existem.add(e.nome);
-      // drop de uma assinatura: some o nome (uma sa_* não tem sobrecarga; a recriação vem depois, noutro evento)
+      // Os drops até a 0149 removem o nome inteiro. As sobrecargas da 0149 são conferidas por assinatura no teste dos grants.
       if (e.tipo === 'apaga') existem.delete(e.nome);
     }
     expect(ordenado(existem)).toEqual(ordenado(new Set([...SA_PORTAL, ...SA_INTERNAS].map(nome))));
