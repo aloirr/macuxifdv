@@ -355,6 +355,17 @@ export const superAdmin = plataforma.table('super_admin', {
   ultima_empresa_id: uuid('ultima_empresa_id'),
   /** Perfil da plataforma (0122, P1): superadmin (Master), administrador ou consulta_equipe (Analista). */
   perfil_plataforma: text('perfil_plataforma', { enum: ['superadmin', 'administrador', 'consulta_equipe'] }).notNull().default('superadmin'),
+  /** 0149: recuperação unificada, data de nascimento, e-mail de recuperação e conta permanente da plataforma. */
+  data_nascimento: date('data_nascimento'),
+  email_recuperacao: text('email_recuperacao'),
+  permanente: boolean('permanente').notNull().default(false),
+  trocar_senha: boolean('trocar_senha').notNull().default(false),
+  senha_expira_em: timestamp('senha_expira_em', { withTimezone: true }),
+  senha_temporaria_hash: text('senha_temporaria_hash'),
+  senha_temporaria_expira_em: timestamp('senha_temporaria_expira_em', { withTimezone: true }),
+  senha_temporaria_criada_em: timestamp('senha_temporaria_criada_em', { withTimezone: true }),
+  recuperacao_falhas: smallint('recuperacao_falhas').notNull().default(0),
+  recuperacao_bloqueado_ate: timestamp('recuperacao_bloqueado_ate', { withTimezone: true }),
   ...auditaveis(),
 });
 

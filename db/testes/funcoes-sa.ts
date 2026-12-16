@@ -319,11 +319,25 @@ export const FUNCOES_SA_0140 = [
 ] as const;
 
 /**
- * As sa_* públicas do banco migrado até a ÚLTIMA (78 funções).
+ * As 7 sa_* criadas pela 0149 (recuperação unificada, senha temporária de super_admin e sobrecargas de sa_usuario_criar/editar
+ * com data_nascimento e email_recuperacao). EXECUTE só ao macuxi_portal.
+ */
+export const FUNCOES_SA_0149 = [
+  'plataforma.sa_recuperacao_consultar(text)',
+  'plataforma.sa_recuperacao_emitir_temporaria(uuid, text, timestamp with time zone, text)',
+  'plataforma.sa_recuperacao_registrar_falha(uuid)',
+  'plataforma.sa_super_admin_temporaria_para_login(text)',
+  'plataforma.sa_consumir_temporaria_e_trocar_senha(uuid, text)',
+  'plataforma.sa_usuario_criar(uuid, text, text, text, text, date, text)',
+  'plataforma.sa_usuario_editar(uuid, uuid, text, text, text, date, text, boolean, boolean)',
+] as const;
+
+/**
+ * As sa_* públicas do banco migrado até a ÚLTIMA (85 funções).
  * Use esta lista nas conferências pelo catálogo do banco migrado até o fim; a FUNCOES_SA continua sendo a do banco parado na 0039,
  * 0040 ou 0041.
  */
-export const FUNCOES_SA_ATUAIS = [...FUNCOES_SA_ATE_0080, ...FUNCOES_SA_CARGA, ...FUNCOES_SA_LOGO, ...FUNCOES_SA_PLANOS, ...FUNCOES_SA_OCULTAR_MARCA, ...FUNCOES_SA_ZERAR, ...FUNCOES_SA_0102, ...FUNCOES_SA_0103, ...FUNCOES_SA_0113, ...FUNCOES_SA_COMUNICADO, ...FUNCOES_SA_0121, ...FUNCOES_SA_0122, ...FUNCOES_SA_0128, ...FUNCOES_SA_0137, ...FUNCOES_SA_0140] as const;
+export const FUNCOES_SA_ATUAIS = [...FUNCOES_SA_ATE_0080, ...FUNCOES_SA_CARGA, ...FUNCOES_SA_LOGO, ...FUNCOES_SA_PLANOS, ...FUNCOES_SA_OCULTAR_MARCA, ...FUNCOES_SA_ZERAR, ...FUNCOES_SA_0102, ...FUNCOES_SA_0103, ...FUNCOES_SA_0113, ...FUNCOES_SA_COMUNICADO, ...FUNCOES_SA_0121, ...FUNCOES_SA_0122, ...FUNCOES_SA_0128, ...FUNCOES_SA_0137, ...FUNCOES_SA_0140, ...FUNCOES_SA_0149] as const;
 
 /** Interna (SECURITY INVOKER, sem EXECUTE para ninguém além do dono), chamada de dentro das sa_*: assinatura da 0039. */
 export const SA_INTERNA = 'plataforma.sa_registrar_auditoria(text, uuid, uuid, uuid, uuid, text, jsonb)';

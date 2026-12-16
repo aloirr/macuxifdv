@@ -524,7 +524,7 @@ BEGIN
        WHERE a.attrelid = r_tab.oid
          AND a.attnum > 0
          AND NOT a.attisdropped
-         AND a.attname ~ '(hash|token|senha|segredo|chave|carga|cifrad)'
+         AND a.attname ~ '(hash|token|senha|segredo|chave|carga|cifrad|data_nascimento|email_recuperacao|recuperacao_)'
          AND a.atttypid <> 'boolean'::regtype
     ) THEN
       SELECT string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum)
@@ -533,7 +533,7 @@ BEGIN
        WHERE a.attrelid = r_tab.oid
          AND a.attnum > 0
          AND NOT a.attisdropped
-         AND NOT (a.attname ~ '(hash|token|senha|segredo|chave|carga|cifrad)' AND a.atttypid <> 'boolean'::regtype);
+         AND NOT (a.attname ~ '(hash|token|senha|segredo|chave|carga|cifrad|data_nascimento|email_recuperacao|recuperacao_)' AND a.atttypid <> 'boolean'::regtype);
       IF v_cols IS NOT NULL THEN
         EXECUTE format('GRANT SELECT (%s) ON TABLE %I.%I TO macuxi_leitura', v_cols, r_tab.sch, r_tab.rel);
       END IF;
