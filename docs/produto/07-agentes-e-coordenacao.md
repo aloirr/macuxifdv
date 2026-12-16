@@ -245,7 +245,8 @@ Com tudo conferido, executa `gh pr merge N -R aloirr/macuxifdv --squash --match-
 - **Versão visível**: a versão aparece em Perfil → linha da versão, igual ao nome do build.
 - **Assunto do recado**: `BUILD PRONTO Campo-Demo-vX.Y.Z / Gestao-Demo-vX.Y.Z (<sha curto>)`.
 - **Onde sai o build** (sem conta da Expo desde 15/11/2026, R-20261115-091000-alexandre): pelo workflow `android-build.yml`, disparado a partir do `main` depois do merge do lote. Passo a passo: `apps/mobile/docs/build-android.md`.
-- **Deploy**: só pelos workflows de produção (`producao-publicar.yml` "producao — publicar" e, quando preciso, `producao-tenant.yml`, `producao-super-admin.yml` e `producao-ensaio-restauracao.yml`), com a tag `v*` e o recado "aprovo deploy vX.Y.Z" do Alexandre citado na mensagem da tag. A demo foi desligada em 14/11/2026 (ADR 0051).
+- **Deploy**: só pelos workflows de produção (`producao-publicar.yml` "producao — publicar" e, quando preciso, `producao-tenant.yml` e `producao-ensaio-restauracao.yml`), com a tag `v*` e o recado "aprovo deploy vX.Y.Z" do Alexandre citado na mensagem da tag. A demo foi desligada em 14/11/2026 (ADR 0051).
+- A senha do super-admin segue o [procedimento na VM](../status/producao.md#41-senha-do-super-admin-na-vm).
 
 ## Particularidades do CI, do merge e do deploy (vale para Claude e Codex)
 Lições de 30/11/2026, a pedido do Alexandre: "Anote todas essas particularidades nos projeto para o codex pegar tambem". O FDV e o ERP usam o mesmo `coord.mjs verificar` e o mesmo `producao-conferir.mjs`, então valem para os dois (o doc 07 do ERP traz os casos do ERP).

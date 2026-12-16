@@ -5,7 +5,7 @@ Fonte: docs/desenho/T-0086.md §4–§6 (engenheiro-software). Atualizado pelo g
 **Estado em 07/11 8h:** tudo do lado do código está no `main`. Nada é ligado até o recado do Alexandre dizendo que criou os recursos (R-20261106-182000).
 
 ## O que mudou desde 06/11
-- **Workflows no `main`, com o ok do Alexandre** (R-20261106-182000, itens 1 e 2): `producao-publicar.yml` (já lê o `PROD_SUPERADMIN_CONVITE`), `producao-tenant.yml`, `producao-ensaio-restauracao.yml` e o job `stack-producao` do CI.
+- **Workflows no `main`, com o ok do Alexandre** (R-20261106-182000, itens 1 e 2): `producao-publicar.yml`, `producao-tenant.yml`, `producao-ensaio-restauracao.yml` e o job `stack-producao` do CI.
 - **Migrações novas que o 1º deploy aplica:**
   - `0037_forma_prazo_escalonada`: formas de pagamento, prazos e tabela escalonada da T-0089. Cada tenant ganha a forma `AVISTA`.
   - `0038_plataforma_papel_portal`: o papel `macuxi_portal` da T-0091, o único que executa as funções de super-admin.
@@ -66,7 +66,6 @@ Copie o **token** do túnel.
 | `PROD_PG_CA_CERT` | não, recomendado | PEM da CA do DBaaS. Com ele, o TLS confere o certificado (`verify-full`) |
 | `PROD_SSH_KNOWN_HOSTS` | não | linha `ssh-ed25519` da VM. Sem ele, vale a 1ª conexão (keyscan) |
 | `PROD_ALERTA_WEBHOOK` | não | URL de um tópico do ntfy.sh ou de um webhook do Slack/Discord para os alertas |
-| `PROD_SUPERADMIN_SENHA` | sim, para entrar no `config.` | senha do seu 1º acesso de super-admin (ADR 0031; substitui o antigo `PROD_SUPERADMIN_CONVITE`, que **não** deve ser criado). Os segredos de sessão e TOTP do portal são gerados pelo `preparar-vm.sh` na VM. |
 | `PROD_SMTP_HOST` | sim, para o e-mail de 1º acesso | Brevo: `smtp-relay.brevo.com` |
 | `PROD_SMTP_USUARIO` | sim, com o Brevo | login SMTP do Brevo |
 | `PROD_SMTP_SENHA` | sim, com o Brevo | chave SMTP do Brevo |
@@ -102,15 +101,23 @@ git push origin v1.0.0
 - o portal está no ar com o papel próprio: um login de super-admin com credencial errada responde **401**, nunca 503 `PORTAL_INDISPONIVEL`. O 503 indica que faltam na VM o `portal.env` ou os segredos de sessão e TOTP do portal;
 - os avisos (`::warning::`) do log merecem atenção: TLS sem CA, sonda do S3 e backup ainda sem script.
 
-**4.1. Criar o super-admin:** Actions → "producao — super-admin" → Run workflow, com **"Use workflow from" na tag** (por exemplo, `v1.0.0`). O environment PRODUCAO recusa o `main` (run 43233282443).
-- Rode primeiro com `simular` marcado (run 43242230426, verde).
-- Depois rode sem `simular`, com o e-mail confirmado pelo Alexandre.
-- Vale o mesmo para todo workflow do environment PRODUCAO.
-- **Feito em 12/11/2026, 12h10 (Manaus):**
-  - run 43255786492 verde, a partir da tag v1.0.0, ação `criar`, sem simular;
-  - e-mail `superadmin@macuxifdv.com.br`, nome "Super-admin Macuxi", aprovados pelo Alexandre (R-20261112-121130);
-  - saída: `resultado: criado`, `sessoes_revogadas: 0`.
-- **Depois do 1º acesso:** o Alexandre troca o secret `PROD_SUPERADMIN_SENHA`.
+### 4.1. Senha do super-admin na VM
+
+O operador autorizado usa o serviço `super-admin` do perfil `ferramentas` instalado na VM `macuxi`.
+O acesso ao terminal precisa ser autenticado e interativo, com a identidade do servidor conferida.
+
+1. Confira a versão em uso, a conta autorizada e a ausência de outra intervenção na VM.
+2. Comece com `--simular`. Confirme o e-mail da conta com `--confirmar` e digite a senha duas vezes no terminal, sem exibir a senha.
+   Mantenha a senha fora do GitHub, dos arquivos de ambiente, dos argumentos e dos registros.
+3. Confira o resultado da simulação. Se faltar o terminal ou houver divergência, interrompa a operação.
+   Só execute a alteração autorizada. Redefinir a senha encerra as sessões da conta.
+4. Registre horário, identificador do operador, versão e resultado. Omita a senha e os dados da conta.
+   Após a alteração, confira o acesso pelo portal.
+
+Na transição, mantenha o fluxo antigo desativado e não o reexecute a partir de tags anteriores.
+Depois de confirmar o acesso pela VM, o administrador do ambiente `PRODUCAO` deve remover
+`PROD_SUPERADMIN_SENHA`, se existir, e confirmar a ausência pelo nome.
+Retirar o fluxo não apaga o segredo nem altera as contas atuais.
 
 **5. Criar o tenant de teste:** Actions → "producao — criar tenant" → Run workflow. Precisa da aprovação do Alexandre.
 - **1ª vez, com `simular` marcado:** o tenant não é gravado. Confira a linha JSON.
