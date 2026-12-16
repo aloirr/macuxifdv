@@ -229,7 +229,7 @@ describe('página de Integração da empresa no BKO (4 abas padrão e 100% agnó
 
     // Tabela Padrão Modelo 1 (7 colunas puras)
     expect(html).toContain('data-testid="integracao.tabela"');
-    for (const col of ['Sistema', 'Tipo', 'Código', 'Chave', 'Último contato', 'Situação', 'Ações']) {
+    for (const col of ['Sistema', 'Tipo', 'Código', 'Chave', 'Último contato', 'Situação da chave', 'Ações']) {
       expect(html).toContain(`>${col}<`);
     }
     expect(html).toContain('ERP Conector Matriz');
@@ -243,9 +243,9 @@ describe('página de Integração da empresa no BKO (4 abas padrão e 100% agnó
     expect(html).toContain('selo-rest selo-perigo">Inativa<');
     expect(html).not.toContain('Sentido');
 
-    // Coluna Ações: botão secundário Endpoints à vista + MenuAcoes (Ações ▾ com Trocar chave e Revogar, sem Editar redundante)
-    expect(html).toContain('integracao.endpoints.erp-conector-matriz');
-    expect(html).toContain('integracao.endpoints.bi-comercial');
+    // Uma única entrada por linha, como no ERP. Os itens só aparecem ao abrir o menu.
+    expect(html).not.toContain('integracao.endpoints.erp-conector-matriz');
+    expect(html).not.toContain('integracao.endpoints.bi-comercial');
     expect(html).toContain('integracao.acoes.erp-conector-matriz');
     expect(html).toContain('integracao.acoes.bi-comercial');
     expect(html).not.toContain('lista-integracoes-mobile');

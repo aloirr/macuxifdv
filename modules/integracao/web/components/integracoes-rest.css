@@ -264,8 +264,27 @@ table.tabela-integracoes-fdv {
 
 .tabela-integracoes-fdv thead th:last-child,
 .tabela-integracoes-fdv tbody td:last-child {
+  position: sticky;
+  right: 0;
   width: 1%;
   white-space: nowrap;
+  box-shadow: -1px 0 var(--mx-cor-borda-tabela);
+}
+
+.tabela-integracoes-fdv tbody td:last-child {
+  background: var(--mx-cor-branco);
+}
+
+.tabela-integracoes-fdv tbody tr:nth-child(even) td:last-child {
+  background: var(--mx-cor-linha-alternada);
+}
+
+.tabela-integracoes-fdv tbody tr:hover td:last-child {
+  background: linear-gradient(var(--mx-cor-linha-hover), var(--mx-cor-linha-hover)), var(--mx-cor-branco);
+}
+
+.tabela-integracoes-fdv tbody td:last-child:has([role="menu"]) {
+  z-index: 55;
 }
 
 .tabela-integracoes-fdv tbody td {
@@ -292,6 +311,10 @@ table.tabela-integracoes-fdv {
   box-shadow: inset 3px 0 0 var(--mx-cor-sol-laranja);
 }
 
+.tipo-integracao-rest {
+  white-space: nowrap;
+}
+
 .sistema-nome-rest {
   font-weight: var(--mx-peso-rotulo-campo);
   color: var(--mx-cor-azul-noite);
@@ -304,21 +327,6 @@ table.tabela-integracoes-fdv {
 
 .sem-quebra {
   white-space: nowrap;
-}
-
-.acoes-linha-rest {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-}
-
-.botao-linha-rest {
-  height: 28px;
-  min-height: 28px;
-  padding: 0 10px;
-  font-size: var(--mx-tamanho-micro);
-  line-height: 26px;
 }
 
 .base-rest-linha {
@@ -1246,6 +1254,21 @@ table.tabela-permissoes {
 
 /* Responsivo: Mobile (390 px / <= 800 px) */
 @media (max-width: 800px) {
+  .tabela-integracoes-fdv th:first-child,
+  .tabela-integracoes-fdv td:first-child {
+    min-width: clamp(7rem, calc(100vw - 15.125rem), 11rem);
+  }
+  .tabela-integracoes-fdv .sistema-nome-rest,
+  .tabela-integracoes-fdv .tipo-integracao-rest {
+    display: block;
+    max-width: 7rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .tabela-integracoes-fdv .tipo-integracao-rest {
+    width: clamp(4rem, calc(100vw - 19.5rem), 6rem);
+    overflow-wrap: normal;
+  }
   .seletor-modo-fdv {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
@@ -1448,9 +1471,9 @@ table.tabela-permissoes {
   gap: 8px;
 }
 
-.mx-aba-modo-btn.ativa {
+.mx-aba-modo-btn[aria-selected="true"] {
   color: var(--mx-cor-azul-noite);
-  font-weight: 700;
+  font-weight: var(--mx-peso-rotulo-campo);
   border-bottom-color: var(--mx-cor-azul-noite);
 }
 
@@ -1756,11 +1779,6 @@ table.mx-compat-modelo1 tbody tr:hover td:first-child {
   .mx-aba-modo-btn {
     padding: 8px 8px 7px;
     font-size: 13px;
-  }
-  .mx-aba-modo-btn.ativa {
-    flex: 1 0 100%;
-    justify-content: flex-start;
-    padding-left: 4px;
   }
   .mx-compat-faixa {
     grid-template-columns: repeat(2, minmax(0, 1fr));

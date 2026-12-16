@@ -1,7 +1,7 @@
 'use client';
 
 import './integracoes-rest.css';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { EscopoApiRestFdv } from '@macuxi/platform-sdk';
 import {
@@ -143,6 +143,13 @@ function ConteudoIntegracaoEmpresa({
   const [abaAtiva, setAbaAtiva] = useState<AbaModoIntegracaoEmpresa>(abaInicial);
   const [busca, setBusca] = useState('');
   const [situacaoFiltro, setSituacaoFiltro] = useState<FiltroSituacaoFdv>('todos');
+  const [consulta, setConsulta] = useState<string | null>(null);
+  const avisoConsulta = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (consulta && window.matchMedia('(max-width: 800px)').matches) {
+      avisoConsulta.current?.scrollIntoView({ block: 'center' });
+    }
+  }, [consulta]);
   const [erroInline, setErroInline] = useState<string | null>(null);
   const [modalChave, setModalChave] = useState<{ modo: ModoModalChaveApiFdv; alvo: ConectorResumo | null } | null>(null);
   const [chaveUnica, setChaveUnica] = useState<DadosChaveUnicaFdv | null>(null);
@@ -183,15 +190,36 @@ function ConteudoIntegracaoEmpresa({
   const visiveis = filtrarChavesFdv(todos, busca, situacaoFiltro);
 
   const invalidarTudo = () => {
+    setConsulta(null);
     void qc.invalidateQueries({ queryKey: chaveConectores });
     void qc.invalidateQueries({ queryKey: chaveModo });
     void qc.invalidateQueries({ queryKey: chaveConexaoErp });
     void qc.invalidateQueries({ queryKey: chaveDoCacheIntegracao(monitor.escopo) });
   };
 
-  const abrirCopiaChave = (c: ConectorResumo) => {
-    copiarAlvoRef.current = c;
-    copiaSegredo.abrir();
+  const acaoCopiarChave = (c: ConectorResumo) => {
+    if (!podeCopiar || !c.ativo || !c.chave_copiavel || !c.chave) return null;
+    return () => {
+      copiarAlvoRef.current = c;
+      copiaSegredo.abrir();
+    };
+  };
+
+  const consultarSituacao = async (c: ConectorResumo) => {
+    setConsulta(null);
+    const resultado = await qConectores.refetch();
+    if (resultado.isError) return; // O ErrorBlock já oferece a repetição da consulta.
+    const atual = resultado.data?.find((item) => item.id === c.id);
+    if (!atual) {
+      setConsulta('Integração não encontrada.');
+      return;
+    }
+    const contato = atual.ultimo_sinal_em
+      ? `Último contato em ${formatarInstanteFdv(atual.ultimo_sinal_em, fuso)}.`
+      : 'Nenhum contato registrado.';
+    const situacao = situacaoChaveFdv(atual);
+    const chave = situacao.codigo === 'sem_chave' ? situacao.rotulo : `Chave ${situacao.rotulo.toLowerCase()}`;
+    setConsulta(`${nomeSoftwareDaCredencial(atual)} · ${chave}. ${contato} A conexão atual não foi testada.`);
   };
 
   const confirmarRotacao = async () => {
@@ -373,20 +401,41 @@ function ConteudoIntegracaoEmpresa({
     }
   };
 
-  /** Botão secundário `Endpoints` à vista + `<MenuAcoes>` (`Ações ▾`) sem `Editar` redundante. */
   const acoesDaLinha = (c: ConectorResumo): AcaoDoMenu[] => {
+    const itens: AcaoDoMenu[] = [{
+      id: 'endpoints',
+      rotulo: 'Endpoints',
+      desligada: agindo,
+      testId: `integracao.endpoints.${c.conector_id}`,
+      aoEscolher: () => setModalChave({ modo: 'endpoints', alvo: c }),
+    }];
     if (!c.ativo) {
-      return [
-        {
-          id: 'reativar',
-          rotulo: 'Reativar',
-          desligada: agindo,
-          testId: `integracao.reativar.${c.conector_id}`,
-          aoEscolher: () => void reativarChave(c),
-        },
-      ];
+      itens.push({
+        id: 'reativar',
+        rotulo: 'Reativar',
+        desligada: agindo,
+        testId: `integracao.reativar.${c.conector_id}`,
+        aoEscolher: () => void reativarChave(c),
+      });
+      return itens;
     }
-    return [
+    const copiar = acaoCopiarChave(c);
+    if (copiar) {
+      itens.push({
+        id: 'copiar-chave',
+        rotulo: 'Copiar chave',
+        desligada: agindo,
+        testId: `integracao.copiar-chave-linha.${c.conector_id}`,
+        aoEscolher: copiar,
+      });
+    }
+    itens.push(
+      {
+        id: 'consultar-situacao',
+        rotulo: 'Consultar situação',
+        desligada: agindo || qConectores.isFetching,
+        aoEscolher: () => void consultarSituacao(c),
+      },
       {
         id: 'trocar-chave',
         rotulo: 'Trocar chave',
@@ -402,7 +451,8 @@ function ConteudoIntegracaoEmpresa({
         testId: `integracao.revogar.${c.conector_id}`,
         aoEscolher: () => setRevogarAlvo(c),
       },
-    ];
+    );
+    return itens;
   };
 
   const renderSituacao = (c: ConectorResumo) => {
@@ -543,14 +593,20 @@ function ConteudoIntegracaoEmpresa({
                 value={busca}
                 placeholder="Buscar por nome do software ou código..."
                 aria-label="Buscar integração"
-                onChange={(ev) => setBusca(ev.target.value)}
+                onChange={(ev) => {
+                  setConsulta(null);
+                  setBusca(ev.target.value);
+                }}
               />
               <select
                 className="campo-inline-rest"
                 data-testid="integracao.filtro-situacao"
                 value={situacaoFiltro}
                 aria-label="Filtrar por situação"
-                onChange={(ev) => setSituacaoFiltro(ev.target.value as FiltroSituacaoFdv)}
+                onChange={(ev) => {
+                  setConsulta(null);
+                  setSituacaoFiltro(ev.target.value as FiltroSituacaoFdv);
+                }}
               >
                 <option value="todos">Todas as situações</option>
                 <option value="ativa">Somente ativas</option>
@@ -560,6 +616,14 @@ function ConteudoIntegracaoEmpresa({
                 {contarIntegracoesFdvTexto(visiveis)}
               </span>
             </div>
+
+            {consulta && !qConectores.isError && (
+              <div ref={avisoConsulta}>
+                <Notice tone="warning" onClose={() => setConsulta(null)}>
+                  {consulta}
+                </Notice>
+              </div>
+            )}
 
             {qConectores.isPending ? (
               <LoadingBlock label="Buscando integrações…" />
@@ -587,7 +651,7 @@ function ConteudoIntegracaoEmpresa({
                           <th scope="col">Código</th>
                           <th scope="col">Chave</th>
                           <th scope="col">Último contato</th>
-                          <th scope="col">Situação</th>
+                          <th scope="col">Situação da chave</th>
                           <th scope="col">Ações</th>
                         </tr>
                       </thead>
@@ -603,30 +667,19 @@ function ConteudoIntegracaoEmpresa({
                               <td>
                                 <span className="sistema-nome-rest">{nomeSoftware}</span>
                               </td>
-                              <td className="sem-quebra">{tipoIntegracaoFdv(c)}</td>
+                              <td><span className="tipo-integracao-rest">{tipoIntegracaoFdv(c)}</span></td>
                               <td className="mono-rest sem-quebra">{c.conector_id}</td>
                               <td className="mono-rest sem-quebra">{mascararChaveFdv(c.chave?.prefixo)}</td>
                               <td className="num-rest sem-quebra">{formatarInstanteFdv(c.ultimo_sinal_em, fuso)}</td>
                               <td className="sem-quebra">{renderSituacao(c)}</td>
                               <td>
-                                <div className="acoes-linha-rest">
-                                  <button
-                                    type="button"
-                                    className="mx-botao-secundario botao-linha-rest"
-                                    data-testid={`integracao.endpoints.${c.conector_id}`}
-                                    disabled={agindo}
-                                    onClick={() => setModalChave({ modo: 'endpoints', alvo: c })}
-                                  >
-                                    Endpoints
-                                  </button>
-                                  <MenuAcoes
-                                    variante="linha"
-                                    rotulo={`Ações de ${nomeSoftware}`}
-                                    nome={nomeSoftware}
-                                    testId={`integracao.acoes.${c.conector_id}`}
-                                    acoes={acoesDaLinha(c)}
-                                  />
-                                </div>
+                                <MenuAcoes
+                                  variante="linha"
+                                  rotulo={`Ações de ${nomeSoftware}`}
+                                  nome={nomeSoftware}
+                                  testId={`integracao.acoes.${c.conector_id}`}
+                                  acoes={acoesDaLinha(c)}
+                                />
                               </td>
                             </tr>
                           );
@@ -663,6 +716,7 @@ function ConteudoIntegracaoEmpresa({
               data-testid="empresa-integracao.atualizar"
               disabled={qConectores.isFetching}
               onClick={() => {
+                setConsulta(null);
                 void qConectores.refetch();
                 void qc.refetchQueries({ queryKey: chaveDoCacheIntegracao(monitor.escopo), type: 'active' });
               }}
@@ -702,16 +756,7 @@ function ConteudoIntegracaoEmpresa({
           }
           aoBaixarGuiaApi={aoBaixarGuiaApi}
           mensagemDoErro={mensagemDoErro}
-          aoCopiarChave={
-            modalChave.modo === 'endpoints' &&
-            modalChave.alvo &&
-            podeCopiar &&
-            modalChave.alvo.ativo &&
-            modalChave.alvo.chave_copiavel &&
-            Boolean(modalChave.alvo.chave)
-              ? () => abrirCopiaChave(modalChave.alvo!)
-              : null
-          }
+          aoCopiarChave={modalChave.modo === 'endpoints' && modalChave.alvo ? acaoCopiarChave(modalChave.alvo) : null}
           aoCriar={async (entrada) => {
             const criado = await operacoes.criar(entrada);
             setModalChave(null);
