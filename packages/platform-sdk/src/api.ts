@@ -587,7 +587,14 @@ export function problemasConexaoRotaPublica(modulo: string, r: Pick<RotaPublica,
   const rotulo = `${r.metodo} /v1/${r.caminho}`;
   const doPortal = /^plataforma(\/|$)/.test(r.caminho);
   const loginUnico = modulo === 'core' && r.metodo === 'POST' && r.caminho === 'auth/entrar';
-  if (r.conexao === 'app+portal') return loginUnico ? [] : [`${rotulo}: conexao 'app+portal' exclusiva do login único do core`];
+  const authUnificada =
+    loginUnico ||
+    (modulo === 'core' &&
+      r.metodo === 'POST' &&
+      (r.caminho === 'auth/senha/esqueci/consultar' ||
+        r.caminho === 'auth/senha/esqueci' ||
+        r.caminho === 'auth/senha/trocar'));
+  if (r.conexao === 'app+portal') return authUnificada ? [] : [`${rotulo}: conexao 'app+portal' exclusiva do login único do core`];
   if (r.conexao !== undefined && r.conexao !== 'portal') return [`${rotulo}: conexao só aceita 'portal' ou 'app+portal'`];
   const p: string[] = [];
   if (loginUnico && r.conexao === undefined) p.push(`${rotulo}: login único exige conexao 'app+portal'`);
@@ -1115,7 +1122,7 @@ export function problemasRotaPublica(
     ...problemasDocumentoBinario(rotulo, r),
     ...problemasRedirecionamento(modulo, rotulo, r),
   ];
-  if (r.conexao === 'app+portal' && r.cookieSessao?.papel !== 'emitir') p.push(`${rotulo}: login único exige cookieSessao emitir`);
+  if (r.conexao === 'app+portal' && r.caminho === 'auth/entrar' && r.cookieSessao?.papel !== 'emitir') p.push(`${rotulo}: login único exige cookieSessao emitir`);
   if (modulo !== 'core' && r.cache === undefined) p.push(`${rotulo}: rota pública fora do core só serve documento com cache (T-0092)`);
   if (r.cache === undefined) return p;
   const s = r.cache?.maxAgeSegundos;

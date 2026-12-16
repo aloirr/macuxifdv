@@ -124,10 +124,15 @@ export function prepararSessaoWeb(req: FastifyRequest, reply: FastifyReply, rota
         return { ...entrada, sessao: semToken(entrada.sessao) };
       }
       if (!resultado || typeof resultado !== 'object' || Array.isArray(resultado)) return resultado;
-      const token = (resultado as Record<string, unknown>)[CAMPO_TOKEN_RENOVACAO];
+      const obj = resultado as Record<string, unknown>;
+      if (obj.destino === 'plataforma' && obj.sessao && typeof obj.sessao === 'object') {
+        apagar();
+        return { destino: 'plataforma', sessao: obj.sessao };
+      }
+      const token = obj[CAMPO_TOKEN_RENOVACAO];
       if (typeof token !== 'string') return resultado;
       gravar(token);
-      return semToken(resultado as Record<string, unknown>);
+      return semToken(obj);
     },
     aoErro(erro) {
       const status = statusDoErro(erro);
