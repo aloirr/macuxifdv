@@ -5,7 +5,12 @@ import {
   aplicarCepNoCadastro,
   completarCadastro,
   contarCamposAlteradosCadastro,
-  textoCamposAlteradosCadastro,
+  contarCamposPreenchidosReceita,
+  ERRO_NUMERO_EMPRESA,
+  formatarUltimaConsultaReceita,
+  paraFormEmpresaCadastro,
+  validarFormularioEmpresaDados,
+  validarNumeroEmpresaCadastro,
   type FormEmpresaCadastro,
 } from './empresa-bko';
 
@@ -104,6 +109,12 @@ describe('ADR 0075: a Receita completa só o rascunho', () => {
     });
     expect(form.numero).toBeNull();
     expect(completarCadastro(novo, consulta, consultadoEm)).toEqual(novo);
+
+    const formAntes = paraFormEmpresaCadastro({ razao_social: 'Razão digitada', cep: '69053000', porte: 'MEI' });
+    expect(formAntes.cep).toBe('69053-000');
+    expect(formAntes.regime_tributario).toBe('mei');
+    const formDepois = { ...formAntes, numero: '45', bairro: 'Centro', cnae_principal_descricao: 'Ignorado na contagem' };
+    expect(contarCamposPreenchidosReceita(formAntes, formDepois)).toBe(2);
   });
 });
 
@@ -113,7 +124,6 @@ describe('T-0237: alternância do checkbox Isento da Inscrição estadual', () =
     expect(marcado).toEqual({ inscricao_estadual: 'ISENTO', ultimoNumerico: '041234567' });
     const desmarcado = alternarIsentoInscricaoEstadual(marcado.inscricao_estadual, marcado.ultimoNumerico, false);
     expect(desmarcado).toEqual({ inscricao_estadual: '041234567', ultimoNumerico: '041234567' });
-    // quando já carregou como ISENTO sem valor numérico anterior, desmarcar limpa para vazio
     expect(alternarIsentoInscricaoEstadual('ISENTO', '', false)).toEqual({ inscricao_estadual: '', ultimoNumerico: '' });
   });
 });
@@ -151,14 +161,47 @@ describe('T-0236: CEP e contador de alterações em Empresa › Dados cadastrais
     expect(atualizado.uf).toBe('AM');
   });
 
-  it('conta e formata campos alterados ignorando espaços nas pontas', () => {
+  it('conta campos alterados ignorando espaços nas pontas e formata última consulta sem texto repetido', () => {
     expect(contarCamposAlteradosCadastro(FORM_VAZIO, { ...FORM_VAZIO, razao_social: '  Empresa Teste Ltda  ' })).toBe(0);
-    expect(textoCamposAlteradosCadastro(0)).toBe('');
-    const um = { ...FORM_VAZIO, bairro: 'Centro' };
-    expect(contarCamposAlteradosCadastro(um, FORM_VAZIO)).toBe(1);
-    expect(textoCamposAlteradosCadastro(1)).toBe('1 campo alterado');
-    const dois = { ...um, porte: 'ME' };
-    expect(contarCamposAlteradosCadastro(dois, FORM_VAZIO)).toBe(2);
-    expect(textoCamposAlteradosCadastro(2)).toBe('2 campos alterados');
+    expect(contarCamposAlteradosCadastro({ ...FORM_VAZIO, bairro: 'Centro', porte: 'ME' }, FORM_VAZIO)).toBe(2);
+    expect(formatarUltimaConsultaReceita('', 'America/Manaus')).toBe('');
+    const fmt = formatarUltimaConsultaReceita('2026-12-05T14:30:00.000Z', 'America/Manaus');
+    expect(fmt).toBe('05/12/2026 10:30');
+    expect(fmt).not.toContain('Consultada');
+    expect(formatarUltimaConsultaReceita('2026-12-05T14:30:00.000Z', 'Fuso/Invalido')).toBe('05/12/2026 10:30');
+  });
+});
+
+describe('Número obrigatório em Empresa › Dados cadastrais (BKO)', () => {
+  it('validarNumeroEmpresaCadastro rejeita vazio/espaços e aceita número válido ou S/N', () => {
+    expect(validarNumeroEmpresaCadastro('')).toBe(ERRO_NUMERO_EMPRESA);
+    expect(validarNumeroEmpresaCadastro('   ')).toBe(ERRO_NUMERO_EMPRESA);
+    expect(validarNumeroEmpresaCadastro(null)).toBe(ERRO_NUMERO_EMPRESA);
+    expect(validarNumeroEmpresaCadastro('290')).toBeUndefined();
+    expect(validarNumeroEmpresaCadastro('S/N')).toBeUndefined();
+  });
+
+  it('validarFormularioEmpresaDados bloqueia envio sem Número (isolado e com outros erros), aplica limite de 20 caracteres do esquema e trava MEI', () => {
+    const apenasSemNumero = validarFormularioEmpresaDados({ ...FORM_VAZIO, numero: '' }, false);
+    expect(apenasSemNumero.ok).toBe(false);
+    if (apenasSemNumero.ok) return;
+    expect(apenasSemNumero.erros).toEqual({ numero: ERRO_NUMERO_EMPRESA });
+
+    const multiErro = validarFormularioEmpresaDados({ ...FORM_VAZIO, numero: '   ', email: 'invalido' }, false);
+    expect(multiErro.ok).toBe(false);
+    if (multiErro.ok) return;
+    expect(multiErro.erros.numero).toBe(ERRO_NUMERO_EMPRESA);
+    expect(multiErro.erros.email).toBeTruthy();
+
+    const longo = validarFormularioEmpresaDados({ ...FORM_VAZIO, numero: '1'.repeat(21) }, false);
+    expect(longo.ok).toBe(false);
+    if (longo.ok) return;
+    expect(longo.erros.numero).toBe('Use até 20 caracteres.');
+
+    const validoMei = validarFormularioEmpresaDados({ ...FORM_VAZIO, numero: 'S/N', regime_tributario: 'normal' }, true);
+    expect(validoMei.ok).toBe(true);
+    if (!validoMei.ok) return;
+    expect(validoMei.dados.numero).toBe('S/N');
+    expect(validoMei.dados.regime_tributario).toBe('mei');
   });
 });
