@@ -131,6 +131,7 @@ function estadoPreenchido(parcial: Partial<EstadoAssistenteNovaEmpresa> = {}): E
       email: 'contato@autopecas.com.br',
     },
     slug_subdominio: 'norte-pecas',
+    numero: '1000',
     cnae: '4530-7/03 · Comércio a varejo de peças e acessórios',
     porte: 'MEI',
     ie_isento: true,
@@ -201,6 +202,7 @@ describe('FDV-UI-04: assistente Nova empresa em popup amplo sobre ListaEmpresas'
     expect(bloqueado1.erros.cnpj).toBeTruthy();
     expect(bloqueado1.erros.razao_social).toBeTruthy();
     expect(bloqueado1.erros.uf).toBeTruthy();
+    expect(bloqueado1.erros.numero).toBeTruthy();
 
     // Etapa 1 válida com MEI e razão social > 60 chars avança para 2 → 3
     const e1 = estadoPreenchido({ etapa: 1, slug_subdominio: 'norte-pecas' });
@@ -212,6 +214,7 @@ describe('FDV-UI-04: assistente Nova empresa em popup amplo sobre ListaEmpresas'
         razao_social: e1.campos.razao_social,
         uf: e1.campos.uf,
         fuso: e1.fuso,
+        numero: e1.numero,
         slug_subdominio: e1.slug_subdominio,
       }),
     ).toEqual({});

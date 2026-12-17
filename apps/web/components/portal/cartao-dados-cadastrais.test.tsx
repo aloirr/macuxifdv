@@ -134,6 +134,8 @@ describe('CartaoDadosCadastrais (T-0236 — formulário direto em 12 colunas)', 
     const campo = html.match(/<input[^>]*data-testid="empresa-cadastro\.campo-nome_fantasia"[^>]*>/)?.[0] ?? '';
     expect(campo).toContain('value="Uma"');
     expect(campo).not.toMatch(/\sdisabled(=""|\s|>|\/)/);
+    const campoNumero = html.match(/<input[^>]*data-testid="empresa-cadastro\.campo-numero"[^>]*>/)?.[0] ?? '';
+    expect(campoNumero).toContain('required');
     expect(html).toMatch(/<p[^>]*data-testid="empresa-cadastro\.campo-cnpj"[^>]*>11\.222\.333\/0001-81<\/p>/);
     expect(html).not.toContain('(opcional)');
   });

@@ -168,7 +168,7 @@ describe('T-0252: subdomínio, ficha cadastral completa, modos de início e e-ma
     expect(erroDoSubdominio('norte-pecas')).toBeNull();
   });
 
-  it('errosDaEtapa1 valida CEP, IBGE, IE não isenta, e-mail fiscal, telefone e subdomínio reservado', () => {
+  it('errosDaEtapa1 valida Número obrigatório, CEP, IBGE, IE não isenta, e-mail fiscal, telefone e subdomínio reservado', () => {
     const base = {
       cnpj: '11.222.333/0001-81',
       estadoCnpj: 'encontrado' as const,
@@ -180,6 +180,7 @@ describe('T-0252: subdomínio, ficha cadastral completa, modos de início e e-ma
     expect(
       errosDaEtapa1({
         ...base,
+        numero: '   ',
         slug_subdominio: 'macuxi',
         cep: '69050',
         municipio_ibge: '13026',
@@ -189,6 +190,7 @@ describe('T-0252: subdomínio, ficha cadastral completa, modos de início e e-ma
         telefone: '123',
       }),
     ).toMatchObject({
+      numero: 'Informe o número do endereço (ou S/N).',
       slug_subdominio: TEXTOS_ASSISTENTE_EMPRESA.subdominioReservado,
       cep: 'CEP deve ter 8 dígitos.',
       municipio_ibge: 'Código IBGE deve ter 7 dígitos.',
@@ -200,6 +202,7 @@ describe('T-0252: subdomínio, ficha cadastral completa, modos de início e e-ma
     expect(
       errosDaEtapa1({
         ...base,
+        numero: '1500',
         slug_subdominio: 'norte-pecas',
         cep: '69050-001',
         municipio_ibge: '1302603',

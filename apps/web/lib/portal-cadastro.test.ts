@@ -168,19 +168,24 @@ describe('endereço completado pelo CEP (T-0213; ADR 0075 §5; pesquisa de CEP d
 });
 
 describe('gravar', () => {
-  it('corpo do PUT: as 12 chaves (11 + porte), normalizadas (vazio = null, só dígitos, UF e porte maiúsculas)', () => {
-    const f = { ...formularioDoCadastro(dados()), cep: '69050-010', uf: 'am', email: ' Contato@Uma.com.br ', inscricao_estadual: '04.123.456-7', porte: 'epp' };
+  it('corpo do PUT: as chaves normalizadas (vazio = null, só dígitos, UF e porte maiúsculas) e Número obrigatório', () => {
+    const f = { ...formularioDoCadastro(dados({ numero: '100' })), cep: '69050-010', uf: 'am', email: ' Contato@Uma.com.br ', inscricao_estadual: '04.123.456-7', porte: 'epp' };
     const c = corpoDoCadastro(f);
     expect(c.ok).toBe(true);
     if (!c.ok) return;
     expect(Object.keys(c.corpo).sort()).toEqual([...CAMPOS_CADASTRO].sort());
-    expect(c.corpo).toMatchObject({ cep: '69050010', uf: 'AM', telefone: '9236330000', email: 'contato@uma.com.br', inscricao_estadual: '041234567', porte: 'EPP', logradouro: null });
+    expect(c.corpo).toMatchObject({ numero: '100', cep: '69050010', uf: 'AM', telefone: '9236330000', email: 'contato@uma.com.br', inscricao_estadual: '041234567', porte: 'EPP', logradouro: null });
   });
-  it('formato inválido: a frase embaixo de cada campo, antes de enviar', () => {
+  it('formato inválido ou Número em branco: a frase embaixo de cada campo, antes de enviar', () => {
     const c = corpoDoCadastro({ ...formularioDoCadastro(dados()), razao_social: '', cep: '123', email: 'sem-arroba' });
     expect(c.ok).toBe(false);
     if (c.ok) return;
-    expect(c.erros).toEqual({ razao_social: 'Informe a razão social.', cep: 'CEP inválido: use os 8 números.', email: 'E-mail inválido.' });
+    expect(c.erros).toEqual({
+      razao_social: 'Informe a razão social.',
+      numero: 'Informe o número do endereço (ou S/N).',
+      cep: 'CEP inválido: use os 8 números.',
+      email: 'E-mail inválido.',
+    });
   });
   it('mudou: ignora espaços nas pontas', () => {
     const lido = formularioDoCadastro(dados());
@@ -240,7 +245,7 @@ describe('modo falso (como a API)', () => {
     expect(r.status).toBe(422);
     expect(errosDaApi(lerErroDaApi(422, await r.json()))).toEqual({ cep: 'CEP inválido: use os 8 números.' });
 
-    const ok = corpoDoCadastro({ ...formularioDoCadastro(lido), bairro: 'Chapada' });
+    const ok = corpoDoCadastro({ ...formularioDoCadastro(lido), numero: '100', bairro: 'Chapada' });
     if (!ok.ok) throw new Error('corpo');
     const gravado = (await (await pedir(s, 'PUT', TENANT, ok.corpo)).json()) as DadosCadastraisEmpresa;
     expect(gravado.bairro).toBe('Chapada');
@@ -253,7 +258,7 @@ describe('modo falso (como a API)', () => {
   it('time da Macuxi grava qualquer empresa; a razão social nova vai à lista de empresas', async () => {
     const s = await entrar('time@macuxi.com.br');
     const lido = (await (await pedir(s, 'GET', TENANT)).json()) as DadosCadastraisEmpresa;
-    const ok = corpoDoCadastro({ ...formularioDoCadastro(lido), razao_social: 'Distribuidora Uma S.A.' });
+    const ok = corpoDoCadastro({ ...formularioDoCadastro(lido), numero: 'S/N', razao_social: 'Distribuidora Uma S.A.' });
     if (!ok.ok) throw new Error('corpo');
     expect((await pedir(s, 'PUT', TENANT, ok.corpo)).status).toBe(200);
     const lista = (await (await responderFalso('GET', ROTAS_PORTAL.empresas, undefined, { Authorization: `Bearer ${s.token}` })).json()) as { itens: { id: string; razao_social: string }[] };

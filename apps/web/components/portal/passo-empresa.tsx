@@ -291,7 +291,10 @@ function NovaEmpresaComPlano({
           municipio_ibge: r.municipio_ibge ?? atual.municipio_ibge,
           situacao: r.situacao_cadastral,
           fuso: r.uf && !editados.has('uf') ? FUSO_DA_UF[r.uf] : atual.fuso,
-          erros: semChaves(atual.erros, 'cnpj', 'razao_social', 'uf', 'slug_subdominio'),
+          erros:
+            (r.endereco.numero ?? atual.numero).trim() !== ''
+              ? semChaves(atual.erros, 'cnpj', 'razao_social', 'uf', 'slug_subdominio', 'numero')
+              : semChaves(atual.erros, 'cnpj', 'razao_social', 'uf', 'slug_subdominio'),
           estadoCnpj: estadoDaConsulta(r),
         };
       });
@@ -823,8 +826,16 @@ function NovaEmpresaComPlano({
               rotulo="Número"
               testId="empresa.numero"
               maxLength={20}
+              required
               value={s.numero}
-              onChange={(e) => setS((atual) => ({ ...atual, numero: e.target.value }))}
+              erro={s.erros.numero}
+              onChange={(e) =>
+                setS((atual) => ({
+                  ...atual,
+                  numero: e.target.value,
+                  erros: semChaves(atual.erros, 'numero'),
+                }))
+              }
             />
           </div>
 

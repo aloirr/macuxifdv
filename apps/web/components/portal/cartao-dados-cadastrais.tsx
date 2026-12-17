@@ -599,17 +599,18 @@ export function FormularioDoCadastro({
                 />
               </CampoOpcional>
 
-              <CampoOpcional rotulo={ROTULOS_CADASTRO.numero} erro={erros.numero} className="sm:col-span-2">
+              <CampoFormulario rotulo={ROTULOS_CADASTRO.numero} erro={erros.numero} className="sm:col-span-2">
                 <input
                   data-testid="empresa-cadastro.campo-numero"
                   className={CLASSE_CAMPO_ENXUTO}
                   maxLength={MAXIMO.numero}
+                  required
                   disabled={bloqueado}
                   aria-invalid={erros.numero ? true : undefined}
                   value={form.numero}
                   onChange={(e) => mudar('numero', e.target.value)}
                 />
-              </CampoOpcional>
+              </CampoFormulario>
 
               <CampoOpcional
                 rotulo={ROTULOS_CADASTRO.complemento}

@@ -374,8 +374,13 @@ function errosDosProblemas(problemas: readonly { caminho: string; mensagem: stri
  */
 export function corpoDoCadastro(f: FormularioCadastro): { ok: true; corpo: GravarFichaCadastralEmpresa } | { ok: false; erros: ErrosDoCadastro } {
   const p = GravarFichaCadastralEmpresaSchema.safeParse(f);
-  if (p.success) return { ok: true, corpo: p.data };
-  return { ok: false, erros: errosDosProblemas(p.error.issues.map((i) => ({ caminho: i.path.join('.'), mensagem: i.message }))) };
+  const faltaNumero = f.numero.trim().length === 0;
+  if (p.success && !faltaNumero) return { ok: true, corpo: p.data };
+  const erros: ErrosDoCadastro = p.success
+    ? {}
+    : errosDosProblemas(p.error.issues.map((i) => ({ caminho: i.path.join('.'), mensagem: i.message })));
+  if (faltaNumero && !erros.numero) erros.numero = 'Informe o número do endereço (ou S/N).';
+  return { ok: false, erros };
 }
 
 /** 422 `CADASTRO_EMPRESA_INVALIDO` → erros por campo; outro erro → `null` (a gaveta mostra a mensagem geral). */
