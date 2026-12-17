@@ -105,3 +105,12 @@ O Campo é a referência do Gestão em toda experiência equivalente. Antes de m
 - Filtre antes de distribuir. Licenças, perfil, ações, carteira e responsabilidades continuam valendo. Registre o motivo de cada diferença intencional. A identidade do aplicativo e seus indicadores próprios continuam distintos.
 - O servidor é definido pelo build. O aparelho determina a conectividade. Não ofereça troca de servidor ou simulação de desconexão ao usuário. Mostre a situação da sincronização uma vez por tela.
 - Toda mudança compartilhada inclui testes nas duas variantes e revisão de redundâncias, UX e marca. Compare vendedor, promotor, supervisor e gerente, com e sem excedente, em tela estreita e com texto ampliado. Mostre ao Alexandre as capturas reais para aprovação. Diferencie prévia local de evidência do Android e informe qualquer lacuna.
+
+## Regra fixa de definição de entrega em produção · 16/12/2026
+
+Regra fixa do Alexandre para todos os agentes e sessões, inclusive após compactação ou troca de sessão.
+
+- Uma correção ou melhoria somente é considerada entregue quando estiver publicada em produção, disponível para uso e com funcionamento verificado após a publicação. Integrar o código ao `main` não encerra a tarefa.
+- Cumprir o ciclo completo autorizado dos sistemas alterados: implementação, testes locais completos, revisões independentes obrigatórias, abertura de PR, CI e Guardiões verdes, merge, preparação da versão, publicação/deploy, conferência da versão publicada e comprovação do funcionamento em produção.
+- Não solicitar novamente autorizações já concedidas pelo Alexandre. Quando um controle exigir aprovação específica (governança ou deploy nominal), apresentar imediatamente a solicitação consolidada e prosseguir com as demais etapas liberadas.
+- Executar testes físicos em aparelho apenas por solicitação expressa do Alexandre e preservar dados, credenciais, histórico e integrações existentes.
