@@ -278,6 +278,7 @@ const MENSAGEM_DO_CAMPO = Object.freeze({
   razao_social: 'Informe a razão social, de 2 a 200 caracteres.',
   cnpj: 'CNPJ inválido. Confira os 14 dígitos.',
   fuso: 'Escolha o fuso da empresa.',
+  numero: 'Informe o número do endereço (ou S/N).',
   cep: 'CEP deve ter 8 dígitos.',
   municipio_ibge: 'Código IBGE deve ter 7 dígitos.',
   inscricao_estadual: 'Inscrição estadual inválida (use de 2 a 14 dígitos ou marque Isento).',
@@ -318,6 +319,7 @@ export function errosDaEtapa1(dados: {
   razao_social: string;
   uf: string;
   fuso: string;
+  numero?: string;
   slug_subdominio?: string;
   cep?: string;
   municipio_ibge?: string;
@@ -336,6 +338,9 @@ export function errosDaEtapa1(dados: {
   if (razao.length < 2 || razao.length > 200) e.razao_social = MENSAGEM_DO_CAMPO.razao_social;
   if (!ehUf(dados.uf)) e.uf = TEXTOS_NOVA_EMPRESA.escolhaUf;
   if (dados.fuso.trim().length < 3) e.fuso = MENSAGEM_DO_CAMPO.fuso;
+  const num = (dados.numero ?? '').trim();
+  if (!num) e.numero = MENSAGEM_DO_CAMPO.numero;
+  else if (num.length > 20) e.numero = 'Número deve ter até 20 caracteres.';
   const erroSub = erroDoSubdominio(dados.slug_subdominio ?? '');
   if (erroSub) e.slug_subdominio = erroSub;
   if (!dados.ie_isento) {
@@ -466,12 +471,12 @@ export function montarFichaDoAssistente(s: EstadoAssistenteNovaEmpresa): FichaIn
 }
 
 export function assistenteAlterado(
-  s: Pick<EstadoAssistenteNovaEmpresa, 'cnpj' | 'campos' | 'slug_subdominio' | 'codigo' | 'fuso' | 'escolha' | 'admin' | 'cep' | 'logradouro'>,
+  s: Pick<EstadoAssistenteNovaEmpresa, 'cnpj' | 'campos' | 'slug_subdominio' | 'codigo' | 'fuso' | 'escolha' | 'admin' | 'cep' | 'logradouro' | 'numero'>,
 ): boolean {
   if (s.cnpj.trim() !== '') return true;
   if (s.slug_subdominio.trim() !== '') return true;
   if (s.codigo.trim() !== '') return true;
-  if (s.cep.trim() !== '' || s.logradouro.trim() !== '') return true;
+  if (s.cep.trim() !== '' || s.logradouro.trim() !== '' || s.numero.trim() !== '') return true;
   if (s.fuso !== 'America/Manaus') return true;
   if (Object.values(s.campos).some((v) => v.trim() !== '')) return true;
   if (
@@ -495,6 +500,7 @@ export function avancarEtapaAssistente(s: EstadoAssistenteNovaEmpresa): EstadoAs
       razao_social: s.campos.razao_social,
       uf: s.campos.uf,
       fuso: s.fuso,
+      numero: s.numero,
       slug_subdominio: s.slug_subdominio,
       cep: s.cep,
       municipio_ibge: s.municipio_ibge,
