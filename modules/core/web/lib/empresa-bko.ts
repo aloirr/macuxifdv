@@ -2,9 +2,15 @@ import { formatarCep } from '@macuxi/comum/endereco';
 import {
   ehInscricaoEstadualIsenta,
   formatarCnae,
+  fusoDoTenantOuPadrao,
   type ConsultaCnpjResposta,
 } from '@macuxi/platform-sdk';
-import type { CepEncontrado } from '../../contracts';
+import {
+  EmpresaCadastroGravarSchema,
+  type CepEncontrado,
+  type EmpresaCadastro,
+  type EmpresaCadastroGravar,
+} from '../../contracts';
 
 export const CAMPOS_EMPRESA_CADASTRO = [
   'razao_social',
@@ -43,6 +49,36 @@ function rotuloSituacaoCadastral(s: string | null | undefined): string | null {
   return t.charAt(0).toLocaleUpperCase('pt-BR') + t.slice(1).toLocaleLowerCase('pt-BR');
 }
 
+/** Converte leitura/resposta de `EmpresaCadastro` para o estado plano de formulário de `Empresa › Dados cadastrais`. */
+export function paraFormEmpresaCadastro(
+  dados: Partial<Record<CampoEmpresaCadastro, string | null | undefined>> & Pick<EmpresaCadastro, 'razao_social'>,
+): FormEmpresaCadastro {
+  return {
+    razao_social: dados.razao_social ?? '',
+    logradouro: dados.logradouro ?? '',
+    numero: dados.numero ?? '',
+    complemento: dados.complemento ?? '',
+    bairro: dados.bairro ?? '',
+    municipio: dados.municipio ?? '',
+    municipio_ibge: dados.municipio_ibge ?? '',
+    uf: dados.uf ?? '',
+    cep: dados.cep ? formatarCep(dados.cep) : '',
+    telefone: dados.telefone ?? '',
+    email: dados.email ?? '',
+    inscricao_estadual: dados.inscricao_estadual ?? '',
+    porte: dados.porte ?? '',
+    regime_tributario: dados.porte === 'MEI' ? 'mei' : (dados.regime_tributario ?? ''),
+    cnae_principal: dados.cnae_principal ? formatarCnae(dados.cnae_principal) : '',
+    cnae_principal_descricao: dados.cnae_principal_descricao ?? '',
+    cnae_secundarios: dados.cnae_secundarios ?? '',
+    situacao_cadastral: dados.situacao_cadastral ?? '',
+    situacao_cadastral_data: dados.situacao_cadastral_data ?? '',
+    data_abertura: dados.data_abertura ?? '',
+    natureza_juridica: dados.natureza_juridica ?? '',
+    receita_consultada_em: dados.receita_consultada_em ?? '',
+  };
+}
+
 export function completarCadastro<T extends Record<CampoEmpresaCadastro, string | null>>(
   atual: T,
   r: ConsultaCnpjResposta,
@@ -60,7 +96,7 @@ export function completarCadastro<T extends Record<CampoEmpresaCadastro, string 
     municipio: r.municipio,
     municipio_ibge: r.municipio_ibge ?? null,
     uf: r.uf,
-    cep: r.cep ? (r.cep.replace(/\D/g, '').length === 8 ? formatarCep(r.cep) : r.cep) : null,
+    cep: r.cep ? formatarCep(r.cep) : null,
     telefone: r.telefone,
     email: r.email,
     inscricao_estadual: null,
@@ -88,6 +124,18 @@ export function completarCadastro<T extends Record<CampoEmpresaCadastro, string 
   return novo;
 }
 
+/** Conta quantos campos rastreados pelo formulário foram preenchidos pela consulta na Receita. */
+export function contarCamposPreenchidosReceita(
+  antes: FormEmpresaCadastro,
+  depois: FormEmpresaCadastro,
+): number {
+  let n = 0;
+  for (const campo of CAMPOS_CONTADOS_ALTERACAO) {
+    if (antes[campo].trim() === '' && depois[campo].trim() !== '') n += 1;
+  }
+  return n;
+}
+
 /**
  * Sincroniza Porte × Regime tributário exatamente como o Macuxi ERP (`ficha-receita.tsx`):
  * - `Porte === 'MEI'` trava `regime_tributario` em `'mei'` (Simples Nacional — SIMEI).
@@ -103,33 +151,27 @@ export function sincronizarPorteERegimeCadastro(
   return { ...atual, porte: novoPorte, regime_tributario: proximoRegime };
 }
 
-/** Converte data civil ISO (`YYYY-MM-DD`) para `DD/MM/AAAA`; mantém valores já formatados ou retorna `''`. */
-export function formatarDataCivilBr(iso: string | null | undefined): string {
-  const t = iso?.trim() ?? '';
-  if (!t) return '';
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : t;
-}
-
-/** Formata o instante ISO da última consulta na Receita no fuso da empresa (`Consultada em DD/MM/AAAA HH:MM`). */
+/** Formata o instante ISO da última consulta na Receita no fuso da empresa (`DD/MM/AAAA HH:MM`). */
 export function formatarUltimaConsultaReceita(iso: string | null | undefined, fuso?: string | null): string {
   const t = iso?.trim() ?? '';
   if (!t) return '';
   const d = new Date(t);
   if (Number.isNaN(d.getTime())) return '';
+  const opcoes: Intl.DateTimeFormatOptions = {
+    timeZone: fusoDoTenantOuPadrao(fuso),
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  };
   try {
-    const fmt = new Intl.DateTimeFormat('pt-BR', {
-      timeZone: fuso?.trim() || 'America/Manaus',
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    });
-    return `Consultada em ${fmt.format(d).replace(',', '')}`;
+    return new Intl.DateTimeFormat('pt-BR', opcoes).format(d).replace(',', '');
   } catch {
-    return `Consultada em ${t.slice(0, 10).split('-').reverse().join('/')}`;
+    return new Intl.DateTimeFormat('pt-BR', { ...opcoes, timeZone: fusoDoTenantOuPadrao(undefined) })
+      .format(d)
+      .replace(',', '');
   }
 }
 
@@ -163,7 +205,7 @@ export function aplicarCepNoCadastro(atual: FormEmpresaCadastro, cep: CepEncontr
   const uf = cep.uf.trim().toUpperCase();
   return {
     ...atual,
-    cep: atual.cep.replace(/\D/g, '').length === 8 ? formatarCep(atual.cep) : atual.cep,
+    cep: formatarCep(atual.cep),
     logradouro: logradouro || atual.logradouro,
     bairro: bairro || atual.bairro,
     municipio: municipio || atual.municipio,
@@ -183,7 +225,31 @@ export function contarCamposAlteradosCadastro(
   return n;
 }
 
-export function textoCamposAlteradosCadastro(n: number): string {
-  if (n <= 0) return '';
-  return n === 1 ? '1 campo alterado' : `${n} campos alterados`;
+export const ERRO_NUMERO_EMPRESA = 'Informe o número do endereço (ou S/N).';
+
+export function validarNumeroEmpresaCadastro(numero: string | null | undefined): string | undefined {
+  return (numero ?? '').trim() ? undefined : ERRO_NUMERO_EMPRESA;
+}
+
+export function validarFormularioEmpresaDados(
+  form: FormEmpresaCadastro,
+  ehMei: boolean,
+): { ok: true; dados: EmpresaCadastroGravar } | { ok: false; erros: Partial<Record<CampoEmpresaCadastro, string>> } {
+  const corpo = EmpresaCadastroGravarSchema.safeParse({
+    ...form,
+    regime_tributario: ehMei ? 'mei' : form.regime_tributario,
+  });
+  const erroNumero = validarNumeroEmpresaCadastro(form.numero);
+  if (corpo.success && !erroNumero) {
+    return { ok: true, dados: corpo.data };
+  }
+  const erros: Partial<Record<CampoEmpresaCadastro, string>> = {};
+  if (!corpo.success) {
+    for (const issue of corpo.error.issues) {
+      const campo = issue.path[0] as CampoEmpresaCadastro | undefined;
+      if (campo && !erros[campo]) erros[campo] = issue.message;
+    }
+  }
+  if (erroNumero && !erros.numero) erros.numero = erroNumero;
+  return { ok: false, erros };
 }

@@ -90,7 +90,8 @@ describe('T-0226: páginas de empresa do BKO', () => {
     expect(html).not.toMatch(/<input[^>]*data-testid="empresa-dados\.campo-cnpj"/);
     expect(html).toContain('tabular-nums');
     expect(html).not.toContain('font-mono');
-    expect(html).toMatch(/data-testid="empresa-dados\.campo-nome_fantasia"[^>]*disabled/);
+    expect(html).toMatch(/<p[^>]*data-testid="empresa-dados\.campo-nome_fantasia"[^>]*>Empresa A<\/p>/);
+    expect(html).not.toMatch(/<input[^>]*data-testid="empresa-dados\.campo-nome_fantasia"/);
     expect(html).toContain('data-testid="empresa-dados.campo-inscricao_estadual"');
     expect(html).toContain('data-testid="empresa-dados.campo-inscricao_estadual_isento"');
     expect(html).toContain('border-field bg-ground');
@@ -103,11 +104,18 @@ describe('T-0226: páginas de empresa do BKO', () => {
     expect(html).toContain('Regime Normal');
     expect(html).not.toContain('Veio da Receita');
     expect(html).not.toContain('(opcional)');
+    expect(html).not.toContain('text-[14px]');
+    expect(html.match(/>\*</g)?.length).toBe(2);
     expect(html).toContain('MEI — Microempreendedor Individual');
     expect(html).toContain('Demais (Médio / Grande porte)');
     expect(html).toContain('data-testid="empresa-dados.campo-cep"');
     expect(html).toContain('data-testid="empresa-dados.buscar-cep"');
     expect(html).toContain('>Buscar CEP<');
+    const inputNumero = html.match(/<input[^>]*data-testid="empresa-dados\.campo-numero"[^>]*>/)?.[0] ?? '';
+    expect(inputNumero).toContain('required');
+    expect(inputNumero).toContain('aria-required="true"');
+    expect(inputNumero).toContain('maxLength="20"');
+    expect(html).toMatch(/Número<span[^>]*>\*<\/span>/);
     expect(html).toContain('data-testid="empresa-dados.campo-municipio_ibge"');
     expect(html).toContain('Código IBGE');
     expect(html).toContain('data-testid="empresa-dados.campo-cnae_principal"');
@@ -130,7 +138,6 @@ describe('T-0226: páginas de empresa do BKO', () => {
     expect(html).not.toContain('Sem logo cadastrada.');
     expect(html).not.toContain('Logo da empresa');
     expect(html).not.toContain('Outra empresa');
-    expect(renderizar(<EmpresaDadosPage />, [], qc)).toBe('');
 
     const qcComLogo = novoQueryClient();
     qcComLogo.setQueryData(['core', 'empresa-dados', 'admin-a'], {
