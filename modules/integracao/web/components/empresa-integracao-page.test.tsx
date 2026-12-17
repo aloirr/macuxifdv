@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -1059,5 +1061,25 @@ describe('página de Integração da empresa no BKO (4 abas padrão e 100% agnó
     expect(htmlFalhaHttp).toContain('2 recurso(s) com falha HTTP · SERVICO_INDISPONIVEL');
     expect(htmlFalhaHttp).toContain('Sem lotes aplicados');
   });
+
+  it('define todas as larguras .col-rest-* usadas nos modais de API (incluindo .col-rest-8 da URL HTTPS do ERP e colapso mobile)', () => {
+    const css = readFileSync(join(__dirname, 'integracoes-rest.css'), 'utf8');
+    const htmlConexao = renderToStaticMarkup(
+      <ModalConexaoErpFdv
+        conexaoInicial={conexaoErpExemplo.conexao}
+        webhookUrlCaminho="/integracao/v1/webhooks/erp/norte-ap"
+        aoFechar={() => undefined}
+        aoSalvar={async () => undefined}
+      />,
+    );
+    expect(htmlConexao).toContain('col-rest-8');
+    expect(htmlConexao).toContain('col-rest-4');
+    expect(htmlConexao).toContain('col-rest-12');
+    for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) {
+      expect(css).toMatch(new RegExp(`\\.col-rest-${n}\\s*\\{\\s*grid-column:\\s*span ${n};`));
+    }
+    expect(css).toMatch(/\.campo-rest input\.mono-rest\s*\{[^}]*font-family:\s*var\(--mx-fonte-codigo\);[^}]*font-size:\s*var\(--mx-tamanho-pequeno\);/s);
+  });
 });
+
 

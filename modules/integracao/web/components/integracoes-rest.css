@@ -863,7 +863,8 @@ table.tabela-rejeicoes-erp-fdv tbody td {
 }
 
 .campo-rest input.mono-rest {
-  font-size: var(--mx-tamanho-micro);
+  font-family: var(--mx-fonte-codigo);
+  font-size: var(--mx-tamanho-pequeno);
 }
 
 .campo-rest input[readonly] {
@@ -882,7 +883,7 @@ table.tabela-rejeicoes-erp-fdv tbody td {
   border-radius: var(--mx-medida-canto-controle);
   background: var(--mx-cor-perola);
   color: var(--mx-cor-azul-noite);
-  font-size: var(--mx-tamanho-micro);
+  font-size: var(--mx-tamanho-pequeno);
 }
 
 .erro-campo-rest {
@@ -890,6 +891,14 @@ table.tabela-rejeicoes-erp-fdv tbody td {
   font-size: var(--mx-tamanho-micro);
   color: var(--mx-cor-erro-texto);
   font-weight: var(--mx-peso-medio);
+}
+
+.col-rest-1 {
+  grid-column: span 1;
+}
+
+.col-rest-2 {
+  grid-column: span 2;
 }
 
 .col-rest-3 {
@@ -910,6 +919,22 @@ table.tabela-rejeicoes-erp-fdv tbody td {
 
 .col-rest-7 {
   grid-column: span 7;
+}
+
+.col-rest-8 {
+  grid-column: span 8;
+}
+
+.col-rest-9 {
+  grid-column: span 9;
+}
+
+.col-rest-10 {
+  grid-column: span 10;
+}
+
+.col-rest-11 {
+  grid-column: span 11;
 }
 
 .col-rest-12 {
@@ -1360,11 +1385,17 @@ table.tabela-permissoes {
     width: 100%;
     min-height: 44px;
   }
+  .col-rest-1,
+  .col-rest-2,
   .col-rest-3,
   .col-rest-4,
   .col-rest-5,
   .col-rest-6,
   .col-rest-7,
+  .col-rest-8,
+  .col-rest-9,
+  .col-rest-10,
+  .col-rest-11,
   .col-rest-12 {
     grid-column: 1 / -1;
   }
